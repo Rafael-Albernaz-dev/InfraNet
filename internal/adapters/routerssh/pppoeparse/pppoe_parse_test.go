@@ -70,3 +70,29 @@ func TestPPPoERejectsUnframedControlsPreservesEscapedData(t *testing.T) {
 		t.Fatal("legitimate escaped data rejected", c, o.Quality)
 	}
 }
+
+func TestPPPoECommandUsesSinglePrintPassWithoutPerSessionGet(t *testing.T) {
+	cmd := pppoeparse.PPPoECommand
+	if strings.Count(cmd, "/ppp active print") != 1 ||
+		!strings.Contains(cmd, "/ppp active print detail as-value where service=pppoe") {
+		t.Fatal("single-pass PPPoE listing must request detail to include session IDs")
+	}
+	if strings.Contains(cmd, "/ppp active get") {
+		t.Fatalf("unexpected per-session /ppp active get in %s", cmd)
+	}
+	depth := 0
+	for _, ch := range cmd {
+		switch ch {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth < 0 {
+				t.Fatalf("unbalanced closing brace in %s", cmd)
+			}
+		}
+	}
+	if depth != 0 {
+		t.Fatalf("unbalanced braces (depth=%d) in %s", depth, cmd)
+	}
+}

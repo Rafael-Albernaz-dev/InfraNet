@@ -23,7 +23,49 @@ func TestRealSanitizedGoldens(t *testing.T) {
 	if o.Rows[0].Login != "lab-session-001" || o.Rows[51].Address != "198.51.100.52" {
 		t.Fatal("synthetic identities changed")
 	}
+	assertGoldenSessionDroppedMidList(t, string(sessions))
 	assertSanitizedPoolGolden(t)
+	assertDetailedSessionGoldens(t)
+}
+
+func assertDetailedSessionGoldens(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{"v6", "v7"} {
+		raw, err := os.ReadFile("testdata/device_sessions_" + name + "_as_value_real_sanitized.txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		observation, code := ParsePPPoE(string(raw))
+		if code != equipment.OK || observation.Quality.Status != "complete" || len(observation.Rows) == 0 {
+			t.Fatalf("%s detailed listing rejected: %s", name, code)
+		}
+		for _, row := range observation.Rows {
+			if row.SessionID == "" {
+				t.Fatalf("%s detailed listing omitted session identity", name)
+			}
+		}
+	}
+}
+
+func assertGoldenSessionDroppedMidList(t *testing.T, raw string) {
+	t.Helper()
+	lines := strings.Split(strings.ReplaceAll(raw, "\r\n", "\n"), "\n")
+	var dropped []string
+	skipped := false
+	for _, line := range lines {
+		if !skipped && strings.HasPrefix(line, "R\t*10\t") {
+			skipped = true
+			continue
+		}
+		if strings.HasPrefix(line, "Z\t52\tcomplete\t") {
+			line = strings.Replace(line, "Z\t52\tcomplete\t", "Z\t51\tcomplete\t", 1)
+		}
+		dropped = append(dropped, line)
+	}
+	o, c := ParsePPPoE(strings.Join(dropped, "\n"))
+	if c != equipment.OK || o.Quality.Status != "complete" || o.Quality.Eligible != 52 || len(o.Rows) != 51 {
+		t.Fatalf("dropped session mid-list failed: code=%s quality=%+v rows=%d", c, o.Quality, len(o.Rows))
+	}
 }
 
 func assertSanitizedPoolGolden(t *testing.T) {

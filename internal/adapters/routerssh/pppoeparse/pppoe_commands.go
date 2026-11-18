@@ -5,30 +5,25 @@ import (
 	"strings"
 )
 
-const PPPoECommand = routeros.EscapeScript + `; :local count [/ppp active print count-only where service=pppoe` +
-	`]; :local up [/system resource get uptime]; :put ("H\t1\t".$coun` +
-	`t."\t".[/system resource get version]."\t".$up); :if ($count>204` +
-	`8) do={:put "Z\t0\trows"} else={:local ids [/ppp active find whe` +
-	`re service=pppoe]; :local n 0; :local bytes 0; :local reason "co` +
-	`mplete"; :if ([:len $ids]>2048) do={:set reason "rows"}; :foreac` +
-	`h i in=$ids do={:if ($reason="complete") do={:local present true` +
-	`; :local sid ""; :local after ""; :local u; :local name; :local ` +
-	`address; :local caller; :do {:do {:set sid [/ppp active get $i s` +
-	`ession-id]} on-error={}; :set u [/ppp active get $i uptime]; :se` +
-	`t name [/ppp active get $i name]; :set address [/ppp active get ` +
-	`$i address]; :set caller [/ppp active get $i caller-id]; :do {:s` +
-	`et after [/ppp active get $i session-id]} on-error={}; :if (($si` +
-	`d!=$after)||([/ppp active get $i uptime]<$u)) do={:set reason "i` +
-	`tem_changed"}} on-error={:set present false; :foreach remaining ` +
-	`in=[/ppp active find where service=pppoe] do={:if ($remaining=$i` +
-	`) do={:set reason "item_error"}}}; :if (($present=true)&&($reaso` +
-	`n="complete")) do={:local line ("R\t".[$esc $i]."\t".[$esc $sid]` +
-	`."\t".[$esc $name]."\t".[$esc $address]."\t".[$esc $caller]."\t"` +
-	`.$u); :if (($bytes+[:len $line]+2)>458752) do={:set reason "wire` +
-	`_bytes"}; :if ($reason="complete") do={:put $line; :set bytes ($` +
-	`bytes+[:len $line]+2); :set n ($n+1)}}}}; :if ([/system resource` +
-	` get uptime]<$up) do={:set reason "reboot"}; :put ("Z\t".$n."\t"` +
-	`.$reason."\t".[/system resource get uptime])}`
+// PPPoECommand requests detail because the live meter needs the session-id
+// omitted by the default as-value projection on RouterOS 6 and 7.
+const PPPoECommand = routeros.EscapeScript + `; :local up [/system resource get uptime]; ` +
+	`:local rows [/ppp active print detail as-value where service=pppoe]; ` +
+	`:local count [:len $rows]; ` +
+	`:put ("H\t1\t".$count."\t".[/system resource get version]."\t".$up); ` +
+	`:local n 0; :local bytes 0; :local reason "complete"; ` +
+	`:if ($count>2048) do={:set reason "rows"} else={` +
+	`:foreach r in=$rows do={:if ($reason="complete") do={:do {` +
+	`:local id [:tostr ($r->".id")]; :local u [:tostr ($r->"uptime")]; ` +
+	`:if (([:len $id]>0)&&([:len $u]>0)) do={` +
+	`:local line ("R\t".[$esc $id]."\t".[$esc ($r->"session-id")]."\t".` +
+	`[$esc ($r->"name")]."\t".[$esc ($r->"address")]."\t".` +
+	`[$esc ($r->"caller-id")]."\t".$u); ` +
+	`:if (($bytes+[:len $line]+2)>458752) do={:set reason "wire_bytes"} else={` +
+	`:put $line; :set bytes ($bytes+[:len $line]+2); :set n ($n+1)}}` +
+	`} on-error={}}}}; ` +
+	`:if ([/system resource get uptime]<$up) do={:set reason "reboot"}; ` +
+	`:put ("Z\t".$n."\t".$reason."\t".[/system resource get uptime])`
 
 // PPPoEEscape is shared only with the synthetic peer's serializer; the parser is independent.
 func PPPoEEscape(s string) string {
