@@ -52,7 +52,13 @@ func (r *ppCommandRunner) stream(command string, consume func(string) equipment.
 	if scanner.Err() != nil {
 		return equipment.Partial
 	}
-	err = session.Wait()
+	return r.finishStream(session.Wait(), stderr)
+}
+
+func (r *ppCommandRunner) finishStream(waitErr error, stderr *limitedOutput) equipment.Code {
+	if r.ctx.Err() != nil {
+		return contextErrorCode(r.ctx)
+	}
 	if r.budget.overflowed() {
 		return equipment.Limit
 	}
@@ -62,7 +68,7 @@ func (r *ppCommandRunner) stream(command string, consume func(string) equipment.
 	if routeros.CollectorSyntaxDiagnostic(stderr.buf.String()) {
 		return equipment.CollectorDefect
 	}
-	if err != nil || stderr.buf.Len() != 0 {
+	if waitErr != nil || stderr.buf.Len() != 0 {
 		return equipment.RadioCodeSSHConnectionLost
 	}
 	return equipment.OK

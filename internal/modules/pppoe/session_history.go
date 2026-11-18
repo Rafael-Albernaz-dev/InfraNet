@@ -41,13 +41,10 @@ func AverageSessions(rows []PPRow, previous, current []PPTunnel) {
 			continue
 		}
 		name := "<pppoe-" + r.Login + ">"
-		if r.Context != nil && r.Context.Interface != "" {
-			name = r.Context.Interface
-		}
 		now, ok := by[name]
 		old, had := before[name]
-		if ok && r.Context == nil && counts[r.Login] == 1 {
-			r.Context = &PPContext{Association: "associated", Interface: name}
+		if ok && r.Context == nil {
+			r.Context = &PPContext{Association: "associated"}
 		}
 		if ok {
 			r.MTU = now.MTU

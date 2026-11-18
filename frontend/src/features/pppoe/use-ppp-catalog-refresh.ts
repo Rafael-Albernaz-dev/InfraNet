@@ -38,7 +38,12 @@ export function usePPPCatalogRefresh(p: CatalogReadInput) {
         saved.data?.catalog_dates || {},
         manual,
         () => life.current,
-        () => bump((n) => n + 1),
+        {
+          publish: () => bump((n) => n + 1),
+          onFailure: (msg) => {
+            if (life.current) setError(msg);
+          },
+        },
       );
       if (life.current) setError(failure);
     } catch (reason) {

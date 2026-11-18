@@ -18,7 +18,7 @@ const PPPoECommand = routeros.EscapeScript + `; :local up [/system resource get 
 	`:if (([:len $id]>0)&&([:len $u]>0)) do={` +
 	`:local line ("R\t".[$esc $id]."\t".[$esc ($r->"session-id")]."\t".` +
 	`[$esc ($r->"name")]."\t".[$esc ($r->"address")]."\t".` +
-	`[$esc ($r->"caller-id")]."\t".$u); ` +
+	`[$esc ($r->"caller-id")]."\t".$u."\t".[$esc ($r->"encoding")]); ` +
 	`:if (($bytes+[:len $line]+2)>458752) do={:set reason "wire_bytes"} else={` +
 	`:put $line; :set bytes ($bytes+[:len $line]+2); :set n ($n+1)}}` +
 	`} on-error={}}}}; ` +

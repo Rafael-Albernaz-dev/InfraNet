@@ -205,6 +205,10 @@ func radioColon(text string) map[string]string {
 	return fields
 }
 func radioMetric(raw, name, unit, direction string, divisor float64) (equipment.RadioMetric, bool) {
+	return radioMetricWithMax(raw, name, unit, direction, divisor, 100)
+}
+
+func radioMetricWithMax(raw, name, unit, direction string, divisor, maxPercent float64) (equipment.RadioMetric, bool) {
 	m := equipment.RadioMetric{Name: name, Unit: unit, Direction: direction}
 	match := radioNumber.FindStringSubmatch(raw)
 	if len(match) != 2 {
@@ -215,19 +219,24 @@ func radioMetric(raw, name, unit, direction string, divisor float64) (equipment.
 		return m, false
 	}
 	m.Value = n / divisor
-	if unit == "dBm" && !strings.HasPrefix(name, "power_") && (m.Value < -150 || m.Value > 0) {
-		return m, false
-	}
-	if unit == "dBm" && strings.HasPrefix(name, "power_") && (m.Value < -30 || m.Value > 70) {
-		return m, false
-	}
-	if unit == "%" && (m.Value < 0 || m.Value > 100) {
-		return m, false
-	}
-	if unit != "dBm" && m.Value < 0 {
+	if !validRadioMetricValue(name, unit, m.Value, maxPercent) {
 		return m, false
 	}
 	return m, true
+}
+
+func validRadioMetricValue(name, unit string, value, maxPercent float64) bool {
+	switch unit {
+	case "dBm":
+		if strings.HasPrefix(name, "power_") {
+			return value >= -30 && value <= 70
+		}
+		return value >= -150 && value <= 0
+	case "%":
+		return value >= 0 && value <= maxPercent
+	default:
+		return value >= 0
+	}
 }
 
 type radioMetricSpec struct {
@@ -236,12 +245,18 @@ type radioMetricSpec struct {
 }
 
 func addRadioMetric(out *[]equipment.RadioMetric, fields map[string]string, spec radioMetricSpec) bool {
+	return addRadioMetricWithMax(out, fields, spec, 100)
+}
+
+func addRadioMetricWithMax(
+	out *[]equipment.RadioMetric, fields map[string]string, spec radioMetricSpec, maxPercent float64,
+) bool {
 	key, name, unit, direction, divisor := spec.key, spec.name, spec.unit, spec.direction, spec.divisor
 	text, exists := fields[key]
 	if !exists || text == "" {
 		return true
 	}
-	m, valid := radioMetric(text, name, unit, direction, divisor)
+	m, valid := radioMetricWithMax(text, name, unit, direction, divisor, maxPercent)
 	if !valid {
 		return false
 	}

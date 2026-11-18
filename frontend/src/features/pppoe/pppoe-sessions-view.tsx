@@ -1,6 +1,10 @@
 import { cloneElement, useCallback, useEffect, useState } from 'react';
 import type { PPReadResult } from '../../platform/wails/pppoe-types';
-import { mergeLiveRates, type RateCache } from './live-rate-cache';
+import {
+  formatInstantRate,
+  mergeLiveRates,
+  type RateCache,
+} from './live-rate-cache';
 import type { Device } from '../equipment/equipment-api';
 import { usePPReadState } from './pppoe-read-state';
 import {
@@ -12,7 +16,6 @@ import { sessionPlan, planDiffers, appliedSpeed } from './pppoe-plan';
 import type { PPRow } from '../../platform/wails/presentation';
 import {
   exactRate,
-  formatRate,
   formatDate,
   uptimeTitle,
 } from '../equipment/network-format';
@@ -196,8 +199,8 @@ function renderPPPoESessionRow(
       <td>{row.client || '—'}</td>
       <td>{row.address || 'Não informado nesta leitura'}</td>
       {SessionPlanCell({ row, fastTrack: p.fastTrack })}
-      <td>{offline ? '—' : formatRate(row.download)}</td>
-      <td>{offline ? '—' : formatRate(row.upload)}</td>
+      <td>{offline ? '—' : formatInstantRate(row.download)}</td>
+      <td>{offline ? '—' : formatInstantRate(row.upload)}</td>
       <td title={uptimeTitle(row.uptime)}>
         {offline ? '—' : formatPPUptime(row.uptime, true)}
       </td>

@@ -113,7 +113,7 @@ func TestParseRadioAPWithRealVirtualInterfaces(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.fixture, func(t *testing.T) {
-			reading, code := ParseRadioAP(readRadioGolden(t, tc.fixture))
+			reading, ignored, code := ParseRadioAPWithIgnored(readRadioGolden(t, tc.fixture))
 			if code != equipment.OK || reading == nil {
 				t.Fatalf("expected OK AP reading, got code=%s", code)
 			}
@@ -121,6 +121,33 @@ func TestParseRadioAPWithRealVirtualInterfaces(t *testing.T) {
 				t.Fatalf("got %d interfaces and %d clients, want %d and %d",
 					len(reading.Interfaces), len(reading.Clients), tc.interfaces, tc.clients)
 			}
+			if tc.fixture == "l07_ap_v6_virtual_off_real.txt" {
+				if len(ignored.Clients) != 0 || len(ignored.Monitor) != 0 {
+					t.Fatalf("expected no ignored metrics for 101%%/102%% tx-ccq, got %+v", ignored)
+				}
+				assertClientMetricValue(t, reading.Clients[0].Metrics, "ccq_tx", 102)
+				assertClientMetricValue(t, reading.Clients[1].Metrics, "ccq_tx", 101)
+			}
 		})
+	}
+}
+
+func assertClientMetricValue(t *testing.T, metrics []equipment.RadioMetric, name string, want float64) {
+	t.Helper()
+	for _, m := range metrics {
+		if m.Name == name {
+			if m.Value != want {
+				t.Fatalf("metric %s = %v, want %v", name, m.Value, want)
+			}
+			return
+		}
+	}
+	t.Fatalf("missing metric %s in %+v", name, metrics)
+}
+
+func TestRouterOSCPUPercentStillBoundedAt100(t *testing.T) {
+	raw := strings.Replace(readRadioGolden(t, "l07_airos_xm_real.txt"), "cpuUsage=1.0", "cpuUsage=150", 1)
+	if _, c := ParseRadioAirOS(raw); c != equipment.Partial {
+		t.Fatalf("expected cpuUsage=150 to be rejected, got %s", c)
 	}
 }

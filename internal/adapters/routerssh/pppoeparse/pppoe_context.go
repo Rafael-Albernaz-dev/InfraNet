@@ -34,9 +34,11 @@ func buildPPContext() string {
 		`-error={:do {:local vs [/interface vlan find where name=$ppConte` +
 		`xtOrigin]; :if ([:len $vs]=1) do={:set vid [/interface vlan get ` +
 		`[:pick $vs 0] vlan-id]}} on-error={}}; `
+	s += `:local ppContextMTU "?"; :do {:local ifs [/interface find where name=$ppContextName and type="pppoe-in"]; ` +
+		`:if ([:len $ifs]=1) do={:set ppContextMTU [:tostr [/interface get [:pick $ifs 0] actual-mtu]]}} on-error={:set ppContextMTU "?"}; `
 	s += ppContextSecretProjection
-	s += `:do {:local qs [/queue simple find where dynamic=yes and (target` +
-		`=($ppContextIP."/32") or target=$ppContextName)]; :if ([:len $qs` +
+	s += `:do {:local qs [/queue simple find where dynamic=yes and ` +
+		`(name=$ppContextName or target=($ppContextIP."/32") or target=$ppContextName)]; :if ([:len $qs` +
 		`]=1) do={:set ppContextLimits [:tostr [/queue simple get [:pick ` +
 		`$qs 0] max-limit]]}} on-error={:set ppContextLimits ""}; `
 	s += `:do {:local servers [/ipv6 dhcp-server find where interface=$ppC` +
@@ -53,7 +55,7 @@ func buildPPContext() string {
 	fields := []string{
 		`$i`, `$ppContextName`, `$ppContextUser`, `($m->"caller-id")`, `$ppContextIP`, `($m->"uptime")`,
 		`($m->"service")`, `$ppContextOrigin`, `$vid`, `$l6`, `$r6`, `$ppContextProfile`, `$ppContextLimits`,
-		`$ppContextPrefix`, `$pdstate`, `$ppContextSecretState`, `$ppContextProfileRate`,
+		`$ppContextPrefix`, `$pdstate`, `$ppContextSecretState`, `$ppContextProfileRate`, `$ppContextMTU`,
 	}
 	expr := `"T"`
 	for _, field := range fields {
@@ -123,7 +125,7 @@ func (s *ppContextParser) consume(f []string, raw string) equipment.Code {
 	if f[0] == "Z" {
 		return s.footer(f)
 	}
-	if len(f) != 18 || f[0] != "T" || len(s.out) >= equipment.PPMaxRows {
+	if (len(f) != 18 && len(f) != 19) || f[0] != "T" || len(s.out) >= equipment.PPMaxRows {
 		return equipment.Partial
 	}
 	for i := 1; i < len(f); i++ {
@@ -210,7 +212,7 @@ func (s *ppContextParser) context(item *equipment.PPTunnel, f []string) equipmen
 	parseContextIPv6(c, f)
 
 	c.SecretState = "unavailable"
-	if len(f) == 18 {
+	if len(f) >= 18 {
 		switch f[16] {
 		case "active", "disabled", "ambiguous", "none", "unavailable":
 			c.SecretState = f[16]
@@ -219,10 +221,32 @@ func (s *ppContextParser) context(item *equipment.PPTunnel, f []string) equipmen
 		}
 	}
 	parseContextProfile(c, f[12], f[17])
-	if pair := strings.Split(f[13], "/"); len(pair) == 2 {
-		c.UploadLimit = contextRate(pair[0])
-		c.DownloadLimit = contextRate(pair[1])
+	parseContextLimits(c, f[13])
+	parseContextMTU(item, f)
+	parseContextPD(c, f)
+	return equipment.OK
+}
+
+func parseContextLimits(c *equipment.PPContext, raw string) {
+	if pair := strings.Split(raw, "/"); len(pair) == 2 {
+		up := contextRate(pair[0])
+		down := contextRate(pair[1])
+		if (up != "" && up != "0") || (down != "" && down != "0") {
+			c.UploadLimit = up
+			c.DownloadLimit = down
+		}
 	}
+}
+
+func parseContextMTU(item *equipment.PPTunnel, f []string) {
+	if len(f) == 19 && f[18] != "?" && f[18] != "" {
+		if mtu, ok := pdNumber(f[18], 65535); ok && mtu > 0 {
+			item.MTU = &mtu
+		}
+	}
+}
+
+func parseContextPD(c *equipment.PPContext, f []string) {
 	c.PDStatus = "unavailable"
 	if f[15] == "none" && f[14] == "" {
 		c.PDStatus = "none"
@@ -231,7 +255,6 @@ func (s *ppContextParser) context(item *equipment.PPTunnel, f []string) equipmen
 		c.DelegatedPrefix = p.Masked().String()
 		c.PDStatus = "bound"
 	}
-	return equipment.OK
 }
 
 func parseContextIPv6(c *equipment.PPContext, f []string) {

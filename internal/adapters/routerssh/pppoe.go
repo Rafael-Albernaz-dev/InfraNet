@@ -6,6 +6,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"infradesktop/internal/adapters/routerssh/pppoeparse"
 	"infradesktop/internal/modules/equipment"
+	"log"
 	"net"
 	"strconv"
 	"strings"
@@ -186,13 +187,13 @@ func (a Adapter) CollectPPPoE(ctx context.Context,
 		}
 	}
 	if c == equipment.OK && o != nil && o.Quality.Status == "complete" && len(o.Rows) > 0 {
-		return enrichPPObservation(ctx, connection, o, commandStarted, check)
+		return enrichPPObservation(ctx, d, connection, o, commandStarted, check)
 	}
 	return o, c
 }
 
 func enrichPPObservation(
-	ctx context.Context, connection *ppConnection, o *equipment.PPObservation,
+	ctx context.Context, d equipment.Device, connection *ppConnection, o *equipment.PPObservation,
 	commandStarted time.Time, check func() equipment.Code,
 ) (*equipment.PPObservation, equipment.Code) {
 	// Optional enrichment shares this connection's cumulative SSH budget.
@@ -212,15 +213,27 @@ func enrichPPObservation(
 		tunnels, version, up, parsed := pppoeparse.ParsePPContext(enriched)
 		if parsed == equipment.Limit {
 			o.ContextOmitted = true
+		} else if parsed != equipment.OK {
+			log.Printf("routerssh context event=parse_failed device=%s code=%s", registryDeviceKey(d), parsed)
 		}
 		age := equipment.PPInterval{Known: true, Max: time.Since(commandStarted).Nanoseconds()}
 		if parsed == equipment.OK && version == o.Provenance.Version && up.Known && up.Min > age.Max && up.Max >= o.Provenance.RouterUptime.Min {
-			equipment.AssociatePPTunnels(o.Rows, tunnels, age)
+			applyTunnelContextAndMTU(o.Rows, tunnels, age)
 		}
 	} else if code == equipment.Limit {
 		o.ContextOmitted = true
 	}
 	return o, equipment.OK
+}
+
+func applyTunnelContextAndMTU(rows []equipment.PPRow, tunnels []equipment.PPTunnel, age equipment.PPInterval) {
+	matches := equipment.AssociatePPTunnels(rows, tunnels, age)
+	for i, idx := range matches {
+		if idx >= 0 && rows[i].MTU == nil && tunnels[idx].MTU != nil {
+			mtu := *tunnels[idx].MTU
+			rows[i].MTU = &mtu
+		}
+	}
 }
 
 func ppCollectionStable(provenance equipment.PPProvenance, elapsed time.Duration) bool {
@@ -248,7 +261,7 @@ func (a Adapter) CollectPPDiagnostic(
 	}
 	defer connection.close()
 	if scope == equipment.PDPing {
-		return collectPDPing(ctx, connection, ping, check)
+		return collectPDPing(ctx, d, connection, ping, check)
 	}
 	command := pppoeparse.PDCatalogCommand
 	if scope == equipment.PDRadius {

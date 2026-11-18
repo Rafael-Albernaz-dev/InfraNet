@@ -27,10 +27,7 @@ export function PPPMenu(p: Props) {
           <h1 className="grow">
             PPP · {PPP_SCREENS.find(([key]) => key === screen)?.[1]}
           </h1>
-          <Button
-            disabled={!p.available || catalog.busy}
-            onClick={catalog.update}
-          >
+          <Button disabled={!p.available} onClick={catalog.update}>
             Atualizar
           </Button>
         </div>

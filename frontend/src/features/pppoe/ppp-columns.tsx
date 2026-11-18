@@ -1,6 +1,7 @@
 import type { PPPEntry, PPPScreen } from '../../platform/wails/ppp-catalog';
 import { appliedSpeed, sessionPlan } from './pppoe-plan';
-import { formatRate, formatDate } from '../equipment/network-format';
+import { formatInstantRate } from './live-rate-cache';
+import { formatDate } from '../equipment/network-format';
 import { formatPPUptime } from '../equipment/pppoe-format';
 export const PPP_SCREENS: [PPPScreen, string][] = [
   ['sessions', 'Sessões'],
@@ -128,8 +129,9 @@ function sessionValue(e: PPPEntry, key: string): string | number | undefined {
     mtu: () => r.mtu ?? 'Não informado nesta leitura',
     uptime: () =>
       r.state === 'OFFLINE' ? '—' : formatPPUptime(r.uptime, true),
-    download: () => (r.state === 'OFFLINE' ? '—' : formatRate(r.download)),
-    upload: () => (r.state === 'OFFLINE' ? '—' : formatRate(r.upload)),
+    download: () =>
+      r.state === 'OFFLINE' ? '—' : formatInstantRate(r.download),
+    upload: () => (r.state === 'OFFLINE' ? '—' : formatInstantRate(r.upload)),
     session_id: () => r.session_id,
     duplicates: () =>
       r.duplicates > 1 ? 'Com duplicidade' : 'Sem duplicidade',

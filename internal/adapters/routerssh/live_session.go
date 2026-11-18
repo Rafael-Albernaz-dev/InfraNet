@@ -153,16 +153,25 @@ func (s *liveSession) readSessions(ctx context.Context) (*equipment.PPObservatio
 		return nil, nil
 	}
 	pppoe.CarryObservationContext(s.previous, observation)
+	countersBegin := time.Now()
+	countersOut, countersFault := s.runLive(ctx, pppoeparse.PulseCountersCommand, equipment.PPWireBytes)
+	countersEnd := time.Now()
 	s.readSessionContext(ctx, observation)
 	pppoe.CarryObservationContext(s.previous, observation)
 	s.previous = observation
-	output, fault = s.runLive(ctx, pppoeparse.PulseCountersCommand, equipment.PPWireBytes)
-	if fault != pulse.ReadOK {
+	if countersFault != pulse.ReadOK {
 		return observation, nil
 	}
-	tunnels, code := pppoeparse.ParsePulseCounters(output)
+	tunnels, code := pppoeparse.ParsePulseCounters(countersOut)
 	if code != equipment.OK {
 		return observation, nil
+	}
+	if s.reg != nil {
+		sample := equipment.PPInterval{
+			Known: true, Min: 0, Max: countersEnd.Sub(countersBegin).Nanoseconds(),
+		}
+		seeded := buildSeededTunnelsFromPulse(observation, tunnels, sample)
+		s.reg.recordLiveCounters(s.deviceID, observation.Provenance.Version, countersBegin, seeded)
 	}
 	return observation, tunnels
 }

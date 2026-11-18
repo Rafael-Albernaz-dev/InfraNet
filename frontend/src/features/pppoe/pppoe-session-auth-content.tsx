@@ -33,7 +33,7 @@ function authRows(p: SessionAuthInfoProps): InformationRows {
     [
       'Autenticação',
       <details>
-        <summary>{known} · Mais informações</summary>
+        <summary>{selected.encoding || known} · Mais informações</summary>
         <SessionContext
           row={selected}
           omitted={current.context_omitted}
@@ -50,9 +50,7 @@ function planRows(p: SessionAuthInfoProps): InformationRows {
   const c = selected.context,
     associated = c?.association === 'associated';
   const limits =
-    associated &&
-    c?.download_limit !== undefined &&
-    c.upload_limit !== undefined
+    associated && c?.download_limit && c.upload_limit
       ? `${formatRate(c.download_limit)} / ${formatRate(c.upload_limit)}`
       : known;
   return [

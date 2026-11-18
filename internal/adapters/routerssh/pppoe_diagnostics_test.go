@@ -227,12 +227,12 @@ func TestPPDiagnosticPingDeadlineCancelAndByteBudget(t *testing.T) {
 			released = true
 		})
 	}
-	// Unsafe interpolation cannot produce a remote command.
-	for _, identity := range []string{`1";:error "injected`, "token$other", "token\nline"} {
+	// Unsafe control characters in login cannot produce a remote command.
+	for _, identity := range []string{"token\nline", "token\rline", "token\x00line"} {
 		target := pingTarget("v7")
-		target.Row.SessionID = identity
+		target.Row.Login = identity
 		if _, ok := pppoeparse.BuildPDPingCommand(target); ok {
-			t.Fatal("unsafe session token interpolated")
+			t.Fatal("unsafe login control character interpolated")
 		}
 	}
 }
@@ -271,9 +271,10 @@ func assertPingIdentityTemplate(t *testing.T, family string, target *equipment.P
 	if !strings.Contains(expected, "else={"+pingCommand+"198.51.100.1 count=3 interval=200ms size=64 ttl=64 ") {
 		t.Fatal("wrong ICMP command: v6 must use /ping, not the ping-speed abbreviation")
 	}
-	if !strings.Contains(expected, "[/ppp active print count-only where address=198.51.100.1]!=1") ||
-		strings.Contains(expected, "count-only where service=pppoe and address=") {
-		t.Fatal("address uniqueness restricted to only PPPoE")
+	if !strings.Contains(expected, `[/ppp active print count-only where name="reader" and address=198.51.100.1]!=1`) ||
+		strings.Contains(expected, "session-id") ||
+		strings.Contains(expected, "/system resource get uptime") {
+		t.Fatal("ping guard must check only name and address", expected)
 	}
 	return pingCommand
 }
@@ -302,9 +303,8 @@ func pingIdentityFixture(t *testing.T, family, scenario, pingCommand string, pro
 			return "", false
 		default:
 			if strings.Contains(command, pingCommand) {
-				if !strings.Contains(command, "get *1 name") || !strings.Contains(command, "$ru>") || !strings.Contains(command,
-					"$su>") || !strings.Contains(command, "disabled!=yes and invalid!=yes") {
-					t.Error("final identity/context guard missing")
+				if !strings.Contains(command, `count-only where name="reader" and address=198.51.100.1`) {
+					t.Error("final identity guard missing")
 				}
 				if scenario != "valid" {
 					return "E\tsession\n", true

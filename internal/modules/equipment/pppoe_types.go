@@ -11,7 +11,7 @@ const (
 	TrafficRetention             = 5 * time.Minute
 	PPScope                      = "pppoe-active-v1"
 	PPMaxRows                    = 2048
-	PPPageTrafficRows            = 200
+	PPPageTrafficRows            = PPMaxRows
 	PPWireBytes                  = 448 * 1024
 	PPObservationBytes           = 512 * 1024
 	PPRowBytes                   = 2048
@@ -64,6 +64,7 @@ type PPRow struct {
 	LinkedAPName     string     `json:"linked_ap_name,omitempty"`
 	Client           string     `json:"client,omitempty"`
 	MTU              *uint64    `json:"mtu,omitempty"`
+	Encoding         string     `json:"encoding,omitempty"`
 	Download         *PPRate    `json:"download,omitempty"`
 	Upload           *PPRate    `json:"upload,omitempty"`
 	LinkedDeviceName string     `json:"linked_device_name,omitempty"`

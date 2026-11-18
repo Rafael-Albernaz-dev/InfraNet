@@ -9,6 +9,7 @@ import (
 // ParsePingWindowLine accepts only RouterOS ICMP rows for the validated target.
 // Summary lines are generated from these rows, not trusted as arbitrary text.
 func ParsePingWindowLine(line, address string) (equipment.PDPingProbe, bool) {
+	line = strings.TrimSpace(line)
 	fields := strings.Fields(line)
 	if len(fields) < 2 || fields[1] != address {
 		return equipment.PDPingProbe{}, false

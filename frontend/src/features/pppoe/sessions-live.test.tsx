@@ -153,3 +153,21 @@ it('keeps the live sampler mounted across new 60s observations, preserves rates,
   );
   expect(screen.getByText(/Abrindo…/)).toBeVisible();
 });
+
+it('shows instantaneous rate without range in the rate column', () => {
+  render(
+    <PPPoESessionsTable
+      rows={[
+        {
+          ...row(0),
+          download: { min: 4_260_000, max: 7_120_000 },
+          upload: { min: 1_000_000, max: 2_000_000 },
+        },
+      ]}
+      onDetail={() => {}}
+    />,
+  );
+  expect(screen.getByText('5,69 Mbps')).toBeVisible();
+  expect(screen.getByText('1,5 Mbps')).toBeVisible();
+  expect(screen.queryByText(/4,26–7,12/)).toBeNull();
+});

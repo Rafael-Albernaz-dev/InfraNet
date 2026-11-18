@@ -5,6 +5,9 @@ import (
 	"infradesktop/internal/adapters/routerssh/pppoeparse"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/pppoe"
+	"log"
+	"net"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -40,6 +43,9 @@ func (a Adapter) readPingWindow(ctx context.Context, req equipment.PPReadRequest
 	if code == equipment.OK {
 		code = measured
 	}
+	if code == equipment.OK && len(window.Rows) == 0 {
+		code = equipment.Partial
+	}
 	return result, code
 }
 func checkPingWindowContext(connection *ppConnection, target *equipment.PPPingTarget) equipment.Code {
@@ -62,25 +68,118 @@ func publishPingWindowLine(req equipment.PPReadRequest, window *pppoe.PingWindow
 		return equipment.RadioCodeDeadlineExceeded
 	}
 	clean := strings.TrimSpace(line)
-	switch clean {
-	case "E\tcontext":
-		return "PING_CONTEXT_UNAVAILABLE"
-	case "E\tsession":
-		return "PING_SESSION_CHANGED"
+	if strings.HasPrefix(clean, "E\t") {
+		return logPingRefusal(req.Device, strings.TrimPrefix(clean, "E\t"))
 	}
-	if strings.HasPrefix(clean, "SEQ ") || strings.HasPrefix(clean, "sent=") {
+	if isPingWindowMetaLine(clean) {
 		return equipment.OK
 	}
-	probe, ok := pppoeparse.ParsePingWindowLine(line, req.Target.Ping.Row.Address)
+	probe, ok := pppoeparse.ParsePingWindowLine(clean, req.Target.Ping.Row.Address)
 	if !ok {
-		return equipment.Partial
+		log.Printf("routerssh ping event=line_skipped device=%s fields=%d shape=%s",
+			registryDeviceKey(req.Device), len(strings.Fields(clean)), sanitizePingLineShape(clean, req.Target.Ping.Row))
+		return equipment.OK
 	}
-	if code := window.Add(line, probe); code != equipment.OK {
+	if code := window.Add(clean, probe); code != equipment.OK {
 		return code
 	}
 	result, code := ppMeasureRead(window.Result(time.Now()))
 	if code != equipment.OK {
 		return code
 	}
+	if req.Publish == nil {
+		return equipment.OK
+	}
 	return req.Publish(result)
+}
+
+var pingShapeIPv4 = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)
+
+func sanitizePingLineShape(line string, row equipment.PPRow) string {
+	s := pingShapeIPv4.ReplaceAllStringFunc(line, func(match string) string {
+		if net.ParseIP(match) != nil {
+			return "A.B.C.D"
+		}
+		return match
+	})
+	if row.Address != "" {
+		s = strings.ReplaceAll(s, row.Address, "A.B.C.D")
+	}
+	s = maskPingShapeSecret(s, row.Login, "<login>")
+	s = maskPingShapeSecret(s, row.Client, "<client>")
+	var b strings.Builder
+	b.Grow(min(len(s), 80))
+	count := 0
+	for _, r := range s {
+		if count >= 80 {
+			break
+		}
+		switch {
+		case r >= '0' && r <= '9':
+			b.WriteByte('9')
+		case r < ' ' || r >= 0x7f:
+			b.WriteByte('_')
+		default:
+			b.WriteRune(r)
+		}
+		count++
+	}
+	return b.String()
+}
+
+func maskPingShapeSecret(line, secret, placeholder string) string {
+	if secret == "" || allASCIIPingDigits(secret) {
+		return line
+	}
+	if len(secret) == 1 && line != secret {
+		return line
+	}
+	return strings.ReplaceAll(line, secret, placeholder)
+}
+
+func allASCIIPingDigits(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return s != ""
+}
+
+func isPingWindowMetaLine(clean string) bool {
+	for _, prefix := range []string{"SEQ ", "sent=", "received=", "packet-loss=", "min-rtt=", "avg-rtt=", "max-rtt="} {
+		if strings.HasPrefix(clean, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func logPingRefusal(d equipment.Device, reason string) equipment.Code {
+	safeReason := sanitizePingReason(reason)
+	log.Printf("routerssh ping event=refused device=%s reason=%s", registryDeviceKey(d), safeReason)
+	switch reason {
+	case "context":
+		return "PING_CONTEXT_UNAVAILABLE"
+	case "session":
+		return "PING_SESSION_CHANGED"
+	default:
+		return equipment.Partial
+	}
+}
+
+func sanitizePingReason(reason string) string {
+	var b strings.Builder
+	for i := 0; i < len(reason) && b.Len() < 32; i++ {
+		c := reason[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-' {
+			b.WriteByte(c)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	if b.Len() == 0 {
+		return "unknown"
+	}
+	return b.String()
 }

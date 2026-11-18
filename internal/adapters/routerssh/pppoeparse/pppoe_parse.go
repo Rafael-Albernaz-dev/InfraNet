@@ -230,7 +230,7 @@ func (st *pppoeParseState) parseCompleteFooter(f []string) (bool, string) {
 }
 
 func (st *pppoeParseState) parseRow(raw string, f []string) (bool, string) {
-	if len(f) != 7 || f[0] != "R" ||
+	if (len(f) != 7 && len(f) != 8) || f[0] != "R" ||
 		len(st.obs.Rows) >= equipment.PPMaxRows || st.obs.Quality.Eligible > equipment.PPMaxRows {
 		return true, "rows"
 	}
@@ -244,6 +244,9 @@ func (st *pppoeParseState) parseRow(raw string, f []string) (bool, string) {
 		Address:   f[4],
 		Caller:    f[5],
 		Uptime:    ParsePPDuration(f[6]),
+	}
+	if len(f) == 8 {
+		r.Encoding = f[7]
 	}
 	if r.RemoteID == "" || st.seen[r.RemoteID] {
 		return true, "churn"
@@ -269,7 +272,7 @@ func (st *pppoeParseState) parseRow(raw string, f []string) (bool, string) {
 }
 
 func unescapePPRowFields(f []string) string {
-	limits := []int{32, 64, 256, 45, 128, 64}
+	limits := []int{32, 64, 256, 45, 128, 64, 128}
 	for i := 1; i < len(f); i++ {
 		v, ok := routeros.Unescape(f[i])
 		if !ok {

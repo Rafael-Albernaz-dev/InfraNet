@@ -191,7 +191,7 @@ func populateRadioAPMonitor(
 	if !addRadioMetric(&iface.Metrics, fields, radioMetricSpec{"noise-floor", "noise", "dBm", "receive", 1}) {
 		ignored = append(ignored, IgnoredMonitorMetric{Interface: iface.Name, Field: "noise-floor"})
 	}
-	if !addRadioMetric(&iface.Metrics, fields, radioMetricSpec{"overall-tx-ccq", "ccq", "%", "AP → CPE", 1}) {
+	if !addRadioMetricWithMax(&iface.Metrics, fields, radioMetricSpec{"overall-tx-ccq", "ccq", "%", "AP → CPE", 1}, 200) {
 		ignored = append(ignored, IgnoredMonitorMetric{Interface: iface.Name, Field: "overall-tx-ccq"})
 	}
 	return ignored, ""
@@ -270,7 +270,11 @@ func addRadioAPClientMetrics(metrics *[]equipment.RadioMetric, fields map[string
 		if !exists || raw == "" {
 			continue
 		}
-		metric, valid := radioMetric(raw, field.n, field.u, field.d, 1)
+		maxPct := 100.0
+		if field.k == "tx-ccq" || field.k == "rx-ccq" {
+			maxPct = 200.0
+		}
+		metric, valid := radioMetricWithMax(raw, field.n, field.u, field.d, 1, maxPct)
 		if valid {
 			*metrics = append(*metrics, metric)
 			continue

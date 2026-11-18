@@ -10,6 +10,7 @@ import {
 } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PPPMenu } from './ppp-menu';
+import { RadioCodes } from '../equipment/radio-contract';
 import {
   SessionRoute,
   type SessionRouteTarget,
@@ -259,4 +260,57 @@ it('returns from a session to the same PPP search filters and page', async () =>
   expect(
     within(region as HTMLElement).getByText('Página 2 de 2'),
   ).toBeInTheDocument();
+});
+
+it('shows Portuguese per-concentrator error and keeps Atualizar enabled while reading', async () => {
+  let resolveSecond: ((r: PPResult) => void) | undefined;
+  let starts = 0;
+  vi.mocked(pppoeReadAPI.start).mockImplementation(async (_p, _a, id) => {
+    starts++;
+    return {
+      code: 'OK',
+      profile_id: 'p',
+      activation_id: 'a',
+      data: {
+        total: 0,
+        job: { id: 'job-' + id, state: 'RUNNING', code: 'OK' },
+      },
+    };
+  });
+  vi.mocked(pppoeReadAPI.status).mockImplementation(async (_p, _a, job) => {
+    if (job === 'job-d1') {
+      return {
+        code: 'OK',
+        profile_id: 'p',
+        activation_id: 'a',
+        data: {
+          total: 0,
+          job: {
+            id: job,
+            state: 'FAILED',
+            code: RadioCodes.REMOTE_AUTH_FAILED,
+          },
+        },
+      };
+    }
+    return new Promise<PPResult>((resolve) => {
+      resolveSecond = resolve;
+    });
+  });
+
+  render(<Harness available />);
+  const refreshBtn = screen.getByRole('button', { name: 'Atualizar' });
+  expect(refreshBtn).not.toBeDisabled();
+  await waitFor(() => expect(starts).toBe(2));
+  const alert = await screen.findByRole('alert');
+  expect(alert).toHaveTextContent('Senha recusada pelo CCR 1');
+  expect(alert).not.toHaveTextContent(RadioCodes.REMOTE_AUTH_FAILED);
+  expect(refreshBtn).not.toBeDisabled();
+
+  resolveSecond?.({
+    code: 'OK',
+    profile_id: 'p',
+    activation_id: 'a',
+    data: { total: 0, job: { id: 'job-d2', state: 'SUCCEEDED', code: 'OK' } },
+  });
 });

@@ -20,7 +20,11 @@ func addRadioAPTickMetrics(metrics *[]equipment.RadioMetric, fields map[string]s
 		if !exists {
 			continue
 		}
-		metric, valid := radioMetric(raw, field.n, field.u, field.d, 1)
+		maxPct := 100.0
+		if field.k == "tx-ccq" || field.k == "rx-ccq" {
+			maxPct = 200.0
+		}
+		metric, valid := radioMetricWithMax(raw, field.n, field.u, field.d, 1, maxPct)
 		if valid {
 			*metrics = append(*metrics, metric)
 		} else if first == nil {

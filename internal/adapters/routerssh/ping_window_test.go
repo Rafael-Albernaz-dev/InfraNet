@@ -1,6 +1,7 @@
 package routerssh_test
 
 import (
+	"bytes"
 	"context"
 	"infradesktop/internal/adapters/routerssh"
 	"infradesktop/internal/adapters/routerssh/pppoeparse"
@@ -8,8 +9,10 @@ import (
 	"infradesktop/internal/modules/pppoe"
 	"infradesktop/internal/testsupport/sshfixture"
 	"io"
+	"log"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -117,5 +120,157 @@ func TestPingWindowRefusesUnsafeContextBeforeStartingPing(t *testing.T) {
 		if code != "PING_CONTEXT_UNAVAILABLE" || peer.Commands.Load() != 1 {
 			t.Fatal(code, peer.Commands.Load())
 		}
+	}
+}
+
+func TestPingWindowReconnectedLoginLogsReasonAndReturnsSessionChanged(t *testing.T) {
+	var buf bytes.Buffer
+	var mu sync.Mutex
+	prev := log.Writer()
+	log.SetOutput(&syncPingTestLogWriter{mu: &mu, buf: &buf})
+	defer log.SetOutput(prev)
+
+	peer, err := sshfixture.Start(sshfixture.Config{
+		Command: func(command string) (string, bool) {
+			if command == pppoeparse.PDPingContextV7 {
+				return "C\tv7\t0\t0\t0\n", true
+			}
+			return "", false
+		},
+		Stream: func(command string, ch io.ReadWriteCloser) bool {
+			if !strings.Contains(command, `count-only where name="reader" and address=198.51.100.1`) {
+				return false
+			}
+			_, _ = io.WriteString(ch, "E\tsession\n")
+			return true
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+
+	_, code := (routerssh.Adapter{}).ReadPP(context.Background(), equipment.PPReadRequest{
+		Device: equipment.Device{ID: "dev-ping", Address: "127.0.0.1", Port: peer.Port(), Fingerprint: peer.Fingerprint()},
+		User:   "reader", Secret: sshfixture.Password, Scope: equipment.PingWindowScope,
+		Target: &equipment.PPReadTarget{Ping: pingTarget("v7")}, Check: func() equipment.Code { return equipment.OK },
+	})
+	if code != "PING_SESSION_CHANGED" {
+		t.Fatalf("expected PING_SESSION_CHANGED when login moved to another IP, got %s", code)
+	}
+	mu.Lock()
+	logged := buf.String()
+	mu.Unlock()
+	if !strings.Contains(logged, "routerssh ping event=refused device=dev-ping reason=session") {
+		t.Fatalf("missing journal refusal reason in %q", logged)
+	}
+}
+
+type syncPingTestLogWriter struct {
+	mu  *sync.Mutex
+	buf *bytes.Buffer
+}
+
+func (w *syncPingTestLogWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.buf.Write(p)
+}
+
+func TestPingWindowSkipsUnknownLinesWithSanitizedShapeAndPublishesReplies(t *testing.T) {
+	var buf bytes.Buffer
+	var mu sync.Mutex
+	prev := log.Writer()
+	log.SetOutput(&syncPingTestLogWriter{mu: &mu, buf: &buf})
+	defer log.SetOutput(prev)
+
+	longUnknown := "banner user=reader host=198.51.100.1 seq=12345 " + strings.Repeat("x", 80)
+	peer, err := sshfixture.Start(sshfixture.Config{
+		Command: func(command string) (string, bool) {
+			if command == pppoeparse.PDPingContextV7 {
+				return "C\tv7\t0\t0\t0\n", true
+			}
+			if strings.Contains(command, "/ping address=198.51.100.1") {
+				return "SEQ HOST SIZE TTL TIME STATUS\nColumns:\n0 198.51.100.1 56 64 3ms\n" +
+					longUnknown + "\n1 198.51.100.1 56 64 5ms\n", true
+			}
+			return "", false
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+
+	var latest *equipment.PPReadResult
+	res, code := (routerssh.Adapter{}).ReadPP(context.Background(), equipment.PPReadRequest{
+		Device: equipment.Device{ID: "dev-ping", Address: "127.0.0.1", Port: peer.Port(), Fingerprint: peer.Fingerprint()},
+		User:   "reader", Secret: sshfixture.Password, Scope: equipment.PingWindowScope,
+		Target: &equipment.PPReadTarget{Ping: pingTarget("v7")}, Check: func() equipment.Code { return equipment.OK },
+		Publish: func(result *equipment.PPReadResult) equipment.Code {
+			latest = result
+			return equipment.OK
+		},
+	})
+	if code != equipment.OK || res == nil || len(res.Rows) != 2 || latest == nil || len(latest.Rows) != 2 {
+		t.Fatalf("expected 2 published replies despite skipped lines, got code=%s res=%+v", code, res)
+	}
+	mu.Lock()
+	logged := buf.String()
+	mu.Unlock()
+	assertPingSkippedLog(t, logged)
+}
+
+func assertPingSkippedLog(t *testing.T, logged string) {
+	t.Helper()
+	if !strings.Contains(logged, "routerssh ping event=line_skipped device=dev-ping fields=1 shape=Columns:") {
+		t.Fatalf("missing 1-field skipped log in %q", logged)
+	}
+	if !strings.Contains(logged, "shape=banner user=<login> host=A.B.C.D seq=99999 ") {
+		t.Fatalf("missing sanitized shape in %q", logged)
+	}
+	if strings.Contains(logged, "reader") || strings.Contains(logged, "198.51.100.1") || strings.Contains(logged, "12345") {
+		t.Fatalf("sensitive login/IP/digits leaked in %q", logged)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(logged), "\n") {
+		if idx := strings.Index(line, "shape="); idx >= 0 {
+			shape := line[idx+len("shape="):]
+			if len([]rune(shape)) > 80 {
+				t.Fatalf("shape exceeded 80 chars (%d): %q", len([]rune(shape)), shape)
+			}
+		}
+	}
+}
+
+func TestPingWindowEndsPartialWhenOnlyUnknownLinesArrive(t *testing.T) {
+	var buf bytes.Buffer
+	var mu sync.Mutex
+	prev := log.Writer()
+	log.SetOutput(&syncPingTestLogWriter{mu: &mu, buf: &buf})
+	defer log.SetOutput(prev)
+
+	peer, err := sshfixture.Start(sshfixture.Config{
+		Command: func(command string) (string, bool) {
+			if command == pppoeparse.PDPingContextV7 {
+				return "C\tv7\t0\t0\t0\n", true
+			}
+			if strings.Contains(command, "/ping address=198.51.100.1") {
+				return "Columns:\nunknown_line_1\n", true
+			}
+			return "", false
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer peer.Close()
+
+	res, code := (routerssh.Adapter{}).ReadPP(context.Background(), equipment.PPReadRequest{
+		Device: equipment.Device{ID: "dev-ping", Address: "127.0.0.1", Port: peer.Port(), Fingerprint: peer.Fingerprint()},
+		User:   "reader", Secret: sshfixture.Password, Scope: equipment.PingWindowScope,
+		Target: &equipment.PPReadTarget{Ping: pingTarget("v7")}, Check: func() equipment.Code { return equipment.OK },
+	})
+	if code != equipment.Partial || res == nil || len(res.Rows) != 0 {
+		t.Fatalf("expected Partial with 0 rows when only unknown lines arrive, got code=%s res=%+v", code, res)
 	}
 }

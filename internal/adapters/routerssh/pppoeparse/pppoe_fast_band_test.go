@@ -32,8 +32,12 @@ func TestFastBandCommandBuildsSinglePassWithoutMonitor(t *testing.T) {
 	if cmd200, ok := BuildPPFastBandCommand(large); !ok || strings.Contains(cmd200, `name="<pppoe-`) {
 		t.Fatalf("expected 200-row command to avoid huge filter: ok=%v", ok)
 	}
-	if _, ok := BuildPPFastBandCommand(append(large, equipment.PPRow{Login: "overflow"})); ok {
-		t.Fatal("201 rows bypassed PPPageTrafficRows limit")
+	var over []equipment.PPRow
+	for i := 0; i <= equipment.PPPageTrafficRows; i++ {
+		over = append(over, equipment.PPRow{Login: fmt.Sprintf("user-%04d", i)})
+	}
+	if _, ok := BuildPPFastBandCommand(over); ok {
+		t.Fatal("rows bypassed PPPageTrafficRows limit")
 	}
 }
 

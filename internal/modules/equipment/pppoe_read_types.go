@@ -2,7 +2,6 @@ package equipment
 
 import (
 	"context"
-	"math"
 	"net/netip"
 	"strconv"
 	"strings"
@@ -294,35 +293,4 @@ func intervalAdvance(a, b, elapsed PPInterval) bool {
 		return false
 	}
 	return b.Min > elapsed.Max && b.Min-a.Max <= elapsed.Max && b.Max-a.Min >= elapsed.Min
-}
-
-func PPPingBounds(
-	target *PPPingTarget, elapsed time.Duration,
-) (router, session, age PPInterval, ok bool) {
-	if target == nil || target.Row.State == "OFFLINE" || elapsed < 0 {
-		return
-	}
-	age = target.Age
-	advance := elapsed.Nanoseconds()
-	if !age.Known || age.Min < 0 || age.Max < age.Min ||
-		age.Max > math.MaxInt64-advance-int64(QueryBudget) {
-		return
-	}
-	age.Min += advance
-	age.Max += advance + int64(QueryBudget)
-	var valid bool
-	router, valid = advancePingInterval(target.Observation.Provenance.RouterUptime, age)
-	if !valid {
-		return
-	}
-	session, ok = advancePingInterval(target.Row.Uptime, age)
-	return
-}
-
-func advancePingInterval(old, age PPInterval) (PPInterval, bool) {
-	if !old.Known || old.Min < 0 || old.Max < old.Min ||
-		old.Max > math.MaxInt64-age.Max-int64(time.Second) {
-		return PPInterval{}, false
-	}
-	return PPInterval{Known: true, Min: old.Min + age.Min, Max: old.Max + age.Max}, true
 }

@@ -162,7 +162,11 @@ func (a Adapter) runBandSampledRead(
 	defer connection.close()
 	log.Printf("routerssh meter event=stage device=%s scope=%s stage=open_conn elapsed_ms=%d",
 		deviceID, scope, time.Since(origin).Milliseconds())
-	command, ok := pppoeparse.BuildPPFastBandCommand(target.Rows)
+	commandRows := target.Rows
+	if scope == ppScopeLive {
+		commandRows = nil
+	}
+	command, ok := pppoeparse.BuildPPFastBandCommand(commandRows)
 	if !ok {
 		return nil, equipment.Invalid
 	}
@@ -206,6 +210,9 @@ func (s *ppBandSampler) sample() ([]equipment.PPTunnel, equipment.Code) {
 	for i := range rows {
 		rows[i].Sample = window
 	}
+	if s.registry != nil && len(rows) > 0 {
+		s.registry.recordLiveCounters(s.deviceID, version, s.origin, rows)
+	}
 	if s.scope == "top" {
 		return rows, equipment.OK
 	}
@@ -221,24 +228,12 @@ func (s *ppBandSampler) sample() ([]equipment.PPTunnel, equipment.Code) {
 func (s *ppBandSampler) loop(
 	ctx context.Context, publish func(*equipment.PPReadResult) equipment.Code,
 ) (*equipment.PPReadResult, equipment.Code) {
-	var result *equipment.PPReadResult
-	publishedFirst, refinedLogged, stagesLogged := false, false, false
-	if s.scope == ppScopeLive {
-		if seed, ok := s.buildSeedResult(); ok {
-			s.logStage("seed")
-			s.recordFirstSample("seed")
-			if c := publish(seed); c != equipment.OK {
-				return nil, c
-			}
-			result, publishedFirst = seed, true
-		}
-	}
-	first, c := s.readSample()
+	accumulators := make([]pppoe.PPTrafficAccumulator, len(s.target.Rows))
+	first, result, publishedFirst, refinedLogged, c := s.prepareInitialSample(accumulators, publish)
 	if c != equipment.OK {
 		return nil, c
 	}
-	s.logStage("sample_1")
-	accumulators := make([]pppoe.PPTrafficAccumulator, len(s.target.Rows))
+	stagesLogged := false
 	for {
 		wait := s.nextSampleWait(publishedFirst)
 		if done, res, code := s.checkStreamDeadline(ctx, wait, result); done {
@@ -273,12 +268,46 @@ func (s *ppBandSampler) loop(
 	}
 }
 
+func (s *ppBandSampler) prepareInitialSample(
+	accumulators []pppoe.PPTrafficAccumulator, publish func(*equipment.PPReadResult) equipment.Code,
+) ([]equipment.PPTunnel, *equipment.PPReadResult, bool, bool, equipment.Code) {
+	var result *equipment.PPReadResult
+	publishedFirst, refinedLogged := false, false
+	if s.scope == ppScopeLive {
+		if seed, ok := s.buildSeedResult(); ok {
+			s.logStage("seed")
+			s.recordFirstSample("seed")
+			if c := publish(seed); c != equipment.OK {
+				return nil, nil, false, false, c
+			}
+			result, publishedFirst = seed, true
+		}
+	}
+	cached := s.cachedCounterSnapshot()
+	first, c := s.readSample()
+	if c != equipment.OK {
+		return nil, nil, false, false, c
+	}
+	s.logStage("sample_1")
+	if s.scope == ppScopeLive && cached != nil {
+		initial, ok, pubCode := s.publishFromCached(cached, first, accumulators, publish)
+		if pubCode != equipment.OK {
+			return nil, nil, false, false, pubCode
+		}
+		if ok {
+			result = initial
+			publishedFirst, refinedLogged = s.logSampleProgress(publishedFirst, refinedLogged)
+		}
+	}
+	return first, result, publishedFirst, refinedLogged, equipment.OK
+}
+
 func (s *ppBandSampler) nextSampleWait(publishedFirst bool) time.Duration {
 	if s.scope != ppScopeLive && s.scope != "traffic" {
 		return time.Second
 	}
 	if !publishedFirst {
-		return 900 * time.Millisecond
+		return 300 * time.Millisecond
 	}
 	return 2 * time.Second
 }

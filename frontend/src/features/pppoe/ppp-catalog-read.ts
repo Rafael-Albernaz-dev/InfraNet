@@ -2,12 +2,41 @@ import { equipmentAPI, type Device } from '../equipment/equipment-api';
 import { pppoeReadAPI } from '../../platform/wails/presentation';
 import { shouldRefreshOnOpen } from '../equipment/use-refresh-on-open';
 import { id } from '../equipment/equipment-reading-format';
+import { ppReadMessage } from './pppoe-context-actions';
 export type CatalogReadInput = {
   profile: string;
   activation: string;
   devices: Device[];
   available: boolean;
 };
+
+const CATALOG_ERRORS: Record<string, (name: string) => string> = {
+  REMOTE_AUTH_FAILED: (name) => `Senha recusada pelo ${name}`,
+  REMOTE_PERMISSION_DENIED: (name) => `Permissão recusada pelo ${name}`,
+  CONNECT_FAILED: (name) => `Não foi possível alcançar ${name}`,
+  SSH_NEGOTIATION_FAILED: (name) => `Falha na negociação SSH com ${name}`,
+  SSH_CONNECTION_LOST: (name) => `Conexão SSH perdida com ${name}`,
+  DEADLINE_EXCEEDED: (name) => `Tempo esgotado ao ler ${name}`,
+  TRUST_CHANGED: (name) => `Chave SSH mudou em ${name}`,
+  TRUST_REQUIRED: (name) => `Chave SSH não confirmada em ${name}`,
+  VAULT_UNAVAILABLE: (name) => `Cofre indisponível ao ler ${name}`,
+  BUSY: (name) => `Leitura ocupada em ${name}`,
+  PARTIAL: (name) => `Resposta incompleta de ${name}`,
+  COLLECTOR_DEFECT: (name) => `Falha do coletor em ${name}`,
+  PERSISTENCE_FAILED: (name) => `Falha ao salvar leitura de ${name}`,
+  CANCELLED: (name) => `Leitura cancelada em ${name}`,
+};
+
+export function catalogFailureMessage(
+  deviceName: string,
+  code: string,
+): string {
+  const formatter = CATALOG_ERRORS[code];
+  if (formatter) return formatter(deviceName);
+  if (code === 'Leitura interrompida')
+    return `Leitura interrompida em ${deviceName}`;
+  return `${deviceName}: ${ppReadMessage(code)}`;
+}
 export async function catalogDevice(
   p: CatalogReadInput,
   listed: Device,
@@ -91,7 +120,7 @@ export async function readCatalogDevices(
   dates: Record<string, string>,
   manual: boolean,
   alive: () => boolean,
-  publish: () => void,
+  callbacks: { publish: () => void; onFailure?: (message: string) => void },
 ) {
   const failures: string[] = [];
   for (const listed of p.devices.filter((d) => d.role === 'concentrator')) {
@@ -100,13 +129,11 @@ export async function readCatalogDevices(
       const device = await catalogDevice(p, listed, dates[listed.id], manual);
       if (!device || !alive()) continue;
       await readCatalog(p, device, alive);
-      if (alive()) publish();
+      if (alive()) callbacks.publish();
     } catch (reason) {
-      failures.push(
-        listed.name +
-          ': ' +
-          (reason instanceof Error ? reason.message : 'Falhou'),
-      );
+      const code = reason instanceof Error ? reason.message : '';
+      failures.push(catalogFailureMessage(listed.name, code));
+      if (alive()) callbacks.onFailure?.(failures.join('; '));
     }
   }
   return failures.join('; ');

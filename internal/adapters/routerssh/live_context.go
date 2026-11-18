@@ -27,7 +27,7 @@ func (s *liveSession) readSessionContext(ctx context.Context, o *equipment.PPObs
 	age := equipment.PPInterval{Known: true, Max: time.Since(started).Nanoseconds()}
 	if code == equipment.OK && version == o.Provenance.Version && up.Known &&
 		up.Min > age.Max && up.Max >= o.Provenance.RouterUptime.Min {
-		equipment.AssociatePPTunnels(o.Rows, tunnels, age)
+		applyTunnelContextAndMTU(o.Rows, tunnels, age)
 	}
 }
 

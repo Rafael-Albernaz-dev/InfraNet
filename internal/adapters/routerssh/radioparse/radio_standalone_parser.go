@@ -165,7 +165,11 @@ func addRadioStationPeerMetrics(metrics *[]equipment.RadioMetric, peer map[strin
 		{"tx-ccq", "ccq_tx", "%", "CPE → AP"}, {"rx-ccq", "ccq_rx", "%", "AP → CPE"},
 		{"tx-rate", "rate_tx", "Mbps", "CPE → AP"}, {"rx-rate", "rate_rx", "Mbps", "AP → CPE"},
 	} {
-		if !addRadioMetric(metrics, peer, radioMetricSpec{field.k, field.n, field.u, field.d, 1}) {
+		maxPct := 100.0
+		if field.k == "tx-ccq" || field.k == "rx-ccq" {
+			maxPct = 200.0
+		}
+		if !addRadioMetricWithMax(metrics, peer, radioMetricSpec{field.k, field.n, field.u, field.d, 1}, maxPct) {
 			return false
 		}
 	}

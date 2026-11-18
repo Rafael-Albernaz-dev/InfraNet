@@ -1,4 +1,5 @@
-import { formatRate, formatDate } from '../equipment/network-format';
+import { formatDate } from '../equipment/network-format';
+import { formatInstantRate } from './live-rate-cache';
 import type { PPReadRow } from '../../platform/wails/presentation';
 import { formatPPUptime } from '../equipment/pppoe-format';
 import type { PPPoESessionDetailProps } from './pppoe-session-props';
@@ -25,8 +26,8 @@ export function SessionHeader(
           ) : (
             <span className="st-on">
               {' '}
-              · Ao vivo ↓ {formatRate(p.sample?.download)} ↑{' '}
-              {formatRate(p.sample?.upload)}
+              · Ao vivo ↓ {formatInstantRate(p.sample?.download)} ↑{' '}
+              {formatInstantRate(p.sample?.upload)}
             </span>
           )}
         </div>

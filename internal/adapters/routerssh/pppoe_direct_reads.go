@@ -114,7 +114,7 @@ func (a Adapter) readPPLog(ctx context.Context,
 }
 
 func collectPDPing(
-	ctx context.Context, connection *ppConnection, target *equipment.PPPingTarget, check func() equipment.Code,
+	ctx context.Context, d equipment.Device, connection *ppConnection, target *equipment.PPPingTarget, check func() equipment.Code,
 ) (*equipment.PDDiagnostic, equipment.Code) {
 	command, ok := pppoeparse.BuildPDPingCommand(target)
 	if !ok {
@@ -145,11 +145,9 @@ func collectPDPing(
 	if c != equipment.OK {
 		return nil, c
 	}
-	if strings.HasSuffix(strings.TrimSpace(text), "E\tcontext") {
-		return nil, "PING_CONTEXT_UNAVAILABLE"
-	}
-	if strings.HasSuffix(strings.TrimSpace(text), "E\tsession") {
-		return nil, "PING_SESSION_CHANGED"
+	trimmed := strings.TrimSpace(text)
+	if idx := strings.LastIndex(trimmed, "E\t"); idx >= 0 && (idx == 0 || trimmed[idx-1] == '\n') {
+		return nil, logPingRefusal(d, strings.TrimPrefix(trimmed[idx:], "E\t"))
 	}
 	result, c := pppoeparse.ParsePDPing(text, 3, target.Row.Address)
 	if c != equipment.OK {

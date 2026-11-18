@@ -37,7 +37,7 @@ func PingTranscript(address string) string {
 
 var fixturePingSuffix = regexp.MustCompile(`(/ping|/tool ping) address=(198\.51\.[0-9]+\.[0-9]+) count=3 int` +
 	`erval=200ms size=64 ttl=64 (vrf|routing-table)=main\}\} on-error` +
-	`=\{:put "E\\tsession"\}\}$`)
+	`=\{:put "E\\tsession"\}$`)
 
 func (s *Server) diagnosticOutput(command string) (string, bool) {
 	family, version := diagnosticFixtureVersion(s.config.Family)
@@ -134,11 +134,9 @@ func (s *Server) activeDiagnosticOutput(version string) (string, bool) {
 func (s *Server) pingDiagnosticOutput(command, family string) (string, bool) {
 	if match := fixturePingSuffix.FindStringSubmatch(command); match != nil &&
 		strings.HasPrefix(command,
-			":if (") &&
+			":do {:if ([/ppp active print count-only where name=") &&
 		strings.Contains(command,
-			`:put "E\tsession"`) &&
-		strings.Contains(command,
-			`:put "E\tcontext"`) {
+			`:put "E\tsession"`) {
 		expected, pingCommand := "vrf", "/tool ping"
 		if family == "v6" {
 			expected = "routing-table"

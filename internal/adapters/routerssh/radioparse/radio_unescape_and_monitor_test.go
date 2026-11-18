@@ -53,7 +53,7 @@ func TestOptionalMonitorMetricsIgnoredPerInterface(t *testing.T) {
 	cases := []ignoredMonitorCase{
 		{"invalid_power_on_wlan1", "6Mbps:27(27/30)", "6Mbps:99(27/30)", "current-tx-powers", "", "noise", false},
 		{"invalid_noise_on_wlan1", "noise-floor: -107dBm", "noise-floor: -999dBm", "noise-floor", "noise", "ccq", true},
-		{"invalid_ccq_on_wlan1", "overall-tx-ccq: 100%", "overall-tx-ccq: 150%", "overall-tx-ccq", "ccq", "noise", true},
+		{"invalid_ccq_on_wlan1", "overall-tx-ccq: 100%", "overall-tx-ccq: 250%", "overall-tx-ccq", "ccq", "noise", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -80,7 +80,7 @@ func TestClientMetricsIgnoredOnlyForAffectedClient(t *testing.T) {
 	for _, tc := range []ignoredClientCase{
 		{"negative_snr", "signal-to-noise=41dB", "signal-to-noise=-3dB", "signal-to-noise", "-9dB", "snr", "signal"},
 		{"out_of_format", "signal-strength=-66dBm@6Mbps", `signal-strength="N/A"`, "signal-strength", "N/A", "signal", "snr"},
-		{"out_of_range_ccq", "tx-ccq=100%", "tx-ccq=150%", "tx-ccq", "999%", "ccq_tx", "signal"},
+		{"out_of_range_ccq", "tx-ccq=100%", "tx-ccq=250%", "tx-ccq", "999%", "ccq_tx", "signal"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mutated := strings.Replace(base, tc.oldText, tc.newText, 1)

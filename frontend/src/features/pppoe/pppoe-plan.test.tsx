@@ -111,3 +111,41 @@ it('shows the loading spinner and skeleton blocks while waiting for the first se
     screen.queryByRole('heading', { name: 'synthetic' }),
   ).not.toBeInTheDocument();
 });
+it('shows missing applied speed without inventing the plan when queue has no rate-limit, and shows router fields', () => {
+  render(
+    <SessionAuthContent
+      selected={{
+        ...row,
+        mtu: 1492,
+        encoding: 'MPPE128 stateless',
+        context: {
+          ...context,
+          service: 'PPPoE-Fibra',
+          interface: 'vlan100',
+          vlan: 100,
+          upload_limit: undefined,
+          download_limit: undefined,
+        },
+      }}
+      current={{
+        observation_id: 'o',
+        count: 1,
+        provenance: { ended_at: '' },
+        quality: { status: 'complete' },
+      }}
+      profile="p"
+      activation="a"
+      device={{ id: 'd' } as Device}
+    />,
+  );
+  const speedLabel = screen
+    .getAllByText('Velocidade aplicada agora')
+    .find((el) => !el.closest('details'))!;
+  expect(speedLabel.nextElementSibling).toHaveTextContent(
+    'Não informado nesta leitura',
+  );
+  expect(screen.getByText('1492')).toBeVisible();
+  expect(screen.getByText(/MPPE128 stateless/)).toBeVisible();
+  expect(screen.getByText('100 / PPPoE-Fibra / vlan100')).toBeVisible();
+  expect(screen.getByText('02:00:00:00:00:01')).toBeVisible();
+});

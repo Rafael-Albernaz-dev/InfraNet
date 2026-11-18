@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
+	"io"
+	"os"
 	"strings"
 	"time"
 )
@@ -200,35 +202,82 @@ func deriveInspectDeviceError(d equipment.Device, recorded InspectDeviceError) (
 	return "", "", ""
 }
 
+var inspectAmbiguousOut io.Writer = os.Stderr
+
+type inspectTargetMatch struct {
+	device equipment.Device
+	cpeOrd int
+}
+
 func resolveInspectTargetDevice(devs []equipment.Device, target string) (equipment.Device, int, bool) {
 	q := strings.TrimSpace(target)
 	if q == "" {
 		return equipment.Device{}, 0, false
 	}
+	lower := strings.ToLower(q)
+	var exact, partial []inspectTargetMatch
 	cpeOrd := 0
 	for _, d := range devs {
 		if d.CPELogin != nil {
 			cpeOrd++
 		}
-		if d.ID == q || d.Address == q || strings.EqualFold(d.Name, q) || strings.EqualFold(d.Identity, q) {
+		if d.ID == q {
 			return d, cpeOrd, true
 		}
-	}
-	var matched equipment.Device
-	var matchedOrd, hits int
-	cpeOrd = 0
-	lower := strings.ToLower(q)
-	for _, d := range devs {
-		if d.CPELogin != nil {
-			cpeOrd++
+		m := inspectTargetMatch{device: d, cpeOrd: cpeOrd}
+		if d.Address == q || strings.EqualFold(d.Name, q) || strings.EqualFold(d.Identity, q) {
+			exact = append(exact, m)
+			continue
 		}
 		if strings.Contains(strings.ToLower(d.Name), lower) || strings.Contains(strings.ToLower(d.Identity), lower) {
-			matched = d
-			matchedOrd = cpeOrd
-			hits++
+			partial = append(partial, m)
 		}
 	}
-	return matched, matchedOrd, hits == 1
+	if len(exact) > 0 {
+		return selectUniqueInspectTarget(q, exact)
+	}
+	return selectUniqueInspectTarget(q, partial)
+}
+
+func selectUniqueInspectTarget(target string, candidates []inspectTargetMatch) (equipment.Device, int, bool) {
+	if len(candidates) == 0 {
+		return equipment.Device{}, 0, false
+	}
+	if len(candidates) == 1 {
+		return candidates[0].device, candidates[0].cpeOrd, true
+	}
+	var active []inspectTargetMatch
+	for _, m := range candidates {
+		if m.device.Active {
+			active = append(active, m)
+		}
+	}
+	if len(active) == 1 {
+		return active[0].device, active[0].cpeOrd, true
+	}
+	ambiguous := active
+	if len(ambiguous) == 0 {
+		ambiguous = candidates
+	}
+	writeAmbiguousInspectTargets(target, ambiguous)
+	return equipment.Device{}, 0, false
+}
+
+func writeAmbiguousInspectTargets(target string, candidates []inspectTargetMatch) {
+	out := inspectAmbiguousOut
+	if out == nil {
+		out = os.Stderr
+	}
+	// ignored: stderr write failure cannot change the INVALID_REQUEST rejection.
+	_, _ = fmt.Fprintf(out, "ambiguous target %q:\n", target)
+	for _, m := range candidates {
+		name := m.device.Name
+		if m.device.CPELogin != nil {
+			name = fmt.Sprintf("cliente%02d", max(1, m.cpeOrd))
+		}
+		// ignored: stderr write failure cannot change the INVALID_REQUEST rejection.
+		_, _ = fmt.Fprintf(out, "  %s\t%s\n", m.device.ID, name)
+	}
 }
 
 func (c *InspectClient) Device(ctx context.Context, target string, raw bool) (*InspectDeviceDetail, foundation.Code) {

@@ -54,6 +54,7 @@ type deviceConnEntry struct {
 	lastError    equipment.Code
 	lastErrorAt  time.Time
 	firstSample  *FirstSampleSnapshot
+	liveCounters *liveCounterSnapshot
 }
 
 type connDialSpec struct {
@@ -99,6 +100,7 @@ func (r *Registry) closeConn(deviceID string, target *managedConn, reason string
 		e.mu.Lock()
 		if e.conn == target {
 			e.conn = nil
+			e.liveCounters = nil
 			if reason != "" && reason != "registry_close" {
 				e.reopenReason = reason
 			}
@@ -251,6 +253,7 @@ func (e *deviceConnEntry) prepareReopenReason() string {
 	ever := e.everOpened
 	if old != nil {
 		e.conn = nil
+		e.liveCounters = nil
 	}
 	e.mu.Unlock()
 	if old != nil {

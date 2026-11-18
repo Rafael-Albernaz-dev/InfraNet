@@ -68,6 +68,7 @@ export type PPRow = {
   linked_ap_name?: string;
   client?: string;
   mtu?: number;
+  encoding?: string;
   download?: PPRate;
   upload?: PPRate;
   linked_device_name?: string;
