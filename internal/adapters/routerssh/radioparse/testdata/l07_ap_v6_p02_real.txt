@@ -1,0 +1,300 @@
+L07-CPU-BEFORE
+                   uptime: 23w6d12h40m16s
+                  version: 6.49.10 (long-term)
+               build-time: Sep/15/2023 05:06:15
+         factory-software: 6.44.6
+              free-memory: 98.6MiB
+             total-memory: 128.0MiB
+                      cpu: MIPS 74Kc V5.0
+                cpu-count: 1
+            cpu-frequency: 720MHz
+                 cpu-load: 5%
+           free-hdd-space: 108.8MiB
+          total-hdd-space: 128.0MiB
+  write-sect-since-reboot: 1240404
+         write-sect-total: 1384417
+               bad-blocks: 0%
+        architecture-name: mipsbe
+               board-name: RB911G-5HPacD
+                 platform: MikroTik
+
+L07-INTERFACES
+Flags: X - disabled, R - running 
+ 0  R name="wlan1" mtu=1500 l2mtu=1600 mac-address=02:00:00:00:20:01 
+      arp=enabled interface-type=Atheros AR9888 mode=ap-bridge 
+      ssid="LAB-P02-SSID" frequency=5650 band=5ghz-a/n 
+      channel-width=20/40mhz-eC secondary-frequency="" scan-list=5200-5500 
+      wireless-protocol=802.11 vlan-mode=no-tag vlan-id=1 wds-mode=dynamic 
+      wds-default-bridge=Br_Lan wds-ignore-ssid=no bridge-mode=enabled 
+      default-authentication=yes default-forwarding=no default-ap-tx-limit=0 
+      default-client-tx-limit=0 hide-ssid=no security-profile=default 
+      compression=no 
+
+L07-MONITORS
+L07-INTERFACE=wlan1
+                 status: running-ap
+                channel: 5650/20-eC/an
+      wireless-protocol: 802.11
+            noise-floor: -107dBm
+         overall-tx-ccq: 94%
+     registered-clients: 16
+  authenticated-clients: 16
+       current-distance: 10
+            wmm-enabled: yes
+    notify-external-fdb: no
+
+L07-CPU-DURING
+cpu-load=5
+L07-CLIENTS
+ 0 interface=wlan1 radio-name="cliente01" mac-address=02:00:00:00:20:02 ap=no 
+   wds=no bridge=no rx-rate="54Mbps-40MHz/1S" tx-rate="90Mbps-40MHz/1S/SGI" 
+   packets=6176193,2608527 bytes=8062165149,579725854 frames=6176193,2608927 
+   frame-bytes=8074522655,564117514 hw-frames=6494213,2615611 
+   hw-frame-bytes=8645842550,671583558 tx-frames-timed-out=0 uptime=1d9h8m56s 
+   last-activity=10ms signal-strength=-79dBm@HT40-3 signal-to-noise=28dB 
+   signal-strength-ch0=-82dBm signal-strength-ch1=-82dBm 
+   strength-at-rates=-75dBm@6Mbps 1d9h8m56s220ms,-74dBm@24Mbps 4s100ms,-
+                  75dBm@HT20-3 1m44s780ms,-77dBm@HT20-4 1s420ms,-79dBm@HT40-3 
+                  90ms,-79dBm@HT40-4 1s960ms 
+   tx-ccq=96% p-throughput=83439 nstreme=no framing-mode=none 
+   routeros-version="2.9.31" 802.1x-port-enabled=yes 
+   authentication-type=wpa2-psk encryption=aes-ccm group-encryption=aes-ccm 
+   management-protection=no compression=no wmm-enabled=yes 
+   tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+ 1 interface=wlan1 radio-name="cliente02" mac-address=02:00:00:00:20:03 ap=no 
+   wds=no bridge=no rx-rate="90Mbps-40MHz/1S/SGI" 
+   tx-rate="90Mbps-40MHz/1S/SGI" packets=759652,218945 
+   bytes=864585448,43286150 frames=759652,219345 
+   frame-bytes=866109878,42015302 hw-frames=770513,233272 
+   hw-frame-bytes=897326014,57888542 tx-frames-timed-out=0 uptime=1d9h8m55s 
+   last-activity=20ms signal-strength=-71dBm@HT40-4 signal-to-noise=36dB 
+   signal-strength-ch0=-75dBm signal-strength-ch1=-75dBm 
+   strength-at-rates=-66dBm@6Mbps 1d9h8m55s340ms,-66dBm@24Mbps 2s730ms,-
+                  68dBm@HT20-3 11h12m58s980ms,-67dBm@HT20-4 46m24s770ms,-
+                  72dBm@HT40-3 1s410ms,-71dBm@HT40-4 40ms 
+   tx-ccq=98% p-throughput=83925 nstreme=no framing-mode=none 
+   routeros-version="2.9.31" 802.1x-port-enabled=yes 
+   authentication-type=wpa2-psk encryption=aes-ccm group-encryption=aes-ccm 
+   management-protection=no compression=no wmm-enabled=yes 
+   tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+ 2 interface=wlan1 radio-name="cliente03" mac-address=02:00:00:00:20:04 
+   ap=no wds=no bridge=no rx-rate="81Mbps-40MHz/1S" 
+   tx-rate="90Mbps-40MHz/1S/SGI" packets=3585068,962189 
+   bytes=4234467570,299376622 frames=3585068,962589 
+   frame-bytes=4241642826,293646310 hw-frames=3623081,976315 
+   hw-frame-bytes=4376518950,339553508 tx-frames-timed-out=0 uptime=1d9h8m55s 
+   last-activity=1s120ms signal-strength=-53dBm@6Mbps signal-to-noise=54dB 
+   signal-strength-ch0=-59dBm signal-strength-ch1=-55dBm 
+   strength-at-rates=-53dBm@6Mbps 1d9h8m54s670ms,-53dBm@24Mbps 2s730ms,-
+                  56dBm@HT20-3 11h54m13s540ms,-56dBm@HT20-4 9m48s940ms,-
+                  58dBm@HT40-3 33s570ms,-59dBm@HT40-4 1s120ms 
+   tx-ccq=100% p-throughput=84499 nstreme=no framing-mode=none 
+   routeros-version="2.9.31" 802.1x-port-enabled=yes 
+   authentication-type=wpa2-psk encryption=aes-ccm group-encryption=aes-ccm 
+   management-protection=no compression=no wmm-enabled=yes 
+   tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+ 3 interface=wlan1 radio-name="cliente04" mac-address=02:00:00:00:20:05 ap=no 
+   wds=no bridge=no rx-rate="81Mbps-40MHz/1S" tx-rate="90Mbps-40MHz/1S/SGI" 
+   packets=7943692,2507806 bytes=9748940463,567032669 frames=7943692,2508206 
+   frame-bytes=9764832967,552028655 hw-frames=8254528,2523806 
+   hw-frame-bytes=10369871179,660283791 tx-frames-timed-out=0 
+   uptime=1d9h8m54s last-activity=930ms signal-strength=-74dBm@HT40-4 
+   signal-to-noise=33dB signal-strength-ch0=-81dBm signal-strength-ch1=-75dBm 
+   strength-at-rates=-67dBm@6Mbps 1d9h8m53s870ms,-69dBm@24Mbps 1s890ms,-
+                  68dBm@HT20-3 47m21s690ms,-70dBm@HT20-4 38m29s760ms,-
+                  72dBm@HT40-3 12s990ms,-74dBm@HT40-4 930ms 
+   tx-ccq=100% p-throughput=84499 nstreme=no framing-mode=none 
+   routeros-version="2.9.31" 802.1x-port-enabled=yes 
+   authentication-type=wpa2-psk encryption=aes-ccm group-encryption=aes-ccm 
+   management-protection=no compression=no wmm-enabled=yes 
+   tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+ 4 interface=wlan1 radio-name="cliente05" mac-address=02:00:00:00:20:06 ap=no 
+   wds=no bridge=yes rx-rate="90Mbps-40MHz/1S/SGI" 
+   tx-rate="90Mbps-40MHz/1S/SGI" packets=128771,210950 
+   bytes=57427761,107215744 frames=128771,211350 
+   frame-bytes=57690537,105992866 hw-frames=132237,212164 
+   hw-frame-bytes=62923669,114687426 tx-frames-timed-out=0 uptime=1d9h8m11s 
+   last-activity=1s970ms signal-strength=-67dBm@HT20-3 signal-to-noise=40dB 
+   signal-strength-ch0=-75dBm signal-strength-ch1=-67dBm 
+   tx-signal-strength-ch0=-70dBm tx-signal-strength-ch1=-65dBm 
+   strength-at-rates=-65dBm@24Mbps 56s440ms,-73dBm@54Mbps 3h56m41s640ms,-
+                  67dBm@HT20-3 3h54m56s440ms,-69dBm@HT20-4 3h54m57s180ms,-
+                  71dBm@HT40-3 41m21s890ms,-71dBm@HT40-4 1s970ms 
+   tx-signal-strength=-64dBm tx-ccq=87% rx-ccq=94% p-throughput=81093 
+   nstreme=no framing-mode=none routeros-version="7.19.4" 
+   802.1x-port-enabled=yes authentication-type=wpa2-psk encryption=aes-ccm 
+   group-encryption=aes-ccm management-protection=no compression=no 
+   wmm-enabled=yes tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+ 5 interface=wlan1 radio-name="cliente06-a\C3\A7\C3\A3o" 
+   mac-address=02:00:00:00:20:07 ap=no wds=yes bridge=no 
+   rx-rate="45Mbps-40MHz/1S/SGI" tx-rate="90Mbps-40MHz/1S/SGI" 
+   packets=916708,204020 bytes=695856678,34033400 frames=916708,204419 
+   frame-bytes=697695208,32851995 hw-frames=937552,204888 
+   hw-frame-bytes=740604845,41057557 tx-frames-timed-out=0 uptime=1d9h7m43s 
+   last-activity=350ms signal-strength=-64dBm@6Mbps signal-to-noise=43dB 
+   signal-strength-ch0=-64dBm signal-strength-ch1=-86dBm 
+   strength-at-rates=-64dBm@6Mbps 830ms,-67dBm@HT40-2 4s110ms 
+   tx-signal-strength=-60dBm tx-ccq=100% rx-ccq=100% p-throughput=84499 
+   nstreme=no framing-mode=none routeros-version="2.9.31" 
+   802.1x-port-enabled=yes authentication-type=wpa2-psk encryption=aes-ccm 
+   group-encryption=aes-ccm management-protection=no compression=no 
+   wmm-enabled=yes tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+ 6 interface=wlan1 radio-name="cliente07" mac-address=02:00:00:00:20:08 ap=no 
+   wds=yes bridge=no rx-rate="45Mbps-40MHz/1S/SGI" 
+   tx-rate="90Mbps-40MHz/1S/SGI" packets=10171509,2985575 
+   bytes=11985361508,685631649 frames=10171509,2985974 
+   frame-bytes=12005709640,667760914 hw-frames=10890849,3013978 
+   hw-frame-bytes=13131307497,809127650 tx-frames-timed-out=0 
+   uptime=1d9h7m41s last-activity=20ms signal-strength=-74dBm@6Mbps 
+   signal-to-noise=33dB signal-strength-ch0=-74dBm signal-strength-ch1=-91dBm 
+   strength-at-rates=-74dBm@6Mbps 110ms,-78dBm@HT40-2 20ms 
+   tx-signal-strength=-72dBm tx-ccq=99% rx-ccq=100% p-throughput=67970 
+   nstreme=no framing-mode=none routeros-version="2.9.31" 
+   802.1x-port-enabled=yes authentication-type=wpa2-psk encryption=aes-ccm 
+   group-encryption=aes-ccm management-protection=no compression=no 
+   wmm-enabled=yes tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+ 7 interface=wlan1 radio-name="cliente08" mac-address=02:00:00:00:20:09 
+   ap=no wds=yes bridge=no rx-rate="45Mbps-40MHz/1S/SGI" 
+   tx-rate="90Mbps-40MHz/1S/SGI" packets=11811774,7270428 
+   bytes=14497814372,2351749659 frames=11811774,7270827 
+   frame-bytes=14521443034,2308169806 hw-frames=12076680,7272977 
+   hw-frame-bytes=15146216733,2601239577 tx-frames-timed-out=0 
+   uptime=1d9h7m41s last-activity=50ms signal-strength=-60dBm@6Mbps 
+   signal-to-noise=47dB signal-strength-ch0=-60dBm signal-strength-ch1=-78dBm 
+   strength-at-rates=-60dBm@6Mbps 730ms,-65dBm@HT40-2 50ms 
+   tx-signal-strength=-59dBm tx-ccq=100% rx-ccq=100% p-throughput=84499 
+   nstreme=no framing-mode=none routeros-version="2.9.31" 
+   802.1x-port-enabled=yes authentication-type=wpa2-psk encryption=aes-ccm 
+   group-encryption=aes-ccm management-protection=no compression=no 
+   wmm-enabled=yes tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+ 8 interface=wlan1 radio-name="cliente09" mac-address=02:00:00:00:20:0A 
+   ap=no wds=yes bridge=no rx-rate="45Mbps-40MHz/1S/SGI" 
+   tx-rate="90Mbps-40MHz/1S/SGI" packets=5608524,2592440 
+   bytes=4506698628,438106360 frames=5608524,2592839 
+   frame-bytes=4517920790,422594435 hw-frames=5779471,2594006 
+   hw-frame-bytes=4797769497,527017973 tx-frames-timed-out=0 uptime=1d9h7m41s 
+   last-activity=360ms signal-strength=-59dBm@6Mbps signal-to-noise=48dB 
+   signal-strength-ch0=-59dBm signal-strength-ch1=-80dBm 
+   strength-at-rates=-59dBm@6Mbps 160ms,-63dBm@HT40-2 1s450ms 
+   tx-signal-strength=-59dBm tx-ccq=100% rx-ccq=100% p-throughput=84499 
+   nstreme=no framing-mode=none routeros-version="2.9.31" 
+   802.1x-port-enabled=yes authentication-type=wpa2-psk encryption=aes-ccm 
+   group-encryption=aes-ccm management-protection=no compression=no 
+   wmm-enabled=yes tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+ 9 interface=wlan1 radio-name="cliente10" mac-address=02:00:00:00:20:0B ap=no 
+   wds=yes bridge=no rx-rate="45Mbps-40MHz/1S/SGI" 
+   tx-rate="90Mbps-40MHz/1S/SGI" packets=3155905,1008467 
+   bytes=3415735002,178154557 frames=3155905,1008866 
+   frame-bytes=3422051926,172146470 hw-frames=3341769,1009633 
+   hw-frame-bytes=3709754008,212674597 tx-frames-timed-out=0 uptime=1d9h7m39s 
+   last-activity=360ms signal-strength=-67dBm@6Mbps signal-to-noise=40dB 
+   signal-strength-ch0=-95dBm signal-strength-ch1=-67dBm 
+   strength-at-rates=-67dBm@6Mbps 700ms,-69dBm@HT40-2 1s70ms 
+   tx-signal-strength=-61dBm tx-ccq=97% rx-ccq=100% p-throughput=77463 
+   nstreme=no framing-mode=none routeros-version="2.9.31" 
+   802.1x-port-enabled=yes authentication-type=wpa2-psk encryption=aes-ccm 
+   group-encryption=aes-ccm management-protection=no compression=no 
+   wmm-enabled=yes tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+10 interface=wlan1 radio-name="cliente11" mac-address=02:00:00:00:20:0C ap=no 
+   wds=yes bridge=no rx-rate="45Mbps-40MHz/1S/SGI" 
+   tx-rate="90Mbps-40MHz/1S/SGI" packets=12806046,3356173 
+   bytes=15253248448,923174119 frames=12806046,3356572 
+   frame-bytes=15278865654,903079796 hw-frames=13322813,3358505 
+   hw-frame-bytes=16211753071,1039328072 tx-frames-timed-out=0 
+   uptime=1d9h7m39s last-activity=10ms signal-strength=-65dBm@6Mbps 
+   signal-to-noise=42dB signal-strength-ch0=-65dBm signal-strength-ch1=-94dBm 
+   strength-at-rates=-65dBm@6Mbps 840ms,-67dBm@HT40-2 10ms 
+   tx-signal-strength=-58dBm tx-ccq=94% rx-ccq=100% p-throughput=83279 
+   nstreme=no framing-mode=none routeros-version="2.9.31" 
+   802.1x-port-enabled=yes authentication-type=wpa2-psk encryption=aes-ccm 
+   group-encryption=aes-ccm management-protection=no compression=no 
+   wmm-enabled=yes tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+11 interface=wlan1 radio-name="cliente12" mac-address=02:00:00:00:20:0D ap=no 
+   wds=yes bridge=no rx-rate="45Mbps-40MHz/1S/SGI" 
+   tx-rate="90Mbps-40MHz/1S/SGI" packets=292836,223343 
+   bytes=34329520,209696734 frames=292836,223548 
+   frame-bytes=34917624,208378633 hw-frames=297163,223908 
+   hw-frame-bytes=42577577,217530554 tx-frames-timed-out=0 uptime=16h55m30s 
+   last-activity=360ms signal-strength=-59dBm@6Mbps signal-to-noise=48dB 
+   signal-strength-ch0=-59dBm signal-strength-ch1=-82dBm 
+   strength-at-rates=-59dBm@6Mbps 630ms,-64dBm@HT40-2 1s600ms 
+   tx-signal-strength=-58dBm tx-ccq=100% rx-ccq=100% p-throughput=84499 
+   nstreme=no framing-mode=none routeros-version="2.9.31" 
+   802.1x-port-enabled=yes authentication-type=wpa2-psk encryption=aes-ccm 
+   group-encryption=aes-ccm management-protection=no compression=no 
+   wmm-enabled=yes tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+12 interface=wlan1 radio-name="cliente13" mac-address=02:00:00:00:20:0E 
+   ap=no wds=yes bridge=no rx-rate="45Mbps-40MHz/1S/SGI" 
+   tx-rate="90Mbps-40MHz/1S/SGI" packets=2852875,1058821 
+   bytes=3192504457,255963684 frames=2852875,1059026 
+   frame-bytes=3198212639,249632715 hw-frames=2920702,1059271 
+   hw-frame-bytes=3349648291,292066330 tx-frames-timed-out=0 uptime=16h55m30s 
+   last-activity=10ms signal-strength=-60dBm@6Mbps signal-to-noise=47dB 
+   signal-strength-ch0=-60dBm signal-strength-ch1=-81dBm 
+   strength-at-rates=-60dBm@6Mbps 900ms,-65dBm@HT40-2 10ms 
+   tx-signal-strength=-57dBm tx-ccq=100% rx-ccq=100% p-throughput=84499 
+   nstreme=no framing-mode=none routeros-version="2.9.31" 
+   802.1x-port-enabled=yes authentication-type=wpa2-psk encryption=aes-ccm 
+   group-encryption=aes-ccm management-protection=no compression=no 
+   wmm-enabled=yes tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+13 interface=wlan1 radio-name="cliente14" mac-address=02:00:00:00:20:0F 
+   ap=no wds=no bridge=no rx-rate="45Mbps-40MHz/1S/SGI" 
+   tx-rate="90Mbps-40MHz/1S/SGI" packets=2134303,624579 
+   bytes=2612146258,112644996 frames=1272879,624766 
+   frame-bytes=2634626707,108917553 hw-frames=1299693,625002 
+   hw-frame-bytes=2724278330,133964475 tx-frames-timed-out=0 uptime=15h24m48s 
+   last-activity=4s380ms signal-strength=-61dBm@6Mbps signal-to-noise=46dB 
+   signal-strength-ch0=-61dBm signal-strength-ch1=-81dBm 
+   strength-at-rates=-61dBm@6Mbps 320ms,-63dBm@HT40-2 4s380ms 
+   tx-signal-strength=-58dBm tx-ccq=100% rx-ccq=100% p-throughput=84499 
+   nstreme=no framing-mode=none routeros-version="2.9.31" 
+   802.1x-port-enabled=yes authentication-type=wpa2-psk encryption=aes-ccm 
+   group-encryption=aes-ccm management-protection=no compression=no 
+   wmm-enabled=yes tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+14 interface=wlan1 radio-name="cliente15" mac-address=02:00:00:00:20:10 
+   ap=no wds=yes bridge=no rx-rate="45Mbps-40MHz/1S/SGI" 
+   tx-rate="90Mbps-40MHz/1S/SGI" packets=2196251,643377 
+   bytes=2368254719,162195597 frames=2196251,643561 
+   frame-bytes=2372649515,158355045 hw-frames=2295302,644248 
+   hw-frame-bytes=2541226888,184388465 tx-frames-timed-out=0 uptime=15h12m48s 
+   last-activity=10ms signal-strength=-67dBm@6Mbps signal-to-noise=40dB 
+   signal-strength-ch0=-67dBm signal-strength-ch1=-89dBm 
+   strength-at-rates=-67dBm@6Mbps 260ms,-71dBm@HT40-2 30ms 
+   tx-signal-strength=-63dBm tx-ccq=100% rx-ccq=100% p-throughput=84499 
+   nstreme=no framing-mode=none routeros-version="2.9.31" 
+   802.1x-port-enabled=yes authentication-type=wpa2-psk encryption=aes-ccm 
+   group-encryption=aes-ccm management-protection=no compression=no 
+   wmm-enabled=yes tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+15 interface=wlan1 radio-name="cliente16" mac-address=02:00:00:00:20:11 ap=no 
+   wds=yes bridge=no rx-rate="45Mbps-40MHz/1S/SGI" 
+   tx-rate="90Mbps-40MHz/1S/SGI" packets=230170,94030 
+   bytes=243253961,22314658 frames=230170,94055 
+   frame-bytes=243714483,21753175 hw-frames=246268,94611 
+   hw-frame-bytes=269409014,25883991 tx-frames-timed-out=0 uptime=1h54m56s 
+   last-activity=360ms signal-strength=-74dBm@6Mbps signal-to-noise=33dB 
+   signal-strength-ch0=-74dBm signal-strength-ch1=-90dBm 
+   strength-at-rates=-74dBm@6Mbps 600ms,-78dBm@HT40-2 720ms 
+   tx-signal-strength=-69dBm tx-ccq=99% rx-ccq=100% p-throughput=84170 
+   nstreme=no framing-mode=none routeros-version="2.9.31" 
+   802.1x-port-enabled=yes authentication-type=wpa2-psk encryption=aes-ccm 
+   group-encryption=aes-ccm management-protection=no compression=no 
+   wmm-enabled=yes tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+L07-CPU-AFTER
+cpu-load=5
+L07-DONE

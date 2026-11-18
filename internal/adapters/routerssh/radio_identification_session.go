@@ -106,7 +106,8 @@ func (r *radioSession) readStandaloneAP(identity *equipment.RadioReading, statio
 	if c != equipment.OK {
 		return &equipment.RadioReading{CommandSeconds: seconds, Failure: r.failure}, text, seconds, c
 	}
-	reading, c := radioparse.ParseRadioAP(text)
+	reading, ignored, c := radioparse.ParseRadioAPWithIgnored(text)
+	logIgnoredMonitorMetrics(r.d.ID, ignored)
 	if c == equipment.OK && reading != nil {
 		if reading.Version != identity.Version {
 			partial, code := radioparse.PartialReading("identity-changed", len(text))

@@ -6,6 +6,7 @@ import (
 	"golang.org/x/crypto/ssh"
 	"infradesktop/internal/adapters/routerssh/radioparse"
 	"infradesktop/internal/modules/equipment"
+	"log"
 	"net"
 	"net/netip"
 	"os"
@@ -292,7 +293,14 @@ func (r *radioSession) Initial() (*equipment.RadioReading, equipment.Code) {
 	if c != equipment.OK {
 		return &equipment.RadioReading{CommandSeconds: seconds, Failure: r.failure}, c
 	}
-	reading, c := parse(text)
+	var reading *equipment.RadioReading
+	if command == radioparse.RadioAPCommand {
+		var ignored []radioparse.IgnoredMonitorMetric
+		reading, ignored, c = radioparse.ParseRadioAPWithIgnored(text)
+		logIgnoredMonitorMetrics(r.d.ID, ignored)
+	} else {
+		reading, c = parse(text)
+	}
 	if c != equipment.OK {
 		r.Close()
 		return reading, c
@@ -399,4 +407,11 @@ func (a Adapter) ReadRadioIndex(ctx context.Context,
 		return nil, c
 	}
 	return radioparse.ParseRadioIndex(text)
+}
+
+func logIgnoredMonitorMetrics(deviceID string, ignored []radioparse.IgnoredMonitorMetric) {
+	for _, item := range ignored {
+		log.Printf("routerssh radio event=monitor_metric_ignored device=%s interface=%s field=%s",
+			deviceID, item.Interface, item.Field)
+	}
 }

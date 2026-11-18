@@ -12,13 +12,19 @@ import (
 func (c *InspectClient) listRawDevices(
 	ctx context.Context,
 ) ([]equipment.Device, []equipment.Group, map[string]InspectDeviceError, foundation.Code) {
+	return c.listRawDevicesWithRetry(ctx, true)
+}
+
+func (c *InspectClient) listRawDevicesWithRetry(
+	ctx context.Context, retry bool,
+) ([]equipment.Device, []equipment.Group, map[string]InspectDeviceError, foundation.Code) {
 	var all []equipment.Device
 	var groups []equipment.Group
 	cursor := 0
 	for {
-		r := c.authCall(ctx, Request{
+		r := c.authCallWithRetry(ctx, Request{
 			Op: "inventory.list", Equipment: &EquipmentInput{All: true, Cursor: cursor},
-		})
+		}, retry)
 		if r.Code != foundation.OK || r.Data == nil || r.Data.Equipment == nil {
 			return nil, nil, nil, r.Code
 		}

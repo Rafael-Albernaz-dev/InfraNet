@@ -26,14 +26,15 @@ type inspectSession struct {
 }
 
 type inspectState struct {
-	mu           sync.Mutex
-	sessions     map[string]inspectSession
-	accountName  string
-	companies    map[string]string
-	errors       map[string]InspectDeviceError
-	firstSamples map[string]InspectFirstSample
-	audit        []InspectAuditEntry
-	hooks        InspectHooks
+	mu                sync.Mutex
+	sessions          map[string]inspectSession
+	accountName       string
+	currentActivation string
+	companies         map[string]string
+	errors            map[string]InspectDeviceError
+	firstSamples      map[string]InspectFirstSample
+	audit             []InspectAuditEntry
+	hooks             InspectHooks
 }
 
 func (s *Server) ensureInspect() *inspectState {
@@ -146,8 +147,20 @@ func (s *Server) captureAccountMetadataLocked(st *inspectState, q Request, r Res
 		if r.Data.Name != "" {
 			st.accountName = r.Data.Name
 		}
+		if r.Data.Authenticated && r.Data.Activation != "" {
+			st.currentActivation = r.Data.Activation
+		}
 		for _, c := range r.Data.Companies {
 			st.companies[c.ID] = c.Name
+		}
+	}
+	if q.Op == "access.logout" || q.Op == "access.recover" || q.Op == "access.reset-complete" {
+		st.sessions = map[string]inspectSession{}
+	} else if q.Op == "access.change-password" {
+		for k := range st.sessions {
+			if k != q.Session {
+				delete(st.sessions, k)
+			}
 		}
 	}
 }
@@ -212,7 +225,7 @@ func (s *Server) dispatchInspect(ctx context.Context, uid uint32, q Request, pee
 	s.reapSessions()
 	switch q.Op {
 	case "inspect.status":
-		return s.handleInspectStatus(ctx, q)
+		return s.handleInspectStatus(ctx, uid, q)
 	case "inspect.login":
 		return s.handleInspectLogin(ctx, uid, q)
 	case "inspect.resume":
@@ -228,22 +241,16 @@ func (s *Server) dispatchInspect(ctx context.Context, uid uint32, q Request, pee
 	}
 }
 
-func (s *Server) handleInspectStatus(ctx context.Context, q Request) Response {
+func (s *Server) handleInspectStatus(ctx context.Context, uid uint32, q Request) Response {
 	st := s.ensureInspect()
 	companyID, companyName := s.activeCompanyInfo(ctx, st)
-	vaultOK := false
-	if s.equipment != nil {
-		vaultOK = s.equipment.VaultAvailable()
+	vaultOK := s.equipment != nil && s.equipment.VaultAvailable()
+	sess, activation, ok := s.lookupInspectSession(st, q.Session)
+	auth := ok && s.inspectSessionUsable(ctx, uid, q.Session, sess.owner, companyID, activation)
+	if auth {
+		s.syncInspectSession(st, q.Session, companyID, activation)
 	}
-	st.mu.Lock()
-	// ignored: only session existence is needed for Authenticated status.
-	_, auth := st.sessions[q.Session]
-	errs := make(map[string]InspectDeviceError, len(st.errors))
-	for k, v := range st.errors {
-		errs[k] = v
-	}
-	audit := append([]InspectAuditEntry(nil), st.audit...)
-	st.mu.Unlock()
+	errs, audit := s.inspectStatusSnapshot(st)
 	status := &InspectStatus{
 		Service:          "ready",
 		Version:          ProductVersion,
@@ -254,15 +261,84 @@ func (s *Server) handleInspectStatus(ctx context.Context, q Request) Response {
 		VaultAvailable:   vaultOK,
 		Authenticated:    auth,
 	}
+	respActivation := s.identity.Activation
+	if auth {
+		respActivation = activation
+	}
 	return Response{
 		Version: 1, RequestID: q.RequestID, Code: foundation.OK,
 		Data: &Data{
 			ContractRevision: ProductRevision, ProductVersion: ProductVersion,
-			Instance: s.identity.Instance, Profile: companyID, Activation: s.identity.Activation,
+			Instance: s.identity.Instance, Profile: companyID, Activation: respActivation,
 			Authenticated: auth, VaultAvailable: vaultOK,
 			Inspect: &InspectView{Status: status, Errors: errs, Audit: audit},
 		},
 	}
+}
+
+func (s *Server) lookupInspectSession(st *inspectState, sessionID string) (inspectSession, string, bool) {
+	if sessionID == "" {
+		return inspectSession{}, "", false
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	sess, ok := st.sessions[sessionID]
+	if !ok {
+		return inspectSession{}, "", false
+	}
+	if !time.Now().Before(sess.expires) {
+		delete(st.sessions, sessionID)
+		return inspectSession{}, "", false
+	}
+	activation := st.currentActivation
+	if activation == "" {
+		activation = sess.activation
+	}
+	if activation == "" {
+		activation = s.identity.Activation
+	}
+	return sess, activation, true
+}
+
+func (s *Server) inspectSessionUsable(
+	ctx context.Context, uid uint32, sessionID, owner, companyID, activation string,
+) bool {
+	if s.account == nil || sessionID == "" {
+		return false
+	}
+	if companyID != "" {
+		scope := access.Command{
+			Owner: owner, Session: sessionID, Profile: companyID, Activation: activation,
+			ExpectedProfile: companyID, ExpectedActivation: activation,
+		}
+		return s.account.WithAuthorization(ctx, uid, scope, func(uint64) access.Code { return access.OK }) == access.OK
+	}
+	// ignored: access.snapshot validation only checks the returned authorization code.
+	_, code := s.account.Handle(ctx, uid, access.Command{
+		Op: "access.snapshot", Owner: owner, Session: sessionID, Profile: "", Activation: activation,
+	})
+	return code == access.OK
+}
+
+func (s *Server) syncInspectSession(st *inspectState, sessionID, companyID, activation string) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if sess, ok := st.sessions[sessionID]; ok {
+		sess.profile = companyID
+		sess.activation = activation
+		st.sessions[sessionID] = sess
+	}
+}
+
+func (s *Server) inspectStatusSnapshot(st *inspectState) (map[string]InspectDeviceError, []InspectAuditEntry) {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	errs := make(map[string]InspectDeviceError, len(st.errors))
+	for k, v := range st.errors {
+		errs[k] = v
+	}
+	audit := append([]InspectAuditEntry(nil), st.audit...)
+	return errs, audit
 }
 
 func (s *Server) activeCompanyInfo(ctx context.Context, st *inspectState) (string, string) {
@@ -348,6 +424,9 @@ func (s *Server) storeInspectSession(st *inspectState, reqID, owner string, v ac
 	}
 	for _, c := range v.Companies {
 		st.companies[c.ID] = c.Name
+	}
+	if v.Activation != "" {
+		st.currentActivation = v.Activation
 	}
 	st.sessions[v.Session] = inspectSession{
 		owner: owner, profile: v.Profile, activation: v.Activation, expires: expires,

@@ -29,8 +29,6 @@ func TestRadioPartialReasons(t *testing.T) {
 		{"interface-duplicate", `name="wlan1"`, `name="Virtual-p03"`, "interface-identity"},
 		{"interface-metric", "frequency=5215", "frequency=invalid", "interface-metric"},
 		{"monitor-identity", "L07-INTERFACE=wlan1", "L07-INTERFACE=unknown", "monitor-identity"},
-		{"power", "6Mbps:27(27/30)", "6Mbps:99(27/30)", "monitor-metric"},
-		{"noise", "noise-floor: -107dBm", "noise-floor: -999dBm", "monitor-metric"},
 		{"client-parse", " 0 interface=Virtual-p03", " 0 interface=Virtual-p03 interface=duplicate", "client-parse"},
 		{"client-metric", "signal-strength=-66dBm", "signal-strength=-999dBm", "client-metric"},
 		{"master", "master-interface=wlan1", "master-interface=unknown", "master-interface"},

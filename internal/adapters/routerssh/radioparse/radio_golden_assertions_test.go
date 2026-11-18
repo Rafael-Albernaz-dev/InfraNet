@@ -85,6 +85,20 @@ func assertRadioAPGolden(t *testing.T) {
 	assertRadioAPClientMetrics(t, ap)
 	assertMalformedRadioAP(t, apText)
 }
+func assertRadioAPP02Golden(t *testing.T) {
+	t.Helper()
+	apText := readRadioGolden(t, "l07_ap_v6_p02_real.txt")
+	ap, c := ParseRadioAP(apText)
+	if c != equipment.OK || ap == nil || len(ap.Interfaces) != 1 || len(ap.Clients) != 16 {
+		t.Fatalf("P02 AP: %+v %s", ap, c)
+	}
+	if ap.Interfaces[0].Clients == nil || *ap.Interfaces[0].Clients != 16 {
+		t.Fatalf("P02 interface clients: %+v", ap.Interfaces[0].Clients)
+	}
+	if ap.Clients[5].Name != "cliente06-ação" {
+		t.Fatalf("P02 accented client name: got %q want %q", ap.Clients[5].Name, "cliente06-ação")
+	}
+}
 func assertRadioAirOSGolden(t *testing.T) {
 	t.Helper()
 	u, c := ParseRadioAirOS(readRadioGolden(t, "l07_airos_xm_real.txt"))

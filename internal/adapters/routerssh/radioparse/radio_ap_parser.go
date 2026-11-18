@@ -13,39 +13,58 @@ var radioAPMarkers = []string{
 	"L07-CLIENTS", "L07-CPU-AFTER", "L07-DONE",
 }
 
+var radioAPMonitorPowerPattern = regexp.MustCompile(`(?:^|,)([A-Za-z0-9-]+):(-?[0-9]+)\([^)]*\)`)
+
+type IgnoredMonitorMetric struct {
+	Interface string
+	Field     string
+}
+
 func ParseRadioAP(text string) (*equipment.RadioReading, equipment.Code) {
+	// ignored: ParseRadioAP returns only reading and code; callers wanting skipped fields use ParseRadioAPWithIgnored.
+	reading, _, code := ParseRadioAPWithIgnored(text)
+	return reading, code
+}
+
+func ParseRadioAPWithIgnored(text string) (*equipment.RadioReading, []IgnoredMonitorMetric, equipment.Code) {
 	if len(text) > equipment.PPWireBytes {
-		return nil, equipment.Limit
+		return nil, nil, equipment.Limit
 	}
 	text = strings.ReplaceAll(text, "\r", "")
 	if routeros.CollectorSyntaxDiagnostic(text) {
-		return nil, equipment.CollectorDefect
+		return nil, nil, equipment.CollectorDefect
 	}
 	parts, ok := radioMarkerSections(text, radioAPMarkers)
 	if !ok || len(parts) != 6 {
-		return PartialReading("markers", len(text))
+		r, c := PartialReading("markers", len(text))
+		return r, nil, c
 	}
 	resource := radioColon(parts[0])
 	if !strings.HasPrefix(resource["version"], "6.") {
-		return nil, equipment.RadioCodeUnsupported
+		return nil, nil, equipment.RadioCodeUnsupported
 	}
 	reading := &equipment.RadioReading{Family: equipment.RadioRouterOSWirelessV6, Version: resource["version"],
 		Perspective: "AP", DeviceUptime: resource["uptime"], Interfaces: []equipment.RadioInterface{},
 		Clients: []equipment.RadioClient{}, Metrics: []equipment.RadioMetric{}}
 	if !parseRadioAPCPU(reading, resource, parts[3], parts[5]) {
-		return PartialReading("cpu", len(text))
+		r, c := PartialReading("cpu", len(text))
+		return r, nil, c
 	}
 	index, reason := parseRadioAPInterfaces(reading, parts[1])
 	if reason != "" {
-		return PartialReading(reason, len(text))
+		r, c := PartialReading(reason, len(text))
+		return r, nil, c
 	}
-	if reason = parseRadioAPMonitors(reading, index, parts[2]); reason != "" {
-		return PartialReading(reason, len(text))
+	ignored, reason := parseRadioAPMonitors(reading, index, parts[2])
+	if reason != "" {
+		r, c := PartialReading(reason, len(text))
+		return r, ignored, c
 	}
 	if reason = parseRadioAPClients(reading, index, parts[4]); reason != "" {
-		return PartialReading(reason, len(text))
+		r, c := PartialReading(reason, len(text))
+		return r, ignored, c
 	}
-	return reading, equipment.OK
+	return reading, ignored, equipment.OK
 }
 
 func parseRadioAPCPU(reading *equipment.RadioReading, resource map[string]string, during, after string) bool {
@@ -90,58 +109,76 @@ func parseRadioAPInterfaces(reading *equipment.RadioReading, text string) (map[s
 	return index, ""
 }
 
-func parseRadioAPMonitors(reading *equipment.RadioReading, index map[string]int, text string) string {
+func parseRadioAPMonitors(
+	reading *equipment.RadioReading, index map[string]int, text string,
+) ([]IgnoredMonitorMetric, string) {
 	blocks := strings.Split(text, "L07-INTERFACE=")
 	if strings.TrimSpace(blocks[0]) != "" || len(blocks) != len(reading.Interfaces)+1 {
-		return "monitor-count"
+		return nil, "monitor-count"
 	}
 	seen := map[string]bool{}
+	var ignored []IgnoredMonitorMetric
 	for _, block := range blocks[1:] {
 		name, body, found := strings.Cut(block, "\n")
 		i, exists := index[name]
 		if !found || !exists || seen[name] {
-			return "monitor-identity"
+			return ignored, "monitor-identity"
 		}
 		seen[name] = true
-		if reason := populateRadioAPMonitor(&reading.Interfaces[i], radioColon(body)); reason != "" {
-			return reason
+		ifaceIgnored, reason := populateRadioAPMonitor(&reading.Interfaces[i], radioColon(body))
+		ignored = append(ignored, ifaceIgnored...)
+		if reason != "" {
+			return ignored, reason
 		}
 	}
-	return ""
+	return ignored, ""
 }
 
-func populateRadioAPMonitor(iface *equipment.RadioInterface, fields map[string]string) string {
+func populateRadioAPMonitor(
+	iface *equipment.RadioInterface, fields map[string]string,
+) ([]IgnoredMonitorMetric, string) {
 	if fields["status"] != "running-ap" {
-		return "monitor-status"
+		return nil, "monitor-status"
 	}
 	clients, err := strconv.Atoi(fields["registered-clients"])
 	if err != nil || clients < 0 || clients > equipment.RadioMaxClients {
-		return "client-count"
+		return nil, "client-count"
 	}
 	iface.Clients = &clients
 	iface.Channel, iface.Power = fields["channel"], fields["current-tx-powers"]
+	var ignored []IgnoredMonitorMetric
 	if !addRadioAPMonitorPower(iface) {
-		return "monitor-metric"
+		iface.Power = ""
+		iface.PowerMetrics = nil
+		ignored = append(ignored, IgnoredMonitorMetric{Interface: iface.Name, Field: "current-tx-powers"})
 	}
 	if !addRadioMetric(&iface.Metrics, fields, radioMetricSpec{"noise-floor", "noise", "dBm", "receive", 1}) {
-		return "monitor-metric"
+		ignored = append(ignored, IgnoredMonitorMetric{Interface: iface.Name, Field: "noise-floor"})
 	}
 	if !addRadioMetric(&iface.Metrics, fields, radioMetricSpec{"overall-tx-ccq", "ccq", "%", "AP → CPE", 1}) {
-		return "monitor-metric"
+		ignored = append(ignored, IgnoredMonitorMetric{Interface: iface.Name, Field: "overall-tx-ccq"})
 	}
-	return ""
+	return ignored, ""
 }
 
 func addRadioAPMonitorPower(iface *equipment.RadioInterface) bool {
-	pattern := regexp.MustCompile(`(?:^|,)([A-Za-z0-9-]+):(-?[0-9]+)\([^)]*\)`)
-	for _, match := range pattern.FindAllStringSubmatch(iface.Power, -1) {
+	if iface.Power == "" {
+		return true
+	}
+	matches := radioAPMonitorPowerPattern.FindAllStringSubmatch(iface.Power, -1)
+	if len(matches) == 0 {
+		return false
+	}
+	metrics := make([]equipment.RadioMetric, 0, len(matches))
+	for _, match := range matches {
 		metric, ok := radioMetric(match[2], "power_"+match[1], "dBm", "AP → CPE", 1)
 		if !ok {
 			return false
 		}
 		metric.Label = "Potência · " + match[1]
-		iface.PowerMetrics = append(iface.PowerMetrics, metric)
+		metrics = append(metrics, metric)
 	}
+	iface.PowerMetrics = metrics
 	return true
 }
 

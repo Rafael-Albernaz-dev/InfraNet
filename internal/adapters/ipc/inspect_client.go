@@ -71,6 +71,7 @@ type InspectClient struct {
 	session        string
 	profile        string
 	activation     string
+	expiresAt      string
 }
 
 func NewInspectClient(runtimeDir, sessionDir, clientStateDir string, uid uint32) *InspectClient {
@@ -137,7 +138,7 @@ func (c *InspectClient) loadSavedSession() bool {
 		_ = os.Remove(p)
 		return false
 	}
-	c.session, c.profile, c.activation = saved.Session, saved.Profile, saved.Activation
+	c.session, c.profile, c.activation, c.expiresAt = saved.Session, saved.Profile, saved.Activation, saved.ExpiresAt
 	return true
 }
 
@@ -158,7 +159,30 @@ func (c *InspectClient) saveSessionFile(r Response) error {
 	if err := writePrivateFile(c.sessionDir, c.sessionPath(), ".inspect-session-", body, c.transport.uid); err != nil {
 		return err
 	}
-	c.session, c.profile, c.activation = r.Data.Session, r.Data.Profile, r.Data.Activation
+	c.session, c.profile, c.activation, c.expiresAt = r.Data.Session, r.Data.Profile, r.Data.Activation, exp
+	return nil
+}
+
+func (c *InspectClient) saveUpdatedSession(profile, activation string) error {
+	if c.session == "" {
+		return errUnsafe
+	}
+	exp := c.expiresAt
+	if exp == "" {
+		exp = time.Now().UTC().Add(InspectSessionTTL).Format(time.RFC3339Nano)
+	}
+	if c.sessionDir != "" {
+		body, err := json.Marshal(storedInspectSession{
+			Session: c.session, Profile: profile, Activation: activation, ExpiresAt: exp,
+		})
+		if err != nil {
+			return err
+		}
+		if err := writePrivateFile(c.sessionDir, c.sessionPath(), ".inspect-session-", body, c.transport.uid); err != nil {
+			return err
+		}
+	}
+	c.profile, c.activation, c.expiresAt = profile, activation, exp
 	return nil
 }
 
@@ -217,7 +241,26 @@ func (c *InspectClient) ensureAuth(ctx context.Context) foundation.Code {
 	return foundation.OK
 }
 
+func (c *InspectClient) refreshSession(ctx context.Context) bool {
+	if c.session == "" {
+		return false
+	}
+	r := c.exchange(ctx, Request{Op: "inspect.status", Session: c.session, Inspect: &InspectInput{}})
+	if r.Code != foundation.OK || r.Data == nil || !r.Data.Authenticated {
+		return false
+	}
+	return c.saveUpdatedSession(r.Data.Profile, r.Data.Activation) == nil
+}
+
 func (c *InspectClient) authCall(ctx context.Context, q Request) Response {
+	return c.authCallWithRetry(ctx, q, true)
+}
+
+func (c *InspectClient) authCallNoRetry(ctx context.Context, q Request) Response {
+	return c.authCallWithRetry(ctx, q, false)
+}
+
+func (c *InspectClient) authCallWithRetry(ctx context.Context, q Request, retry bool) Response {
 	if code := c.ensureAuth(ctx); code != foundation.OK {
 		return Response{Code: code}
 	}
@@ -227,16 +270,10 @@ func (c *InspectClient) authCall(ctx context.Context, q Request) Response {
 	q.ExpectedProfile = c.profile
 	q.ExpectedActivation = c.activation
 	r := c.exchange(ctx, q)
-	if r.Code == foundation.ProfileChanged {
-		snap := c.exchange(ctx, Request{
-			Op: "access.snapshot", Session: c.session, Profile: c.profile, Activation: c.activation,
-		})
-		if snap.Code == foundation.OK && snap.Data != nil {
-			c.profile, c.activation = snap.Data.Profile, snap.Data.Activation
-			q.Profile, q.Activation = c.profile, c.activation
-			q.ExpectedProfile, q.ExpectedActivation = c.profile, c.activation
-			r = c.exchange(ctx, q)
-		}
+	if r.Code == foundation.ProfileChanged && c.refreshSession(ctx) && retry {
+		q.Profile, q.Activation = c.profile, c.activation
+		q.ExpectedProfile, q.ExpectedActivation = c.profile, c.activation
+		r = c.exchange(ctx, q)
 	}
 	return r
 }
@@ -264,7 +301,7 @@ func (c *InspectClient) Logout(ctx context.Context) foundation.Code {
 		// ignored: server logout is best-effort alongside local file deletion.
 		_ = c.exchange(ctx, Request{Op: "inspect.logout", Session: c.session, Inspect: &InspectInput{}})
 	}
-	c.session, c.profile, c.activation = "", "", ""
+	c.session, c.profile, c.activation, c.expiresAt = "", "", "", ""
 	// ignored: removing an already-absent session file is a no-op.
 	_ = os.Remove(c.sessionPath())
 	if c.sessionDir != "" {
@@ -280,6 +317,11 @@ func (c *InspectClient) Status(ctx context.Context) (InspectStatus, foundation.C
 	r := c.exchange(ctx, Request{Op: "inspect.status", Session: c.session, Inspect: &InspectInput{}})
 	if r.Code != foundation.OK || r.Data == nil || r.Data.Inspect == nil || r.Data.Inspect.Status == nil {
 		return InspectStatus{Service: "unavailable"}, r.Code
+	}
+	if r.Data.Authenticated && c.session != "" &&
+		(r.Data.Profile != c.profile || r.Data.Activation != c.activation) {
+		// ignored: best-effort sync of refreshed profile/activation to session file.
+		_ = c.saveUpdatedSession(r.Data.Profile, r.Data.Activation)
 	}
 	return *r.Data.Inspect.Status, foundation.OK
 }

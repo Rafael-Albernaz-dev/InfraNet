@@ -9,6 +9,7 @@ import (
 
 func TestRadioRealGoldens(t *testing.T) {
 	assertRadioAPGolden(t)
+	assertRadioAPP02Golden(t)
 	assertRadioAirOSGolden(t)
 	assertRadioWOMGolden(t)
 	assertRadioCPEFooterRequired(t)

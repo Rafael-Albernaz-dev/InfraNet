@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // Executed on the real P02 v6 before integration. No user text is interpolated.
@@ -56,17 +57,87 @@ func radioRecords(text string) ([]map[string]string, bool) {
 			}
 			value := match[2]
 			if strings.HasPrefix(value, `"`) {
-				var err error
-				value, err = strconv.Unquote(value)
-				if err != nil {
-					return nil, false
-				}
+				value = unquoteRouterOS(value)
 			}
 			fields[match[1]] = value
 		}
 		out = append(out, fields)
 	}
 	return out, true
+}
+
+func unquoteRouterOS(raw string) string {
+	if len(raw) < 2 || raw[0] != '"' || raw[len(raw)-1] != '"' {
+		return raw
+	}
+	inner := raw[1 : len(raw)-1]
+	if !strings.ContainsRune(inner, '\\') {
+		return inner
+	}
+	buf := make([]byte, 0, len(inner))
+	for i := 0; i < len(inner); i++ {
+		if inner[i] != '\\' || i+1 >= len(inner) {
+			buf = append(buf, inner[i])
+			continue
+		}
+		b, step := decodeRouterOSEscape(inner[i+1:])
+		buf = append(buf, b...)
+		i += step
+	}
+	if !utf8.Valid(buf) {
+		return inner
+	}
+	return string(buf)
+}
+
+func decodeRouterOSEscape(rest string) ([]byte, int) {
+	if b, ok := routerOSSimpleEscape(rest[0]); ok {
+		return []byte{b}, 1
+	}
+	if len(rest) >= 2 {
+		if hi, ok1 := hexNibble(rest[0]); ok1 {
+			if lo, ok2 := hexNibble(rest[1]); ok2 {
+				return []byte{(hi << 4) | lo}, 2
+			}
+		}
+	}
+	return []byte{'\\', rest[0]}, 1
+}
+
+func routerOSSimpleEscape(c byte) (byte, bool) {
+	switch c {
+	case '\\', '"', '$', '?':
+		return c, true
+	case 'a':
+		return '\a', true
+	case 'b':
+		return '\b', true
+	case 'f':
+		return '\f', true
+	case 'n':
+		return '\n', true
+	case 'r':
+		return '\r', true
+	case 't':
+		return '\t', true
+	case 'v':
+		return '\v', true
+	default:
+		return 0, false
+	}
+}
+
+func hexNibble(c byte) (byte, bool) {
+	switch {
+	case c >= '0' && c <= '9':
+		return c - '0', true
+	case c >= 'a' && c <= 'f':
+		return c - 'a' + 10, true
+	case c >= 'A' && c <= 'F':
+		return c - 'A' + 10, true
+	default:
+		return 0, false
+	}
 }
 func radioColon(text string) map[string]string {
 	fields := map[string]string{}

@@ -45,9 +45,18 @@ func (c *InspectClient) Read(
 	if !ok {
 		return nil, foundation.Invalid
 	}
+	retry := canonical != "config"
 	// ignored: groups and error maps are not needed when resolving a device for read.
-	devs, _, _, code := c.listRawDevices(ctx)
+	devs, _, _, code := c.listRawDevicesWithRetry(ctx, retry)
 	if code != foundation.OK {
+		if !retry && code == foundation.ProfileChanged {
+			return &InspectReadReport{
+				Scope:  canonical,
+				Code:   string(foundation.ProfileChanged),
+				Reason: "empresa ativa mudou, rode de novo",
+				Counts: map[string]int{},
+			}, foundation.ProfileChanged
+		}
 		return nil, code
 	}
 	d, cpeOrd, found := resolveInspectTargetDevice(devs, target)
@@ -383,7 +392,7 @@ func (c *InspectClient) executeInspectConfigRead(
 	ctx context.Context, d equipment.Device, report *InspectReadReport,
 ) foundation.Code {
 	t0 := time.Now()
-	saveResp := c.authCall(ctx, Request{
+	saveResp := c.authCallNoRetry(ctx, Request{
 		Op: "config.save", Config: &cfgbackup.Input{DeviceID: d.ID},
 	})
 	report.Stages = append(report.Stages, InspectStage{
@@ -391,6 +400,9 @@ func (c *InspectClient) executeInspectConfigRead(
 	})
 	if saveResp.Code != foundation.OK {
 		report.Code = string(saveResp.Code)
+		if saveResp.Code == foundation.ProfileChanged {
+			report.Reason = "empresa ativa mudou, rode de novo"
+		}
 		return saveResp.Code
 	}
 	return c.pollConfigReadStatus(ctx, d.ID, report)
