@@ -28,6 +28,7 @@ const Budget = 3 * time.Second * foundation.RaceScale
 var errProtocol = errors.New("invalid frame")
 
 type Request struct {
+	Inspect            *InspectInput         `json:"inspect,omitempty"`
 	Config             *cfgbackup.Input      `json:"config,omitempty"`
 	Columns            []string              `json:"columns,omitempty"`
 	Radio              *equipment.RadioInput `json:"radio,omitempty"`
@@ -66,6 +67,7 @@ type Company struct {
 	Name string `json:"name"`
 }
 type Data struct {
+	Inspect          *InspectView         `json:"inspect,omitempty"`
 	Config           *cfgbackup.View      `json:"config,omitempty"`
 	Columns          []string             `json:"columns,omitempty"`
 	Radio            *equipment.RadioView `json:"radio,omitempty"`
@@ -261,6 +263,9 @@ func validate(b []byte) (Request, foundation.Code) {
 }
 
 func validateCapability(b []byte, q Request, fields map[string]json.RawMessage) (Request, foundation.Code) {
+	if isInspect(q.Op) {
+		return validateInspect(b, q, fields)
+	}
 	if isConfig(q.Op) {
 		return validateConfig(b, q, fields)
 	}

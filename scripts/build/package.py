@@ -12,7 +12,7 @@ work = root / 'build/package-bf04'
 if work.exists():
     shutil.rmtree(work)
 stage = work / 'root'
-for binary, target in [('infradesktop', 'usr/bin/infradesktop'), ('infradesktopd', 'usr/lib/infradesktop/infradesktopd')]:
+for binary, target in [('infradesktop', 'usr/bin/infradesktop'), ('infranet-inspect', 'usr/bin/infranet-inspect'), ('infradesktopd', 'usr/lib/infradesktop/infradesktopd')]:
     dest = stage / target
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(root / 'build/bin' / binary, dest)
@@ -46,9 +46,9 @@ if licenses.exists():
         if item.is_file():item.chmod(0o644)
 (work / 'debian').mkdir(parents=True)
 (work / 'debian/control').write_text('Source: infradesktop\nSection: net\nPriority: optional\nMaintainer: InfraNet <noreply@localhost>\nStandards-Version: 4.6.2\n\nPackage: infradesktop\nArchitecture: amd64\nDescription: Local foundation for ISP technicians\n')
-for binary in ['infradesktop', 'infradesktopd']:
+for binary in ['infradesktop', 'infranet-inspect', 'infradesktopd']:
     subprocess.run(['ldd', str(root / 'build/bin' / binary)], check=True)
-deps = subprocess.check_output(['dpkg-shlibdeps', '-O', '-S' + str(stage), '-e' + str(stage / 'usr/bin/infradesktop'), '-e' + str(stage / 'usr/lib/infradesktop/infradesktopd')], cwd=work, text=True).strip()
+deps = subprocess.check_output(['dpkg-shlibdeps', '-O', '-S' + str(stage), '-e' + str(stage / 'usr/bin/infradesktop'), '-e' + str(stage / 'usr/bin/infranet-inspect'), '-e' + str(stage / 'usr/lib/infradesktop/infradesktopd')], cwd=work, text=True).strip()
 if not deps.startswith('shlibs:Depends='):
     raise RuntimeError('Could not determine runtime dependencies')
 deps = deps.split('=', 1)[1] + ', python3'

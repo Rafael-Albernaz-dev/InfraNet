@@ -129,7 +129,7 @@ func (s *Server) dispatchPPPoE(ctx context.Context, uid uint32, q Request, owner
 		r.Code = foundation.Unauthenticated
 		return r
 	}
-	s.account.Reap(ownerAlive)
+	s.reapSessions()
 	// Authenticate before even evaluating a cursor, avoiding a cross-company oracle.
 	scope := access.Command{Owner: owner, Session: q.Session, Profile: q.Profile, Activation: q.Activation, ExpectedProfile: q.ExpectedProfile, ExpectedActivation: q.ExpectedActivation}
 	if c := s.account.WithAuthorization(ctx, uid, scope, func(uint64) access.Code { return access.OK }); c != access.OK {

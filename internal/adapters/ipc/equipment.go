@@ -119,7 +119,7 @@ func (s *Server) dispatchEquipment(ctx context.Context, uid uint32, q Request, o
 		r.Code = foundation.Unauthenticated
 		return r
 	}
-	s.account.Reap(ownerAlive)
+	s.reapSessions()
 	v, c := s.equipment.Handle(ctx, equipmentCommand(uid, owner, q))
 	r.Code = foundation.Code(c)
 	if c != equipment.OK {

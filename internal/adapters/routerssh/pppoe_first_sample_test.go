@@ -20,14 +20,20 @@ func TestLiveMeterPublishesFirstSampleWithoutWaitingSecondReadingFakeClock(t *te
 	defer log.SetOutput(prev)
 
 	h := newFakeClockSamplerHarness(t)
+	h.sampler.registry = NewRegistry()
+	defer h.sampler.registry.Close()
 	ctx, cancel := context.WithDeadline(context.Background(), h.clockNow.Add(60*time.Second))
 	defer cancel()
 	pubCh := make(chan *equipment.PPReadResult, 4)
 	done := make(chan equipment.Code, 1)
 	go func() {
 		_, c := h.sampler.loop(ctx, func(r *equipment.PPReadResult) equipment.Code {
-			pubCh <- r
-			return equipment.OK
+			select {
+			case pubCh <- r:
+				return equipment.OK
+			case <-ctx.Done():
+				return equipment.Cancelled
+			}
 		})
 		done <- c
 	}()
@@ -59,6 +65,15 @@ func TestLiveMeterPublishesFirstSampleWithoutWaitingSecondReadingFakeClock(t *te
 		t.Fatalf("second sample did not refine rate: %+v", second.Rows[0])
 	}
 	assertFakeClockLogs(t, &mu, &buf)
+	assertFirstSampleKept(t, h.sampler.registry)
+}
+
+func assertFirstSampleKept(t *testing.T, r *Registry) {
+	t.Helper()
+	snaps := r.Snapshots()
+	if len(snaps) != 1 || snaps[0].FirstSample == nil || snaps[0].FirstSample.Source != "seed" {
+		t.Fatalf("first sample not kept for infranet-inspect conns: %+v", snaps)
+	}
 }
 
 type fakeClockSamplerHarness struct {

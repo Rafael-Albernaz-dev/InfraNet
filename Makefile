@@ -31,20 +31,22 @@ check-go: tools-check assets
 	go vet -tags webkit2_41 ./...
 	go test -tags webkit2_41 ./...
 # orçamento de tempo é medido no go test normal; sob -race só se procura corrida
-RACE_SKIP := ^(TestIPCListsAndBulkUpdatesFiveHundredDevices|TestAllInventoryProjectionKeepsDetailOutsideTheRefreshFrame|TestImportIPCPreviewAndConfirmFiveHundred|TestImportPersistsFiveHundredWithinBudget|TestL06T2BasePublicationReclaimsMaterialSeriesWithinBudget)$$
+# (storage soma ~610 s sob -race em 4 núcleos, 17/11: teto de 20 min, não 10)
+RACE_SKIP := ^(TestIPCListsAndBulkUpdatesFiveHundredDevices|TestAllInventoryProjectionKeepsDetailOutsideTheRefreshFrame|TestImportIPCPreviewAndConfirmFiveHundred|TestImportPersistsFiveHundredWithinBudget|TestL06T2BasePublicationReclaimsMaterialSeriesWithinBudget|TestPresentationBrandMaximumRealIPC|TestEnlaceFillsOnlyTheRemainingInventoryCapacity)$$
 RACE_PKGS ?= ./...
 RACE_RUN ?=
 check-race: assets
-	go test -race -tags webkit2_41 -skip '$(RACE_SKIP)' $(if $(RACE_RUN),-run '$(RACE_RUN)') $(RACE_PKGS)
+	go test -race -timeout 20m -tags webkit2_41 -skip '$(RACE_SKIP)' $(if $(RACE_RUN),-run '$(RACE_RUN)') $(RACE_PKGS)
 # fatia de -race sem frontend nem Wails: só pacotes que não embutem frontend/dist
 check-race-shard:
-	go test -race -tags webkit2_41 -skip '$(RACE_SKIP)' $(if $(RACE_RUN),-run '$(RACE_RUN)') $(RACE_PKGS)
+	go test -race -timeout 20m -tags webkit2_41 -skip '$(RACE_SKIP)' $(if $(RACE_RUN),-run '$(RACE_RUN)') $(RACE_PKGS)
 test-integration: daemon-build
 	go test -count=1 -v -tags webkit2_41 ./internal/adapters/ipc -run TestIntegration
 	python3 scripts/desktop/test-process.py
 daemon-build: assets
 	mkdir -p build/bin
 	go build -trimpath -tags webkit2_41 -o build/bin/infradesktopd ./cmd/infradesktopd
+	go build -trimpath -tags webkit2_41 -o build/bin/infranet-inspect ./cmd/infranet-inspect
 
 build: tools-check daemon-build
 	wails build -tags webkit2_41 -s -skipbindings -m -nosyncgomod -trimpath -o infradesktop

@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"infradesktop/internal/adapters/vault"
 	"infradesktop/internal/modules/equipment"
+	"infradesktop/internal/modules/foundation"
 	"infradesktop/internal/testsupport/sshfixture"
 	"testing"
 	"time"
@@ -21,7 +22,7 @@ func TestLinkedInterfaceQueuesThirtyCPEsWithFourWorkersAndOneReadPerAP(t *testin
 	for i := 0; i < 4; i++ {
 		select {
 		case <-f.remote.entered:
-		case <-time.After(10 * time.Second):
+		case <-time.After(10 * time.Second * foundation.RaceScale):
 			t.Fatal("four guarded CPE reads did not start")
 		}
 	}
@@ -42,13 +43,13 @@ func TestLinkedInterfaceQueuesThirtyCPEsWithFourWorkersAndOneReadPerAP(t *testin
 		if name != "CPE "+row.Login {
 			t.Fatal("open session did not get next slot", name)
 		}
-	case <-time.After(10 * time.Second):
+	case <-time.After(10 * time.Second * foundation.RaceScale):
 		t.Fatal("priority CPE did not start")
 	}
 	close(f.remote.release)
 	select {
 	case <-done:
-	case <-time.After(30 * time.Second):
+	case <-time.After(30 * time.Second * foundation.RaceScale):
 		t.Fatal("queue stalled")
 	}
 	assertEnlaceQueueResults(t, f)

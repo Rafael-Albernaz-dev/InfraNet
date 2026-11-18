@@ -17,6 +17,7 @@ import (
 )
 
 type Server struct {
+	inspect               *inspectState
 	config                *cfgbackup.Service
 	backgroundStops       []context.CancelFunc
 	backgroundWG          sync.WaitGroup

@@ -79,6 +79,9 @@ type Command struct {
 	ExpectedProfile, ExpectedActivation, ResetNonce, CurrentPassword                    string
 	Brand                                                                               Branding
 	Remember, Replace                                                                   bool
+	// KeepGrants opens a session-only login without issuing a remembered grant
+	// and without forgetting the ones other clients hold. Server-set, never a wire field.
+	KeepGrants bool
 	// Owner is a transport-authenticated opaque process identity, never a wire field.
 	Owner string
 }
@@ -160,9 +163,9 @@ func (s *Service) view(st State) View {
 	return v
 }
 func (s *Service) open(
-	ctx context.Context, uid uint32, owner string, remember bool, verified *Account,
+	ctx context.Context, uid uint32, owner string, policy grantPolicy, verified *Account,
 ) (View, Code) {
-	id, grant, c := s.issueOpenTokens(remember)
+	id, grant, c := s.issueOpenTokens(policy == rememberGrant)
 	if c != OK {
 		return View{}, c
 	}
@@ -174,7 +177,7 @@ func (s *Service) open(
 	}
 	var state State
 	c = s.store.Update(ctx, func(st *State) Code {
-		return s.commitOpenSession(st, remember, grant, verified, &state)
+		return s.commitOpenSession(st, policy, grant, verified, &state)
 	})
 	if c != OK {
 		return View{}, c

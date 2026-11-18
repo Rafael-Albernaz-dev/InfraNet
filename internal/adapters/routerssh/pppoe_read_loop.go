@@ -93,6 +93,16 @@ type ppBandSampler struct {
 	now             func() time.Time
 	wait            func(context.Context, time.Duration) equipment.Code
 	sampleFn        func() ([]equipment.PPTunnel, equipment.Code)
+	registry        *Registry
+}
+
+// recordFirstSample logs the first published rate and keeps it for
+// infranet-inspect conns. Registry methods are nil-safe.
+func (s *ppBandSampler) recordFirstSample(source string) {
+	elapsed := s.elapsedMS()
+	log.Printf("routerssh meter event=first_sample device=%s scope=%s source=%s elapsed_ms=%d",
+		s.deviceID, s.scope, source, elapsed)
+	s.registry.RecordFirstSample(s.deviceID, s.scope, source, elapsed, s.currentTime())
 }
 
 func (s *ppBandSampler) currentTime() time.Time {
@@ -165,6 +175,7 @@ func (a Adapter) runBandSampledRead(
 		started:         equipment.PPTime(origin),
 		expectedVersion: target.Observation.Provenance.Version,
 		target:          target,
+		registry:        a.Registry,
 	}
 	return sampler.loop(ctx, publish)
 }
@@ -215,8 +226,7 @@ func (s *ppBandSampler) loop(
 	if s.scope == ppScopeLive {
 		if seed, ok := s.buildSeedResult(); ok {
 			s.logStage("seed")
-			log.Printf("routerssh meter event=first_sample device=%s scope=%s source=seed elapsed_ms=%d",
-				s.deviceID, s.scope, s.elapsedMS())
+			s.recordFirstSample("seed")
 			if c := publish(seed); c != equipment.OK {
 				return nil, c
 			}
@@ -275,8 +285,7 @@ func (s *ppBandSampler) nextSampleWait(publishedFirst bool) time.Duration {
 
 func (s *ppBandSampler) logSampleProgress(publishedFirst, refinedLogged bool) (bool, bool) {
 	if !publishedFirst {
-		log.Printf("routerssh meter event=first_sample device=%s scope=%s source=measured elapsed_ms=%d",
-			s.deviceID, s.scope, s.elapsedMS())
+		s.recordFirstSample("measured")
 		return true, true
 	}
 	if !refinedLogged {

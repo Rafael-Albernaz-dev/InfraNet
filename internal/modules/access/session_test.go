@@ -70,15 +70,15 @@ func TestSessionLimitAndOwnerReuse(t *testing.T) {
 	service := New(store, &sessionCrypto{}, func() time.Time { return now }, 1000, "activation")
 	ctx := context.Background()
 	for i := 0; i < 32; i++ {
-		if _, code := service.open(ctx, 1000, fmt.Sprint(i), false, nil); code != OK {
+		if _, code := service.open(ctx, 1000, fmt.Sprint(i), forgetGrants, nil); code != OK {
 			t.Fatalf("owner %d: %s", i, code)
 		}
 	}
-	if _, code := service.open(ctx, 1000, "33rd", false, nil); code != Busy {
+	if _, code := service.open(ctx, 1000, "33rd", forgetGrants, nil); code != Busy {
 		t.Fatalf("33rd: %s", code)
 	}
 	old := service.ownerSession("0")
-	view, code := service.open(ctx, 1000, "0", false, nil)
+	view, code := service.open(ctx, 1000, "0", forgetGrants, nil)
 	if code != OK || view.Session != old || len(service.sessions) != 32 {
 		t.Fatal("existing owner cannot reuse at limit")
 	}
@@ -86,7 +86,7 @@ func TestSessionLimitAndOwnerReuse(t *testing.T) {
 	if len(service.sessions) != 31 {
 		t.Fatal("dead owner not reaped")
 	}
-	if _, code := service.open(ctx, 1000, "33rd", false, nil); code != OK {
+	if _, code := service.open(ctx, 1000, "33rd", forgetGrants, nil); code != OK {
 		t.Fatalf("reaped slot not reusable: %s", code)
 	}
 	// Grant-based resume has the same ceiling; grants and sessions are distinct.

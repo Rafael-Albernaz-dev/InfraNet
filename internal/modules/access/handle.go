@@ -52,8 +52,28 @@ func (s *Service) issueOpenTokens(remember bool) (string, string, Code) {
 	return id, grant, OK
 }
 
+// grantPolicy says what a successful login does with remembered grants.
+type grantPolicy int
+
+const (
+	forgetGrants  grantPolicy = iota // login without "remember me": forget all grants
+	rememberGrant                    // add a grant for this client
+	keepGrants                       // session only: leave other clients' grants alone
+)
+
+func loginGrantPolicy(q Command) grantPolicy {
+	switch {
+	case q.KeepGrants:
+		return keepGrants
+	case q.Remember:
+		return rememberGrant
+	default:
+		return forgetGrants
+	}
+}
+
 func (s *Service) commitOpenSession(
-	st *State, remember bool, grant string, verified *Account, out *State,
+	st *State, policy grantPolicy, grant string, verified *Account, out *State,
 ) Code {
 	if st.Account == nil {
 		return Unauthorized
@@ -72,9 +92,10 @@ func (s *Service) commitOpenSession(
 		}
 	}
 	st.Grants = live
-	if !remember {
+	switch policy {
+	case forgetGrants:
 		st.Grants = nil
-	} else {
+	case rememberGrant:
 		if len(st.Grants) >= 32 {
 			return Busy
 		}
@@ -82,6 +103,8 @@ func (s *Service) commitOpenSession(
 			st.Grants,
 			Grant{s.crypto.Digest(grant), st.Account.Epoch, s.now().Add(GrantTTL)},
 		)
+	case keepGrants:
+		// Session-only login (infranet-inspect): the GUI's remembered login survives.
 	}
 	*out = *st
 	return OK
@@ -118,7 +141,7 @@ func (s *Service) handleLogin(ctx context.Context, uid uint32, q Command, st Sta
 	if !valid || q.Name != st.Account.Name {
 		return View{}, Unauthorized
 	}
-	return s.open(ctx, uid, q.Owner, q.Remember, st.Account)
+	return s.open(ctx, uid, q.Owner, loginGrantPolicy(q), st.Account)
 }
 
 func (s *Service) validRecoveryRequest(q Command, st State) bool {

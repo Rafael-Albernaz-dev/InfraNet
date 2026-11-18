@@ -22,4 +22,50 @@ func mountCapabilities(server *ipc.Server, service *access.Service, store *stora
 	})
 	ipc.AttachEquipment(server, composeLiveEquipment(server, service, store, provider, registry))
 	composeConfig(server, service, store, provider, registry)
+	composeInspect(server, store, registry)
+}
+
+func composeInspect(server *ipc.Server, store *storage.Store, registry *routerssh.Registry) {
+	ipc.AttachInspect(server, ipc.InspectHooks{
+		Conns: func() []ipc.InspectConn {
+			snaps := registry.Snapshots()
+			out := make([]ipc.InspectConn, 0, len(snaps))
+			for _, s := range snaps {
+				var fs *ipc.InspectFirstSample
+				if s.FirstSample != nil {
+					fs = &ipc.InspectFirstSample{
+						Scope: s.FirstSample.Scope, Source: s.FirstSample.Source,
+						ElapsedMS: s.FirstSample.ElapsedMS, At: s.FirstSample.At,
+					}
+				}
+				out = append(out, ipc.InspectConn{
+					FirstSample: fs, DeviceID: s.DeviceID, OpenedAt: s.OpenedAt,
+					ActiveChannels: s.ActiveChannels, Reopens: s.Reopens,
+					ReopenReason: s.ReopenReason, LastError: string(s.LastError),
+					LastErrorAt: s.LastErrorAt, Open: s.Open, Serialized: s.Serialized,
+				})
+			}
+			return out
+		},
+		RecordFirstSample: registry.RecordFirstSample,
+		AccountName: func(ctx context.Context) string {
+			st, code := store.Read(ctx)
+			if code == access.OK && st.Account != nil {
+				return st.Account.Name
+			}
+			return ""
+		},
+		ActiveCompany: func(ctx context.Context) (string, string) {
+			st, code := store.Read(ctx)
+			if code != access.OK || st.Account == nil || st.Account.Profile == "" {
+				return "", ""
+			}
+			for _, c := range st.Companies {
+				if c.ID == st.Account.Profile {
+					return c.ID, c.Name
+				}
+			}
+			return st.Account.Profile, ""
+		},
+	})
 }

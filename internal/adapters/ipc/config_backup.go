@@ -56,7 +56,7 @@ func (s *Server) dispatchConfig(ctx context.Context, uid uint32, q Request, owne
 		r.Code = foundation.Unauthenticated
 		return r
 	}
-	s.account.Reap(ownerAlive)
+	s.reapSessions()
 	scope := access.Command{Session: q.Session, Owner: owner, Profile: q.Profile, Activation: q.Activation,
 		ExpectedProfile: q.ExpectedProfile, ExpectedActivation: q.ExpectedActivation}
 	view, code := s.config.Handle(ctx, equipment.Command{Op: q.Op, UID: uid, Scope: scope}, *q.Config)

@@ -24,17 +24,22 @@ func ListenAccess(dir string, uid uint32, svc *access.Service, identity foundati
 }
 func (s *Server) dispatchAccess(ctx context.Context, uid uint32, q Request, owner string) Response {
 	r := Response{Version: 1, RequestID: q.RequestID, Code: foundation.Invalid}
+	peer := owner
+	owner = s.resolveInspectOwner(q, owner)
+	if isInspect(q.Op) {
+		return s.finishInspectAudit(uid, peer, q, s.dispatchInspect(ctx, uid, q, peer))
+	}
 	if isConfig(q.Op) {
-		return s.dispatchConfig(ctx, uid, q, owner)
+		return s.finishInspectAudit(uid, peer, q, s.dispatchConfig(ctx, uid, q, owner))
 	}
 	if isRadio(q.Op) {
-		return s.dispatchRadio(ctx, uid, q, owner)
+		return s.finishInspectAudit(uid, peer, q, s.dispatchRadio(ctx, uid, q, owner))
 	}
 	if isPPPoE(q.Op) {
-		return s.dispatchPPPoE(ctx, uid, q, owner)
+		return s.finishInspectAudit(uid, peer, q, s.dispatchPPPoE(ctx, uid, q, owner))
 	}
 	if isEquipment(q.Op) {
-		return s.dispatchEquipment(ctx, uid, q, owner)
+		return s.finishInspectAudit(uid, peer, q, s.dispatchEquipment(ctx, uid, q, owner))
 	}
 	if !isAccessOperation(q.Op) {
 		return r
@@ -43,7 +48,7 @@ func (s *Server) dispatchAccess(ctx context.Context, uid uint32, q Request, owne
 		r.Code = foundation.Unauthenticated
 		return r
 	}
-	s.account.Reap(ownerAlive)
+	s.reapSessions()
 	var brand access.Branding
 	if q.Brand != nil {
 		brand = access.Branding{Name: q.Brand.Name, Logo: q.Brand.Logo, Accent: q.Brand.Accent}
@@ -54,7 +59,7 @@ func (s *Server) dispatchAccess(ctx context.Context, uid uint32, q Request, owne
 		if c == access.Unauthorized && v.ErrorReason == access.WrongPasswordReason {
 			r.ErrorDetail = &ErrorDetail{Reason: access.WrongPasswordReason}
 		}
-		return r
+		return s.finishInspectAudit(uid, peer, q, r)
 	}
 	d := accessData(v, s.identity.Instance, int64(time.Since(s.started)/time.Second))
 	if s.equipment != nil {
@@ -67,7 +72,7 @@ func (s *Server) dispatchAccess(ctx context.Context, uid uint32, q Request, owne
 		d.Companies = append(d.Companies, Company{company.ID, company.Name})
 	}
 	r.Data = d
-	return r
+	return s.finishInspectAudit(uid, peer, q, r)
 }
 
 // AccountClient serializes client state, never exposes authorization tokens to JS.

@@ -34,7 +34,7 @@ func (s *Server) dispatchRadio(ctx context.Context, uid uint32, q Request, owner
 		r.Code = foundation.Unauthenticated
 		return r
 	}
-	s.account.Reap(ownerAlive)
+	s.reapSessions()
 	scope := access.Command{Session: q.Session,
 		Owner:              owner,
 		Profile:            q.Profile,
