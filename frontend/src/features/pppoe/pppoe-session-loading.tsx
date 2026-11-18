@@ -29,6 +29,7 @@ export function SessionLoading(p: {
             >
               {p.error || 'Carregando sessão…'}
             </span>
+            {!p.error && <span className="state">Abrindo…</span>}
           </div>
         </div>
         <Button onClick={p.back}>Voltar</Button>

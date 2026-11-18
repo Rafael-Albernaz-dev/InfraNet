@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"golang.org/x/crypto/ssh"
-	"infradesktop/internal/adapters/routerssh/internal/routeros"
 	"infradesktop/internal/adapters/routerssh/radioparse"
 	"infradesktop/internal/modules/equipment"
 	"net"
@@ -30,6 +29,8 @@ type radioSession struct {
 	cancel        context.CancelFunc
 	conn          net.Conn
 	client        *ssh.Client
+	reg           *Registry
+	mc            *managedConn
 	check         func() equipment.Code
 	d             equipment.Device
 	family        equipment.RadioFamily
@@ -132,7 +133,10 @@ func (r *radioSession) Close() {
 			r.stop()
 		}
 		r.cancel()
-		_ = r.conn.Close()
+		if r.conn != nil {
+			// ignored: close tears down standalone socket on session close.
+			_ = r.conn.Close()
+		}
 	})
 	if r.probeExited != nil {
 		<-r.probeExited
@@ -241,7 +245,15 @@ func (r *radioSession) run(command string) (string, float64, equipment.Code) {
 		r.Close()
 		return "", 0, equipment.Cancelled
 	}
+	if r.mc != nil {
+		return r.runPooled(command)
+	}
+	return r.runStandalone(command)
+}
+
+func (r *radioSession) runStandalone(command string) (string, float64, equipment.Code) {
 	started := time.Now()
+	// ignored: per-command socket deadline bounds standalone radio read.
 	_ = r.conn.SetDeadline(started.Add(3 * time.Second))
 	s, e := r.client.NewSession()
 	if e != nil {
@@ -254,40 +266,9 @@ func (r *radioSession) run(command string) (string, float64, equipment.Code) {
 	s.Stdout, s.Stderr = out, errout
 	e = s.Run(command)
 	seconds := time.Since(started).Seconds()
+	// ignored: clear socket deadline after command finishes.
 	_ = r.conn.SetDeadline(time.Time{})
-	if c := r.check(); c != equipment.OK {
-		r.Close()
-		return "", seconds, c
-	}
-	if r.ctx.Err() != nil {
-		r.Close()
-		return "", seconds, equipment.Cancelled
-	}
-	if budget.overflow {
-		r.Close()
-		return "", seconds, equipment.Limit
-	}
-	if routeros.CollectorSyntaxDiagnostic(out.buf.String()) || routeros.CollectorSyntaxDiagnostic(errout.buf.String()) {
-		r.Close()
-		return "", seconds, equipment.CollectorDefect
-	}
-	if permissionDiagnostic(out.buf.String()) || permissionDiagnostic(errout.buf.String()) {
-		r.Close()
-		return "", seconds, equipment.RadioCodeRemotePermissionDenied
-	}
-	if e != nil || errout.buf.Len() != 0 {
-		reason := "exit"
-		if errout.buf.Len() != 0 {
-			reason = "stderr"
-		}
-		r.failure = &equipment.RadioFailure{Reason: reason, Bytes: out.buf.Len() + errout.buf.Len()}
-		r.Close()
-		if seconds >= 3 {
-			return "", seconds, equipment.RadioCodeDeadlineExceeded
-		}
-		return "", seconds, equipment.Partial
-	}
-	return out.buf.String(), seconds, equipment.OK
+	return r.classifyRadioOutput(out.buf.String(), errout.buf.String(), e, budget.overflow, seconds)
 }
 
 func (r *radioSession) Initial() (*equipment.RadioReading, equipment.Code) {
@@ -367,14 +348,16 @@ func (r *radioSession) Tick() (*equipment.RadioReading, equipment.Code) {
 	return reading, equipment.OK
 }
 
-func (Adapter) ReadRadio(ctx context.Context,
+func (a Adapter) ReadRadio(ctx context.Context,
 	d equipment.Device,
 	user,
 	secret string,
 	family equipment.RadioFamily,
 	check func() equipment.Code) (*equipment.RadioReading,
 	equipment.Code) {
-	session, c := (Adapter{}).OpenRadioSession(ctx, d, user, secret, family, nil, check)
+	session, c := a.openRadioTarget(ctx, radioOpenTarget{
+		device: d, user: user, secret: secret, family: family, check: check, probe: true,
+	})
 	secret = ""
 	if c != equipment.OK {
 		return nil, c
@@ -393,7 +376,7 @@ func (Adapter) ReadRadio(ctx context.Context,
 	return r, c
 }
 
-func (Adapter) ReadRadioIndex(ctx context.Context,
+func (a Adapter) ReadRadioIndex(ctx context.Context,
 	d equipment.Device,
 	user,
 	secret string,
@@ -402,7 +385,9 @@ func (Adapter) ReadRadioIndex(ctx context.Context,
 	if d.Role != equipment.RoleAP {
 		return nil, equipment.Invalid
 	}
-	session, c := openRadioSession(ctx, d, user, secret, equipment.RadioRouterOSWirelessV6, nil, check, false)
+	session, c := a.openRadioTarget(ctx, radioOpenTarget{
+		device: d, user: user, secret: secret, family: equipment.RadioRouterOSWirelessV6, check: check, probe: false,
+	})
 	secret = ""
 	if c != equipment.OK {
 		return nil, c

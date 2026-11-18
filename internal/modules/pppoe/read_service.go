@@ -306,7 +306,6 @@ func (s *Service) admitStartPPRead(ctx context.Context, q Command, in PPInput) (
 }
 
 func (s *Service) findOrAdmitPPReadJobLocked(q Command, in PPInput, d Device) (*Job, Code) {
-	active := 0
 	for _, j := range s.inv.Jobs {
 		if anotherPingWindow(j, q, in) {
 			return nil, access.Busy
@@ -319,20 +318,24 @@ func (s *Service) findOrAdmitPPReadJobLocked(q Command, in PPInput, d Device) (*
 			}
 			return inventory.CopyJob(j), OK
 		}
-		if !j.Released {
-			active++
-			if inventory.JobUsesEndpoint(j, d) {
-				return nil, access.Busy
-			}
+		if !j.Released && samePPReadScopeAndDevice(j, in, d) {
+			return nil, access.Busy
 		}
-	}
-	if active >= MaxConcurrent {
-		return nil, access.Busy
 	}
 	if len(s.inv.Jobs) >= MaxJobs {
 		return nil, Limit
 	}
 	return nil, OK
+}
+
+func samePPReadScopeAndDevice(j *RunningJob, in PPInput, d Device) bool {
+	if j.Command.Op != "pppoe.read-start" || j.PPInput.Scope != in.Scope {
+		return false
+	}
+	if inventory.Endpoint(d) != "" {
+		return inventory.JobUsesEndpoint(j, d)
+	}
+	return j.Device.ID == d.ID
 }
 
 func matchingPPReadIdempotency(j *RunningJob, q Command, in PPInput, d Device) bool {

@@ -47,7 +47,7 @@ func radioIndependentSource(t *testing.T) (*ppJourney, *equipment.PPObservation,
 
 	ctx := context.Background()
 	j := newPPJourney(t, sshfixture.Config{Family: "v6", PPPoE: func() string {
-		return "H\t1\t1\t6.49.19 (long-term)\t2d1h1s\nR\t*1\t1\tsynthetic-radio\t127.0.0.1\t58:10:8C:75:E3:08\t1h1s\nZ\t1\tcomplete\t2d1h1s\n"
+		return "H\t1\t1\t6.49.19 (long-term)\t2d1h1s\nR\t*1\t1\tsynthetic-radio\t127.0.0.1\t02:00:00:00:00:08\t1h1s\nZ\t1\tcomplete\t2d1h1s\n"
 	}})
 	if c := j.store.UpdateEquipment(ctx, j.client.profile, func(st *equipment.State) equipment.Code {
 		for i := range st.Devices {

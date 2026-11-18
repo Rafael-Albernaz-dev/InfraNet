@@ -21,6 +21,9 @@ func (a Adapter) FirstContact(ctx context.Context, d equipment.Device, user, sec
 	if code != equipment.OK {
 		return nil, code
 	}
+	if a.Registry != nil {
+		return a.firstContactPooled(ctx, d, user, secret, guard)
+	}
 	conn, done, code := dial(ctx, d)
 	if code != equipment.OK {
 		return nil, code
@@ -38,6 +41,39 @@ func (a Adapter) FirstContact(ctx context.Context, d equipment.Device, user, sec
 	}
 	var observation *equipment.Observation
 	if strings.HasPrefix(string(client.ServerVersion()), "SSH-2.0-ROSSSH") {
+		observation, code = readQuerySummary(d, run)
+	} else {
+		observation, code = contactRadioSummary(run)
+	}
+	if code != equipment.OK {
+		return nil, code
+	}
+	return &equipment.ContactResult{Fingerprint: d.Fingerprint, Observation: observation}, equipment.OK
+}
+
+func (a Adapter) firstContactPooled(
+	ctx context.Context, d equipment.Device, user, secret string, guard func() equipment.Code,
+) (*equipment.ContactResult, equipment.Code) {
+	defer func() { secret = "" }()
+	// ignored: reused flag is unused on first contact after fingerprint pinning.
+	mc, _, code := a.Registry.acquire(ctx, d, user, secret, guard, equipment.QueryBudget)
+	secret = ""
+	if code != equipment.OK {
+		return nil, code
+	}
+	budget := &outputBudget{}
+	run := func(command string) (string, equipment.Code) {
+		if c := guard(); c != equipment.OK {
+			return "", c
+		}
+		text, errText, openCode, e := runOnManagedConn(ctx, mc, command, budget)
+		if openCode != equipment.OK {
+			return "", openCode
+		}
+		return classifyQueryOutput(ctx, budget, e, text, errText)
+	}
+	var observation *equipment.Observation
+	if strings.HasPrefix(mc.serverVersion, "SSH-2.0-ROSSSH") {
 		observation, code = readQuerySummary(d, run)
 	} else {
 		observation, code = contactRadioSummary(run)

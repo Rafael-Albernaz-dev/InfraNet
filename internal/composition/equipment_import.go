@@ -18,23 +18,33 @@ import (
 	"infradesktop/internal/modules/radio"
 )
 
+type equipmentHost struct {
+	server   *ipc.Server
+	registry *routerssh.Registry
+}
+
 func composeEquipment(
-	service *access.Service, store *storage.Store, provider vault.Provider, collector *pulse.Collector, reader *pulse.ReadCollector,
-	server ...*ipc.Server,
+	service *access.Service, store *storage.Store, provider vault.Provider,
+	collector *pulse.Collector, reader *pulse.ReadCollector, host ...equipmentHost,
 ) *equipment.Service {
+	var server *ipc.Server
+	var reg *routerssh.Registry
+	if len(host) > 0 {
+		server, reg = host[0].server, host[0].registry
+	}
 	mon := monitoring.New(service, store)
-	inv := inventory.New(service, store, vault.New(provider), routerssh.Adapter{}, equipmentIDs{}, time.Now)
+	inv := inventory.New(service, store, vault.New(provider), routerssh.Adapter{Registry: reg}, equipmentIDs{}, time.Now)
 	inv.Pulse = collector
 	rad := radio.New(inv)
-	if len(server) > 0 && reader == nil {
-		reader = composeLiveReader(server[0], liveInventory{access: service, store: store, follow: rad.FollowEnlaceSessions},
-			vault.New(provider), collector, inv)
+	if server != nil && reader == nil {
+		reader = composeLiveReaderWithRegistry(server, liveInventory{access: service, store: store, follow: rad.FollowEnlaceSessions},
+			vault.New(provider), collector, reg, inv)
 	}
 	inv.Live = reader
 	inv.Parser, inv.Digester = importfile.Parser{}, importfile.Parser{}
-	if len(server) > 0 {
-		composeFirstContacts(server[0], service, inv, collector)
-		server[0].StartBackground(func(ctx context.Context) {
+	if server != nil {
+		composeFirstContacts(server, service, inv, collector)
+		server.StartBackground(func(ctx context.Context) {
 			rad.RunEnlace(ctx, func() (string, bool) { return service.ActiveProfile(ctx) })
 		})
 	}

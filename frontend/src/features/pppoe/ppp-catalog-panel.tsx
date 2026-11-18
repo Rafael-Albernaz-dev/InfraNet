@@ -20,6 +20,9 @@ type CatalogPanelInput = PPPTableInput & {
   concentratorName?: string;
   openEquipment?: (id: string) => void;
 };
+function canOpenPPPEntry(entry: PPPEntry) {
+  return Boolean(entry.session && entry.observation_id);
+}
 export function PPPCatalogPanel(p: CatalogPanelInput) {
   const loaded = usePPPTable(p);
   const compact = ['interface', 'vlan', 'name', 'online', 'aps'].flatMap((id) =>
@@ -57,11 +60,11 @@ export function PPPCatalogPanel(p: CatalogPanelInput) {
         table={table}
         entries={sampled.entries}
         open={(e) => {
-          if (!e.session || !e.observation_id) return;
+          if (!canOpenPPPEntry(e)) return;
           navigation?.open({
             device: e.device_id,
-            observation: e.observation_id,
-            row: e.session.row_id,
+            observation: e.observation_id!,
+            row: e.session!.row_id,
             login: e.name,
             originPPP: !p.device,
           });
@@ -82,6 +85,59 @@ export function PPPCatalogPanel(p: CatalogPanelInput) {
     />
   );
 }
+function PPPTableRow({
+  entry,
+  p,
+  table,
+  openingId,
+  policy,
+  triggerOpen,
+}: {
+  entry: PPPEntry;
+  p: CatalogPanelInput;
+  table: ReturnType<typeof usePPPTable>;
+  openingId: string;
+  policy: { threshold: number; minimum: number };
+  triggerOpen: (e: PPPEntry) => void;
+}) {
+  const rowKey = entry.device_id + entry.id;
+  const clickable = canOpenPPPEntry(entry);
+  const opening = clickable && openingId === rowKey;
+  let rowClass: string | undefined;
+  if (clickable) rowClass = opening ? 'click opening' : 'click';
+  return (
+    <tr
+      data-row-id={rowKey}
+      className={rowClass}
+      onClick={
+        clickable
+          ? (ev) => {
+              if (
+                (ev.target as HTMLElement).closest('button, a, input, select')
+              )
+                return;
+              triggerOpen(entry);
+            }
+          : undefined
+      }
+    >
+      {table.columns.map((c, i) => (
+        <td key={c.id} data-value={pppValue(entry, c.id)}>
+          <PPPTableCell
+            entry={entry}
+            context={p}
+            changed={table.retry}
+            column={c.id}
+            primary={i === 0}
+            opening={opening}
+            policy={policy}
+            open={triggerOpen}
+          />
+        </td>
+      ))}
+    </tr>
+  );
+}
 function PPPTable({
   p,
   table,
@@ -94,9 +150,15 @@ function PPPTable({
   open: (e: PPPEntry) => void;
 }) {
   const [policy, setPolicy] = useState({ threshold: 50, minimum: 5 });
+  const [openingId, setOpeningId] = useState('');
   const data = table.result?.data || table.previous?.data;
   const filters = pppFilters(p.screen, p.linkageOnly);
   if (!p.device) filters.push('concentrator');
+  const triggerOpen = (e: PPPEntry) => {
+    if (!canOpenPPPEntry(e)) return;
+    setOpeningId(e.device_id + e.id);
+    open(e);
+  };
   return (
     <>
       {p.screen === 'sessions' && !p.device && (
@@ -145,21 +207,15 @@ function PPPTable({
         </thead>
         <tbody>
           {entries.map((e) => (
-            <tr key={e.device_id + e.id} data-row-id={e.device_id + e.id}>
-              {table.columns.map((c, i) => (
-                <td key={c.id} data-value={pppValue(e, c.id)}>
-                  <PPPTableCell
-                    entry={e}
-                    context={p}
-                    changed={table.retry}
-                    column={c.id}
-                    primary={i === 0}
-                    policy={policy}
-                    open={open}
-                  />
-                </td>
-              ))}
-            </tr>
+            <PPPTableRow
+              key={e.device_id + e.id}
+              entry={e}
+              p={p}
+              table={table}
+              openingId={openingId}
+              policy={policy}
+              triggerOpen={triggerOpen}
+            />
           ))}
         </tbody>
       </DataTable>
@@ -199,6 +255,7 @@ function PPPTableCell({
   entry,
   column,
   primary,
+  opening,
   policy,
   open,
 }: {
@@ -207,14 +264,24 @@ function PPPTableCell({
   entry: PPPEntry;
   column: string;
   primary: boolean;
+  opening?: boolean;
   policy: { threshold: number; minimum: number };
   open: (e: PPPEntry) => void;
 }) {
-  if (primary && entry.session)
+  if (primary && canOpenPPPEntry(entry))
     return (
-      <Button className="row-trigger" onClick={() => open(entry)}>
-        {entry.name}
-      </Button>
+      <>
+        <Button
+          className="row-trigger"
+          onClick={(ev) => {
+            ev.stopPropagation();
+            open(entry);
+          }}
+        >
+          {entry.name}
+        </Button>
+        {opening && <span className="state"> Abrindo…</span>}
+      </>
     );
   const value = pppValue(entry, column);
   if (column === 'interface' && context.highlightInterface === entry.interface)

@@ -20,7 +20,7 @@ const MaxOutput = 512 * 1024
 var errLimit = errors.New("output limit")
 var errInspect = errors.New("inspection complete before authentication")
 
-type Adapter struct{}
+type Adapter struct{ Registry *Registry }
 type outputBudget struct {
 	maximum  int
 	mu       sync.Mutex
@@ -30,8 +30,9 @@ type outputBudget struct {
 	conn     net.Conn
 }
 type limitedOutput struct {
-	budget *outputBudget
-	buf    bytes.Buffer
+	budget     *outputBudget
+	onOverflow func()
+	buf        bytes.Buffer
 }
 
 func (w *limitedOutput) Write(b []byte) (int, error) {
@@ -46,7 +47,11 @@ func (w *limitedOutput) Write(b []byte) (int, error) {
 	}
 	if w.budget.n+len(b) > limit {
 		w.budget.overflow = true
-		w.budget.conn.Close()
+		if w.onOverflow != nil {
+			w.onOverflow()
+		} else if w.budget.conn != nil {
+			w.budget.conn.Close()
+		}
 		return 0, errLimit
 	}
 	w.budget.n += len(b)

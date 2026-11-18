@@ -3,6 +3,7 @@ package routerssh
 import (
 	"bufio"
 	"context"
+	"golang.org/x/crypto/ssh"
 	"infradesktop/internal/adapters/routerssh/internal/routeros"
 	"infradesktop/internal/modules/equipment"
 	"strings"
@@ -14,22 +15,23 @@ func (r *ppCommandRunner) stream(command string, consume func(string) equipment.
 	if code := r.check(); code != equipment.OK {
 		return code
 	}
-	session, code := openPPCommandSession(r.client)
+	session, release, code := r.openStreamSession()
 	if code != equipment.OK {
 		return code
 	}
-	defer session.Close()
+	defer release()
 	stop := context.AfterFunc(r.ctx, func() { session.Close() })
 	defer stop()
 	output, err := session.StdoutPipe()
 	if err != nil {
 		return equipment.RadioCodeSSHConnectionLost
 	}
-	stderr := &limitedOutput{budget: r.budget}
+	stderr := &limitedOutput{budget: r.budget, onOverflow: func() {
+		// ignored: overflow closes only this streaming channel.
+		_ = session.Close()
+	}}
 	session.Stderr = stderr
-	r.budget.mu.Lock()
-	(*r.commands)++
-	r.budget.mu.Unlock()
+	r.countCommand()
 	if err = session.Start(command); err != nil {
 		return equipment.RadioCodeSSHConnectionLost
 	}
@@ -64,6 +66,30 @@ func (r *ppCommandRunner) stream(command string, consume func(string) equipment.
 		return equipment.RadioCodeSSHConnectionLost
 	}
 	return equipment.OK
+}
+
+func (r *ppCommandRunner) openStreamSession() (*ssh.Session, func(), equipment.Code) {
+	if r.mc != nil {
+		session, release, code := r.mc.openSession(r.ctx)
+		if code == equipment.RadioCodeSSHConnectionLost && r.reused && r.reopen != nil {
+			r.reused = false
+			next, rc := r.reopen(r.ctx)
+			if rc != equipment.OK {
+				return nil, nil, rc
+			}
+			r.mc = next
+			session, release, code = r.mc.openSession(r.ctx)
+		}
+		return session, release, code
+	}
+	session, code := openPPCommandSession(r.client)
+	if code != equipment.OK {
+		return nil, nil, code
+	}
+	return session, func() {
+		// ignored: stream cleanup closes only this SSH channel.
+		_ = session.Close()
+	}, equipment.OK
 }
 
 func (r *ppCommandRunner) checkStreamLine(line string) equipment.Code {

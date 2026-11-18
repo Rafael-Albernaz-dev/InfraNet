@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Device } from '../equipment/equipment-api';
 import type { InventoryState } from './inventory-selection-state';
 import {
@@ -12,6 +13,16 @@ import { DataTable } from '../../shared/ui/DataTable';
 
 export function InventoryTable({ p }: { p: InventoryState }) {
   const definitions = columns;
+  const [openingId, setOpeningId] = useState('');
+  const [wasOpen, setWasOpen] = useState(p.detailOpen);
+  if (p.detailOpen !== wasOpen) {
+    setWasOpen(p.detailOpen);
+    if (!p.detailOpen) setOpeningId('');
+  }
+  const openDevice = (d: Device) => {
+    setOpeningId(d.id);
+    p.openDevice(d);
+  };
   const setOne = (d: Device, checked: boolean) =>
     p.setSelectedRows((old) => {
       const next = { ...old };
@@ -44,59 +55,15 @@ export function InventoryTable({ p }: { p: InventoryState }) {
           </tr>
         </thead>
         <tbody>
-          {p.devices.map((d) => (
-            <tr
-              key={d.id}
-              data-device-id={d.id}
-              data-row-id={d.id}
-              data-active={d.active}
-              data-pulse={equipmentPulseState(d, p.displayNow) || '—'}
-              data-role={d.role}
-              data-group={d.group_id || ''}
-              data-model={d.result?.board || d.radio_summary?.model || ''}
-              className="click"
-              tabIndex={0}
-              onClick={() => p.openDevice(d)}
-              onKeyDown={(e) => {
-                if (e.target !== e.currentTarget) return;
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  p.openDevice(d);
-                }
-              }}
-            >
-              <td className="inventory-check">
-                <Checkbox
-                  aria-label={`Selecionar ${d.name}`}
-                  checked={Boolean(p.selectedRows[d.id])}
-                  onChange={(e) => setOne(d, e.target.checked)}
-                />
-              </td>
-              <td>
-                {d.name}
-                {d.cpe_login?.origin === 'enlace' && (
-                  <span className="muted"> · criada pelo Enlace</span>
-                )}
-                {!d.active && <span className="muted"> (inativo)</span>}
-              </td>
-              {definitions.map((column) => (
-                <td
-                  key={column.id}
-                  data-value={inventorySortValue(column.id, {
-                    device: d,
-                    now: p.displayNow,
-                    credentials: p.credentials,
-                  })}
-                >
-                  {column.cell({
-                    device: d,
-                    now: p.displayNow,
-                    credentials: p.credentials,
-                  })}
-                </td>
-              ))}
-            </tr>
-          ))}
+          {p.devices.map((d) =>
+            renderInventoryRow({
+              d,
+              p,
+              opening: openingId === d.id,
+              openDevice,
+              setOne,
+            }),
+          )}
           {p.ready && !p.listError && !p.devices.length && (
             <tr>
               <td colSpan={definitions.length + 2}>
@@ -107,6 +74,75 @@ export function InventoryTable({ p }: { p: InventoryState }) {
         </tbody>
       </DataTable>
     </div>
+  );
+}
+
+function renderInventoryRow({
+  d,
+  p,
+  opening,
+  openDevice,
+  setOne,
+}: {
+  d: Device;
+  p: InventoryState;
+  opening: boolean;
+  openDevice: (d: Device) => void;
+  setOne: (d: Device, checked: boolean) => void;
+}) {
+  return (
+    <tr
+      key={d.id}
+      data-device-id={d.id}
+      data-row-id={d.id}
+      data-active={d.active}
+      data-pulse={equipmentPulseState(d, p.displayNow) || '—'}
+      data-role={d.role}
+      data-group={d.group_id || ''}
+      data-model={d.result?.board || d.radio_summary?.model || ''}
+      className={opening ? 'click opening' : 'click'}
+      tabIndex={0}
+      onClick={() => openDevice(d)}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openDevice(d);
+        }
+      }}
+    >
+      <td className="inventory-check">
+        <Checkbox
+          aria-label={`Selecionar ${d.name}`}
+          checked={Boolean(p.selectedRows[d.id])}
+          onChange={(e) => setOne(d, e.target.checked)}
+        />
+      </td>
+      <td>
+        {d.name}
+        {d.cpe_login?.origin === 'enlace' && (
+          <span className="muted"> · criada pelo Enlace</span>
+        )}
+        {!d.active && <span className="muted"> (inativo)</span>}
+        {opening && <span className="state"> · Abrindo…</span>}
+      </td>
+      {columns.map((column) => (
+        <td
+          key={column.id}
+          data-value={inventorySortValue(column.id, {
+            device: d,
+            now: p.displayNow,
+            credentials: p.credentials,
+          })}
+        >
+          {column.cell({
+            device: d,
+            now: p.displayNow,
+            credentials: p.credentials,
+          })}
+        </td>
+      ))}
+    </tr>
   );
 }
 

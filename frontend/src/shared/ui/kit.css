@@ -292,7 +292,8 @@ tr.click {
   cursor: pointer;
 }
 tr.click:hover td,
-tr.click:focus td {
+tr.click:focus td,
+tr.click.opening td {
   background: var(--gee);
 }
 .toolbar {
@@ -476,6 +477,7 @@ a.elo {
   background: var(--ge8);
   display: flex;
   gap: 6px;
+  align-items: center;
 }
 .block .bh b {
   flex: 1;
@@ -533,6 +535,10 @@ a.elo {
   border: 1px dashed var(--g66);
   padding: 0 6px;
   margin-bottom: 6px;
+}
+.block .bh .spin {
+  margin-bottom: 0;
+  line-height: 1.2;
 }
 .note {
   border: 1px dashed var(--g88);

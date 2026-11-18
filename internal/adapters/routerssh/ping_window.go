@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func readPingWindow(ctx context.Context, req equipment.PPReadRequest) (*equipment.PPReadResult, equipment.Code) {
+func (a Adapter) readPingWindow(ctx context.Context, req equipment.PPReadRequest) (*equipment.PPReadResult, equipment.Code) {
 	if req.Target == nil || req.Target.Ping == nil {
 		return nil, equipment.Invalid
 	}
@@ -18,7 +18,7 @@ func readPingWindow(ctx context.Context, req equipment.PPReadRequest) (*equipmen
 	if _, ok := pppoeparse.BuildPingWindowCommand(target); !ok {
 		return nil, equipment.ObservationIncompatible
 	}
-	connection, code := openPPConnection(ctx, req.Device, req.User, req.Secret, req.Check, equipment.PingWindowBudget)
+	connection, code := a.openPPConnection(ctx, req.Device, req.User, req.Secret, req.Check, equipment.PingWindowBudget)
 	req.Secret = ""
 	if code != equipment.OK {
 		return nil, code

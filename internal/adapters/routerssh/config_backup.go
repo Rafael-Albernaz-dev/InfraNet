@@ -27,13 +27,13 @@ func configCommand(d equipment.Device) string {
 		return ""
 	}
 }
-func (Adapter) ReadConfig(ctx context.Context, d equipment.Device, user, secret string,
+func (a Adapter) ReadConfig(ctx context.Context, d equipment.Device, user, secret string,
 	check func() equipment.Code) (string, equipment.Code) {
 	command := configCommand(d)
 	if command == "" {
 		return "", cfgbackup.Unsupported
 	}
-	connection, code := openPPConnection(ctx, d, user, secret, check, equipment.QueryBudget)
+	connection, code := a.openPPConnection(ctx, d, user, secret, check, equipment.QueryBudget)
 	secret = ""
 	if code != equipment.OK {
 		return "", code

@@ -1,0 +1,224 @@
+import { useState } from 'react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { PPPCatalogPanel } from './ppp-catalog-panel';
+import { PPPoE } from './pppoe';
+import {
+  SessionRoute,
+  type SessionRouteTarget,
+} from '../equipment/session-navigation';
+import {
+  pppCatalogAPI,
+  pppoeAPI,
+  type PPPEntry,
+  type PPResult,
+} from '../../platform/wails/presentation';
+import type { Device } from '../equipment/equipment-api';
+
+vi.mock('../../platform/wails/presentation', async () =>
+  (await import('../../shared/testing/presentation-mock')).presentationMock(),
+);
+vi.mock('./ppp-page-samples', () => ({
+  usePPPPageSamples: (p: { entries: PPPEntry[] }) => ({
+    entries: p.entries,
+    samplers: null,
+  }),
+}));
+
+const sessionEntry: PPPEntry = {
+  id: 'e1',
+  kind: 'session',
+  device_id: 'd1',
+  concentrator: 'CCR 1',
+  name: 'cliente01',
+  observation_id: 'obs-1',
+  online: 1,
+  registrations: 0,
+  session: {
+    row_id: 'r1',
+    remote_id: '*1',
+    session_id: 's1',
+    login: 'cliente01',
+    address: '198.51.100.1',
+    caller_id: '',
+    state: 'ONLINE',
+    uptime: { known: true, min: 1e9, max: 1e9 },
+    duplicates: 1,
+  },
+};
+
+function catalogPage(entries: PPPEntry[], total: number, next = ''): PPResult {
+  return {
+    code: 'OK',
+    profile_id: 'p',
+    activation_id: 'a',
+    data: {
+      entries,
+      total,
+      next_cursor: next,
+      options: { state: ['ONLINE'], concentrator: ['CCR 1'] },
+      catalog_dates: { d1: new Date().toISOString() },
+    },
+  };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+it('keeps block ready, pager enabled, and rereads only current cursor on 5s refresh', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  let resolveRefresh: ((r: PPResult) => void) | undefined;
+  let calls = 0;
+  vi.mocked(pppCatalogAPI.list).mockImplementation(
+    async (_p, _a, _d, _q, c) => {
+      calls++;
+      if (!c) return catalogPage([sessionEntry], 100, 'cursor-p2');
+      if (calls === 2)
+        return catalogPage(
+          [{ ...sessionEntry, id: 'e2', name: 'cliente02' }],
+          100,
+          '',
+        );
+      return new Promise<PPResult>((resolve) => {
+        resolveRefresh = resolve;
+      });
+    },
+  );
+
+  const { container } = render(
+    <PPPCatalogPanel profile="p" activation="a" screen="sessions" active />,
+  );
+  await screen.findByText('cliente01');
+  fireEvent.click(screen.getByRole('button', { name: 'Próxima' }));
+  await screen.findByText('cliente02');
+  expect(vi.mocked(pppCatalogAPI.list)).toHaveBeenCalledTimes(2);
+
+  await act(async () => {
+    vi.advanceTimersByTime(5000);
+  });
+  await waitFor(() => expect(pppCatalogAPI.list).toHaveBeenCalledTimes(3));
+  expect(vi.mocked(pppCatalogAPI.list).mock.calls[2][4]).toBe('cursor-p2');
+
+  const block = container.querySelector('[data-state]')!;
+  expect(block).toHaveAttribute('data-state', 'ready');
+  expect(screen.queryByText('atualizando…')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Anterior' })).not.toBeDisabled();
+
+  await act(async () => {
+    resolveRefresh?.(
+      catalogPage([{ ...sessionEntry, id: 'e2', name: 'cliente02' }], 100, ''),
+    );
+  });
+});
+
+it('opens clickable session rows from any cell and omits hover highlight where there is no destination', async () => {
+  const open = vi.fn();
+  const serverEntry: PPPEntry = {
+    id: 'srv1',
+    kind: 'server',
+    device_id: 'd1',
+    concentrator: 'CCR 1',
+    name: 'pppoe-srv',
+    online: 1,
+    registrations: 0,
+  };
+  vi.mocked(pppCatalogAPI.list).mockImplementation(async (_p, _a, _d, q) =>
+    catalogPage(q.screen === 'sessions' ? [sessionEntry] : [serverEntry], 1),
+  );
+
+  function Harness({ screenName }: { screenName: 'sessions' | 'servers' }) {
+    const [target, setTarget] = useState<SessionRouteTarget>();
+    return (
+      <SessionRoute.Provider
+        value={{
+          active: !!target,
+          target,
+          open: (t) => {
+            open(t);
+            setTarget(t);
+          },
+          back: () => setTarget(undefined),
+          leave: () => setTarget(undefined),
+        }}
+      >
+        <PPPCatalogPanel
+          profile="p"
+          activation="a"
+          screen={screenName}
+          active
+        />
+      </SessionRoute.Provider>
+    );
+  }
+
+  const view = render(<Harness screenName="sessions" />);
+  const ipCell = await screen.findByText('198.51.100.1');
+  const sessionRow = ipCell.closest('tr')!;
+  expect(sessionRow).toHaveClass('click');
+  fireEvent.click(ipCell);
+  expect(open).toHaveBeenCalledWith(
+    expect.objectContaining({ device: 'd1', row: 'r1', login: 'cliente01' }),
+  );
+  expect(within(sessionRow).getByText(/Abrindo…/)).toBeVisible();
+
+  view.rerender(<Harness screenName="servers" />);
+  const srvCell = await screen.findByText('pppoe-srv');
+  expect(srvCell.closest('tr')).not.toHaveClass('click');
+});
+
+it('shows the saved PPP session list without waiting for references', async () => {
+  vi.mocked(pppoeAPI.current).mockResolvedValue({
+    code: 'OK',
+    profile_id: 'p',
+    activation_id: 'a',
+    data: {
+      current: {
+        observation_id: 'obs-1',
+        count: 1,
+        provenance: { ended_at: '2026-11-17T16:00:00Z' },
+        quality: { status: 'complete' },
+      },
+      total: 1,
+    },
+  });
+  vi.mocked(pppoeAPI.list).mockResolvedValue({
+    code: 'OK',
+    profile_id: 'p',
+    activation_id: 'a',
+    data: { rows: [sessionEntry.session!], total: 1 },
+  });
+  vi.mocked(pppoeAPI.references).mockImplementation(
+    () => new Promise(() => {}),
+  );
+
+  render(
+    <PPPoE
+      profile="p"
+      activation="a"
+      device={
+        {
+          id: 'd1',
+          name: 'CCR 1',
+          active: true,
+          fingerprint: 'fp',
+          revision: 1,
+        } as Device
+      }
+      back={() => {}}
+    />,
+  );
+  expect(await screen.findByText('198.51.100.1')).toBeVisible();
+  expect(screen.queryByText('Carregando leitura armazenada…')).toBeNull();
+});

@@ -69,6 +69,7 @@ func (i liveInventory) eligible(ctx context.Context, profile string, d equipment
 type liveDialer struct {
 	inventory liveInventory
 	vault     equipment.Vault
+	registry  *routerssh.Registry
 	clock     *inventory.Service
 }
 
@@ -93,7 +94,7 @@ func (d liveDialer) Dial(ctx context.Context, want pulse.ReadTarget) (pulse.Read
 	if code != equipment.OK {
 		return nil, pulse.ReadLost
 	}
-	session, fault := routerssh.OpenLive(ctx, target.Device, target.Credential.Metadata.User, secret)
+	session, fault := routerssh.OpenLiveWithRegistry(ctx, d.registry, target.Device, target.Credential.Metadata.User, secret)
 	secret = ""
 	if fault == pulse.ReadOK {
 		return &identityReadSession{ReadSession: session, inventory: d.inventory, profile: profile, target: target, clock: d.clock}, fault
@@ -105,11 +106,20 @@ func composeLiveReader(server *ipc.Server,
 	vault equipment.Vault,
 	ping *pulse.Collector,
 	clock ...*inventory.Service) *pulse.ReadCollector {
+	return composeLiveReaderWithRegistry(server, inv, vault, ping, nil, clock...)
+}
+
+func composeLiveReaderWithRegistry(server *ipc.Server,
+	inv liveInventory,
+	vault equipment.Vault,
+	ping *pulse.Collector,
+	registry *routerssh.Registry,
+	clock ...*inventory.Service) *pulse.ReadCollector {
 	reachable := func(profile, id string, now time.Time) bool {
 		snapshot, ok := ping.Snapshot(profile, now)
 		return ok && snapshot.Devices[id].State == pulse.Online
 	}
-	dialer := liveDialer{inventory: inv, vault: vault}
+	dialer := liveDialer{inventory: inv, vault: vault, registry: registry}
 	if len(clock) > 0 {
 		dialer.clock = clock[0]
 	}

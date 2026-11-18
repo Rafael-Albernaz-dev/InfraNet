@@ -93,8 +93,11 @@ function PPPMenuSession(p: Props) {
   }, [setTitle, loaded]);
   if (!loaded?.device)
     return (
-      <p role={loaded?.error ? 'alert' : 'status'}>
-        {loaded?.error || 'Carregando sessão…'}
+      <p
+        role={loaded?.error ? 'alert' : 'status'}
+        className={loaded?.error ? undefined : 'spin'}
+      >
+        {loaded?.error || 'Abrindo…'}
       </p>
     );
   return (

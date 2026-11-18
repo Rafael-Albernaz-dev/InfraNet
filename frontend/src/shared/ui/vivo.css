@@ -75,7 +75,8 @@ select:focus-visible {
   border-left: 3px solid var(--acento);
 }
 tr.click:hover td,
-tr.click:focus td {
+tr.click:focus td,
+tr.click.opening td {
   background: var(--acento-suave);
 }
 header.top .bc a {

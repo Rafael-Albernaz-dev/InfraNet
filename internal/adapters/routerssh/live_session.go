@@ -16,10 +16,30 @@ import (
 )
 
 type liveSession struct {
+	reg       *Registry
+	mc        *managedConn
+	deviceID  string
 	client    *ssh.Client
 	conn      net.Conn
 	previous  *equipment.PPObservation
 	contextAt time.Time
+}
+
+// OpenLiveWithRegistry acquires or reuses the persistent SSH connection for d.
+func OpenLiveWithRegistry(
+	ctx context.Context, reg *Registry, d equipment.Device, user, secret string,
+) (pulse.ReadSession, pulse.ReadFault) {
+	defer func() { secret = "" }()
+	if reg == nil {
+		return OpenLive(ctx, d, user, secret)
+	}
+	// ignored: OpenLiveWithRegistry does not retain secret for inline reopen.
+	mc, _, code := reg.acquire(ctx, d, user, secret, nil, 15*time.Second)
+	secret = ""
+	if code != equipment.OK {
+		return nil, readFaultFromCode(code)
+	}
+	return &liveSession{reg: reg, mc: mc, deviceID: registryDeviceKey(d)}, pulse.ReadOK
 }
 
 // OpenLive owns a separate connection with a handshake deadline, never a cumulative read budget.
@@ -84,7 +104,16 @@ func liveConnectFault(err error, mismatch bool) pulse.ReadFault {
 	}
 	return pulse.ReadLost
 }
-func (s *liveSession) Close() { s.client.Close() }
+func (s *liveSession) Close() {
+	if s.reg != nil {
+		s.reg.closeConn(s.deviceID, s.mc, "collector_closed")
+		return
+	}
+	if s.client != nil {
+		// ignored: Close terminates the standalone live session transport.
+		_ = s.client.Close()
+	}
+}
 func (s *liveSession) Read(ctx context.Context, t pulse.ReadTarget) (pulse.Reading, pulse.ReadFault) {
 	command := deviceparse.LiveConcentratorScript
 	switch t.Role {
@@ -140,6 +169,9 @@ func (s *liveSession) readSessions(ctx context.Context) (*equipment.PPObservatio
 func (s *liveSession) runLive(ctx context.Context, command string, limit int) (string, pulse.ReadFault) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+	if s.mc != nil {
+		return s.runLiveManaged(ctx, command, limit)
+	}
 	// ignored: WithTimeout always establishes a deadline.
 	deadline, _ := ctx.Deadline()
 	if err := s.conn.SetDeadline(deadline); err != nil {
@@ -166,4 +198,16 @@ func (s *liveSession) runLive(ctx context.Context, command string, limit int) (s
 		return "", pulse.ReadLost
 	}
 	return stdout.buf.String(), pulse.ReadOK
+}
+
+func (s *liveSession) runLiveManaged(ctx context.Context, command string, limit int) (string, pulse.ReadFault) {
+	budget := &outputBudget{limit: limit}
+	out, errout, openCode, err := runOnManagedConn(ctx, s.mc, command, budget)
+	if openCode != equipment.OK || err != nil || ctx.Err() != nil || budget.overflowed() || len(errout) != 0 {
+		if openCode == equipment.RadioCodeSSHConnectionLost || isTransportDropError(s.mc, err) {
+			s.reg.closeConn(s.deviceID, s.mc, "lost")
+		}
+		return "", pulse.ReadLost
+	}
+	return out, pulse.ReadOK
 }

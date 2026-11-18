@@ -7,10 +7,12 @@ import (
 	"time"
 )
 
-func readPPPCatalog(ctx context.Context, options ppReadOptions, check func() equipment.Code) (*equipment.PPReadResult, equipment.Code) {
+func (a Adapter) readPPPCatalog(
+	ctx context.Context, d equipment.Device, user, secret string, check func() equipment.Code,
+) (*equipment.PPReadResult, equipment.Code) {
 	start := time.Now()
-	connection, code := openPPConnection(ctx, options.device, options.user, options.secret, check, equipment.QueryBudget)
-	options.secret = ""
+	connection, code := a.openPPConnection(ctx, d, user, secret, check, equipment.QueryBudget)
+	secret = ""
 	if code != equipment.OK {
 		return nil, code
 	}

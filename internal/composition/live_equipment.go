@@ -2,13 +2,21 @@ package composition
 
 import (
 	"infradesktop/internal/adapters/ipc"
+	"infradesktop/internal/adapters/routerssh"
 	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/adapters/vault"
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 )
 
-func composeLiveEquipment(server *ipc.Server, service *access.Service, store *storage.Store, provider vault.Provider) *equipment.Service {
+func composeLiveEquipment(
+	server *ipc.Server, service *access.Service, store *storage.Store, provider vault.Provider,
+	registry ...*routerssh.Registry,
+) *equipment.Service {
+	var reg *routerssh.Registry
+	if len(registry) > 0 {
+		reg = registry[0]
+	}
 	ping := composePulse(server, service, store)
-	return composeEquipment(service, store, provider, ping, nil, server)
+	return composeEquipment(service, store, provider, ping, nil, equipmentHost{server: server, registry: reg})
 }

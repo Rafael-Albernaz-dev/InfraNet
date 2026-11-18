@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { cloneElement, useCallback, useEffect, useState } from 'react';
 import type { PPReadResult } from '../../platform/wails/pppoe-types';
+import { mergeLiveRates, type RateCache } from './live-rate-cache';
 import type { Device } from '../equipment/equipment-api';
 import { usePPReadState } from './pppoe-read-state';
-import { cloneElement } from 'react';
 import {
   useSessionTable,
   SESSION_DEFAULT_COLUMNS,
@@ -147,31 +147,62 @@ type SessionsTableProps = {
   openEquipment?: (id: string) => void;
   onDetail: (row: PPRow, trigger: HTMLElement) => void;
 };
-function renderPPPoESessionRow(
-  p: Omit<SessionsTableProps, 'rows'> & { row: PPRow },
-) {
-  const { row } = p;
+function SessionLoginTrigger({
+  row,
+  opening,
+  onOpen,
+}: {
+  row: PPRow;
+  opening?: boolean;
+  onOpen: (row: PPRow, trigger: HTMLElement) => void;
+}) {
   return (
-    <tr className="click" data-row-id={row.row_id}>
-      <td>
-        <Button
-          className="row-trigger"
-          aria-label={'Detalhar ' + row.login + ' ' + row.remote_id}
-          onClick={(e) => p.onDetail(row, e.currentTarget)}
-        >
-          {row.login || 'Não informado nesta leitura'}
-        </Button>
-      </td>
+    <td>
+      <Button
+        className="row-trigger"
+        aria-label={'Detalhar ' + row.login + ' ' + row.remote_id}
+        onClick={(e) => {
+          e.stopPropagation();
+          onOpen(row, e.currentTarget);
+        }}
+      >
+        {row.login || 'Não informado nesta leitura'}
+      </Button>
+      {opening && <span className="state"> Abrindo…</span>}
+    </td>
+  );
+}
+function renderPPPoESessionRow(
+  p: Omit<SessionsTableProps, 'rows'> & {
+    row: PPRow;
+    opening?: boolean;
+    onOpenRow?: (row: PPRow, trigger: HTMLElement) => void;
+  },
+) {
+  const { row, opening } = p;
+  const open = p.onOpenRow || p.onDetail;
+  const offline = row.state === 'OFFLINE';
+  return (
+    <tr
+      className={opening ? 'click opening' : 'click'}
+      data-row-id={row.row_id}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('button, a, input, select'))
+          return;
+        open(row, e.currentTarget);
+      }}
+    >
+      <SessionLoginTrigger row={row} opening={opening} onOpen={open} />
       <td>{row.client || '—'}</td>
       <td>{row.address || 'Não informado nesta leitura'}</td>
       {SessionPlanCell({ row, fastTrack: p.fastTrack })}
-      <td>{row.state === 'OFFLINE' ? '—' : formatRate(row.download)}</td>
-      <td>{row.state === 'OFFLINE' ? '—' : formatRate(row.upload)}</td>
+      <td>{offline ? '—' : formatRate(row.download)}</td>
+      <td>{offline ? '—' : formatRate(row.upload)}</td>
       <td title={uptimeTitle(row.uptime)}>
-        {row.state === 'OFFLINE' ? '—' : formatPPUptime(row.uptime, true)}
+        {offline ? '—' : formatPPUptime(row.uptime, true)}
       </td>
       <td>
-        <span className={row.state === 'OFFLINE' ? 'st-off' : 'st-on'}>
+        <span className={offline ? 'st-off' : 'st-on'}>
           {row.state || 'ONLINE'}
         </span>
       </td>
@@ -192,7 +223,7 @@ function renderPPPoESessionRow(
 }
 export function PPPoESessionsTable(p: SessionsTableProps) {
   if (p.device && p.observation)
-    return <LiveSessionsTable {...p} device={p.device} />;
+    return <LiveSessionsTable key={p.device.id} {...p} device={p.device} />;
   return <SessionsTable {...p} />;
 }
 export type PageSample = {
@@ -225,26 +256,41 @@ export function SessionPageSampler(
   return <span hidden ref={setRoot} />;
 }
 function LiveSessionsTable(p: SessionsTableProps & { device: Device }) {
-  const [sample, publish] = useState<PageSample>();
+  const [sample, setSample] = useState<PageSample>();
+  const [lastRates, setLastRates] = useState<RateCache>({});
+  const publish = useCallback((next: PageSample) => {
+    setSample(next);
+    if (!next.error && next.result?.rows?.length) {
+      setLastRates((old) => mergeLiveRates(old, next.result!.rows));
+    }
+  }, []);
   const key = p.observation + '|' + p.rows.map((r) => r.row_id).join(',');
-  const current = sample?.key === key ? sample : undefined;
-  const samples = new Map(current?.result?.rows.map((r) => [r.row_id, r]));
+  const samples = new Map(sample?.result?.rows.map((r) => [r.row_id, r]));
   const rows = p.rows.map((r) => {
+    if (r.state === 'OFFLINE') return r;
     const v = samples.get(r.row_id);
-    return v && current && current.age < 6000 && !current.error
-      ? { ...r, download: v.download, upload: v.upload }
+    if (v && sample && !sample.error)
+      return { ...r, download: v.download, upload: v.upload };
+    const cached = lastRates[r.row_id];
+    return cached
+      ? { ...r, download: cached.download, upload: cached.upload }
       : r;
   });
   return (
     <>
-      <SessionPageSampler key={key} {...p} sampleKey={key} publish={publish} />
+      <SessionPageSampler {...p} sampleKey={key} publish={publish} />
       <SessionsTable {...p} rows={rows} />
-      {current?.error && <p role="status">{current.error}</p>}
+      {sample?.error && <p role="status">{sample.error}</p>}
     </>
   );
 }
 function SessionsTable(p: SessionsTableProps) {
   const table = useSessionTable(p.control);
+  const [openingId, setOpeningId] = useState('');
+  const openRow = (row: PPRow, trigger: HTMLElement) => {
+    setOpeningId(row.row_id);
+    p.onDetail(row, trigger);
+  };
   return (
     <div
       className="table-region"
@@ -289,9 +335,17 @@ function SessionsTable(p: SessionsTableProps) {
         </thead>
         <tbody>
           {p.rows.map((row) =>
-            cloneElement(renderPPPoESessionRow({ ...p, row }), {
-              key: row.row_id,
-            }),
+            cloneElement(
+              renderPPPoESessionRow({
+                ...p,
+                row,
+                opening: openingId === row.row_id,
+                onOpenRow: openRow,
+              }),
+              {
+                key: row.row_id,
+              },
+            ),
           )}
         </tbody>
       </DataTable>

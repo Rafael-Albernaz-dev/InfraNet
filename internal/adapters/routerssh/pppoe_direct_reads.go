@@ -11,14 +11,14 @@ import (
 	"time"
 )
 
-func readPPHealth(ctx context.Context,
+func (a Adapter) readPPHealth(ctx context.Context,
 	d equipment.Device,
 	user,
 	secret string,
 	check func() equipment.Code) (*equipment.PPReadResult,
 	equipment.Code) {
 	start := time.Now()
-	connection, c := openPPConnection(ctx, d, user, secret, check, equipment.QueryBudget)
+	connection, c := a.openPPConnection(ctx, d, user, secret, check, equipment.QueryBudget)
 	secret = ""
 	if c != equipment.OK {
 		return nil, c
@@ -69,7 +69,7 @@ func readPPHealth(ctx context.Context,
 			LastCount:  len(second.Interfaces)}})
 }
 
-func readPPLog(ctx context.Context,
+func (a Adapter) readPPLog(ctx context.Context,
 	d equipment.Device,
 	user,
 	secret string,
@@ -84,7 +84,7 @@ func readPPLog(ctx context.Context,
 		return nil, equipment.Invalid
 	}
 	start := time.Now()
-	connection, c := openPPConnection(ctx, d, user, secret, check, equipment.QueryBudget)
+	connection, c := a.openPPConnection(ctx, d, user, secret, check, equipment.QueryBudget)
 	secret = ""
 	if c != equipment.OK {
 		return nil, c
@@ -137,10 +137,8 @@ func collectPDPing(
 	}
 	pingContext, cancel := context.WithTimeout(ctx, equipment.PDPingBudget)
 	defer cancel()
-	stop := context.AfterFunc(pingContext, connection.close)
-	defer stop()
 	connection.tighten(8 * 1024)
-	text, c = connection.run(command)
+	text, c = connection.runWithContext(pingContext, command)
 	if pingContext.Err() != nil {
 		return nil, equipment.RadioCodeDeadlineExceeded
 	}
@@ -204,7 +202,7 @@ func ppMeasureRead(result *equipment.PPReadResult) (*equipment.PPReadResult, equ
 	return result, equipment.OK
 }
 
-func readPPSecret(ctx context.Context,
+func (a Adapter) readPPSecret(ctx context.Context,
 	d equipment.Device,
 	user,
 	secret string,
@@ -219,7 +217,7 @@ func readPPSecret(ctx context.Context,
 		return nil, equipment.Invalid
 	}
 	start := time.Now()
-	connection, c := openPPConnection(ctx, d, user, secret, check, equipment.QueryBudget)
+	connection, c := a.openPPConnection(ctx, d, user, secret, check, equipment.QueryBudget)
 	secret = ""
 	if c != equipment.OK {
 		return nil, c

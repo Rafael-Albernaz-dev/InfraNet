@@ -1,6 +1,12 @@
 import { useSavedSessions } from './use-saved-sessions';
 import { useLatestRef } from '../../shared/hooks/use-latest-ref';
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { Device } from '../equipment/equipment-api';
 import { equipmentMessage } from '../equipment/equipment-api';
 import { pendingPPPoE as pending } from '../access/equipment-receipts';
@@ -54,6 +60,64 @@ export type SharedCtx = ViewState &
     detailIntent: React.MutableRefObject<number>;
     refs: PPReference[];
   };
+function clearPPPoEPage(p: SharedCtx, state: 'idle' | 'loading') {
+  p.setRows([]);
+  p.setDeltas([]);
+  p.setNext('');
+  p.setTotal(0);
+  p.setPageState(state);
+}
+function applyPPPoEPage(p: SharedCtx, r: PPResult) {
+  if (r.code !== 'OK') {
+    p.setError(pppoeErrorMessage(r));
+    p.setPageState('error');
+    return;
+  }
+  p.setPageState('ready');
+  p.setRows(r.data?.rows || []);
+  p.setOptions(r.data?.options || {});
+  p.setDeltas(r.data?.deltas || []);
+  p.setNext(r.data?.next_cursor || '');
+  p.setTotal(r.data?.total || 0);
+}
+async function loadPPPoEPageData(
+  p: SharedCtx,
+  resetScope: boolean,
+  alive: () => boolean,
+  generation: number,
+) {
+  const { current, query, cursor, tab, base, profile, activation } = p;
+  if (
+    !current ||
+    (tab !== 'sessions' && tab !== 'compare') ||
+    (tab === 'compare' && !base)
+  ) {
+    clearPPPoEPage(p, 'idle');
+    return;
+  }
+  if (resetScope) clearPPPoEPage(p, 'loading');
+  const r =
+    tab === 'sessions'
+      ? await api.list(
+          profile,
+          activation,
+          p.device.id,
+          current.observation_id,
+          query,
+          cursor,
+        )
+      : await api.compare(
+          profile,
+          activation,
+          p.device.id,
+          base,
+          current.observation_id,
+          { ...query, state: '' },
+          cursor,
+        );
+  if (!alive() || !p.valid(generation, r)) return;
+  applyPPPoEPage(p, r);
+}
 function usePPPoEPageLoad(p: SharedCtx) {
   const {
     context,
@@ -67,62 +131,24 @@ function usePPPoEPageLoad(p: SharedCtx) {
     lifeRef,
   } = p;
   const latestRef = useLatestRef(p);
+  const scopeRef = useRef('');
   useEffect(() => {
     const p = latestRef.current;
-
+    const scopeKey = [context, tab, base, JSON.stringify(query), cursor].join(
+      '|',
+    );
+    const resetScope = scopeRef.current !== scopeKey;
+    scopeRef.current = scopeKey;
     const generation = lifeRef.current.generation;
     let stopped = false;
-    void (async () => {
-      p.setRows([]);
-      p.setDeltas([]);
-      p.setNext('');
-      p.setTotal(0);
-      if (
-        !current ||
-        (tab !== 'sessions' && tab !== 'compare') ||
-        (tab === 'compare' && !base)
-      ) {
-        p.setPageState('idle');
-        return;
-      }
-      p.setPageState('loading');
-      const r =
-        tab === 'sessions'
-          ? await api.list(
-              profile,
-              activation,
-              p.device.id,
-              current.observation_id,
-              query,
-              cursor,
-            )
-          : await api.compare(
-              profile,
-              activation,
-              p.device.id,
-              base,
-              current.observation_id,
-              { ...query, state: '' },
-              cursor,
-            );
-      if (stopped || !p.valid(generation, r)) return;
-      if (r.code !== 'OK') {
-        p.setError(pppoeErrorMessage(r));
-        p.setPageState('error');
-        return;
-      }
-      p.setPageState('ready');
-      p.setRows(r.data?.rows || []);
-      p.setOptions(r.data?.options || {});
-      p.setDeltas(r.data?.deltas || []);
-      p.setNext(r.data?.next_cursor || '');
-      p.setTotal(r.data?.total || 0);
-    })().catch(() => {
-      if (!stopped) {
-        p.setPageState('error');
-        p.setError('Não foi possível carregar a página.');
-      }
-    });
+    void loadPPPoEPageData(p, resetScope, () => !stopped, generation).catch(
+      () => {
+        if (!stopped) {
+          p.setPageState('error');
+          p.setError('Não foi possível carregar a página.');
+        }
+      },
+    );
     return () => {
       stopped = true;
     };

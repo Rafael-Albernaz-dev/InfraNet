@@ -38,13 +38,6 @@ function StateContent(p: DataState) {
         </div>
       );
     case 'refreshing':
-      return (
-        <>
-          <span className="spin" role="status">
-            atualizando…
-          </span>
-        </>
-      );
     case 'ready':
       return null;
     case 'empty':
@@ -89,12 +82,12 @@ export function DataBlock({
   className?: string;
 }) {
   const showAge = data.state !== 'unread' && data.state !== 'loading' && age;
-  const content =
-    data.state === 'ready' || data.state === 'refreshing'
-      ? data.content
-      : data.state === 'failed'
-        ? data.previous
-        : undefined;
+  let content: ReactNode;
+  if (data.state === 'ready' || data.state === 'refreshing') {
+    content = data.content;
+  } else if (data.state === 'failed') {
+    content = data.previous;
+  }
   return (
     <div
       className={className ? `block ${className}` : 'block'}
@@ -102,6 +95,11 @@ export function DataBlock({
     >
       <div className="bh">
         <b>{title}</b>
+        {data.state === 'refreshing' && (
+          <span className="spin" role="status">
+            atualizando…
+          </span>
+        )}
         {actions && <div className="block-actions">{actions}</div>}
         <span>
           {source}

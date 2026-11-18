@@ -52,6 +52,7 @@ export function usePPPoEInitialLoad(p: SharedCtx) {
       );
       p.setLastAttempt(r.data.attempt);
       p.setAttempt(formatAttemptStatus(r));
+      p.setLoading(false);
       const rr = await api.references(profile, activation, device.id, '');
       if (stopped || !valid(generation, rr)) return;
       if (rr.code === 'OK') {
@@ -61,7 +62,6 @@ export function usePPPoEInitialLoad(p: SharedCtx) {
         p.setError(pppoeErrorMessage(rr));
         p.setReferencesState('error');
       }
-      p.setLoading(false);
     })().catch(() => {
       if (!stopped) {
         p.setError('Serviço indisponível. Tente abrir novamente.');

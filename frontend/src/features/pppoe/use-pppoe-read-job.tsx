@@ -17,6 +17,8 @@ import type { ReadContext } from './pppoe-read-lifecycle';
 import type { PPReadPanelProps } from './pppoe-read-props';
 import { startRead } from './pppoe-read-start';
 import { pollRead } from './pppoe-read-poll';
+import { releaseRead } from './pppoe-read-cancel';
+import { onlineRowsKey } from './pppoe-read-request';
 import { scheduleTraffic, trafficFailed } from './use-traffic-renewal';
 import { RadioModes } from '../equipment/radio-contract';
 function useReadClock(c: ReadContext, job: string, scope: string) {
@@ -44,24 +46,40 @@ function useReadClock(c: ReadContext, job: string, scope: string) {
     };
   }, [c, job, scope]);
 }
-function automaticTraffic(c: ReadContext) {
+function automaticTraffic(c: ReadContext, rowsKey: string) {
+  const l = c.life.current;
+  const p = c.latest.current;
+  if (p.automaticLive && (l.activeJob || l.operation)) {
+    if (!p.rows.length) {
+      void releaseRead(c).catch(() => {});
+      return;
+    }
+    if (l.targetRowsKey !== rowsKey) {
+      void switchLiveRows(c, rowsKey);
+    }
+    return;
+  }
   if (!canResumeTraffic(c)) return;
+  l.automaticStarted = true;
+  void c.start(p.automaticLive ? RadioModes.live : 'traffic', true);
+}
+async function switchLiveRows(c: ReadContext, rowsKey: string) {
+  try {
+    if (!(await releaseRead(c))) return;
+  } catch {
+    return;
+  }
+  const p = c.latest.current;
+  if (onlineRowsKey(p.rows) !== rowsKey || !canResumeTraffic(c)) return;
   c.life.current.automaticStarted = true;
-  void c.start(
-    c.latest.current.automaticLive ? RadioModes.live : 'traffic',
-    true,
-  );
+  void c.start(RadioModes.live, true);
 }
 function useAutomaticTraffic(c: ReadContext, p: PPReadPanelProps) {
-  const {
-    traffic,
-    automaticLive,
-    blocked,
-    rows: { length: rowCount },
-  } = p;
+  const { traffic, automaticLive, blocked, rows } = p;
+  const rowsKey = onlineRowsKey(rows);
   useEffect(
-    () => automaticTraffic(c),
-    [c, traffic, automaticLive, blocked, rowCount],
+    () => automaticTraffic(c, rowsKey),
+    [c, traffic, automaticLive, blocked, rowsKey],
   );
 }
 export function usePPPoEReadJob(p: PPReadPanelProps) {

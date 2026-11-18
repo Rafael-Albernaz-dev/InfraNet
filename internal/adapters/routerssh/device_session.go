@@ -7,14 +7,14 @@ import (
 	"time"
 )
 
-func readDeviceOperational(ctx context.Context,
+func (a Adapter) readDeviceOperational(ctx context.Context,
 	d equipment.Device,
 	user,
 	secret string,
 	check func() equipment.Code) (*equipment.PPReadResult,
 	equipment.Code) {
 	started := time.Now()
-	connection, c := openPPConnection(ctx, d, user, secret, check, equipment.QueryBudget)
+	connection, c := a.openPPConnection(ctx, d, user, secret, check, equipment.QueryBudget)
 	secret = ""
 	if c != equipment.OK {
 		return nil, c

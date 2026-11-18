@@ -13,12 +13,15 @@ import (
 	"time"
 )
 
-func (Adapter) Query(
+func (a Adapter) Query(
 	ctx context.Context,
 	d equipment.Device,
 	user, secret string,
 	check func() equipment.Code,
 ) (*equipment.Observation, equipment.Code) {
+	if a.Registry != nil {
+		return a.queryPooled(ctx, d, user, secret, check)
+	}
 	if c := check(); c != equipment.OK {
 		return nil, c
 	}
@@ -42,6 +45,49 @@ func (Adapter) Query(
 		return nil, c
 	}
 	readQueryInterfaces(ctx, conn, o, run)
+	return o, equipment.OK
+}
+
+func (a Adapter) queryPooled(
+	ctx context.Context, d equipment.Device, user, secret string, check func() equipment.Code,
+) (*equipment.Observation, equipment.Code) {
+	defer func() { secret = "" }()
+	mc, reused, code := a.Registry.acquire(ctx, d, user, secret, check, equipment.QueryBudget)
+	if code != equipment.OK {
+		return nil, code
+	}
+	budget := &outputBudget{}
+	retrySecret := secret
+	secret = ""
+	defer func() { retrySecret = "" }()
+	run := func(rctx context.Context, cmd string) (string, equipment.Code) {
+		if c := check(); c != equipment.OK {
+			return "", c
+		}
+		text, errText, openCode, e := runOnManagedConn(rctx, mc, cmd, budget)
+		if (openCode == equipment.RadioCodeSSHConnectionLost || isTransportDropError(mc, e)) && reused {
+			reused = false
+			s := retrySecret
+			retrySecret = ""
+			next, rc := a.Registry.reopen(rctx, d, mc, user, s, check)
+			if rc != equipment.OK {
+				return "", rc
+			}
+			mc = next
+			text, errText, openCode, e = runOnManagedConn(rctx, mc, cmd, budget)
+		}
+		if openCode != equipment.OK {
+			return "", openCode
+		}
+		return classifyQueryOutput(rctx, budget, e, text, errText)
+	}
+	o, c := readQuerySummary(d, func(cmd string) (string, equipment.Code) { return run(ctx, cmd) })
+	if c != equipment.OK {
+		return nil, c
+	}
+	ifaceCtx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	readQueryInterfaces(ifaceCtx, nil, o, func(cmd string) (string, equipment.Code) { return run(ifaceCtx, cmd) })
 	return o, equipment.OK
 }
 
@@ -124,20 +170,23 @@ func runQuerySession(
 	session.Stdout = out
 	session.Stderr = stderr
 	e = session.Run(command)
-	budget.mu.Lock()
-	overflow := budget.overflow
-	budget.mu.Unlock()
-	if overflow {
+	text, errText := out.buf.String(), stderr.buf.String()
+	return classifyQueryOutput(ctx, budget, e, text, errText)
+}
+
+func classifyQueryOutput(
+	ctx context.Context, budget *outputBudget, e error, text, errText string,
+) (string, equipment.Code) {
+	if budget.overflowed() {
 		return "", equipment.Limit
 	}
 	if timedOut(ctx, e) {
 		return "", equipment.RadioCodeDeadlineExceeded
 	}
-	text := out.buf.String()
-	if permissionDiagnostic(text) || permissionDiagnostic(stderr.buf.String()) {
+	if permissionDiagnostic(text) || permissionDiagnostic(errText) {
 		return "", equipment.RadioCodeRemotePermissionDenied
 	}
-	if e != nil || stderr.buf.Len() != 0 {
+	if e != nil || len(errText) != 0 {
 		return "", equipment.Partial
 	}
 	return text, equipment.OK
@@ -174,11 +223,14 @@ func readQueryInterfaces(
 	o *equipment.Observation,
 	run func(string) (string, equipment.Code),
 ) {
-	deadline := time.Now().Add(6 * time.Second)
-	if end, ok := ctx.Deadline(); ok && end.Before(deadline) {
-		deadline = end
+	if conn != nil {
+		deadline := time.Now().Add(6 * time.Second)
+		if end, ok := ctx.Deadline(); ok && end.Before(deadline) {
+			deadline = end
+		}
+		// ignored: best-effort socket deadline on standalone query connection.
+		_ = conn.SetDeadline(deadline)
 	}
-	_ = conn.SetDeadline(deadline)
 	interfaces, code := run(deviceparse.InterfacesCommand)
 	if code == equipment.OK {
 		code = deviceparse.ParseInterfaces(o, interfaces)

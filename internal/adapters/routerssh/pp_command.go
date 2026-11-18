@@ -13,43 +13,88 @@ import (
 type ppCommandRunner struct {
 	ctx      context.Context
 	client   *ssh.Client
+	mc       *managedConn
+	reused   bool
+	reopen   func(context.Context) (*managedConn, equipment.Code)
 	budget   *outputBudget
 	check    func() equipment.Code
 	commands *int
 }
 
 func (r *ppCommandRunner) run(command string) (string, equipment.Code) {
-	ctx, client, budget, check := r.ctx, r.client, r.budget, r.check
-	if c := check(); c != equipment.OK {
+	return r.runWithContext(r.ctx, command)
+}
+
+func (r *ppCommandRunner) runWithContext(ctx context.Context, command string) (string, equipment.Code) {
+	if c := r.check(); c != equipment.OK {
 		return "", c
 	}
-	session, code := openPPCommandSession(client)
+	if r.mc != nil {
+		return r.runManaged(ctx, command)
+	}
+	session, code := openPPCommandSession(r.client)
 	if code != equipment.OK {
 		return "", code
 	}
 	defer session.Close()
-	out, stderr := &limitedOutput{budget: budget}, &limitedOutput{budget: budget}
+	stop := context.AfterFunc(ctx, func() {
+		// ignored: sub-context cancellation closes only this direct SSH session.
+		_ = session.Close()
+		// ignored: sub-context cancellation closes only this direct SSH transport.
+		_ = r.client.Close()
+	})
+	defer stop()
+	out, stderr := &limitedOutput{budget: r.budget}, &limitedOutput{budget: r.budget}
 	session.Stdout = out
 	session.Stderr = stderr
-	budget.mu.Lock()
-	(*r.commands)++
-	budget.mu.Unlock()
+	r.countCommand()
 	e := session.Run(command)
-	logPPPingExecution(command, e, out, stderr)
-	if budget.overflowed() {
+	logPPPingExecution(command, e, out.buf.String(), stderr.buf.String())
+	return r.classifyCommandResult(ctx, e, out.buf.String(), stderr.buf.String())
+}
+
+func (r *ppCommandRunner) runManaged(ctx context.Context, command string) (string, equipment.Code) {
+	r.countCommand()
+	text, errText, openCode, e := runOnManagedConn(ctx, r.mc, command, r.budget)
+	if (openCode == equipment.RadioCodeSSHConnectionLost || isTransportDropError(r.mc, e)) &&
+		r.reused && r.reopen != nil {
+		r.reused = false
+		next, rc := r.reopen(ctx)
+		if rc != equipment.OK {
+			return "", rc
+		}
+		r.mc = next
+		text, errText, openCode, e = runOnManagedConn(ctx, r.mc, command, r.budget)
+	}
+	if openCode != equipment.OK {
+		return "", openCode
+	}
+	logPPPingExecution(command, e, text, errText)
+	return r.classifyCommandResult(ctx, e, text, errText)
+}
+
+func (r *ppCommandRunner) countCommand() {
+	r.budget.mu.Lock()
+	(*r.commands)++
+	r.budget.mu.Unlock()
+}
+
+func (r *ppCommandRunner) classifyCommandResult(
+	ctx context.Context, e error, text, errText string,
+) (string, equipment.Code) {
+	if r.budget.overflowed() {
 		return "", equipment.Limit
 	}
 	if timedOut(ctx, e) {
 		return "", equipment.RadioCodeDeadlineExceeded
 	}
-	text := out.buf.String()
-	if routeros.CollectorSyntaxDiagnostic(text) || routeros.CollectorSyntaxDiagnostic(stderr.buf.String()) {
+	if routeros.CollectorSyntaxDiagnostic(text) || routeros.CollectorSyntaxDiagnostic(errText) {
 		return "", equipment.CollectorDefect
 	}
-	if permissionDiagnostic(text) || permissionDiagnostic(stderr.buf.String()) {
+	if permissionDiagnostic(text) || permissionDiagnostic(errText) {
 		return "", equipment.RadioCodeRemotePermissionDenied
 	}
-	if e != nil || stderr.buf.Len() != 0 {
+	if e != nil || len(errText) != 0 {
 		return "", equipment.Partial
 	}
 	return text, equipment.OK
@@ -72,8 +117,7 @@ func (b *outputBudget) overflowed() bool {
 	defer b.mu.Unlock()
 	return b.overflow
 }
-func logPPPingExecution(command string, e error, out, stderr *limitedOutput) {
-
+func logPPPingExecution(command string, e error, text, errText string) {
 	if strings.Contains(command, "/tool ping address=") || strings.Contains(command, "/ping address=") {
 		exit := -1
 		var status *ssh.ExitError
@@ -85,11 +129,7 @@ func logPPPingExecution(command string, e error, out, stderr *limitedOutput) {
 		// Structural diagnostics only; no command, target, reply, credential
 		// or remote error text is written to the log.
 		log.Printf("routerssh ping execution: exit=%d stdout=%d stderr=%d esc=%d",
-			exit,
-			out.buf.Len(),
-			stderr.buf.Len(),
-			strings.Count(out.buf.String(),
-				"\x1b"))
+			exit, len(text), len(errText), strings.Count(text, "\x1b"))
 	}
 }
 

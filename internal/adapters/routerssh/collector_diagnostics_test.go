@@ -16,6 +16,10 @@ func diagnosticCommands(t *testing.T) map[string]string {
 	if !ok {
 		t.Fatal("band target")
 	}
+	fastBand, ok := pppoeparse.BuildPPFastBandCommand([]equipment.PPRow{{Login: "lab-user"}})
+	if !ok {
+		t.Fatal("fast band target")
+	}
 	log, ok := pppoeparse.BuildPPLogCommand("lab-user")
 	if !ok {
 		t.Fatal("log target")
@@ -34,7 +38,7 @@ func diagnosticCommands(t *testing.T) map[string]string {
 		"DeviceFastTrackCommand": deviceparse.DeviceFastTrackCommand, "DevicePortsCommand": deviceparse.DevicePortsCommand,
 		"DeviceOperationalCommand":  deviceparse.DeviceOperationalCommand,
 		"DeviceAuthFailuresCommand": deviceparse.DeviceAuthFailuresCommand, "BuildPPBandCommand": band,
-		"BuildPPLogCommand": log, "BuildPPSecretCommand": secret}
+		"BuildPPFastBandCommand": fastBand, "BuildPPLogCommand": log, "BuildPPSecretCommand": secret}
 	for _, family := range []string{"6", "7"} {
 		out["BuildPDPingCommand-v"+family] = diagnosticPingCommand(t, family)
 		window, ok := pppoeparse.BuildPingWindowCommand(diagnosticPingTarget(t, family))

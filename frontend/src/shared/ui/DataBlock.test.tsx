@@ -40,8 +40,12 @@ describe('bloco de dado com um único estado', () => {
       expect(screen.getByRole('status')).toHaveAccessibleName(text);
     else expect(screen.getByText(text)).toBeVisible();
     expect(container.querySelectorAll('[data-state]')).toHaveLength(1);
-    if (data.state === 'refreshing')
-      expect(screen.getByRole('status')).toHaveTextContent('atualizando');
+    if (data.state === 'refreshing') {
+      const status = screen.getByRole('status');
+      expect(status).toHaveTextContent('atualizando');
+      expect(status.closest('.bh')).not.toBeNull();
+      expect(status.closest('.bb')).toBeNull();
+    }
     if (data.state === 'unread' || data.state === 'loading')
       expect(screen.queryByText(/há 12 s/)).toBeNull();
     else expect(screen.getByText(/há 12 s/)).toBeVisible();
@@ -62,5 +66,39 @@ describe('bloco de dado com um único estado', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
     expect(action).toHaveBeenCalledOnce();
     expect(screen.getByText('Motivo: TIMEOUT')).toBeInTheDocument();
+  });
+  it('mantém o corpo do bloco idêntico sem inserir indicador acima da tabela ao atualizar', () => {
+    const table = (
+      <table>
+        <tbody>
+          <tr>
+            <td>Linha 1</td>
+          </tr>
+        </tbody>
+      </table>
+    );
+    const view = render(
+      <DataBlock
+        title="Sessões"
+        source="SSH"
+        age="há 5 s"
+        data={{ state: 'ready', content: table }}
+      />,
+    );
+    const bodyReady = view.container.querySelector('.bb')!.innerHTML;
+    view.rerender(
+      <DataBlock
+        title="Sessões"
+        source="SSH"
+        age="há 5 s"
+        data={{ state: 'refreshing', content: table }}
+      />,
+    );
+    const bodyRefreshing = view.container.querySelector('.bb')!.innerHTML;
+    expect(bodyRefreshing).toBe(bodyReady);
+    expect(view.container.querySelector('.bh .spin')).toHaveTextContent(
+      'atualizando…',
+    );
+    expect(view.container.querySelector('.bb .spin')).toBeNull();
   });
 });

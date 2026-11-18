@@ -62,7 +62,13 @@ export function SessionCPE(p: {
   if (state?.key !== key) return <span className="muted">Lendo vínculo…</span>;
   if (state.failed) return <span>Não informado nesta leitura</span>;
   return state.id ? (
-    <Button className="row-trigger" onClick={() => p.open?.(state.id!)}>
+    <Button
+      className="row-trigger"
+      onClick={(e) => {
+        e.stopPropagation();
+        p.open?.(state.id!);
+      }}
+    >
       {state.name}
     </Button>
   ) : (

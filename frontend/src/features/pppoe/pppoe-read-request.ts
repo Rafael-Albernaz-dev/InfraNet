@@ -1,6 +1,9 @@
 import type { ReadContext } from './pppoe-read-lifecycle';
 import type { PPReadPanelProps } from './pppoe-read-props';
 import { pppoeReadAPI as api } from '../../platform/wails/presentation';
+export function onlineRowsKey(rows: string[]) {
+  return [...rows].sort().join(',');
+}
 export function prepareRead(c: ReadContext, mode: string, preserve: boolean) {
   const l = c.life.current;
   if (l.privateJob)
@@ -13,6 +16,7 @@ export function prepareRead(c: ReadContext, mode: string, preserve: boolean) {
       .catch(() => {});
   l.privateJob = '';
   l.operation = crypto.randomUUID();
+  l.targetRowsKey = onlineRowsKey(c.latest.current.rows);
   l.generation++;
   l.requestedAt = performance.now();
   l.liveStarted = l.requestedAt;

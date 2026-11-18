@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func (Adapter) ReadPP(
+func (a Adapter) ReadPP(
 	ctx context.Context, req equipment.PPReadRequest,
 ) (returned *equipment.PPReadResult, code equipment.Code) {
 	d, user, secret, scope := req.Device, req.User, req.Secret, req.Scope
@@ -20,15 +20,15 @@ func (Adapter) ReadPP(
 	}()
 	if scope == equipment.PingWindowScope {
 		req.User, req.Secret = user, secret
-		return readPingWindow(ctx, req)
+		return a.readPingWindow(ctx, req)
 	}
-	if handled, res, c := dispatchDirectReadScope(ctx, ppReadOptions{d, user, secret, scope, target}, check); handled {
+	if handled, res, c := a.dispatchDirectReadScope(ctx, ppReadOptions{d, user, secret, scope, target}, check); handled {
 		return res, c
 	}
 	if !isBandSampledScope(scope) || target == nil {
 		return nil, equipment.Invalid
 	}
-	return runBandSampledRead(ctx, ppReadOptions{d, user, secret, scope, target}, publish, check)
+	return a.runBandSampledRead(ctx, ppReadOptions{d, user, secret, scope, target}, publish, check)
 }
 
 func normalizePPReadFailure(
@@ -48,26 +48,27 @@ func normalizePPReadFailure(
 	return &equipment.PPReadResult{FailureReason: reason}
 }
 
-func dispatchDirectReadScope(
+func (a Adapter) dispatchDirectReadScope(
 	ctx context.Context, options ppReadOptions, check func() equipment.Code,
 ) (bool, *equipment.PPReadResult, equipment.Code) {
 	d, user, secret, scope, target := options.device, options.user, options.secret, options.scope, options.target
 	options.secret = ""
 	switch scope {
 	case equipment.PPPCatalogScope:
-		res, c := readPPPCatalog(ctx, options, check)
+		res, c := a.readPPPCatalog(ctx, d, user, secret, check)
+		secret = ""
 		return true, res, c
 	case "operations":
-		res, c := readDeviceOperational(ctx, d, user, secret, check)
+		res, c := a.readDeviceOperational(ctx, d, user, secret, check)
 		return true, res, c
 	case "health":
-		res, c := readPPHealth(ctx, d, user, secret, check)
+		res, c := a.readPPHealth(ctx, d, user, secret, check)
 		return true, res, c
 	case "log":
-		res, c := readPPLog(ctx, d, user, secret, target, check)
+		res, c := a.readPPLog(ctx, d, user, secret, target, check)
 		return true, res, c
 	case "secret":
-		res, c := readPPSecret(ctx, d, user, secret, target, check)
+		res, c := a.readPPSecret(ctx, d, user, secret, target, check)
 		return true, res, c
 	default:
 		return false, nil, equipment.OK
@@ -82,12 +83,50 @@ func isBandSampledScope(scope string) bool {
 
 type ppBandSampler struct {
 	conn            *ppConnection
+	deviceID        string
 	command         string
 	scope           string
 	origin          time.Time
 	started         string
 	expectedVersion string
 	target          *equipment.PPReadTarget
+	now             func() time.Time
+	wait            func(context.Context, time.Duration) equipment.Code
+	sampleFn        func() ([]equipment.PPTunnel, equipment.Code)
+}
+
+func (s *ppBandSampler) currentTime() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
+
+func (s *ppBandSampler) elapsedNS() int64 {
+	return s.currentTime().Sub(s.origin).Nanoseconds()
+}
+
+func (s *ppBandSampler) elapsedMS() int64 {
+	return s.currentTime().Sub(s.origin).Milliseconds()
+}
+
+func (s *ppBandSampler) logStage(stage string) {
+	log.Printf("routerssh meter event=stage device=%s scope=%s stage=%s elapsed_ms=%d",
+		s.deviceID, s.scope, stage, s.elapsedMS())
+}
+
+func (s *ppBandSampler) readSample() ([]equipment.PPTunnel, equipment.Code) {
+	if s.sampleFn != nil {
+		return s.sampleFn()
+	}
+	return s.sample()
+}
+
+func (s *ppBandSampler) waitStep(ctx context.Context, d time.Duration) equipment.Code {
+	if s.wait != nil {
+		return s.wait(ctx, d)
+	}
+	return waitSampleInterval(ctx, d)
 }
 
 type ppReadOptions struct {
@@ -96,7 +135,7 @@ type ppReadOptions struct {
 	target              *equipment.PPReadTarget
 }
 
-func runBandSampledRead(
+func (a Adapter) runBandSampledRead(
 	ctx context.Context, options ppReadOptions,
 	publish func(*equipment.PPReadResult) equipment.Code,
 	check func() equipment.Code,
@@ -104,18 +143,22 @@ func runBandSampledRead(
 	d, user, secret, scope, target := options.device, options.user, options.secret, options.scope, options.target
 	options.secret = ""
 	origin := time.Now()
-	connection, c := openPPConnection(ctx, d, user, secret, check, pppoe.PPReadBudget(scope))
+	deviceID := registryDeviceKey(d)
+	connection, c := a.openPPConnection(ctx, d, user, secret, check, pppoe.PPReadBudget(scope))
 	secret = ""
 	if c != equipment.OK {
 		return nil, c
 	}
 	defer connection.close()
-	command, ok := pppoeparse.BuildPPBandCommand(target.Rows)
+	log.Printf("routerssh meter event=stage device=%s scope=%s stage=open_conn elapsed_ms=%d",
+		deviceID, scope, time.Since(origin).Milliseconds())
+	command, ok := pppoeparse.BuildPPFastBandCommand(target.Rows)
 	if !ok {
 		return nil, equipment.Invalid
 	}
 	sampler := &ppBandSampler{
 		conn:            connection,
+		deviceID:        deviceID,
 		command:         command,
 		scope:           scope,
 		origin:          origin,
@@ -127,8 +170,8 @@ func runBandSampledRead(
 }
 
 func (s *ppBandSampler) sample() ([]equipment.PPTunnel, equipment.Code) {
-	begin := time.Since(s.origin).Nanoseconds()
-	ageStart := time.Since(s.target.Prepared).Nanoseconds()
+	begin := s.elapsedNS()
+	ageStart := s.currentTime().Sub(s.target.Prepared).Nanoseconds()
 	text, c := s.conn.run(s.command)
 	if c != equipment.OK {
 		return nil, c
@@ -143,11 +186,11 @@ func (s *ppBandSampler) sample() ([]equipment.PPTunnel, equipment.Code) {
 	if version != s.expectedVersion {
 		return nil, equipment.ObservationIncompatible
 	}
-	window := equipment.PPInterval{Known: true, Min: begin, Max: time.Since(s.origin).Nanoseconds()}
+	window := equipment.PPInterval{Known: true, Min: begin, Max: s.elapsedNS()}
 	age := equipment.PPInterval{
 		Known: true,
 		Min:   s.target.Age.Min + ageStart,
-		Max:   s.target.Age.Max + time.Since(s.target.Prepared).Nanoseconds(),
+		Max:   s.target.Age.Max + s.currentTime().Sub(s.target.Prepared).Nanoseconds(),
 	}
 	for i := range rows {
 		rows[i].Sample = window
@@ -167,24 +210,41 @@ func (s *ppBandSampler) sample() ([]equipment.PPTunnel, equipment.Code) {
 func (s *ppBandSampler) loop(
 	ctx context.Context, publish func(*equipment.PPReadResult) equipment.Code,
 ) (*equipment.PPReadResult, equipment.Code) {
-	first, c := s.sample()
+	var result *equipment.PPReadResult
+	publishedFirst, refinedLogged, stagesLogged := false, false, false
+	if s.scope == ppScopeLive {
+		if seed, ok := s.buildSeedResult(); ok {
+			s.logStage("seed")
+			log.Printf("routerssh meter event=first_sample device=%s scope=%s source=seed elapsed_ms=%d",
+				s.deviceID, s.scope, s.elapsedMS())
+			if c := publish(seed); c != equipment.OK {
+				return nil, c
+			}
+			result, publishedFirst = seed, true
+		}
+	}
+	first, c := s.readSample()
 	if c != equipment.OK {
 		return nil, c
 	}
+	s.logStage("sample_1")
 	accumulators := make([]pppoe.PPTrafficAccumulator, len(s.target.Rows))
-	var result *equipment.PPReadResult
-	interval := time.Second
-	if s.scope == ppScopeLive || s.scope == "traffic" {
-		interval = 2 * time.Second
-	}
 	for {
-		if done, res, code := s.checkStreamDeadline(ctx, interval, result); done {
+		wait := s.nextSampleWait(publishedFirst)
+		if done, res, code := s.checkStreamDeadline(ctx, wait, result); done {
 			return res, code
 		}
-		if c := waitSampleInterval(ctx, interval); c != equipment.OK {
+		if c := s.waitStep(ctx, wait); c != equipment.OK {
 			return nil, c
 		}
-		second, c := s.sample()
+		if !stagesLogged {
+			s.logStage("wait")
+		}
+		second, c := s.readSample()
+		if !stagesLogged {
+			s.logStage("sample_2")
+			stagesLogged = true
+		}
 		if c != equipment.OK {
 			return nil, s.handleSampleFailure(c, first, result, accumulators, publish)
 		}
@@ -192,6 +252,7 @@ func (s *ppBandSampler) loop(
 		if c != equipment.OK {
 			return nil, c
 		}
+		publishedFirst, refinedLogged = s.logSampleProgress(publishedFirst, refinedLogged)
 		if s.scope != ppScopeLive && s.scope != "traffic" {
 			return result, equipment.OK
 		}
@@ -200,6 +261,57 @@ func (s *ppBandSampler) loop(
 		}
 		first = second
 	}
+}
+
+func (s *ppBandSampler) nextSampleWait(publishedFirst bool) time.Duration {
+	if s.scope != ppScopeLive && s.scope != "traffic" {
+		return time.Second
+	}
+	if !publishedFirst {
+		return 900 * time.Millisecond
+	}
+	return 2 * time.Second
+}
+
+func (s *ppBandSampler) logSampleProgress(publishedFirst, refinedLogged bool) (bool, bool) {
+	if !publishedFirst {
+		log.Printf("routerssh meter event=first_sample device=%s scope=%s source=measured elapsed_ms=%d",
+			s.deviceID, s.scope, s.elapsedMS())
+		return true, true
+	}
+	if !refinedLogged {
+		log.Printf("routerssh meter event=refined_sample device=%s scope=%s elapsed_ms=%d",
+			s.deviceID, s.scope, s.elapsedMS())
+		return true, true
+	}
+	return publishedFirst, refinedLogged
+}
+
+func (s *ppBandSampler) buildSeedResult() (*equipment.PPReadResult, bool) {
+	hasRate := false
+	rows := make([]equipment.PPReadRow, 0, len(s.target.Rows))
+	for _, row := range s.target.Rows {
+		if row.Download != nil || row.Upload != nil {
+			hasRate = true
+		}
+		rows = append(rows, equipment.PPReadRow{
+			Kind: "session", RowID: row.ID, Login: row.Login,
+			Download: row.Download, Upload: row.Upload, Uptime: row.Uptime,
+		})
+	}
+	if !hasRate {
+		return nil, false
+	}
+	res := &equipment.PPReadResult{
+		Version: s.expectedVersion, Scope: s.scope,
+		Started: s.started, Ended: equipment.PPTime(s.currentTime()),
+		Duration: s.elapsedNS(), Rows: rows,
+	}
+	measured, c := ppMeasureRead(res)
+	if c != equipment.OK {
+		return nil, false
+	}
+	return measured, true
 }
 
 func (s *ppBandSampler) checkStreamDeadline(
@@ -212,7 +324,7 @@ func (s *ppBandSampler) checkStreamDeadline(
 	if !ok {
 		return true, nil, equipment.Invalid
 	}
-	if time.Until(deadline) <= interval+time.Second {
+	if deadline.Sub(s.currentTime()) <= interval+time.Second {
 		if result == nil {
 			return true, nil, equipment.Partial
 		}
@@ -244,14 +356,14 @@ func (s *ppBandSampler) handleSampleFailure(
 	snapshot.Rows = append([]equipment.PPReadRow{}, result.Rows...)
 	for i := range snapshot.Rows {
 		gap := equipment.PPTunnel{
-			Sample: equipment.PPInterval{Known: true, Max: time.Since(s.origin).Nanoseconds()},
+			Sample: equipment.PPInterval{Known: true, Max: s.elapsedNS()},
 		}
 		snapshot.Rows[i].Download = nil
 		snapshot.Rows[i].Upload = nil
 		snapshot.Rows[i].Traffic = accumulators[i].Add(first[i], gap)
 	}
-	snapshot.Ended = equipment.PPTime(time.Now())
-	snapshot.Duration = time.Since(s.origin).Nanoseconds()
+	snapshot.Ended = equipment.PPTime(s.currentTime())
+	snapshot.Duration = s.elapsedNS()
 	measured, code := ppMeasureRead(&snapshot)
 	if code == equipment.OK {
 		if code = publish(measured); code != equipment.OK {
@@ -264,13 +376,16 @@ func (s *ppBandSampler) handleSampleFailure(
 func (s *ppBandSampler) buildMeasuredSampleResult(
 	first, second []equipment.PPTunnel, accumulators []pppoe.PPTrafficAccumulator,
 ) (*equipment.PPReadResult, equipment.Code) {
-	commands, bytes := s.conn.metrics()
+	var commands, bytes int
+	if s.conn != nil && s.conn.metrics != nil {
+		commands, bytes = s.conn.metrics()
+	}
 	result := &equipment.PPReadResult{
 		Version:  s.expectedVersion,
 		Scope:    s.scope,
 		Started:  s.started,
-		Ended:    equipment.PPTime(time.Now()),
-		Duration: time.Since(s.origin).Nanoseconds(),
+		Ended:    equipment.PPTime(s.currentTime()),
+		Duration: s.elapsedNS(),
 		Cost: equipment.PPReadCost{
 			Commands: commands, Bytes: bytes, FirstCount: len(first), LastCount: len(second),
 		},

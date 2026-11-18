@@ -11,6 +11,7 @@ export function createReadLifecycle() {
     activeJob: '',
     privateJob: '',
     operation: '',
+    targetRowsKey: '',
     liveStarted: 0,
     requestedAt: 0,
     sampleClock: 0,
