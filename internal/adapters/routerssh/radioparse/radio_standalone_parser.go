@@ -39,12 +39,12 @@ func ParseRadioStationV6(text string) (*equipment.RadioReading, equipment.Code) 
 	if code != equipment.OK {
 		return PartialReading("identification", len(text))
 	}
-	fields, ok := radioSingleStationInterface(parts[4])
-	if !ok {
-		return PartialReading("interface-count", len(text))
-	}
-	if !radioStationMode(fields["mode"]) {
-		return nil, equipment.RadioCodeUnsupported
+	fields, partialReason, code := classifyStandaloneStationInterfaces(parts[4])
+	if code != equipment.OK {
+		if partialReason != "" {
+			return PartialReading(partialReason, len(text))
+		}
+		return nil, code
 	}
 	local, ok := equipment.RadioMAC(fields["mac-address"])
 	if !ok || fields["name"] == "" {
@@ -68,15 +68,44 @@ func radioStationIdentity(parts []string) (map[string]string, map[string]string,
 	return resource, board, equipment.OK
 }
 
-func radioSingleStationInterface(text string) (map[string]string, bool) {
-	interfaces, ok := radioRecords(text)
-	if !ok || len(interfaces) != 1 {
-		return nil, false
+func classifyStandaloneStationInterfaces(text string) (map[string]string, string, equipment.Code) {
+	rows, ok := radioFlaggedRecords(text)
+	if !ok || len(rows) == 0 {
+		return nil, "interface-count", equipment.Partial
 	}
-	return interfaces[0], true
+	hasStation, hasAP := radioInspectModes(rows)
+	if hasStation && len(rows) != 1 {
+		return nil, "interface-count", equipment.Partial
+	}
+	if !hasStation && hasAP {
+		return nil, "", equipment.RadioCodeUnsupported
+	}
+	if len(rows) != 1 {
+		return nil, "interface-count", equipment.Partial
+	}
+	fields := rows[0].fields
+	if !radioStationMode(fields["mode"]) {
+		return nil, "", equipment.RadioCodeUnsupported
+	}
+	return fields, "", equipment.OK
+}
+
+func radioInspectModes(rows []radioRecordRow) (bool, bool) {
+	var hasStation, hasAP bool
+	for _, row := range rows {
+		mode := row.fields["mode"]
+		if radioStationMode(mode) {
+			hasStation = true
+		}
+		if radioAPMode(mode) {
+			hasAP = true
+		}
+	}
+	return hasStation, hasAP
 }
 
 func radioStationMode(mode string) bool { return mode == "station" || mode == "station-bridge" }
+func radioAPMode(mode string) bool      { return mode == "ap-bridge" || mode == "bridge" }
 
 func newRadioStationReading(resource, board, fields map[string]string, local string) *equipment.RadioReading {
 	return &equipment.RadioReading{
@@ -152,11 +181,12 @@ func RadioStandaloneAPMode(text string) bool {
 	if fields["platform"] != "MikroTik" || !strings.HasPrefix(fields["version"], "6.") {
 		return false
 	}
-	rows, valid := radioRecords(parts[4])
-	if !valid || len(rows) != 1 {
+	rows, valid := radioFlaggedRecords(parts[4])
+	if !valid || len(rows) == 0 {
 		return false
 	}
-	return rows[0]["mode"] == "ap-bridge" || rows[0]["mode"] == "bridge"
+	hasStation, hasAP := radioInspectModes(rows)
+	return !hasStation && hasAP
 }
 
 func RadioStandaloneUnsupported(text string) *equipment.RadioReading {
@@ -192,12 +222,14 @@ func ParseRadioIdentification(text string) (*equipment.RadioReading, bool, equip
 	}
 	parts, ok := radioMarkerSections(text, []string{"L07-ID-RESOURCE", "L07-ID-PACKAGES", "L07-ID-BOARD", "L07-ID-DONE"})
 	if !ok {
-		return nil, false, equipment.Partial
+		r, c := PartialReading("markers", len(text))
+		return r, false, c
 	}
 	resource, packages, board := parts[0], parts[1], parts[2]
 	f, b := radioColon(resource), radioColon(board)
 	if f["platform"] != "MikroTik" || !equipment.ValidText(f["version"], 160) || !equipment.ValidText(b["model"], 128) {
-		return nil, false, equipment.Partial
+		r, c := PartialReading("identification", len(text))
+		return r, false, c
 	}
 	r := &equipment.RadioReading{Family: equipment.RadioUnsupported,
 		Manufacturer: "MikroTik",
@@ -217,11 +249,39 @@ func RadioStandaloneWireless(text string) map[string]string {
 	if !ok {
 		return nil
 	}
-	rows, ok := radioRecords(parts[4])
-	if !ok || len(rows) != 1 {
+	rows, ok := radioFlaggedRecords(parts[4])
+	if !ok || len(rows) == 0 {
 		return nil
 	}
-	return rows[0]
+	return selectStandaloneWirelessRow(rows)
+}
+
+func selectStandaloneWirelessRow(rows []radioRecordRow) map[string]string {
+	var activeFallback, apFallback map[string]string
+	for _, row := range rows {
+		if !radioAPMode(row.fields["mode"]) {
+			continue
+		}
+		if apFallback == nil {
+			apFallback = row.fields
+		}
+		if strings.ContainsRune(row.flags, 'X') {
+			continue
+		}
+		if row.fields["master-interface"] == "" {
+			return row.fields
+		}
+		if activeFallback == nil {
+			activeFallback = row.fields
+		}
+	}
+	if activeFallback != nil {
+		return activeFallback
+	}
+	if apFallback != nil {
+		return apFallback
+	}
+	return rows[0].fields
 }
 
 func IdentifyAirOS(text string) (*equipment.RadioReading, bool) {

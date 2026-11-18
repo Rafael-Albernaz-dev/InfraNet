@@ -1,0 +1,114 @@
+L07-CPU-BEFORE
+                   uptime: 52w1d2h26m8s
+                  version: 6.49.10 (long-term)
+               build-time: Sep/15/2023 05:06:15
+         factory-software: 6.28
+              free-memory: 97.8MiB
+             total-memory: 128.0MiB
+                      cpu: MIPS 74Kc V5.0
+                cpu-count: 1
+            cpu-frequency: 720MHz
+                 cpu-load: 3%
+           free-hdd-space: 108.9MiB
+          total-hdd-space: 128.0MiB
+  write-sect-since-reboot: 1367370
+         write-sect-total: 3258950
+               bad-blocks: 0%
+        architecture-name: mipsbe
+               board-name: NetMetal 5
+                 platform: MikroTik
+
+L07-INTERFACES
+Flags: X - disabled, R - running 
+ 0 X  name="PAINEL 1-3" mtu=1500 l2mtu=1600 mac-address=02:00:00:00:00:01 
+      arp=enabled interface-type=virtual master-interface=wlan1 
+      mode=ap-bridge ssid="[omitido]" vlan-mode=no-tag vlan-id=1 
+      wds-mode=dynamic wds-default-bridge=Br_Lan wds-ignore-ssid=no 
+      bridge-mode=enabled default-authentication=yes default-forwarding=yes 
+      default-ap-tx-limit=0 default-client-tx-limit=0 hide-ssid=no 
+      security-profile=chave 
+
+ 1  R name="wlan1" mtu=1500 l2mtu=1600 mac-address=02:00:00:00:00:02 
+      arp=enabled interface-type=Atheros AR9888 mode=ap-bridge 
+      ssid="[omitido]" frequency=5805 band=5ghz-a/n 
+      channel-width=20/40mhz-Ce secondary-frequency="" scan-list=5600-5800 
+      wireless-protocol=802.11 vlan-mode=no-tag vlan-id=1 wds-mode=dynamic 
+      wds-default-bridge=Br_Lan wds-ignore-ssid=no bridge-mode=enabled 
+      default-authentication=yes default-forwarding=yes default-ap-tx-limit=0 
+      default-client-tx-limit=0 hide-ssid=no security-profile=chave 
+      compression=no 
+
+L07-MONITORS
+L07-INTERFACE=PAINEL 1-3
+               status: disabled
+  notify-external-fdb: no
+
+L07-INTERFACE=wlan1
+                 status: running-ap
+                channel: 5805/20-Ce/an
+      wireless-protocol: 802.11
+            noise-floor: -107dBm
+         overall-tx-ccq: 100%
+     registered-clients: 3
+  authenticated-clients: 3
+       current-distance: 15
+            wmm-enabled: yes
+    notify-external-fdb: no
+
+L07-CPU-DURING
+cpu-load=3
+L07-CLIENTS
+ 0 interface=wlan1 radio-name="cliente01" mac-address=02:00:00:00:00:03 
+   ap=no wds=no bridge=no rx-rate="24Mbps" tx-rate="90Mbps-40MHz/1S/SGI" 
+   packets=41398,56258 bytes=3029687,4062912 frames=41398,56737 
+   frame-bytes=3119277,3776656 hw-frames=42248,72889 
+   hw-frame-bytes=4198302,14514298 tx-frames-timed-out=0 uptime=1d15h37m19s 
+   last-activity=210ms signal-strength=-68dBm@6Mbps signal-to-noise=39dB 
+   signal-strength-ch0=-69dBm signal-strength-ch1=-76dBm 
+   strength-at-rates=-68dBm@6Mbps 1d15h37m18s990ms,-68dBm@24Mbps 2s620ms,-
+                  73dBm@HT20-3 12m48s850ms,-70dBm@HT20-4 4s510ms,-72dBm@HT40-3 
+                  2m5s380ms,-74dBm@HT40-4 26s550ms 
+   tx-ccq=102% p-throughput=84499 nstreme=no framing-mode=none 
+   routeros-version="2.9.31" 802.1x-port-enabled=yes 
+   authentication-type=wpa2-psk encryption=aes-ccm group-encryption=aes-ccm 
+   management-protection=no compression=no wmm-enabled=yes 
+   tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+ 1 interface=wlan1 radio-name="cliente02" mac-address=02:00:00:00:00:04 ap=no 
+   wds=no bridge=no rx-rate="24Mbps" tx-rate="90Mbps-40MHz/1S/SGI" 
+   packets=8423059,2242319 bytes=9625301663,638970324 frames=8423059,2242797 
+   frame-bytes=9642154575,625567578 hw-frames=8636483,2245130 
+   hw-frame-bytes=10103337361,716501968 tx-frames-timed-out=0 
+   uptime=1d15h37m18s last-activity=210ms signal-strength=-79dBm@6Mbps 
+   signal-to-noise=28dB signal-strength-ch0=-82dBm signal-strength-ch1=-82dBm 
+   strength-at-rates=-79dBm@6Mbps 2h47m26s800ms,-60dBm@24Mbps 1s190ms,-
+                  67dBm@HT20-3 4h9m46s810ms,-62dBm@HT20-4 1h29m26s20ms,-
+                  65dBm@HT40-3 14m37s330ms,-65dBm@HT40-4 3s880ms 
+   tx-ccq=101% p-throughput=84499 nstreme=no framing-mode=none 
+   routeros-version="2.9.31" 802.1x-port-enabled=yes 
+   authentication-type=wpa2-psk encryption=aes-ccm group-encryption=aes-ccm 
+   management-protection=no compression=no wmm-enabled=yes 
+   tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+ 2 interface=wlan1 radio-name="cliente03" mac-address=02:00:00:00:00:05 
+   ap=no wds=no bridge=yes rx-rate="90Mbps-40MHz/1S/SGI" 
+   tx-rate="90Mbps-40MHz/1S/SGI" packets=6371640,1852218 
+   bytes=8325170406,350492186 frames=6371640,1852296 
+   frame-bytes=8337914780,339387246 hw-frames=6862144,1852868 
+   hw-frame-bytes=9156225143,413710850 tx-frames-timed-out=0 uptime=6h19m2s 
+   last-activity=20ms signal-strength=-68dBm@24Mbps signal-to-noise=39dB 
+   signal-strength-ch0=-70dBm signal-strength-ch1=-72dBm 
+   tx-signal-strength-ch0=-76dBm tx-signal-strength-ch1=-70dBm 
+   strength-at-rates=-80dBm@6Mbps 23m12s540ms,-68dBm@24Mbps 210ms,-
+                  73dBm@54Mbps 25m14s330ms,-68dBm@HT20-3 25m14s260ms,-
+                  68dBm@HT20-4 25m14s560ms,-72dBm@HT40-3 5s590ms,-73dBm@HT40-4 
+                  20ms 
+   tx-signal-strength=-69dBm tx-ccq=100% rx-ccq=87% p-throughput=84499 
+   nstreme=no framing-mode=none routeros-version="6.49.19" 
+   802.1x-port-enabled=yes authentication-type=wpa2-psk encryption=aes-ccm 
+   group-encryption=aes-ccm management-protection=no compression=no 
+   wmm-enabled=yes tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+L07-CPU-AFTER
+cpu-load=3
+L07-DONE

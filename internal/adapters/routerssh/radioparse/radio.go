@@ -33,37 +33,88 @@ var womRate = regexp.MustCompile(`(?m)^\s*(tx|rx) bitrate:\s*([0-9.]+) MBit/s`)
 var radioColonKey = regexp.MustCompile(`^[a-z][a-z-]*$`)
 var radioProcFooter = regexp.MustCompile(`(?:^|\n)[0-9]+(?:\.[0-9]+)? [0-9]+(?:\.[0-9]+)?\s*$`)
 
+type radioRecordRow struct {
+	flags  string
+	fields map[string]string
+}
+
 func radioRecords(text string) ([]map[string]string, bool) {
-	var records []string
+	rows, ok := radioFlaggedRecords(text)
+	if !ok {
+		return nil, false
+	}
+	out := make([]map[string]string, len(rows))
+	for i, row := range rows {
+		out[i] = row.fields
+	}
+	return out, true
+}
+
+func radioFlaggedRecords(text string) ([]radioRecordRow, bool) {
+	var records []radioRecordRow
+	var bodies []string
 	for _, line := range strings.Split(text, "\n") {
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(strings.TrimSpace(line), "Flags:") {
 			continue
 		}
 		if radioRecord.MatchString(line) {
-			records = append(records, line)
-		} else {
-			if len(records) == 0 {
-				return nil, false
-			}
-			records[len(records)-1] += " " + strings.TrimSpace(line)
+			records = append(records, radioRecordRow{flags: parseRadioRecordFlags(line)})
+			bodies = append(bodies, line)
+			continue
+		}
+		if len(bodies) == 0 {
+			return nil, false
+		}
+		bodies[len(bodies)-1] += " " + strings.TrimSpace(line)
+	}
+	for i, body := range bodies {
+		fields, ok := parseRadioRecordFields(body)
+		if !ok {
+			return nil, false
+		}
+		records[i].fields = fields
+	}
+	return records, true
+}
+
+func parseRadioRecordFlags(line string) string {
+	loc := radioRecord.FindStringIndex(line)
+	if loc == nil {
+		return ""
+	}
+	var flags strings.Builder
+	for _, field := range strings.Fields(line[loc[1]:]) {
+		if strings.HasPrefix(field, ";;;") || strings.ContainsRune(field, '=') || !isRadioFlagToken(field) {
+			break
+		}
+		flags.WriteString(field)
+	}
+	return flags.String()
+}
+
+func isRadioFlagToken(token string) bool {
+	for i := 0; i < len(token); i++ {
+		if token[i] < 'A' || token[i] > 'Z' {
+			return false
 		}
 	}
-	out := make([]map[string]string, 0, len(records))
-	for _, text := range records {
-		fields := map[string]string{}
-		for _, match := range radioAssignment.FindAllStringSubmatch(text, -1) {
-			if _, exists := fields[match[1]]; exists {
-				return nil, false
-			}
-			value := match[2]
-			if strings.HasPrefix(value, `"`) {
-				value = unquoteRouterOS(value)
-			}
-			fields[match[1]] = value
+	return token != ""
+}
+
+func parseRadioRecordFields(text string) (map[string]string, bool) {
+	fields := map[string]string{}
+	for _, match := range radioAssignment.FindAllStringSubmatch(text, -1) {
+		// ignored: only duplicate key presence matters, not previous value
+		if _, exists := fields[match[1]]; exists {
+			return nil, false
 		}
-		out = append(out, fields)
+		value := match[2]
+		if strings.HasPrefix(value, `"`) {
+			value = unquoteRouterOS(value)
+		}
+		fields[match[1]] = value
 	}
-	return out, true
+	return fields, true
 }
 
 func unquoteRouterOS(raw string) string {

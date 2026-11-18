@@ -87,6 +87,7 @@ func (r *radioSession) classifyRadioOutput(
 		r.Close()
 		return "", seconds, equipment.RadioCodeRemotePermissionDenied
 	}
+	recordRadioGoldenOutput(r.d.ID, outText)
 	if e != nil || len(errText) != 0 {
 		reason := "exit"
 		if len(errText) != 0 {

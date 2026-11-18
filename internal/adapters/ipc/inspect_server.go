@@ -33,6 +33,7 @@ type inspectState struct {
 	companies         map[string]string
 	errors            map[string]InspectDeviceError
 	firstSamples      map[string]InspectFirstSample
+	goldenCaptures    map[string]*inspectGoldenEntry
 	audit             []InspectAuditEntry
 	hooks             InspectHooks
 }
@@ -42,10 +43,11 @@ func (s *Server) ensureInspect() *inspectState {
 	defer s.mu.Unlock()
 	if s.inspect == nil {
 		s.inspect = &inspectState{
-			sessions:     map[string]inspectSession{},
-			companies:    map[string]string{},
-			errors:       map[string]InspectDeviceError{},
-			firstSamples: map[string]InspectFirstSample{},
+			sessions:       map[string]inspectSession{},
+			companies:      map[string]string{},
+			errors:         map[string]InspectDeviceError{},
+			firstSamples:   map[string]InspectFirstSample{},
+			goldenCaptures: map[string]*inspectGoldenEntry{},
 		}
 	}
 	return s.inspect
@@ -130,7 +132,8 @@ func (s *Server) finishInspectAudit(uid uint32, peer string, q Request, r Respon
 // audit keeps the call that started the read and any poll that failed.
 func isInspectPoll(op string) bool {
 	switch op {
-	case "pppoe.collect-status", "pppoe.read-status", "radio.status", "config.list", "access.snapshot":
+	case "pppoe.collect-status", "pppoe.read-status", "radio.status", "config.list", "access.snapshot",
+		"inspect.radio-golden-status":
 		return true
 	}
 	return false
@@ -173,10 +176,8 @@ func (s *Server) captureDeviceOutcomesLocked(st *inspectState, q Request, r Resp
 	if r.Data.Radio != nil && r.Data.Radio.Job != nil {
 		j := r.Data.Radio.Job
 		if j.DeviceID != "" && j.State == "FAILED" {
-			reason := ""
-			if j.Failure != nil {
-				reason = j.Failure.Reason
-			}
+			// ignored: device error summary records only the reason string, not failure byte counts.
+			reason, _ := extractRadioFailureReason(r.Data.Radio, *j)
 			st.errors[j.DeviceID] = InspectDeviceError{Code: string(j.Code), Reason: reason, At: at}
 		} else if j.DeviceID != "" && j.State == "SUCCEEDED" {
 			delete(st.errors, j.DeviceID)
@@ -236,6 +237,10 @@ func (s *Server) dispatchInspect(ctx context.Context, uid uint32, q Request, pee
 		return s.handleInspectConns(ctx, q)
 	case "inspect.events":
 		return s.handleInspectEvents(ctx, uid, q, s.resolveInspectOwner(q, peer))
+	case "inspect.radio-golden-start":
+		return s.handleInspectRadioGoldenStart(ctx, uid, q, s.resolveInspectOwner(q, peer))
+	case "inspect.radio-golden-status":
+		return s.handleInspectRadioGoldenStatus(ctx, uid, q, s.resolveInspectOwner(q, peer))
 	default:
 		return r
 	}

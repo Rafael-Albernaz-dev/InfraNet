@@ -111,6 +111,9 @@ func runReadCmd(
 		fmt.Fprintln(opts.stderr, "usage: infranet-inspect read <equipamento> <sessions|ppp-catalog|radio|health|config>")
 		return 2
 	}
+	if opts.golden {
+		return runReadGoldenCmd(ctx, client.ReadRadioGolden, args, opts)
+	}
 	report, code := client.Read(ctx, args[0], args[1], opts.raw)
 	if code != foundation.OK {
 		return printError(opts, code, "read failed")
@@ -123,6 +126,38 @@ func runReadCmd(
 		emptyDash(report.Reason), formatStagesList(report.Stages), formatCountsMap(report.Counts))
 	if len(report.Items) > 0 {
 		fmt.Fprintf(opts.stdout, "items=%s\n", strings.Join(report.Items, ", "))
+	}
+	return 0
+}
+
+func runReadGoldenCmd(
+	ctx context.Context, readGolden func(context.Context, string) (*ipc.InspectGoldenReport, foundation.Code),
+	args []string, opts cliOptions,
+) int {
+	canonical, ok := ipc.NormalizeInspectReadScope(args[1])
+	if !ok || canonical != "radio" {
+		fmt.Fprintln(opts.stderr, "--golden is only supported with 'read <AP> radio'")
+		return 2
+	}
+	report, code := readGolden(ctx, args[0])
+	if code != foundation.OK {
+		return printError(opts, code, "read failed")
+	}
+	if !report.Captured {
+		fmt.Fprintf(opts.stderr, "read failed: %s (%s)\n", report.Code, emptyDash(report.Reason))
+		return 1
+	}
+	if opts.jsonOut {
+		return writeJSON(opts.stdout, report)
+	}
+	if report.Code != string(foundation.OK) {
+		fmt.Fprintf(opts.stderr, "# code=%s reason=%s\n", report.Code, emptyDash(report.Reason))
+	}
+	// ignored: stdout write failure is reported through non-zero exit if needed.
+	_, _ = io.WriteString(opts.stdout, report.Golden)
+	if !strings.HasSuffix(report.Golden, "\n") {
+		// ignored: trailing newline write follows the golden payload write.
+		_, _ = io.WriteString(opts.stdout, "\n")
 	}
 	return 0
 }

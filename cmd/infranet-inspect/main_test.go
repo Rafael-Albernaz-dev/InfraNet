@@ -89,6 +89,47 @@ func verifyCLIForbiddenInputs(t *testing.T, uid uint32, runtimeDir, sessionDir s
 	if code == 0 || !strings.Contains(errBuf.String(), "--raw") {
 		t.Fatalf("expected --raw to fail when stdout is not a terminal: code=%d err=%s", code, errBuf.String())
 	}
+	verifyGoldenCLIRedirection(t, uid, runtimeDir, sessionDir)
+}
+
+func verifyGoldenCLIRedirection(t *testing.T, uid uint32, runtimeDir, sessionDir string) {
+	t.Helper()
+	var out, errBuf bytes.Buffer
+	redirected, err := os.Create(filepath.Join(filepath.Dir(sessionDir), "golden-out.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer redirected.Close()
+	opts := cliOptions{
+		golden: true, rawAllowed: isCharDevice(redirected), args: []string{"read", "AP", "radio"},
+		stdout: redirected, stderr: &errBuf,
+	}
+	if !validateCLIOptions(opts) {
+		t.Fatalf("expected --golden redirection to be accepted: %s", errBuf.String())
+	}
+	const golden = "radio-name=cliente01 mac-address=02:00:00:00:00:01\n"
+	readGolden := func(_ context.Context, target string) (*ipc.InspectGoldenReport, foundation.Code) {
+		if target != "AP" {
+			t.Fatalf("unexpected AP: %s", target)
+		}
+		return &ipc.InspectGoldenReport{Golden: golden, Captured: true, Code: string(foundation.OK)}, foundation.OK
+	}
+	if code := runReadGoldenCmd(context.Background(), readGolden, opts.args[1:], opts); code != 0 {
+		t.Fatalf("expected redirected golden output: code=%d err=%s", code, errBuf.String())
+	}
+	written, err := os.ReadFile(redirected.Name())
+	if err != nil || string(written) != golden {
+		t.Fatalf("golden file contents = %q, err = %v", written, err)
+	}
+	errBuf.Reset()
+	code := runCLI(context.Background(), uid, cliOptions{
+		runtimeDir: runtimeDir, sessionDir: sessionDir,
+		golden: true, rawAllowed: true, args: []string{"read", "Conc", "sessions"},
+		stdout: &out, stderr: &errBuf,
+	})
+	if code == 0 || !strings.Contains(errBuf.String(), "--golden") {
+		t.Fatalf("expected --golden on non-radio scope to fail: code=%d err=%s", code, errBuf.String())
+	}
 }
 
 func verifyCLILoginAndStatus(

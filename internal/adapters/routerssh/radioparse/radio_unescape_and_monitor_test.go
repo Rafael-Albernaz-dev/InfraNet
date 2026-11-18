@@ -62,8 +62,59 @@ func TestOptionalMonitorMetricsIgnoredPerInterface(t *testing.T) {
 				t.Fatalf("mutation not applied: %s", tc.oldText)
 			}
 			ap, ignored, code := ParseRadioAPWithIgnored(mutated)
-			assertIgnoredMonitorCase(t, ap, ignored, code, tc)
+			assertIgnoredMonitorCase(t, ap, ignored.Monitor, code, tc)
 		})
+	}
+}
+
+type ignoredClientCase struct {
+	name, oldText, newText, wantField, wantShape, absentMetric, keptMetric string
+}
+
+func TestClientMetricsIgnoredOnlyForAffectedClient(t *testing.T) {
+	raw, err := os.ReadFile("testdata/l07_ap_v6_real.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := string(raw)
+	for _, tc := range []ignoredClientCase{
+		{"negative_snr", "signal-to-noise=41dB", "signal-to-noise=-3dB", "signal-to-noise", "-9dB", "snr", "signal"},
+		{"out_of_format", "signal-strength=-66dBm@6Mbps", `signal-strength="N/A"`, "signal-strength", "N/A", "signal", "snr"},
+		{"out_of_range_ccq", "tx-ccq=100%", "tx-ccq=150%", "tx-ccq", "999%", "ccq_tx", "signal"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mutated := strings.Replace(base, tc.oldText, tc.newText, 1)
+			if mutated == base {
+				t.Fatalf("mutation absent: %s", tc.oldText)
+			}
+			ap, ignored, code := ParseRadioAPWithIgnored(mutated)
+			assertIgnoredClientCase(t, ap, ignored.Clients, code, tc)
+		})
+	}
+}
+
+func assertIgnoredClientCase(
+	t *testing.T, ap *equipment.RadioReading, got []IgnoredClientMetric, code equipment.Code,
+	tc ignoredClientCase,
+) {
+	t.Helper()
+	if code != equipment.OK || ap == nil || len(ap.Clients) != 6 {
+		t.Fatalf("expected OK with 6 clients, got code=%s ap=%+v", code, ap)
+	}
+	if ap.Interfaces[0].Clients == nil || *ap.Interfaces[0].Clients != 1 {
+		t.Fatalf("interface client count lost: %+v", ap.Interfaces[0].Clients)
+	}
+	if len(got) != 1 || got[0].Interface != "Virtual-p03" || got[0].Field != tc.wantField || got[0].Shape != tc.wantShape {
+		t.Fatalf("unexpected ignored clients: %+v (want field=%s shape=%s)", got, tc.wantField, tc.wantShape)
+	}
+	if hasInterfaceMetric(ap.Clients[0].Metrics, tc.absentMetric) {
+		t.Fatalf("expected metric %s omitted on client 0: %+v", tc.absentMetric, ap.Clients[0].Metrics)
+	}
+	if !hasInterfaceMetric(ap.Clients[0].Metrics, tc.keptMetric) {
+		t.Fatalf("expected metric %s kept on client 0: %+v", tc.keptMetric, ap.Clients[0].Metrics)
+	}
+	if !hasInterfaceMetric(ap.Clients[1].Metrics, tc.absentMetric) {
+		t.Fatalf("expected metric %s preserved on client 1: %+v", tc.absentMetric, ap.Clients[1].Metrics)
 	}
 }
 

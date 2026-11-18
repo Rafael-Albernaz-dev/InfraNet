@@ -26,6 +26,7 @@ type cliOptions struct {
 	kindFilter     string
 	jsonOut        bool
 	raw            bool
+	golden         bool
 	rawAllowed     bool
 	args           []string
 	passwordReader func() (string, error)
@@ -108,6 +109,9 @@ func consumeCLIFlag(opts *cliOptions, args []string, i int) (int, error) {
 	case "--raw", "-raw":
 		opts.raw = true
 		return i, nil
+	case "--golden", "-golden":
+		opts.golden = true
+		return i, nil
 	case "--password", "-password", "-p":
 		return i, fmt.Errorf("password flag is forbidden; use interactive terminal prompt")
 	default:
@@ -144,12 +148,7 @@ func consumeCLIValueFlag(
 }
 
 func runCLI(ctx context.Context, uid uint32, opts cliOptions) int {
-	if opts.raw && !opts.rawAllowed {
-		fmt.Fprintln(opts.stderr, "--raw is only allowed on an interactive terminal, never to a log file")
-		return 2
-	}
-	if len(opts.args) == 0 {
-		fmt.Fprintln(opts.stderr, "usage: infranet-inspect <status|login|logout|devices|device|conns|events|read> [flags]")
+	if !validateCLIOptions(opts) {
 		return 2
 	}
 	client := ipc.NewInspectClient(opts.runtimeDir, opts.sessionDir, opts.clientStateDir, uid)
@@ -176,6 +175,22 @@ func runCLI(ctx context.Context, uid uint32, opts cliOptions) int {
 		fmt.Fprintf(opts.stderr, "unknown command: %s\n", cmd)
 		return 2
 	}
+}
+
+func validateCLIOptions(opts cliOptions) bool {
+	if opts.raw && !opts.rawAllowed {
+		fmt.Fprintln(opts.stderr, "--raw is only allowed on an interactive terminal, never to a log file")
+		return false
+	}
+	if len(opts.args) == 0 {
+		fmt.Fprintln(opts.stderr, "usage: infranet-inspect <status|login|logout|devices|device|conns|events|read> [flags]")
+		return false
+	}
+	if opts.golden && opts.args[0] != "read" {
+		fmt.Fprintln(opts.stderr, "--golden is only supported with 'read <AP> radio'")
+		return false
+	}
+	return true
 }
 
 func runStatusCmd(ctx context.Context, client *ipc.InspectClient, opts cliOptions) int {

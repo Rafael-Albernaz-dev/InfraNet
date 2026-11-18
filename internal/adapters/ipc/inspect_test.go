@@ -395,3 +395,80 @@ func (f *inspectFixture) verifyConnsAndEvents(t *testing.T, ctx context.Context)
 		t.Fatalf("expected unified events for concentrator, got %+v (%s)", events, code)
 	}
 }
+
+func TestInspectorRadioPartialAlwaysHasReasonAndGoldenAnonymizes(t *testing.T) {
+	fx := newInspectFixture(t)
+	ctx := context.Background()
+	if code := fx.inspector.Login(ctx, "isolated-inspect-password"); code != foundation.OK {
+		t.Fatal(code)
+	}
+
+	report := &InspectReadReport{Counts: map[string]int{}}
+	applyRadioReadOutcome(&equipment.RadioView{
+		APCode:  equipment.RadioCodeDeadlineExceeded,
+		Reading: &equipment.RadioReading{DeviceID: fx.apID},
+	}, equipment.Job{Code: equipment.Partial}, report, false)
+	if report.Reason != string(equipment.RadioCodeDeadlineExceeded) {
+		t.Fatalf("expected APCode fallback reason, got %q", report.Reason)
+	}
+
+	apText := strings.Join([]string{
+		"L07-CPU-BEFORE", "version: 6.49.10 (long-term)", "cpu-load: 5%",
+		"L07-INTERFACES",
+		` 0  R ;;; Comentário privado`,
+		`      name="wlan1" mac-address=AA:BB:CC:DD:EE:01 mode=ap-bridge ssid="Rede-Privada" frequency=5500`,
+		"L07-MONITORS", "L07-INTERFACE=wlan1", "status: running-ap", "registered-clients: 1",
+		"L07-CPU-DURING", "cpu-load=5",
+		"L07-CLIENTS",
+		` 0 interface=wlan1 radio-name="Jo\C3\A3o" mac-address=AA:BB:CC:DD:EE:02 signal-strength=-65dBm`,
+		"L07-CPU-AFTER", "cpu-load=5", "L07-DONE",
+	}, "\n")
+	stationText := strings.Join([]string{
+		"L07-AVULSO-RESOURCE", "platform: MikroTik", "version: 6.49.10 (long-term)",
+		"L07-AVULSO-PACKAGES", " 0   wireless                6.49.10",
+		"L07-AVULSO-BOARD", "model: BaseBox 5",
+		"L07-AVULSO-HEALTH", "",
+		"L07-AVULSO-WIRELESS", ` 0  R name="wlan1" mac-address=AA:BB:CC:DD:EE:01 mode=ap-bridge ssid="Rede-Privada"`,
+		"L07-AVULSO-REGISTRATION", "", "L07-AVULSO-DONE",
+	}, "\n")
+	idText := strings.Join([]string{
+		"L07-ID-RESOURCE", "platform: MikroTik", "version: 6.49.10 (long-term)",
+		"L07-ID-PACKAGES", " 0   wireless                6.49.10",
+		"L07-ID-BOARD", "model: BaseBox 5", "L07-ID-DONE",
+	}, "\n")
+
+	apPeer, err := sshfixture.Start(sshfixture.Config{
+		ServerVersion: "SSH-2.0-ROSSSH",
+		Command: func(cmd string) (string, bool) {
+			switch {
+			case strings.Contains(cmd, "L07-ID-RESOURCE"):
+				return idText, true
+			case strings.Contains(cmd, "L07-AVULSO-RESOURCE"):
+				return stationText, true
+			case strings.Contains(cmd, "L07-CPU-BEFORE"):
+				return apText, true
+			default:
+				return "", false
+			}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer apPeer.Close()
+
+	fx.remote.peer = apPeer
+	localAP := fx.enrollAndPinDevice(t, "AP-Golden", "127.0.0.1", equipment.RoleAP)
+	golden, code := fx.inspector.ReadRadioGolden(ctx, localAP)
+	if code != foundation.OK || golden == nil || !golden.Captured || golden.Code != string(equipment.OK) {
+		t.Fatalf("golden failed: code=%s report=%+v", code, golden)
+	}
+	for _, secret := range []string{"Rede-Privada", "Comentário privado", "Jo", "AA:BB:CC:DD:EE:01", "AA:BB:CC:DD:EE:02"} {
+		if strings.Contains(golden.Golden, secret) {
+			t.Fatalf("secret %q leaked in golden:\n%s", secret, golden.Golden)
+		}
+	}
+	if !strings.Contains(golden.Golden, `cliente01-\C3\A3`) || !strings.Contains(golden.Golden, ";;; [omitido]") {
+		t.Fatalf("expected anonymized escape and comment marker, got:\n%s", golden.Golden)
+	}
+}

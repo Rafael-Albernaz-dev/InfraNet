@@ -295,9 +295,9 @@ func (r *radioSession) Initial() (*equipment.RadioReading, equipment.Code) {
 	}
 	var reading *equipment.RadioReading
 	if command == radioparse.RadioAPCommand {
-		var ignored []radioparse.IgnoredMonitorMetric
+		var ignored radioparse.IgnoredRadioMetrics
 		reading, ignored, c = radioparse.ParseRadioAPWithIgnored(text)
-		logIgnoredMonitorMetrics(r.d.ID, ignored)
+		logIgnoredRadioMetrics(r.d.ID, ignored)
 	} else {
 		reading, c = parse(text)
 	}
@@ -409,9 +409,13 @@ func (a Adapter) ReadRadioIndex(ctx context.Context,
 	return radioparse.ParseRadioIndex(text)
 }
 
-func logIgnoredMonitorMetrics(deviceID string, ignored []radioparse.IgnoredMonitorMetric) {
-	for _, item := range ignored {
+func logIgnoredRadioMetrics(deviceID string, ignored radioparse.IgnoredRadioMetrics) {
+	for _, item := range ignored.Monitor {
 		log.Printf("routerssh radio event=monitor_metric_ignored device=%s interface=%s field=%s",
 			deviceID, item.Interface, item.Field)
+	}
+	for _, item := range ignored.Clients {
+		log.Printf("routerssh radio event=client_metric_ignored device=%s interface=%s field=%s shape=%s",
+			deviceID, item.Interface, item.Field, item.Shape)
 	}
 }

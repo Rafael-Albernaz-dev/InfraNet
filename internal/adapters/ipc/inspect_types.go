@@ -10,12 +10,14 @@ import (
 const InspectSessionTTL = 8 * time.Hour
 
 var inspectFields = map[string][]string{
-	"inspect.status": {},
-	"inspect.login":  {"password"},
-	"inspect.resume": {"grant"},
-	"inspect.logout": {},
-	"inspect.conns":  {},
-	"inspect.events": {"device_id", "since_seconds", "kind"},
+	"inspect.status":              {},
+	"inspect.login":               {"password"},
+	"inspect.resume":              {"grant"},
+	"inspect.logout":              {},
+	"inspect.conns":               {},
+	"inspect.events":              {"device_id", "since_seconds", "kind"},
+	"inspect.radio-golden-start":  {"device_id"},
+	"inspect.radio-golden-status": {"job_id"},
 }
 
 // ignored: only membership in inspectFields is needed.
@@ -23,6 +25,7 @@ func isInspect(op string) bool { _, ok := inspectFields[op]; return ok }
 
 type InspectInput struct {
 	DeviceID     string `json:"device_id,omitempty"`
+	JobID        string `json:"job_id,omitempty"`
 	SinceSeconds int64  `json:"since_seconds,omitempty"`
 	Kind         string `json:"kind,omitempty"`
 	Password     string `json:"password,omitempty"`
@@ -92,11 +95,17 @@ type InspectStage struct {
 }
 
 type InspectView struct {
-	Status *InspectStatus                `json:"status,omitempty"`
-	Conns  []InspectConn                 `json:"conns,omitempty"`
-	Events []InspectEvent                `json:"events,omitempty"`
-	Errors map[string]InspectDeviceError `json:"errors,omitempty"`
-	Audit  []InspectAuditEntry           `json:"audit,omitempty"`
+	Status         *InspectStatus                `json:"status,omitempty"`
+	Conns          []InspectConn                 `json:"conns,omitempty"`
+	Events         []InspectEvent                `json:"events,omitempty"`
+	Errors         map[string]InspectDeviceError `json:"errors,omitempty"`
+	Audit          []InspectAuditEntry           `json:"audit,omitempty"`
+	Golden         string                        `json:"golden,omitempty"`
+	GoldenJobID    string                        `json:"golden_job_id,omitempty"`
+	GoldenDone     bool                          `json:"golden_done,omitempty"`
+	GoldenCaptured bool                          `json:"golden_captured,omitempty"`
+	GoldenCode     string                        `json:"golden_code,omitempty"`
+	GoldenReason   string                        `json:"golden_reason,omitempty"`
 }
 
 func validateInspect(b []byte, q Request, fields map[string]json.RawMessage) (Request, foundation.Code) {
@@ -136,6 +145,10 @@ func validInspectInput(op string, in InspectInput) bool {
 		return len(in.Grant) == 64
 	case "inspect.events":
 		return access.ValidCompanyID(in.DeviceID) && in.SinceSeconds >= 0 && len(in.Kind) <= 64
+	case "inspect.radio-golden-start":
+		return access.ValidCompanyID(in.DeviceID)
+	case "inspect.radio-golden-status":
+		return access.ValidCompanyID(in.JobID)
 	default:
 		return true
 	}

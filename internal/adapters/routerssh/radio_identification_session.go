@@ -26,22 +26,23 @@ func (r *radioSession) identifyRouterOS() (*equipment.RadioReading, equipment.Co
 	}
 	identity, supported, c := radioparse.ParseRadioIdentification(identityText)
 	if c != equipment.OK {
-		return nil, c
+		return identity, c
 	}
 	if !supported {
 		return identity, equipment.RadioCodeUnsupported
 	}
-	text, seconds, c := r.run(radioparse.RadioStationCommand)
+	stationText, seconds, c := r.run(radioparse.RadioStationCommand)
 	if c != equipment.OK {
 		return &equipment.RadioReading{CommandSeconds: seconds, Failure: r.failure}, c
 	}
-	reading, c := radioparse.ParseRadioStationV6(text)
-	if c == equipment.RadioCodeUnsupported && radioparse.RadioStandaloneAPMode(text) {
-		reading, text, seconds, c = r.readStandaloneAP(identity, text)
+	text := stationText
+	reading, c := radioparse.ParseRadioStationV6(stationText)
+	if c == equipment.RadioCodeUnsupported && radioparse.RadioStandaloneAPMode(stationText) {
+		reading, text, seconds, c = r.readStandaloneAP(identity, stationText)
 	}
 	if c != equipment.OK {
 		if c == equipment.RadioCodeUnsupported && reading == nil {
-			reading = radioparse.RadioStandaloneUnsupported(text)
+			reading = radioparse.RadioStandaloneUnsupported(stationText)
 		}
 		return reading, c
 	}
@@ -107,7 +108,7 @@ func (r *radioSession) readStandaloneAP(identity *equipment.RadioReading, statio
 		return &equipment.RadioReading{CommandSeconds: seconds, Failure: r.failure}, text, seconds, c
 	}
 	reading, ignored, c := radioparse.ParseRadioAPWithIgnored(text)
-	logIgnoredMonitorMetrics(r.d.ID, ignored)
+	logIgnoredRadioMetrics(r.d.ID, ignored)
 	if c == equipment.OK && reading != nil {
 		if reading.Version != identity.Version {
 			partial, code := radioparse.PartialReading("identity-changed", len(text))

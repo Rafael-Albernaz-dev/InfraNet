@@ -1,0 +1,124 @@
+L07-AVULSO-RESOURCE
+                   uptime: 52w1d1h20m54s
+                  version: 6.49.10 (long-term)
+               build-time: Sep/15/2023 05:06:15
+         factory-software: 6.28
+              free-memory: 98.1MiB
+             total-memory: 128.0MiB
+                      cpu: MIPS 74Kc V5.0
+                cpu-count: 1
+            cpu-frequency: 720MHz
+                 cpu-load: 16%
+           free-hdd-space: 108.9MiB
+          total-hdd-space: 128.0MiB
+  write-sect-since-reboot: 1367159
+         write-sect-total: 3258739
+               bad-blocks: 0%
+        architecture-name: mipsbe
+               board-name: NetMetal 5
+                 platform: MikroTik
+
+L07-AVULSO-PACKAGES
+Flags: X - disabled 
+ #   NAME                    VERSION                    SCHEDULED              
+ 0   routeros-mipsbe         6.49.10                                           
+ 1   system                  6.49.10                                           
+ 2   ipv6                    6.49.10                                           
+ 3   wireless                6.49.10                                           
+ 4 X hotspot                 6.49.10                                           
+ 5 X mpls                    6.49.10                                           
+ 6   routing                 6.49.10                                           
+ 7   ppp                     6.49.10                                           
+ 8   dhcp                    6.49.10                                           
+ 9   security                6.49.10                                           
+10   advanced-tools          6.49.10                                           
+
+L07-AVULSO-BOARD
+       routerboard: yes
+        board-name: NetMetal 5
+             model: 922UAGS-5HPacD
+     serial-number: 7F26078F8B65
+     firmware-type: qca9550
+  factory-firmware: 3.41
+  current-firmware: 6.49.10
+  upgrade-firmware: 6.49.10
+
+L07-AVULSO-HEALTH
+        fan-switch: on
+  fan-on-threshold: 40C
+           voltage: 26.8V
+       temperature: 28C
+
+L07-AVULSO-WIRELESS
+Flags: X - disabled, R - running 
+ 0 X  name="PAINEL 1-3" mtu=1500 l2mtu=1600 mac-address=02:00:00:00:00:01 
+      arp=enabled interface-type=virtual master-interface=wlan1 
+      mode=ap-bridge ssid="[omitido]" vlan-mode=no-tag vlan-id=1 
+      wds-mode=dynamic wds-default-bridge=Br_Lan wds-ignore-ssid=no 
+      bridge-mode=enabled default-authentication=yes default-forwarding=yes 
+      default-ap-tx-limit=0 default-client-tx-limit=0 hide-ssid=no 
+      security-profile=chave 
+
+ 1  R name="wlan1" mtu=1500 l2mtu=1600 mac-address=02:00:00:00:00:02 
+      arp=enabled interface-type=Atheros AR9888 mode=ap-bridge 
+      ssid="[omitido]" frequency=5805 band=5ghz-a/n 
+      channel-width=20/40mhz-Ce secondary-frequency="" scan-list=5600-5800 
+      wireless-protocol=802.11 vlan-mode=no-tag vlan-id=1 wds-mode=dynamic 
+      wds-default-bridge=Br_Lan wds-ignore-ssid=no bridge-mode=enabled 
+      default-authentication=yes default-forwarding=yes default-ap-tx-limit=0 
+      default-client-tx-limit=0 hide-ssid=no security-profile=chave 
+      compression=no 
+
+L07-AVULSO-REGISTRATION
+ 0 interface=wlan1 radio-name="cliente01" mac-address=02:00:00:00:00:03 
+   ap=no wds=no bridge=no rx-rate="90Mbps-40MHz/1S/SGI" 
+   tx-rate="90Mbps-40MHz/1S/SGI" packets=40251,54742 bytes=2946592,3954362 
+   frames=40251,55208 frame-bytes=3033642,3675811 hw-frames=41088,70917 
+   hw-frame-bytes=4083900,14119387 tx-frames-timed-out=0 uptime=1d14h32m5s 
+   last-activity=1s890ms signal-strength=-68dBm@6Mbps signal-to-noise=39dB 
+   signal-strength-ch0=-69dBm signal-strength-ch1=-76dBm 
+   strength-at-rates=-68dBm@6Mbps 1d14h32m5s330ms,-68dBm@24Mbps 2s160ms,-
+                  67dBm@HT20-3 10m58s470ms,-69dBm@HT20-4 4m17s980ms,-
+                  72dBm@HT40-3 34s230ms,-73dBm@HT40-4 1s890ms 
+   tx-ccq=100% p-throughput=84252 nstreme=no framing-mode=none 
+   routeros-version="2.9.31" 802.1x-port-enabled=yes 
+   authentication-type=wpa2-psk encryption=aes-ccm group-encryption=aes-ccm 
+   management-protection=no compression=no wmm-enabled=yes 
+   tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+ 1 interface=wlan1 radio-name="cliente02" mac-address=02:00:00:00:00:04 ap=no 
+   wds=no bridge=no rx-rate="24Mbps" tx-rate="90Mbps-40MHz/1S/SGI" 
+   packets=8313692,2198439 bytes=9507814141,614417007 frames=8313692,2198904 
+   frame-bytes=9524448073,601276150 hw-frames=8525292,2201145 
+   hw-frame-bytes=9980944518,690342872 tx-frames-timed-out=0 
+   uptime=1d14h32m4s last-activity=740ms signal-strength=-59dBm@24Mbps 
+   signal-to-noise=48dB signal-strength-ch0=-61dBm signal-strength-ch1=-65dBm 
+   strength-at-rates=-79dBm@6Mbps 1h42m13s150ms,-59dBm@24Mbps 740ms,-
+                  67dBm@HT20-3 3h4m33s160ms,-62dBm@HT20-4 24m12s370ms,-
+                  66dBm@HT40-3 15m39s780ms,-66dBm@HT40-4 13s830ms 
+   tx-ccq=101% p-throughput=84499 nstreme=no framing-mode=none 
+   routeros-version="2.9.31" 802.1x-port-enabled=yes 
+   authentication-type=wpa2-psk encryption=aes-ccm group-encryption=aes-ccm 
+   management-protection=no compression=no wmm-enabled=yes 
+   tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+ 2 interface=wlan1 radio-name="cliente03" mac-address=02:00:00:00:00:05 
+   ap=no wds=no bridge=yes rx-rate="54Mbps-40MHz/1S" 
+   tx-rate="90Mbps-40MHz/1S/SGI" packets=5725258,1607527 
+   bytes=7519680988,302655394 frames=5725258,1607592 
+   frame-bytes=7531132352,293017209 hw-frames=6181364,1608133 
+   hw-frame-bytes=8289188676,357547529 tx-frames-timed-out=0 uptime=5h13m48s 
+   last-activity=120ms signal-strength=-71dBm@HT40-3 signal-to-noise=36dB 
+   signal-strength-ch0=-73dBm signal-strength-ch1=-75dBm 
+   tx-signal-strength-ch0=-75dBm tx-signal-strength-ch1=-71dBm 
+   strength-at-rates=-80dBm@6Mbps 55m12s650ms,-67dBm@24Mbps 35s210ms,-
+                  72dBm@54Mbps 11m14s880ms,-67dBm@HT20-3 10m10s650ms,-
+                  69dBm@HT20-4 10m11s170ms,-71dBm@HT40-3 120ms,-72dBm@HT40-4 
+                  2s600ms 
+   tx-signal-strength=-69dBm tx-ccq=99% rx-ccq=74% p-throughput=84499 
+   nstreme=no framing-mode=none routeros-version="6.49.19" 
+   802.1x-port-enabled=yes authentication-type=wpa2-psk encryption=aes-ccm 
+   group-encryption=aes-ccm management-protection=no compression=no 
+   wmm-enabled=yes tx-rate-set="OFDM:24,54 BW:1x-2x SGI:1x-2x HT:3-4" 
+
+L07-AVULSO-DONE

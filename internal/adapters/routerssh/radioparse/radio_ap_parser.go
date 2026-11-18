@@ -20,47 +20,62 @@ type IgnoredMonitorMetric struct {
 	Field     string
 }
 
+type IgnoredClientMetric struct {
+	Interface string
+	Field     string
+	Shape     string
+}
+
+type IgnoredRadioMetrics struct {
+	Monitor []IgnoredMonitorMetric
+	Clients []IgnoredClientMetric
+}
+
 func ParseRadioAP(text string) (*equipment.RadioReading, equipment.Code) {
 	// ignored: ParseRadioAP returns only reading and code; callers wanting skipped fields use ParseRadioAPWithIgnored.
 	reading, _, code := ParseRadioAPWithIgnored(text)
 	return reading, code
 }
 
-func ParseRadioAPWithIgnored(text string) (*equipment.RadioReading, []IgnoredMonitorMetric, equipment.Code) {
+func ParseRadioAPWithIgnored(text string) (*equipment.RadioReading, IgnoredRadioMetrics, equipment.Code) {
+	var ignored IgnoredRadioMetrics
 	if len(text) > equipment.PPWireBytes {
-		return nil, nil, equipment.Limit
+		return nil, ignored, equipment.Limit
 	}
 	text = strings.ReplaceAll(text, "\r", "")
 	if routeros.CollectorSyntaxDiagnostic(text) {
-		return nil, nil, equipment.CollectorDefect
+		return nil, ignored, equipment.CollectorDefect
 	}
 	parts, ok := radioMarkerSections(text, radioAPMarkers)
 	if !ok || len(parts) != 6 {
 		r, c := PartialReading("markers", len(text))
-		return r, nil, c
+		return r, ignored, c
 	}
 	resource := radioColon(parts[0])
 	if !strings.HasPrefix(resource["version"], "6.") {
-		return nil, nil, equipment.RadioCodeUnsupported
+		return nil, ignored, equipment.RadioCodeUnsupported
 	}
 	reading := &equipment.RadioReading{Family: equipment.RadioRouterOSWirelessV6, Version: resource["version"],
 		Perspective: "AP", DeviceUptime: resource["uptime"], Interfaces: []equipment.RadioInterface{},
 		Clients: []equipment.RadioClient{}, Metrics: []equipment.RadioMetric{}}
 	if !parseRadioAPCPU(reading, resource, parts[3], parts[5]) {
 		r, c := PartialReading("cpu", len(text))
-		return r, nil, c
+		return r, ignored, c
 	}
-	index, reason := parseRadioAPInterfaces(reading, parts[1])
-	if reason != "" {
-		r, c := PartialReading(reason, len(text))
-		return r, nil, c
-	}
-	ignored, reason := parseRadioAPMonitors(reading, index, parts[2])
+	index, disabled, reason := parseRadioAPInterfaces(reading, parts[1])
 	if reason != "" {
 		r, c := PartialReading(reason, len(text))
 		return r, ignored, c
 	}
-	if reason = parseRadioAPClients(reading, index, parts[4]); reason != "" {
+	monIgnored, reason := parseRadioAPMonitors(reading, index, disabled, parts[2])
+	ignored.Monitor = monIgnored
+	if reason != "" {
+		r, c := PartialReading(reason, len(text))
+		return r, ignored, c
+	}
+	clientIgnored, reason := parseRadioAPClients(reading, index, disabled, parts[4])
+	ignored.Clients = clientIgnored
+	if reason != "" {
 		r, c := PartialReading(reason, len(text))
 		return r, ignored, c
 	}
@@ -80,46 +95,64 @@ func parseRadioAPCPU(reading *equipment.RadioReading, resource map[string]string
 	return true
 }
 
-func parseRadioAPInterfaces(reading *equipment.RadioReading, text string) (map[string]int, string) {
-	rows, valid := radioRecords(text)
+func parseRadioAPInterfaces(reading *equipment.RadioReading, text string) (map[string]int, map[string]bool, string) {
+	rows, valid := radioFlaggedRecords(text)
 	if !valid || len(rows) == 0 || len(rows) > 32 {
-		return nil, "interface-count"
+		return nil, nil, "interface-count"
 	}
 	index := map[string]int{}
-	for _, fields := range rows {
+	disabled := map[string]bool{}
+	for _, row := range rows {
+		fields := row.fields
 		name := fields["name"]
 		if !equipment.ValidText(name, 80) {
-			return nil, "interface-identity"
+			return nil, nil, "interface-identity"
 		}
-		if _, exists := index[name]; exists {
-			return nil, "interface-identity"
+		// ignored: only interface name uniqueness matters, not slot index
+		if _, exists := index[name]; exists || disabled[name] {
+			return nil, nil, "interface-identity"
+		}
+		if strings.ContainsRune(row.flags, 'X') {
+			disabled[name] = true
+			continue
 		}
 		mac, valid := equipment.RadioMAC(fields["mac-address"])
 		if !valid {
-			return nil, "interface-identity"
+			return nil, nil, "interface-identity"
 		}
 		iface := equipment.RadioInterface{Name: name, Master: fields["master-interface"], BSSID: mac,
 			Band: fields["band"], ConfiguredWidth: fields["channel-width"], Metrics: []equipment.RadioMetric{}}
 		if !addRadioMetric(&iface.Metrics, fields, radioMetricSpec{"frequency", "frequency", "MHz", "configuration", 1}) {
-			return nil, "interface-metric"
+			return nil, nil, "interface-metric"
 		}
 		index[name] = len(reading.Interfaces)
 		reading.Interfaces = append(reading.Interfaces, iface)
 	}
-	return index, ""
+	if len(reading.Interfaces) == 0 {
+		return nil, nil, "interface-count"
+	}
+	return index, disabled, ""
 }
 
 func parseRadioAPMonitors(
-	reading *equipment.RadioReading, index map[string]int, text string,
+	reading *equipment.RadioReading, index map[string]int, disabled map[string]bool, text string,
 ) ([]IgnoredMonitorMetric, string) {
 	blocks := strings.Split(text, "L07-INTERFACE=")
-	if strings.TrimSpace(blocks[0]) != "" || len(blocks) != len(reading.Interfaces)+1 {
+	if strings.TrimSpace(blocks[0]) != "" || len(blocks) > len(reading.Interfaces)+len(disabled)+1 {
 		return nil, "monitor-count"
 	}
 	seen := map[string]bool{}
+	seenDisabled := map[string]bool{}
 	var ignored []IgnoredMonitorMetric
 	for _, block := range blocks[1:] {
 		name, body, found := strings.Cut(block, "\n")
+		if disabled[name] {
+			if seenDisabled[name] {
+				return ignored, "monitor-identity"
+			}
+			seenDisabled[name] = true
+			continue
+		}
 		i, exists := index[name]
 		if !found || !exists || seen[name] {
 			return ignored, "monitor-identity"
@@ -130,6 +163,9 @@ func parseRadioAPMonitors(
 		if reason != "" {
 			return ignored, reason
 		}
+	}
+	if len(seen) != len(reading.Interfaces) {
+		return ignored, "monitor-count"
 	}
 	return ignored, ""
 }
@@ -182,18 +218,24 @@ func addRadioAPMonitorPower(iface *equipment.RadioInterface) bool {
 	return true
 }
 
-func parseRadioAPClients(reading *equipment.RadioReading, index map[string]int, text string) string {
+func parseRadioAPClients(
+	reading *equipment.RadioReading, index map[string]int, disabled map[string]bool, text string,
+) ([]IgnoredClientMetric, string) {
 	rows, valid := radioRecords(text)
 	if !valid || len(rows) > equipment.RadioMaxClients {
-		return "client-parse"
+		return nil, "client-parse"
 	}
 	macs := map[string]bool{}
 	counts := map[string]int{}
+	var ignored []IgnoredClientMetric
 	for _, fields := range rows {
+		if disabled[fields["interface"]] {
+			continue
+		}
 		mac, valid := equipment.RadioMAC(fields["mac-address"])
 		i, exists := index[fields["interface"]]
 		if !valid || !exists || macs[fields["interface"]+mac] {
-			return "client-identity"
+			return ignored, "client-identity"
 		}
 		macs[fields["interface"]+mac] = true
 		counts[fields["interface"]]++
@@ -201,12 +243,10 @@ func parseRadioAPClients(reading *equipment.RadioReading, index map[string]int, 
 			BSSID: reading.Interfaces[i].BSSID, Uptime: fields["uptime"], LastActivity: fields["last-activity"],
 			Metrics: []equipment.RadioMetric{}}
 		client.Counters = radioPairCounters(fields)
-		if !addRadioAPClientMetrics(&client.Metrics, fields) {
-			return "client-metric"
-		}
+		ignored = append(ignored, addRadioAPClientMetrics(&client.Metrics, fields)...)
 		reading.Clients = append(reading.Clients, client)
 	}
-	return validateRadioAPRegistration(reading.Interfaces, index, counts)
+	return ignored, validateRadioAPRegistration(reading.Interfaces, index, counts)
 }
 
 func validateRadioAPRegistration(interfaces []equipment.RadioInterface, index map[string]int, counts map[string]int) string {
@@ -223,11 +263,42 @@ func validateRadioAPRegistration(interfaces []equipment.RadioInterface, index ma
 	return ""
 }
 
-func addRadioAPClientMetrics(metrics *[]equipment.RadioMetric, fields map[string]string) bool {
+func addRadioAPClientMetrics(metrics *[]equipment.RadioMetric, fields map[string]string) []IgnoredClientMetric {
+	var ignored []IgnoredClientMetric
 	for _, field := range radioAPClientMetricFields {
-		if !addRadioMetric(metrics, fields, radioMetricSpec{field.k, field.n, field.u, field.d, 1}) {
-			return false
+		raw, exists := fields[field.k]
+		if !exists || raw == "" {
+			continue
+		}
+		metric, valid := radioMetric(raw, field.n, field.u, field.d, 1)
+		if valid {
+			*metrics = append(*metrics, metric)
+			continue
+		}
+		ignored = append(ignored, IgnoredClientMetric{
+			Interface: fields["interface"],
+			Field:     field.k,
+			Shape:     maskMetricShape(raw),
+		})
+	}
+	return ignored
+}
+
+func maskMetricShape(raw string) string {
+	if len(raw) > 64 {
+		raw = raw[:64]
+	}
+	buf := make([]byte, len(raw))
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		switch {
+		case c >= '0' && c <= '9':
+			buf[i] = '9'
+		case c <= ' ' || c >= 0x7f:
+			buf[i] = '_'
+		default:
+			buf[i] = c
 		}
 	}
-	return true
+	return string(buf)
 }

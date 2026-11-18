@@ -356,21 +356,17 @@ func applyRadioReadOutcome(
 	rv *equipment.RadioView, j equipment.Job, report *InspectReadReport, raw bool,
 ) {
 	report.Code = string(j.Code)
-	if j.Failure != nil {
-		report.Reason = j.Failure.Reason
-		report.Counts["failure_bytes"] = j.Failure.Bytes
+	reason, failureBytes := extractRadioFailureReason(rv, j)
+	if reason != "" {
+		report.Reason = reason
 	}
-	if rv.Reading == nil {
+	if failureBytes > 0 {
+		report.Counts["failure_bytes"] = failureBytes
+	}
+	if rv == nil || rv.Reading == nil {
 		return
 	}
 	rd := rv.Reading
-	if report.Reason == "" && rd.Failure != nil {
-		report.Reason = rd.Failure.Reason
-		report.Counts["failure_bytes"] = rd.Failure.Bytes
-	}
-	if report.Reason == "" && rd.DriverReason != "" {
-		report.Reason = rd.DriverReason
-	}
 	if rd.CommandSeconds > 0 {
 		report.Stages = append(report.Stages, InspectStage{
 			Name: "ssh_command", DurationMS: int64(rd.CommandSeconds * 1000),
@@ -386,6 +382,43 @@ func applyRadioReadOutcome(
 			report.Items = append(report.Items, fmt.Sprintf("cliente%02d", i+1))
 		}
 	}
+}
+
+func extractRadioFailureReason(rv *equipment.RadioView, j equipment.Job) (string, int) {
+	if j.Failure != nil && j.Failure.Reason != "" {
+		return j.Failure.Reason, j.Failure.Bytes
+	}
+	if rv != nil {
+		if reason, bytes := readingFailureReason(rv.Reading); reason != "" {
+			return reason, bytes
+		}
+		if reason, bytes := readingFailureReason(rv.CPEReading); reason != "" {
+			return reason, bytes
+		}
+		if rv.APCode != "" && rv.APCode != equipment.OK && rv.APCode != equipment.Partial {
+			return string(rv.APCode), 0
+		}
+		if rv.CPECode != "" && rv.CPECode != equipment.OK && rv.CPECode != equipment.Partial {
+			return string(rv.CPECode), 0
+		}
+	}
+	if j.Code == equipment.Partial {
+		return string(equipment.Partial), 0
+	}
+	return "", 0
+}
+
+func readingFailureReason(rd *equipment.RadioReading) (string, int) {
+	if rd == nil {
+		return "", 0
+	}
+	if rd.Failure != nil && rd.Failure.Reason != "" {
+		return rd.Failure.Reason, rd.Failure.Bytes
+	}
+	if rd.DriverReason != "" {
+		return rd.DriverReason, 0
+	}
+	return "", 0
 }
 
 func (c *InspectClient) executeInspectConfigRead(
