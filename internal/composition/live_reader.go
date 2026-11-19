@@ -47,6 +47,22 @@ func (i liveInventory) ReadTargets(ctx context.Context) (string, []pulse.ReadTar
 	}
 	return profile, targets, true
 }
+
+// eligibleNow rechecks with the same device projection ReadTargets used: the dial
+// target from ReadPPTarget carries no saved Result, so an AP admitted by its
+// RouterOS family would otherwise be refused on every dial.
+func (i liveInventory) eligibleNow(ctx context.Context, profile, id string) bool {
+	state, code := i.store.ReadEquipment(ctx, profile)
+	if code != equipment.OK {
+		return false
+	}
+	for _, d := range state.Devices {
+		if d.ID == id {
+			return i.eligible(ctx, profile, d)
+		}
+	}
+	return false
+}
 func (i liveInventory) eligible(ctx context.Context, profile string, d equipment.Device) bool {
 	if !d.Active || d.Transport != equipment.TransportSSH || d.CredentialID == "" || d.Fingerprint == "" {
 		return false
@@ -83,7 +99,7 @@ func (d liveDialer) Dial(ctx context.Context, want pulse.ReadTarget) (pulse.Read
 		return nil, pulse.ReadLost
 	}
 	actual := pulse.ReadStamp(profile, equipment.PPConnection(target.Device), target.Device.Revision, target.Credential.Metadata.Revision)
-	if actual != want.Stamp || target.Device.Role != want.Role || !d.inventory.eligible(ctx, profile, target.Device) {
+	if actual != want.Stamp || target.Device.Role != want.Role || !d.inventory.eligibleNow(ctx, profile, want.ID) {
 		return nil, pulse.ReadLost
 	}
 	if !d.vault.Ready(target.Installation, target.Company, target.Wrapped) {
