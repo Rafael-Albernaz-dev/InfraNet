@@ -5,9 +5,11 @@ export function PPPExportActions(p: {
   profile: string;
   activation: string;
   counts?: Record<string, number>;
+  live?: boolean;
 }) {
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState('');
+  const showLive = p.live ?? Boolean(p.counts);
   const save = async (format: 'csv' | 'json') => {
     setBusy(true);
     setMessage('');
@@ -32,7 +34,7 @@ export function PPPExportActions(p: {
             <span className="st-off">{p.counts.OFFLINE} OFFLINE</span>
           </b>
         )}
-        {p.counts && (
+        {showLive && (
           <span className="ch-vivo on">
             <i />
             Ao vivo

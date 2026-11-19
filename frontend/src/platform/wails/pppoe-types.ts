@@ -205,12 +205,19 @@ export type PPReadResult = {
     cpu_end?: number;
   };
 };
+export type PPPSource = {
+  device_id: string;
+  name: string;
+  read_at?: string;
+  fresh: boolean;
+};
 export type PPResult = {
   code: string;
   profile_id: string;
   activation_id: string;
   error?: { reason?: string; entity_id?: string };
   data?: {
+    sources?: PPPSource[];
     counts?: Record<string, number>;
     entries?: PPPEntry[];
     summary?: PPPSummary;

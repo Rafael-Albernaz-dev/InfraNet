@@ -2,9 +2,63 @@ package pulse
 
 import (
 	"context"
+	"log"
 	"sync"
 	"time"
 )
+
+func (c *Collector) logSnapshotTransitions(tracker *Tracker, snap Snapshot) {
+	c.mu.Lock()
+	if c.tracker != tracker {
+		c.mu.Unlock()
+		return
+	}
+	prevKind := NetworkEventKind(c.loggedNetwork)
+	currKind := NetworkEventKind(snap.Network)
+	c.loggedNetwork = snap.Network
+	prevBursts := c.loggedBursts
+	currBursts := make(map[time.Time]int, len(snap.Bursts))
+	for _, b := range snap.Bursts {
+		currBursts[b.Start] = len(b.Members)
+	}
+	c.loggedBursts = currBursts
+	c.mu.Unlock()
+	if prevKind != "" && prevKind != currKind {
+		log.Printf("pulse network event=end kind=%s", prevKind)
+	}
+	if currKind != "" && currKind != prevKind {
+		iface := snap.ReasonInterface
+		if iface == "" {
+			iface = "-"
+		}
+		log.Printf("pulse network event=start kind=%s reason=%s iface=%s", currKind, snap.Reason, iface)
+	}
+	for start, n := range prevBursts {
+		if currBursts[start] == 0 {
+			log.Printf("pulse burst event=close devices=%d", n)
+		}
+	}
+	for start, n := range currBursts {
+		if prevBursts[start] == 0 {
+			log.Printf("pulse burst event=open devices=%d", n)
+		}
+	}
+}
+
+func readResultCode(session ReadSession, fault ReadFault) string {
+	if session == nil && fault == ReadOK {
+		return string(ReadLost)
+	}
+	if fault == ReadOK {
+		return "ok"
+	}
+	return string(fault)
+}
+
+func logReadDone(deviceID string, duration time.Duration, session ReadSession, fault ReadFault) {
+	log.Printf("pulse read event=done device=%s duration=%d result=%s",
+		deviceID, max(int64(0), duration.Milliseconds()), readResultCode(session, fault))
+}
 
 func (c *ReadCollector) Run(ctx context.Context) {
 	ticker := time.NewTicker(time.Second)

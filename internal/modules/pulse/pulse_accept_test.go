@@ -131,10 +131,17 @@ func TestDeadDeviceFoundWhenNetworkReturns(t *testing.T) {
 	if got := stateOf(t, tr, "a", at(31)); got != Unknown {
 		t.Fatalf("no new probe yet, state = %s", got)
 	}
-	tr.Record(a, NoReply, at(40))
-	d := tr.Snapshot(at(40)).Devices["a"]
-	if d.State != Offline || !d.Since.Equal(at(40)) {
-		t.Fatalf("dead device not confirmed by the next probe: %+v", d)
+	for i := 0; i < 2; i++ {
+		tr.Record(a, NoReply, at(40+i*10))
+		tr.Record(b, Reply, at(41+i*10))
+		if got := stateOf(t, tr, "a", at(41+i*10)); got != Unknown {
+			t.Fatalf("failure %d after return: state = %s, want Unknown", i+1, got)
+		}
+	}
+	tr.Record(a, NoReply, at(60))
+	d := tr.Snapshot(at(60)).Devices["a"]
+	if d.State != Offline || !d.Since.Equal(at(60)) {
+		t.Fatalf("dead device not confirmed after three new probes: %+v", d)
 	}
 }
 

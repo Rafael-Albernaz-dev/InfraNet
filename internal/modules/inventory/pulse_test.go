@@ -67,3 +67,26 @@ func TestChangedAddressDoesNotShowPulseFromPreviousAddress(t *testing.T) {
 		t.Fatal("old address pulse published", devices[0].Pulse)
 	}
 }
+
+func TestPulseViewReportsNetworkReasonInterfaceAndOnlineCount(t *testing.T) {
+	now := time.Date(2026, 11, 19, 14, 10, 0, 0, time.UTC)
+	since := now.Add(-8 * time.Minute)
+	edgeSnap := pulse.Snapshot{
+		Network:         pulse.EdgeUnreachable,
+		NetworkSince:    since,
+		Reason:          pulse.ReasonVPNDown,
+		ReasonInterface: "ppp0",
+		Devices: map[string]pulse.DeviceStatus{
+			"a": {Address: "192.0.2.1", State: pulse.Unknown, CheckedAt: now},
+			"b": {Address: "192.0.2.2", State: pulse.Online, CheckedAt: now},
+			"c": {Address: "192.0.2.3", State: pulse.Online, CheckedAt: now},
+		},
+	}
+	service := Service{Now: func() time.Time { return now }, Pulse: fixedPulse{edgeSnap}}
+	view := View{}
+	service.withPulse(nil, "p", &view)
+	if view.PulseNetwork != string(pulse.EdgeUnreachable) || view.PulseNetworkSince == "" ||
+		view.PulseReason != pulse.ReasonVPNDown || view.PulseReasonInterface != "ppp0" || view.PulseOnline != 2 {
+		t.Fatalf("unexpected edge view: %+v", view)
+	}
+}

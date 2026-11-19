@@ -23,6 +23,7 @@ type Collector struct {
 	mu            sync.Mutex
 	inventory     Inventory
 	prober        Prober
+	localNet      LocalNetwork
 	slots         chan struct{}
 	profile       string
 	targets       []Target
@@ -30,12 +31,20 @@ type Collector struct {
 	presence      PresenceStore
 	samples       map[string][]Sample
 	sampleTargets map[string]Target
+	edgeIfaces    map[string]string
+	loggedNetwork Network
+	loggedBursts  map[time.Time]int
 }
 
 func NewCollector(inv Inventory, prober Prober, limit int) *Collector {
 	return &Collector{inventory: inv, prober: prober, slots: make(chan struct{}, max(1, min(16, limit))), tracker: NewTracker()}
 }
 func (c *Collector) SetPresenceStore(store PresenceStore) { c.presence = store }
+func (c *Collector) SetLocalNetwork(local LocalNetwork) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.localNet = local
+}
 func (c *Collector) refresh(ctx context.Context) {
 	profile, targets, ok := c.inventory.Targets(ctx)
 	c.mu.Lock()
@@ -45,7 +54,11 @@ func (c *Collector) refresh(ctx context.Context) {
 	}
 	if profile != c.profile {
 		c.tracker = NewTracker()
+		c.loggedNetwork = ""
+		c.loggedBursts = nil
+		c.edgeIfaces = nil
 	}
+	c.syncEdgeIfaces(targets, profile)
 	c.syncSamples(targets, profile)
 	c.profile, c.targets = profile, targets
 	c.tracker.Sync(targets)
@@ -91,29 +104,42 @@ func (c *Collector) probeSlot(ctx context.Context, second int, now func() time.T
 			defer func() { <-c.slots }()
 			sample := c.probe(ctx, target.Address)
 			if ctx.Err() == nil {
-				at := now()
-				sample.At = at
-				c.recordSample(tracker, target, sample)
+				sample.At = now()
+				iface := ""
+				if target.Edge && sample.Outcome == Reply {
+					iface = c.routeInterface(target.Address)
+				}
+				c.recordSample(tracker, target, sample, iface)
 			}
 		}(target)
 	}
 	wg.Wait()
+	c.publishSlotSnapshot(ctx, tracker, now())
+}
+func (c *Collector) publishSlotSnapshot(ctx context.Context, tracker *Tracker, snapAt time.Time) {
+	c.mu.Lock()
+	profile := c.profile
+	current := c.tracker == tracker
+	local := c.localNet
+	targets := append([]Target(nil), c.targets...)
+	edgeIfaces := cloneEdgeIfaces(c.edgeIfaces)
+	c.mu.Unlock()
+	if !current || profile == "" {
+		return
+	}
+	snap := tracker.Snapshot(snapAt)
+	applyNetworkReason(&snap, local, targets, edgeIfaces)
+	c.logSnapshotTransitions(tracker, snap)
 	if c.presence != nil {
-		c.mu.Lock()
-		profile := c.profile
-		current := c.tracker == tracker
-		c.mu.Unlock()
-		if current && profile != "" {
-			if err := c.presence.SavePresence(ctx, profile, tracker.Snapshot(now()).Devices, now()); err != nil {
-				return // The next probe retries; the durable checkpoint is not advanced on failure.
-			}
+		if err := c.presence.SavePresence(ctx, profile, snap, snapAt); err != nil {
+			return // The next probe retries; the durable checkpoint is not advanced on failure.
 		}
 	}
 }
 func (c *Collector) Snapshot(profile string, now time.Time) (Snapshot, bool) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if profile == "" || profile != c.profile {
+		c.mu.Unlock()
 		return Snapshot{}, false
 	}
 	snap := c.tracker.Snapshot(now)
@@ -123,6 +149,11 @@ func (c *Collector) Snapshot(profile string, now time.Time) (Snapshot, bool) {
 		}
 		snap.Devices[id] = status
 	}
+	local := c.localNet
+	targets := append([]Target(nil), c.targets...)
+	edgeIfaces := cloneEdgeIfaces(c.edgeIfaces)
+	c.mu.Unlock()
+	applyNetworkReason(&snap, local, targets, edgeIfaces)
 	return snap, true
 }
 func (c *Collector) Run(ctx context.Context) {

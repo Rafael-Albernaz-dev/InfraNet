@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { Equipment } from '../../app/pages/equipment';
 import { equipmentAPI } from '../equipment/equipment-api';
 import type { Device, EquipmentResult } from '../equipment/equipment-api';
+import { NetworkBadge, NetworkPulseProvider } from '../equipment/network-pulse';
 import { RadioRoles } from '../equipment/radio-contract';
 
 vi.mock('../../platform/wails/presentation', async (importOriginal) =>
@@ -189,7 +190,7 @@ it('pauses while hidden, ignores the pending response and resumes automatically'
 it.each([
   [
     'no_response',
-    'Nenhum equipamento respondeu. Verifique a rede deste computador.',
+    'Nenhum equipamento monitorado respondeu. Quem parou de responder fica Sem estado, sem queda registrada.',
   ],
   [
     'probe_blocked',
@@ -381,4 +382,77 @@ it('shows session-derived CPE presence and last online through renewals and stat
     target: { value: 'unknown' },
   });
   expect(screen.getByText(device.name)).toBeVisible();
+});
+
+it('shows the no_edge notice with reason, online count and vpn_down interface without a yellow badge', async () => {
+  const at = new Date().toISOString();
+  const onlineDev = {
+    ...device,
+    id: 'd-on',
+    name: 'CCR-CENTRO',
+    pulse: { state: 'ONLINE', since: at, checked_at: at, last_reply: at },
+  } as Device;
+  vi.mocked(equipmentAPI.list).mockResolvedValue({
+    code: 'OK',
+    profile_id: 'p',
+    activation_id: 'a',
+    data: {
+      devices: [onlineDev],
+      credentials: [],
+      next_cursor: 0,
+      vault_available: false,
+      pulse_network: 'no_edge',
+      pulse_network_since: '2026-11-06T11:55:00Z',
+      pulse_reason: 'edge_silent',
+      pulse_online: 10,
+    },
+  });
+  const view = render(<div />);
+  const doc = view.container.ownerDocument;
+  vi.spyOn(doc, 'visibilityState', 'get').mockReturnValue('visible');
+  view.rerender(
+    <NetworkPulseProvider profile="p" activation="a" connected doc={doc}>
+      <NetworkBadge connected />
+      <Equipment profile="p" activation="a" connected />
+    </NetworkPulseProvider>,
+  );
+  await flush();
+  expect(
+    screen.getByText(
+      new RegExp(
+        'Nenhum roteador de borda responde desde \\d{2}:\\d{2}\\. ' +
+          '10 equipamentos ainda respondem\\. ' +
+          'Quem parou de responder fica Sem estado, sem queda registrada\\.',
+      ),
+    ),
+  ).toBeVisible();
+
+  vi.mocked(equipmentAPI.list).mockResolvedValue({
+    code: 'OK',
+    profile_id: 'p',
+    activation_id: 'a',
+    data: {
+      devices: [onlineDev],
+      credentials: [],
+      next_cursor: 0,
+      vault_available: false,
+      pulse_network: 'no_edge',
+      pulse_reason: 'vpn_down',
+      pulse_reason_interface: 'ppp0',
+      pulse_online: 3,
+    },
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(
+    screen.getByText(
+      'Conexão VPN (ppp0) desligada neste computador. ' +
+        '3 equipamentos ainda respondem. ' +
+        'Quem parou de responder fica Sem estado, sem queda registrada.',
+    ),
+  ).toBeVisible();
+  expect(
+    screen.queryByText(/Parte da rede sem resposta/),
+  ).not.toBeInTheDocument();
 });

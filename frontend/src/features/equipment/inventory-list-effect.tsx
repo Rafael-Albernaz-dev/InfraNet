@@ -1,5 +1,9 @@
 import type { Group } from './groups';
-import { NetworkPulse } from './network-pulse-context';
+import {
+  NetworkPulse,
+  type NetworkPulseInput,
+  type NetworkPulseReading,
+} from './network-pulse-context';
 import { useContext, useEffect } from 'react';
 import type { Device } from './equipment-api';
 import { equipmentAPI as api, equipmentMessage } from './equipment-api';
@@ -15,7 +19,7 @@ type UseDeviceListEffectProps = {
   blockFilter: string;
   modelFilter: string;
   stateFilter: string;
-  setPulseNetwork: (v: string) => void;
+  setPulseReading: (v: NetworkPulseReading) => void;
   setBlocks: (v: string[]) => void;
   setGroups: (v: Group[]) => void;
   setModels: (v: string[]) => void;
@@ -32,10 +36,45 @@ type UseDeviceListEffectProps = {
   setReady: (v: boolean) => void;
 };
 
+function pulseFromListData(
+  data: NonNullable<Awaited<ReturnType<typeof api.list>>['data']>,
+): NetworkPulseReading {
+  return {
+    network: data.pulse_network || '',
+    since: data.pulse_network_since || '',
+    reason: data.pulse_reason || '',
+    reasonInterface: data.pulse_reason_interface || '',
+    online: data.pulse_online || 0,
+  };
+}
+
+function applyListData(
+  p: UseDeviceListEffectProps,
+  data: NonNullable<Awaited<ReturnType<typeof api.list>>['data']>,
+  publish: (pulse: NetworkPulseInput) => void,
+) {
+  p.setListError('');
+  const list = data.devices || [];
+  p.setDevices(list);
+  p.setSelected((previous) => selectedInventoryLabels(previous, list));
+  const reading = pulseFromListData(data);
+  p.setPulseReading(reading);
+  publish(reading);
+  p.setBlocks(data.blocks || []);
+  p.setGroups(data.groups || []);
+  p.setModels(data.models || []);
+  const total = data.total_devices ?? list.length;
+  p.setTotal(total);
+  p.onTotal?.([p.profile, p.activation].join('|'), total);
+  p.setNext(data.next_cursor);
+  p.setVault(data.vault_available);
+  p.setReady(true);
+}
+
 async function readList(
   p: UseDeviceListEffectProps,
   current: () => boolean,
-  publish: (pulse: string) => void,
+  publish: (pulse: NetworkPulseInput) => void,
 ) {
   try {
     const r = await api.list(p.profile, p.activation, '', 0, false, {
@@ -48,21 +87,7 @@ async function readList(
     if (!current()) return;
     if (r.code !== 'OK' || !r.data)
       return p.setListError(equipmentMessage(r.code));
-    p.setListError('');
-    const list = r.data.devices || [];
-    p.setDevices(list);
-    p.setSelected((previous) => selectedInventoryLabels(previous, list));
-    p.setPulseNetwork(r.data.pulse_network || '');
-    publish(r.data.pulse_network || '');
-    p.setBlocks(r.data.blocks || []);
-    p.setGroups(r.data.groups || []);
-    p.setModels(r.data.models || []);
-    const total = r.data.total_devices ?? list.length;
-    p.setTotal(total);
-    p.onTotal?.([p.profile, p.activation].join('|'), total);
-    p.setNext(r.data.next_cursor);
-    p.setVault(r.data.vault_available);
-    p.setReady(true);
+    applyListData(p, r.data, publish);
   } catch {
     if (current()) p.setListError(equipmentMessage('SERVICE_UNAVAILABLE'));
   }

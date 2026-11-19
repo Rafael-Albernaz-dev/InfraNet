@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-const HistoryRetention = 90 * 24 * time.Hour
+const HistoryRetention = 365 * 24 * time.Hour
 
 func BootTime(at time.Time, uptime time.Duration) time.Time { return at.Add(-uptime) }
 func Rebooted(previous, current time.Time) bool {
@@ -32,7 +32,7 @@ func RebootCounts(boots []time.Time, now time.Time) (last time.Time, seven, thir
 
 type PresenceStore interface {
 	LoadPresence(context.Context, string) (map[string]DeviceStatus, error)
-	SavePresence(context.Context, string, map[string]DeviceStatus, time.Time) error
+	SavePresence(context.Context, string, Snapshot, time.Time) error
 }
 
 // Restore retains the last confirmed reply, never a stale ONLINE claim after restart.

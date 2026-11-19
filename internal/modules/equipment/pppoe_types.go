@@ -196,7 +196,15 @@ type PPGroup struct {
 	VLAN    *int   `json:"vlan,omitempty"`
 	Count   int    `json:"count"`
 }
+type PPPSource struct {
+	DeviceID string `json:"device_id"`
+	Name     string `json:"name"`
+	ReadAt   string `json:"read_at,omitempty"`
+	Fresh    bool   `json:"fresh"`
+}
+
 type PPView struct {
+	Sources              []PPPSource         `json:"sources,omitempty"`
 	Entries              []PPPEntry          `json:"entries,omitempty"`
 	CatalogDates         map[string]string   `json:"catalog_dates,omitempty"`
 	CatalogLimited       bool                `json:"catalog_limited,omitempty"`

@@ -1,5 +1,10 @@
 import { useState } from 'react';
 import type { Device } from '../equipment/equipment-api';
+import { formatClock } from '../equipment/equipment-reading-format';
+import {
+  networkReasonText,
+  type NetworkPulseReading,
+} from '../equipment/network-pulse-context';
 import type { useEquipmentState } from '../equipment/equipment-state';
 import { InventoryBulkDialog } from './inventory-bulk-dialog';
 import { InventoryTable } from './inventory-table';
@@ -38,7 +43,7 @@ export function EquipmentInventoryPane(p: Props) {
       {!p.ready && !p.listError && (
         <p role="status">Carregando equipamentos…</p>
       )}
-      {pulseNotice(p.pulseNetwork)}
+      {pulseNotice(p.pulseReading)}
       <InventoryTable p={state} />
       {bulk && selected.length > 0 && (
         <InventoryBulkDialog
@@ -83,14 +88,22 @@ function selectedActions(
   );
 }
 
-function pulseNotice(network: string) {
-  if (network === 'no_response')
-    return (
-      <StateNotice>
-        Nenhum equipamento respondeu. Verifique a rede deste computador.
-      </StateNotice>
+function pulseNotice(reading: NetworkPulseReading) {
+  if (reading.network === 'no_response' || reading.network === 'no_edge') {
+    const parts = [networkReasonText(reading, formatClock)];
+    if (reading.network === 'no_edge' && reading.online > 0) {
+      parts.push(
+        reading.online === 1
+          ? '1 equipamento ainda responde.'
+          : `${reading.online} equipamentos ainda respondem.`,
+      );
+    }
+    parts.push(
+      'Quem parou de responder fica Sem estado, sem queda registrada.',
     );
-  if (network === 'probe_blocked')
+    return <StateNotice>{parts.join(' ')}</StateNotice>;
+  }
+  if (reading.network === 'probe_blocked')
     return (
       <StateNotice>
         Este computador não tem permissão para enviar ping. Estado indisponível.

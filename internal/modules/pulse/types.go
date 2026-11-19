@@ -6,7 +6,10 @@ import (
 	"time"
 )
 
-type Target struct{ ID, Address string }
+type Target struct {
+	ID, Address string
+	Edge        bool
+}
 type Outcome string
 
 const (
@@ -26,10 +29,23 @@ const (
 type Network string
 
 const (
-	NetworkOK    Network = "ok"
-	NoResponse   Network = "no_response"
-	ProbeBlocked Network = "probe_blocked"
+	NetworkOK       Network = "ok"
+	NoResponse      Network = "no_response"
+	EdgeUnreachable Network = "no_edge"
+	ProbeBlocked    Network = "probe_blocked"
 )
+
+const (
+	ReasonNoReply      = "no_reply"
+	ReasonLocalOffline = "local_offline"
+	ReasonEdgeSilent   = "edge_silent"
+	ReasonVPNDown      = "vpn_down"
+)
+
+type Burst struct {
+	Start   time.Time
+	Members []string
+}
 
 type DeviceStatus struct {
 	LatencyLoss LatencyMetrics `json:"-"`
@@ -40,12 +56,21 @@ type DeviceStatus struct {
 	CheckedAt   time.Time      `json:"checked_at"`
 }
 type Snapshot struct {
-	Devices map[string]DeviceStatus
-	Network Network
+	Devices         map[string]DeviceStatus
+	Network         Network
+	NetworkSince    time.Time
+	Reason          string
+	ReasonInterface string
+	Bursts          []Burst
 }
 type Inventory interface {
 	Targets(context.Context) (string, []Target, bool)
 }
 type Prober interface {
 	Probe(context.Context, string) Outcome
+}
+type LocalNetwork interface {
+	Online() bool
+	RouteInterface(addr string) string
+	InterfaceUp(name string) bool
 }

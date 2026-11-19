@@ -405,8 +405,11 @@ func (f *inspectFixture) verifyConnsAndEvents(t *testing.T, ctx context.Context)
 		t.Fatalf("expected concentrator connection with first_sample=42ms, got %+v", conns)
 	}
 	now := time.Now().UTC()
-	if err := f.store.SavePresence(ctx, f.companyID, map[string]pulse.DeviceStatus{
-		f.concID: {Address: "127.0.0.1", State: pulse.Online, Since: now.Add(-time.Hour), LastReply: now},
+	if err := f.store.SavePresence(ctx, f.companyID, pulse.Snapshot{
+		Network: pulse.NetworkOK,
+		Devices: map[string]pulse.DeviceStatus{
+			f.concID: {Address: "127.0.0.1", State: pulse.Online, Since: now.Add(-time.Hour), LastReply: now},
+		},
 	}, now); err != nil {
 		t.Fatal(err)
 	}

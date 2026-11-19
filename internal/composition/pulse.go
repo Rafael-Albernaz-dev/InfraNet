@@ -6,6 +6,7 @@ import (
 
 	"infradesktop/internal/adapters/icmpprobe"
 	"infradesktop/internal/adapters/ipc"
+	"infradesktop/internal/adapters/netlocal"
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/pulse"
@@ -29,13 +30,14 @@ func (i pulseInventory) Targets(ctx context.Context) (string, []pulse.Target, bo
 	for _, d := range state.Devices {
 		// ignored: Only validation is needed; parsed address is not retained.
 		if _, err := netip.ParseAddr(d.Address); d.Active && err == nil && d.CPELogin == nil {
-			targets = append(targets, pulse.Target{ID: d.ID, Address: d.Address})
+			targets = append(targets, pulse.Target{ID: d.ID, Address: d.Address, Edge: d.Role == equipment.RoleEdge})
 		}
 	}
 	return profile, targets, true
 }
 func composePulse(server *ipc.Server, service *access.Service, store equipment.Store) *pulse.Collector {
 	collector := pulse.NewCollector(pulseInventory{service, store}, icmpprobe.Probe{}, 16)
+	collector.SetLocalNetwork(netlocal.New())
 	if history, ok := store.(pulse.PresenceStore); ok {
 		collector.SetPresenceStore(history)
 	}

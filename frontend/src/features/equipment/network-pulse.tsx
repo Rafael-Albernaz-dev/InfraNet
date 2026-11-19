@@ -1,8 +1,27 @@
 import { useCallback, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { equipmentAPI as api } from './equipment-api';
+import { formatClock } from './equipment-reading-format';
+import {
+  emptyNetworkPulse,
+  NetworkPulse,
+  networkReasonText,
+  type NetworkPulseInput,
+  type NetworkPulseReading,
+} from './network-pulse-context';
 
-import { NetworkPulse } from './network-pulse-context';
+function normalizePulse(input: NetworkPulseInput): NetworkPulseReading {
+  if (typeof input === 'string') {
+    return { ...emptyNetworkPulse, network: input };
+  }
+  return {
+    network: input.network || '',
+    since: input.since || '',
+    reason: input.reason || '',
+    reasonInterface: input.reasonInterface || '',
+    online: input.online || 0,
+  };
+}
 
 function useNetworkPulseRead(p: {
   profile: string;
@@ -10,7 +29,7 @@ function useNetworkPulseRead(p: {
   connected: boolean;
   doc?: Document;
   readers: number;
-  publish: (pulse: string) => void;
+  publish: (pulse: NetworkPulseInput) => void;
 }) {
   const { profile, activation, connected, doc, readers, publish } = p;
   useEffect(() => {
@@ -30,7 +49,13 @@ function useNetworkPulseRead(p: {
           result.code === 'OK' &&
           result.data
         )
-          publish(result.data.pulse_network || '');
+          publish({
+            network: result.data.pulse_network || '',
+            since: result.data.pulse_network_since || '',
+            reason: result.data.pulse_reason || '',
+            reasonInterface: result.data.pulse_reason_interface || '',
+            online: result.data.pulse_online || 0,
+          });
       } catch {
         // Service availability is owned by the authenticated session.
       } finally {
@@ -60,11 +85,12 @@ export function NetworkPulseProvider(p: {
   doc?: Document;
   children: ReactNode;
 }) {
-  const [reading, setReading] = useState({ key: '', pulse: '' });
+  const [stored, setStored] = useState({ key: '', value: emptyNetworkPulse });
   const [readers, setReaders] = useState(0);
   const key = `${p.profile}|${p.activation}`;
   const publish = useCallback(
-    (pulse: string) => setReading({ key, pulse }),
+    (input: NetworkPulseInput) =>
+      setStored({ key, value: normalizePulse(input) }),
     [key],
   );
   const register = useCallback(() => {
@@ -72,10 +98,12 @@ export function NetworkPulseProvider(p: {
     return () => setReaders((n) => n - 1);
   }, []);
   useNetworkPulseRead({ ...p, readers, publish });
+  const reading = stored.key === key ? stored.value : emptyNetworkPulse;
   return (
     <NetworkPulse.Provider
       value={{
-        pulse: reading.key === key ? reading.pulse : '',
+        pulse: reading.network,
+        reading,
         publish,
         register,
       }}
@@ -97,8 +125,13 @@ const NETWORK_BADGES: Record<
   no_response: {
     state: 'sem',
     text: 'Sem acesso à rede',
+    title: 'Nenhuma queda é registrada nos equipamentos enquanto durar.',
+  },
+  no_edge: {
+    state: 'sem',
+    text: 'Sem acesso à rede',
     title:
-      'Nenhum equipamento desta empresa respondeu. Verifique a rede ou a VPN deste computador.',
+      'Quem parou de responder fica Sem estado. Nenhuma queda é registrada nos equipamentos enquanto durar.',
   },
   probe_blocked: {
     state: 'sem',
@@ -113,10 +146,12 @@ const NETWORK_BADGES: Record<
       'O serviço do InfraNet não está respondendo; os dados não se atualizam.',
   },
 };
+
 export function NetworkBadge({ connected }: { connected: boolean }) {
-  const { pulse } = useContext(NetworkPulse);
-  const badge =
-    NETWORK_BADGES[connected ? pulse : 'stopped'] || NETWORK_BADGES.ok;
+  const { pulse, reading } = useContext(NetworkPulse);
+  const key = connected ? pulse : 'stopped';
+  const badge = NETWORK_BADGES[key] || NETWORK_BADGES.ok;
+  const reason = connected ? networkReasonText(reading, formatClock) : '';
   return (
     <span
       className={`selo-rede ${badge.state}`}
@@ -125,6 +160,7 @@ export function NetworkBadge({ connected }: { connected: boolean }) {
       title={badge.title}
     >
       {badge.text}
+      {reason && <small>{reason}</small>}
     </span>
   );
 }

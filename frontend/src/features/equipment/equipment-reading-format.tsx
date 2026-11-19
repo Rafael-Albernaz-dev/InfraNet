@@ -12,6 +12,13 @@ export const readingAge = (at?: string, now = Date.now()) =>
   at && Number.isFinite(Date.parse(at)) && Date.parse(at) <= now
     ? `há ${formatDuration((now - Date.parse(at)) / 1000)}`
     : '';
+export function formatClock(at?: string): string {
+  if (!at) return '';
+  const ms = Date.parse(at);
+  if (!Number.isFinite(ms)) return '';
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
 export const stamp = (d: Device) => readingAge(d.result?.observed_at);
 
 export function liveReading(d: Device, now = Date.now()) {

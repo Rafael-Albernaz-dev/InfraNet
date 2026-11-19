@@ -116,3 +116,74 @@ it('reuses the mounted list reader instead of starting a second polling loop', a
   });
   expect(equipmentAPI.list).toHaveBeenCalledTimes(calls);
 });
+
+it('shows unified Sem acesso à rede badge with verified and observed reasons in small text', async () => {
+  const since = '2026-11-19T14:02:00Z';
+  vi.mocked(equipmentAPI.list).mockResolvedValue({
+    ...result('no_edge'),
+    data: {
+      ...result('no_edge').data!,
+      pulse_network_since: since,
+      pulse_reason: 'vpn_down',
+      pulse_reason_interface: 'ppp0',
+      pulse_online: 4,
+    },
+  });
+  render(
+    <NetworkPulseProvider profile="p" activation="a" connected doc={testDoc}>
+      <NetworkBadge connected />
+    </NetworkPulseProvider>,
+  );
+  await flush();
+  const badge = screen.getByRole('status');
+  expect(badge).toHaveClass('selo-rede', 'sem');
+  expect(badge).toHaveTextContent('Sem acesso à rede');
+  expect(badge.querySelector('small')).toHaveTextContent(
+    'Conexão VPN (ppp0) desligada neste computador.',
+  );
+
+  vi.mocked(equipmentAPI.list).mockResolvedValue({
+    ...result('no_edge'),
+    data: {
+      ...result('no_edge').data!,
+      pulse_reason: 'vpn_down',
+      pulse_reason_interface: 'eth0',
+    },
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(badge.querySelector('small')).toHaveTextContent(
+    'Interface eth0 desligada neste computador.',
+  );
+
+  vi.mocked(equipmentAPI.list).mockResolvedValue({
+    ...result('no_edge'),
+    data: {
+      ...result('no_edge').data!,
+      pulse_network_since: since,
+      pulse_reason: 'edge_silent',
+    },
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(badge.querySelector('small')?.textContent).toMatch(
+    /^Nenhum roteador de borda responde desde \d{2}:\d{2}\.$/,
+  );
+
+  vi.mocked(equipmentAPI.list).mockResolvedValue({
+    ...result('no_response'),
+    data: {
+      ...result('no_response').data!,
+      pulse_reason: 'local_offline',
+    },
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(badge).toHaveTextContent('Sem acesso à rede');
+  expect(badge.querySelector('small')).toHaveTextContent(
+    'Este computador está sem conexão de rede.',
+  );
+});

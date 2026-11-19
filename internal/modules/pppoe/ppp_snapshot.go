@@ -3,7 +3,22 @@ package pppoe
 import (
 	"context"
 	"infradesktop/internal/modules/equipment"
+	"sort"
+	"time"
 )
+
+const pppFreshWindow = 2 * time.Minute
+
+func pppSourceFresh(readAt string, now time.Time) bool {
+	if readAt == "" {
+		return false
+	}
+	at, err := time.Parse(time.RFC3339Nano, readAt)
+	if err != nil {
+		return false
+	}
+	return !now.After(at.Add(pppFreshWindow))
+}
 
 func (s *Service) pppSnapshot(ctx context.Context, company string, in PPInput, v *PPView) ([]equipment.PPPEntry, Code) {
 	store, ok := s.inv.Store.(equipment.PPPCatalogStore)
@@ -27,23 +42,61 @@ func (s *Service) pppSnapshot(ctx context.Context, company string, in PPInput, v
 			filtered = append(filtered, e)
 		}
 	}
-	sessions := []equipment.PPPEntry{}
-	for _, d := range devices {
-		rows, c := s.pppDeviceSessions(ctx, company, d, names[d.ID])
-		if c != OK {
-			return nil, c
-		}
-		sessions = append(sessions, rows...)
+	allSessions, liveSessions, sources, code := s.collectPPPSessions(ctx, company, devices, names, in)
+	if code != OK {
+		return nil, code
 	}
-	EnrichPPPEntries(filtered, sessions)
-	if code := s.enrichPPPServers(ctx, company, filtered, sessions, names); code != OK {
+	EnrichPPPEntries(filtered, allSessions)
+	if code := s.enrichPPPServers(ctx, company, filtered, allSessions, names); code != OK {
 		return nil, code
 	}
 	for i := range filtered {
 		applyServerDrop(&filtered[i])
 	}
+	v.Sources = sources
 	v.CatalogDates, v.CatalogLimited = dates, limited
-	return append(filtered, sessions...), OK
+	return append(filtered, liveSessions...), OK
+}
+
+func (s *Service) collectPPPSessions(
+	ctx context.Context, company string, devices map[string]Device, names map[string]string, in PPInput,
+) ([]equipment.PPPEntry, []equipment.PPPEntry, []equipment.PPPSource, Code) {
+	now := time.Now()
+	if s.inv.Now != nil {
+		now = s.inv.Now()
+	}
+	freshOnly := in.PPPQuery != nil && in.PPPQuery.Screen == "sessions"
+	ordered := sortedPPPDevices(devices, names)
+	allSessions, liveSessions := []equipment.PPPEntry{}, []equipment.PPPEntry{}
+	sources := make([]equipment.PPPSource, 0, len(ordered))
+	for _, d := range ordered {
+		rows, source, c := s.pppDeviceSessions(ctx, company, d, names[d.ID], now)
+		if c != OK {
+			return nil, nil, nil, c
+		}
+		if d.Active || source.ReadAt != "" {
+			sources = append(sources, source)
+		}
+		allSessions = append(allSessions, rows...)
+		if !freshOnly || source.Fresh {
+			liveSessions = append(liveSessions, rows...)
+		}
+	}
+	return allSessions, liveSessions, sources, OK
+}
+
+func sortedPPPDevices(devices map[string]Device, names map[string]string) []Device {
+	out := make([]Device, 0, len(devices))
+	for _, d := range devices {
+		out = append(out, d)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if names[out[i].ID] != names[out[j].ID] {
+			return names[out[i].ID] < names[out[j].ID]
+		}
+		return out[i].ID < out[j].ID
+	})
+	return out
 }
 
 func pppDevices(devices []Device, id string) map[string]Device {
@@ -56,19 +109,24 @@ func pppDevices(devices []Device, id string) map[string]Device {
 	return out
 }
 
-func (s *Service) pppDeviceSessions(ctx context.Context, company string, d Device, name string) ([]equipment.PPPEntry, Code) {
+func (s *Service) pppDeviceSessions(
+	ctx context.Context, company string, d Device, name string, now time.Time,
+) ([]equipment.PPPEntry, equipment.PPPSource, Code) {
+	source := equipment.PPPSource{DeviceID: d.ID, Name: name}
 	store := s.inv.Store.(PPStore)
 	current, code := store.PPCurrent(ctx, company, d.ID)
 	if code != OK {
-		return nil, code
+		return nil, source, code
 	}
 	if current.Current == nil {
-		return nil, OK
+		return nil, source, OK
 	}
 	o, code := s.ppLoad(ctx, store, company, d.ID, current.Current.ID)
 	if code != OK {
-		return nil, code
+		return nil, source, code
 	}
+	source.ReadAt = o.Provenance.Ended
+	source.Fresh = pppSourceFresh(o.Provenance.Ended, now)
 	entries := []equipment.PPPEntry{}
 	for _, row := range o.Rows {
 		e := equipment.PPPEntry{ID: row.ID, Kind: "session", Name: row.Login, DeviceID: d.ID, Concentrator: name,
@@ -81,7 +139,7 @@ func (s *Service) pppDeviceSessions(ctx context.Context, company string, d Devic
 		}
 		entries = append(entries, e)
 	}
-	return entries, OK
+	return entries, source, OK
 }
 
 func applyServerDrop(e *equipment.PPPEntry) {

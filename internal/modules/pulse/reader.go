@@ -168,6 +168,7 @@ func (c *ReadCollector) readOne(ctx context.Context, profile string, round int, 
 		c.finishRead(e)
 		return
 	}
+	started := time.Now()
 	fault := ReadOK
 	if session == nil {
 		session, fault = c.dialRead(ctx, profile, e)
@@ -177,6 +178,7 @@ func (c *ReadCollector) readOne(ctx context.Context, profile string, round int, 
 		reading, fault = session.Read(ctx, e.target)
 	}
 	c.recordRead(ctx, readResult{profile: profile, round: round, at: at, entry: e, session: session, reading: reading, fault: fault})
+	logReadDone(e.target.ID, time.Since(started), session, fault)
 }
 func (c *ReadCollector) currentEntry(profile string, e *readEntry) bool {
 	return !c.closed && c.profile == profile && c.entries[e.target.ID] == e

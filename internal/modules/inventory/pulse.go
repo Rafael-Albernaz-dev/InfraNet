@@ -24,12 +24,19 @@ func (s *Service) withPulse(devices []Device, profile string, v *View) []Device 
 		if snap, ok := s.Pulse.Snapshot(profile, s.Now()); ok {
 			snapshot = snap
 			v.PulseNetwork = string(snap.Network)
+			v.PulseNetworkSince = pulseTime(snap.NetworkSince)
+			v.PulseReason = snap.Reason
+			v.PulseReasonInterface = snap.ReasonInterface
+			v.PulseOnline = countPulseOnline(snap.Devices)
 		}
 	}
 	for i := range out {
 		d := &out[i]
 		if d.CPELogin != nil {
 			d.Pulse = loginSessionPulse(*d, s.Now())
+			continue
+		}
+		if s.Pulse == nil && d.Pulse == nil {
 			continue
 		}
 		last := ""
@@ -93,6 +100,16 @@ func pulseMatches(d Device, state string) bool {
 		return current == ""
 	}
 	return current == state
+}
+
+func countPulseOnline(devices map[string]pulse.DeviceStatus) int {
+	online := 0
+	for _, status := range devices {
+		if status.State == pulse.Online {
+			online++
+		}
+	}
+	return online
 }
 
 func validPulseFilter(state string) bool {

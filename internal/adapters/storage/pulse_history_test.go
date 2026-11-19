@@ -108,7 +108,7 @@ func TestLastOnlineSurvivesStoreReopen(t *testing.T) {
 		Since:     at,
 		LastReply: at,
 		CheckedAt: at}}
-	if err := j.st.SavePresence(ctx, companyX, values, at); err != nil {
+	if err := j.st.SavePresence(ctx, companyX, pulse.Snapshot{Network: pulse.NetworkOK, Devices: values}, at); err != nil {
 		t.Fatal(err)
 	}
 	j.create(companyY, "Y", access.OK)
@@ -181,7 +181,7 @@ func TestPulseHistoryRetentionRemovesOnlyExpiredClosedRecords(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	code := j.st.ppWrite(ctx, companyX, func(tx *sql.Tx) equipment.Code {
-		for _, age := range []int{91, 89} {
+		for _, age := range []int{366, 364} {
 			at := equipment.PPTime(now.Add(-time.Duration(age) * 24 * time.Hour))
 			// ignored: Only the SQL error is consumed; the result carries no required domain value.
 			// ignored: Only the SQL error is needed; no result value is consumed.
@@ -197,7 +197,7 @@ func TestPulseHistoryRetentionRemovesOnlyExpiredClosedRecords(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		for _, age := range []int{91, 89} {
+		for _, age := range []int{366, 364} {
 			at := now.Add(-time.Duration(age) * 24 * time.Hour)
 			if _,
 				err := tx.Exec("INSERT INTO device_equipment_events VALUES(?,?,?,'reboot','','{}')",
@@ -234,7 +234,7 @@ func TestPingOutageRecordsOneIntervalFromLastReply(t *testing.T) {
 		t.Helper()
 		now := at.Add(time.Duration(seconds) * time.Second)
 		tracker.Record(a, outcome, now)
-		if err := j.st.SavePresence(ctx, companyX, tracker.Snapshot(now).Devices, now); err != nil {
+		if err := j.st.SavePresence(ctx, companyX, tracker.Snapshot(now), now); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -253,5 +253,39 @@ func TestPingOutageRecordsOneIntervalFromLastReply(t *testing.T) {
 		start != equipment.PPTime(at) ||
 		end != equipment.PPTime(at.Add(50*time.Second)) {
 		t.Fatal(count, start, end, err)
+	}
+}
+
+func TestOpenNetworkAndBurstEventsCloseAfterServiceRestart(t *testing.T) {
+	j, a := ppStoreSetup(t)
+	ctx := context.Background()
+	at := time.Now().UTC().Add(-10 * time.Minute).Truncate(time.Second)
+	if err := j.st.SavePresence(ctx, companyX, aceiteEvOnly(a, pulse.EdgeUnreachable, pulse.Unknown, at), at); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate an orphaned open BURST as well before restart.
+	if _, err := j.st.unit.ExecContext(ctx,
+		"INSERT INTO network_events(kind,started_at,ended_at,devices,members_json) VALUES('BURST',?,'',3,'[\"a\",\"b\",\"c\"]')",
+		equipment.PPTime(at)); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate service restart by switching away and reopening the company DB.
+	j.create(companyY, "Y", access.OK)
+	j.selectCompany(companyY, access.OK)
+	j.selectCompany(companyX, access.OK)
+
+	back := at.Add(5 * time.Minute)
+	if err := j.st.SavePresence(ctx, companyX, aceiteEvOnly(a, pulse.NetworkOK, pulse.Online, back), back); err != nil {
+		t.Fatal(err)
+	}
+	var openCount, closedCount int
+	if err := j.st.unit.QueryRowContext(ctx, "SELECT COUNT(*) FROM network_events WHERE ended_at=''").Scan(&openCount); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.st.unit.QueryRowContext(ctx, "SELECT COUNT(*) FROM network_events WHERE ended_at<>''").Scan(&closedCount); err != nil {
+		t.Fatal(err)
+	}
+	if openCount != 0 || closedCount != 2 {
+		t.Fatalf("after restart reconciliation: open=%d closed=%d, want 0 and 2", openCount, closedCount)
 	}
 }

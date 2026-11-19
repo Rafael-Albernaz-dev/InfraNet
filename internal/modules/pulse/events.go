@@ -2,6 +2,23 @@ package pulse
 
 import "time"
 
+const (
+	EventNoNetwork    = "NO_NETWORK"
+	EventNoEdgeAccess = "NO_EDGE_ACCESS"
+	EventBurst        = "BURST"
+)
+
+func NetworkEventKind(net Network) string {
+	switch net {
+	case NoResponse:
+		return EventNoNetwork
+	case EdgeUnreachable:
+		return EventNoEdgeAccess
+	default:
+		return ""
+	}
+}
+
 type Identity struct{ Firmware, Name, Model string }
 type IdentityChange struct{ Kind, Before, After string }
 

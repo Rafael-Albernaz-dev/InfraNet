@@ -29,6 +29,10 @@ export type EquipmentResult = {
   activation_id: string;
   data?: {
     pulse_network?: string;
+    pulse_network_since?: string;
+    pulse_reason?: string;
+    pulse_reason_interface?: string;
+    pulse_online?: number;
     contact_code?: string;
     groups?: { id: string; parent_id: string; name: string }[];
     devices: Device[];

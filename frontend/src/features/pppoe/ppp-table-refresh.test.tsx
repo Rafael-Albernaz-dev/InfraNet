@@ -222,3 +222,78 @@ it('shows the saved PPP session list without waiting for references', async () =
   expect(await screen.findByText('198.51.100.1')).toBeVisible();
   expect(screen.queryByText('Carregando leitura armazenada…')).toBeNull();
 });
+
+it('shows stale concentrator notice with Ao vivo when another is fresh, and hides Ao vivo and counts when none is fresh', async () => {
+  vi.mocked(pppCatalogAPI.list).mockResolvedValueOnce({
+    code: 'OK',
+    profile_id: 'p',
+    activation_id: 'a',
+    data: {
+      entries: [sessionEntry],
+      total: 1,
+      counts: { ONLINE: 1, OFFLINE: 0 },
+      sources: [
+        {
+          device_id: 'd1',
+          name: 'CCR-CENTRO',
+          read_at: new Date().toISOString(),
+          fresh: true,
+        },
+        {
+          device_id: 'd2',
+          name: 'CCR-NORTE',
+          read_at: '2026-11-19T14:02:00Z',
+          fresh: false,
+        },
+      ],
+    },
+  });
+  const view = render(
+    <PPPCatalogPanel profile="p" activation="a" screen="sessions" active />,
+  );
+  expect(
+    await screen.findByText(
+      /Sem leitura de CCR-NORTE desde \d{2}:\d{2}\. As sessões dele não aparecem até a próxima leitura\./,
+    ),
+  ).toBeVisible();
+  expect(screen.getByText('Ao vivo')).toBeVisible();
+  expect(screen.getByText('1 ONLINE')).toBeVisible();
+
+  vi.mocked(pppCatalogAPI.list).mockResolvedValueOnce({
+    code: 'OK',
+    profile_id: 'p',
+    activation_id: 'a',
+    data: {
+      entries: [],
+      total: 0,
+      sources: [
+        {
+          device_id: 'd1',
+          name: 'CCR-CENTRO',
+          read_at: '2026-11-19T14:02:00Z',
+          fresh: false,
+        },
+      ],
+    },
+  });
+  view.rerender(
+    <PPPCatalogPanel
+      profile="p"
+      activation="a"
+      screen="sessions"
+      refresh={1}
+      active
+    />,
+  );
+  expect(
+    await screen.findByText(
+      /Sem leitura: nenhum concentrador respondeu desde \d{2}:\d{2}\./,
+    ),
+  ).toBeVisible();
+  expect(
+    screen.getByText('Sem sessões: aguardando leitura nova de um concentrador'),
+  ).toBeVisible();
+  expect(screen.getByText(/última leitura \d{2}:\d{2}/)).toBeVisible();
+  expect(screen.queryByText('Ao vivo')).toBeNull();
+  expect(screen.queryByText(/ONLINE/)).toBeNull();
+});

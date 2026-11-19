@@ -3,8 +3,10 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/pulse"
+	"slices"
 	"time"
 )
 
@@ -50,14 +52,22 @@ func historyTime(at time.Time) string {
 	return equipment.PPTime(at)
 }
 
-func (s *Store) SavePresence(ctx context.Context, company string, values map[string]pulse.DeviceStatus, at time.Time) error {
+func (s *Store) SavePresence(ctx context.Context, company string, snap pulse.Snapshot, at time.Time) error {
 	var failure error
 	code := s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
-		for id, value := range values {
+		for id, value := range snap.Devices {
 			if err := savePresence(ctx, tx, id, value, at); err != nil {
 				failure = err
 				return equipment.Unavailable
 			}
+		}
+		if err := reconcileNetworkEvents(ctx, tx, snap, at); err != nil {
+			failure = err
+			return equipment.Unavailable
+		}
+		if err := reconcileBurstEvents(ctx, tx, snap.Bursts, at); err != nil {
+			failure = err
+			return equipment.Unavailable
 		}
 		if err := pulseHistoryGC(ctx, tx, at); err != nil {
 			failure = err
@@ -70,6 +80,140 @@ func (s *Store) SavePresence(ctx context.Context, company string, values map[str
 	}
 	if code != equipment.OK {
 		return errPresenceUnavailable
+	}
+	return nil
+}
+
+func verifiedNetworkReason(reason string) bool {
+	return reason == pulse.ReasonVPNDown || reason == pulse.ReasonLocalOffline
+}
+
+func shouldUpdateNetworkReason(current, next string) bool {
+	if next == "" || next == current {
+		return false
+	}
+	if verifiedNetworkReason(current) && !verifiedNetworkReason(next) {
+		return false
+	}
+	return true
+}
+
+func reconcileNetworkEvents(ctx context.Context, tx *sql.Tx, snap pulse.Snapshot, at time.Time) error {
+	active := pulse.NetworkEventKind(snap.Network)
+	nowStr := equipment.PPTime(at)
+	// ignored: Only the SQL error is needed; no result value is consumed.
+	if _, err := tx.ExecContext(ctx,
+		"UPDATE network_events SET ended_at=? WHERE kind IN (?,?) AND ended_at='' AND kind<>?",
+		nowStr, pulse.EventNoNetwork, pulse.EventNoEdgeAccess, active); err != nil {
+		return err
+	}
+	if active == "" {
+		return nil
+	}
+	var id int64
+	var currentReason string
+	err := tx.QueryRowContext(ctx, "SELECT id,reason FROM network_events WHERE kind=? AND ended_at='' LIMIT 1", active).
+		Scan(&id, &currentReason)
+	if err == nil {
+		if shouldUpdateNetworkReason(currentReason, snap.Reason) {
+			// ignored: Only the SQL error is needed; no result value is consumed.
+			_, err = tx.ExecContext(ctx, "UPDATE network_events SET reason=? WHERE id=?", snap.Reason, id)
+			return err
+		}
+		return nil
+	}
+	if err != sql.ErrNoRows {
+		return err
+	}
+	start := at
+	if !snap.NetworkSince.IsZero() && !snap.NetworkSince.After(at) {
+		start = snap.NetworkSince
+	}
+	// ignored: Only the SQL error is needed; no result value is consumed.
+	_, err = tx.ExecContext(ctx,
+		"INSERT INTO network_events(kind,started_at,ended_at,devices,members_json,reason) VALUES(?,?,'',0,'[]',?)",
+		active, equipment.PPTime(start), snap.Reason)
+	return err
+}
+
+func openBurstEvents(ctx context.Context, tx *sql.Tx) (map[string]int64, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT id,started_at FROM network_events WHERE kind=? AND ended_at=''", pulse.EventBurst)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var id int64
+		var started string
+		if err = rows.Scan(&id, &started); err != nil {
+			return nil, err
+		}
+		out[started] = id
+	}
+	return out, rows.Err()
+}
+
+func upsertBurstEvent(ctx context.Context, tx *sql.Tx, open map[string]int64, b pulse.Burst, at time.Time) (int64, error) {
+	start := b.Start
+	if start.IsZero() {
+		start = at
+	}
+	startStr := equipment.PPTime(start)
+	members := slices.Clone(b.Members)
+	slices.Sort(members)
+	body, err := json.Marshal(members)
+	if err != nil {
+		return 0, err
+	}
+	if id, ok := open[startStr]; ok {
+		// ignored: Only the SQL error is needed; no result value is consumed.
+		_, err = tx.ExecContext(ctx, "UPDATE network_events SET devices=?,members_json=? WHERE id=?", len(members), string(body), id)
+		return id, err
+	}
+	res, err := tx.ExecContext(ctx,
+		"INSERT INTO network_events(kind,started_at,ended_at,devices,members_json) VALUES(?,?,'',?,?)",
+		pulse.EventBurst, startStr, len(members), string(body))
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err == nil {
+		open[startStr] = id
+	}
+	return id, err
+}
+
+func reconcileBurstEvents(ctx context.Context, tx *sql.Tx, bursts []pulse.Burst, at time.Time) error {
+	open, err := openBurstEvents(ctx, tx)
+	if err != nil {
+		return err
+	}
+	active := map[int64]bool{}
+	for _, b := range bursts {
+		id, err := upsertBurstEvent(ctx, tx, open, b, at)
+		if err != nil {
+			return err
+		}
+		active[id] = true
+		for _, member := range b.Members {
+			// ignored: Only the SQL error is needed; no result value is consumed.
+			if _, err = tx.ExecContext(ctx,
+				"UPDATE device_pulse_events SET burst_id=? WHERE device_id=? AND kind='OFFLINE' AND ended_at='' AND burst_id IS NULL",
+				id, member); err != nil {
+				return err
+			}
+		}
+	}
+	nowStr := equipment.PPTime(at)
+	for _, id := range open {
+		if active[id] {
+			continue
+		}
+		// ignored: Only the SQL error is needed; no result value is consumed.
+		if _, err = tx.ExecContext(ctx, "UPDATE network_events SET ended_at=? WHERE id=?", nowStr, id); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -139,6 +283,10 @@ func pulseHistoryGC(ctx context.Context, tx *sql.Tx, at time.Time) error {
 	}
 	// ignored: Only the statement error is relevant to retention.
 	if _, err = tx.ExecContext(ctx, "DELETE FROM device_pulse_events WHERE started_at<? AND ended_at<>''", cut); err != nil {
+		return err
+	}
+	// ignored: Only the statement error is relevant to retention.
+	if _, err = tx.ExecContext(ctx, "DELETE FROM network_events WHERE started_at<? AND ended_at<>''", cut); err != nil {
 		return err
 	}
 	// ignored: Only the statement error is relevant to retention.
