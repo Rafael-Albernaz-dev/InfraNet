@@ -291,10 +291,7 @@ func (s *Service) presentDevice(ctx context.Context, q Command, v *View) Code {
 	if projected == nil {
 		return Changed
 	}
-	if projected.CPELogin != nil {
-		devices := s.withPulse([]Device{*projected}, q.Scope.Profile, v)
-		projected = &devices[0]
-	}
-	v.Device = projected
+	devices := s.withPulse([]Device{*projected}, q.Scope.Profile, v)
+	v.Device = &devices[0]
 	return OK
 }

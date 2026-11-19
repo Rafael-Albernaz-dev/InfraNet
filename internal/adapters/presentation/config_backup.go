@@ -70,11 +70,28 @@ func (a *App) DownloadConfig(p, act, device, version string, confirmed bool) Con
 	if generation != a.ppGeneration {
 		return ConfigResult{Code: "PROFILE_CHANGED"}
 	}
-	return a.configCallLocked("config.download", p, act, cfgbackup.Input{
-		DeviceID: device, VersionID: version, Path: path, Confirmed: true})
+	r := a.client.Call(a.ctx, ipc.Request{
+		Op: "config.export", ExpectedProfile: p, ExpectedActivation: act,
+		Config: &cfgbackup.Input{DeviceID: device, VersionID: version, Confirmed: true},
+	})
+	if r.Code != "OK" {
+		return ConfigResult{Code: string(r.Code)}
+	}
+	if r.Data == nil || r.Data.ConfigExport == nil || r.Data.ConfigExport.Format != format {
+		return ConfigResult{Code: string(equipment.Unavailable)}
+	}
+	code := ConfigFiles{}.WriteConfig(path, format, r.Data.ConfigExport.Text, func(publish func() equipment.Code) equipment.Code {
+		if a.ctx.Err() != nil {
+			return equipment.Cancelled
+		}
+		return publish()
+	})
+	return ConfigResult{Code: string(code)}
 }
 
-// ConfigFiles is composed only in the daemon. Plaintext never returns through IPC.
+// ConfigFiles writes downloaded configurations in the desktop app Go process
+// (the daemon runs with ProtectHome=true). Plaintext crosses local IPC only
+// to the app Go process, never to the frontend JS or to the inspector.
 type ConfigFiles struct{}
 
 func (ConfigFiles) WriteConfig(path string, format cfgbackup.Format, text string,

@@ -22,7 +22,7 @@ export type ConfigView = {
   supported: boolean;
   format: string;
   busy: boolean;
-  status: { at: string; code: string; unchanged: boolean };
+  status: { at: string; code: string; unchanged: boolean; automatic?: boolean };
   change?: ConfigChange;
 };
 export type ConfigResult = { code: string; data?: ConfigView };

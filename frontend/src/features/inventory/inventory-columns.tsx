@@ -161,7 +161,10 @@ export const columns: Column[] = [
   {
     id: 'voltage',
     label: 'Tensão',
-    cell: ({ device }) => metric(latest(device).radio?.voltage, 'V'),
+    cell: ({ device }) => {
+      const d = latest(device);
+      return metric(d.radio?.voltage ?? d.monitoring?.voltage, 'V');
+    },
   },
   {
     id: 'system',
@@ -238,7 +241,8 @@ const sortMetrics: Record<string, (c: Context) => number | string> = {
     latest(device).radio?.temperature ??
     latest(device).monitoring?.temperature ??
     '',
-  voltage: ({ device }) => latest(device).radio?.voltage ?? '',
+  voltage: ({ device }) =>
+    latest(device).radio?.voltage ?? latest(device).monitoring?.voltage ?? '',
   memory: ({ device }) => {
     const text = memory(device);
     return text === '—'

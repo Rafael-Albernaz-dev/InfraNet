@@ -69,6 +69,7 @@ type Company struct {
 type Data struct {
 	Inspect          *InspectView         `json:"inspect,omitempty"`
 	Config           *cfgbackup.View      `json:"config,omitempty"`
+	ConfigExport     *cfgbackup.Exported  `json:"config_export,omitempty"`
 	Columns          []string             `json:"columns,omitempty"`
 	Radio            *equipment.RadioView `json:"radio,omitempty"`
 	VaultAvailable   bool                 `json:"vault_available"`

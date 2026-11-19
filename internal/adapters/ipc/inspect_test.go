@@ -366,6 +366,26 @@ func (f *inspectFixture) verifyRadioFailureAndConfigRead(t *testing.T, ctx conte
 	if code != foundation.OK || cfgReport.Code != string(foundation.OK) || cfgReport.Counts["versions"] != 1 {
 		t.Fatalf("expected config read to save 1 version, got %+v (%s)", cfgReport, code)
 	}
+	f.verifyInspectorCannotExportConfig(ctx, t)
+}
+
+func (f *inspectFixture) verifyInspectorCannotExportConfig(ctx context.Context, t *testing.T) {
+	t.Helper()
+	listResp := f.inspector.authCall(ctx, Request{
+		Op: "config.list", Config: &cfgbackup.Input{DeviceID: f.concID},
+	})
+	if listResp.Code != foundation.OK || listResp.Data == nil ||
+		listResp.Data.Config == nil || len(listResp.Data.Config.Versions) != 1 {
+		t.Fatalf("expected 1 config version, got %+v", listResp)
+	}
+	versionID := listResp.Data.Config.Versions[0].ID
+	exportResp := f.inspector.authCall(ctx, Request{
+		Op:     "config.export",
+		Config: &cfgbackup.Input{DeviceID: f.concID, VersionID: versionID, Confirmed: true},
+	})
+	if exportResp.Code != foundation.Denied || exportResp.Data != nil {
+		t.Fatalf("inspector must not access config.export, got code=%s data=%+v", exportResp.Code, exportResp.Data)
+	}
 }
 
 func (f *inspectFixture) verifyConnsAndEvents(t *testing.T, ctx context.Context) {

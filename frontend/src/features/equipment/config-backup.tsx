@@ -39,12 +39,33 @@ function ConfigSave({ s, primary = false }: { s: State; primary?: boolean }) {
     </Button>
   );
 }
+function formatAttemptMoment(iso?: string): string {
+  if (!iso || !Number.isFinite(Date.parse(iso))) return '';
+  const date = new Date(iso);
+  const time = date.toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const day = date.toLocaleDateString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+  });
+  return `às ${time} de ${day}`;
+}
+function formatConfigFailure(status: NonNullable<State['view']>['status']) {
+  const base = equipmentMessage(status.code);
+  const when = formatAttemptMoment(status.at);
+  if (!when) return base;
+  if (status.automatic !== false)
+    return `${base} (tentativa ${when}; próxima ronda 03–06 h)`;
+  return `${base} (tentativa ${when})`;
+}
 function ConfigFeedback({ s }: { s: State }) {
   const status = s.view?.status;
   let message = s.message;
   if (s.view?.busy) message = 'Lendo configuração…';
   else if (status?.code && status.code !== 'OK')
-    message = equipmentMessage(status.code);
+    message = formatConfigFailure(status);
   else if (status?.unchanged)
     message = `Sem mudança desde ${formatDate(s.view!.versions[0].created_at)}. Nenhuma versão nova.`;
   return message ? (
@@ -83,6 +104,11 @@ export function ConfigSummary() {
       title="Configuração"
       source="cópia local"
       age={last ? readingAge(last.created_at) : ''}
+      actions={
+        !s.loading && !s.error && !s.view?.supported ? (
+          <ConfigSave s={s} />
+        ) : undefined
+      }
       data={configData(s, content)}
     />
   );
@@ -232,6 +258,11 @@ export function ConfigTab() {
         source="cópia local"
         age={
           s.view?.versions[0] ? readingAge(s.view.versions[0].created_at) : ''
+        }
+        actions={
+          !s.loading && !s.error && !s.view?.supported ? (
+            <ConfigSave s={s} />
+          ) : undefined
         }
         data={configData(
           s,

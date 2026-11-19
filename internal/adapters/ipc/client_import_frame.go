@@ -8,7 +8,12 @@ import (
 	"path/filepath"
 )
 
+const MaxConfigFrame = 6 * 1024 * 1024
+
 func clientFrameLimit(op string, response bool) int {
+	if response && op == "config.export" {
+		return MaxConfigFrame
+	}
 	if response && (isTablePage(op) || isGroupOperation(op) || op == "config.compare" || isInspect(op)) {
 		return MaxBrandFrame
 	}

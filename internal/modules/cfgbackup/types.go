@@ -42,9 +42,16 @@ type Stored struct {
 	Stamp string
 	Body  []byte
 }
+
+// Exported carries decrypted configuration text across local IPC only to the
+// desktop app Go process so it can save the file outside daemon ProtectHome.
+type Exported struct {
+	Format Format `json:"format"`
+	Text   string `json:"text"`
+}
 type Status struct {
 	AutoAt             string         `json:"-"`
-	Automatic          bool           `json:"-"`
+	Automatic          bool           `json:"automatic"`
 	CredentialRevision uint64         `json:"-"`
 	At                 string         `json:"at"`
 	Code               equipment.Code `json:"code"`
@@ -86,7 +93,7 @@ type FileWriter interface {
 // FormatFor requires a family/version already observed by the app.
 func FormatFor(d equipment.Device) Format {
 	version := ""
-	if d.Result != nil && d.Result.Family == equipment.RouterFamilyV6 {
+	if d.Result != nil && (d.Result.Family == equipment.RouterFamilyV6 || d.Result.Family == equipment.RouterFamilyV7) {
 		version = d.Result.Version
 	}
 	if d.RadioSummary != nil {

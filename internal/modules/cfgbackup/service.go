@@ -58,6 +58,27 @@ func (s *Service) Handle(ctx context.Context, q equipment.Command, in Input) (Vi
 	})
 	return out, code
 }
+func (s *Service) Export(ctx context.Context, q equipment.Command, in Input) (Exported, equipment.Code) {
+	var out Exported
+	if q.Scope.Profile == "" || q.Scope.Profile != q.Scope.ExpectedProfile || q.Scope.Activation != q.Scope.ExpectedActivation {
+		return out, equipment.Changed
+	}
+	code := s.Auth.WithAuthorization(ctx, q.UID, q.Scope, func(uint64) equipment.Code {
+		if !in.Confirmed {
+			return equipment.Invalid
+		}
+		st, c := s.Store.ReadEquipment(ctx, q.Scope.Profile)
+		if c != equipment.OK {
+			return c
+		}
+		d, ok := findDevice(st, in.DeviceID)
+		if !ok {
+			return equipment.Invalid
+		}
+		return s.exportVersion(ctx, st, d, in.VersionID, &out)
+	})
+	return out, code
+}
 func (s *Service) handleAuthorized(ctx context.Context, q equipment.Command, in Input, out *View) equipment.Code {
 	st, code := s.Store.ReadEquipment(ctx, q.Scope.Profile)
 	if code != equipment.OK {
@@ -91,6 +112,7 @@ func (s *Service) handleAuthorized(ctx context.Context, q equipment.Command, in 
 		out.Versions = append(out.Versions, v.Version)
 	}
 	out.Status, code = s.Store.ConfigStatus(ctx, q.Scope.Profile, d.ID)
+	out.Status.Automatic = out.Status.AutoAt != "" && out.Status.AutoAt == out.Status.At
 	s.mu.Lock()
 	out.Busy = s.running[q.Scope.Profile+"|"+d.ID]
 	s.mu.Unlock()

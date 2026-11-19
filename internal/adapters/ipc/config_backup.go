@@ -8,12 +8,14 @@ import (
 	"infradesktop/internal/modules/cfgbackup"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
+	"strings"
 )
 
 var configFields = map[string][]string{
 	"config.list": {"device_id"}, "config.save": {"device_id"},
 	"config.compare":  {"device_id", "version_id"},
 	"config.download": {"device_id", "version_id", "path", "confirmed"},
+	"config.export":   {"device_id", "version_id", "confirmed"},
 }
 
 // ignored: only the result code or validation outcome is needed here.
@@ -56,10 +58,18 @@ func (s *Server) dispatchConfig(ctx context.Context, uid uint32, q Request, owne
 		r.Code = foundation.Unauthenticated
 		return r
 	}
+	if (q.Op == "config.export" || q.Op == "config.download") && strings.HasPrefix(owner, "inspect:") {
+		r.Code = foundation.Denied
+		return r
+	}
 	s.reapSessions()
 	scope := access.Command{Session: q.Session, Owner: owner, Profile: q.Profile, Activation: q.Activation,
 		ExpectedProfile: q.ExpectedProfile, ExpectedActivation: q.ExpectedActivation}
-	view, code := s.config.Handle(ctx, equipment.Command{Op: q.Op, UID: uid, Scope: scope}, *q.Config)
+	cmd := equipment.Command{Op: q.Op, UID: uid, Scope: scope}
+	if q.Op == "config.export" {
+		return s.dispatchConfigExport(ctx, q, cmd)
+	}
+	view, code := s.config.Handle(ctx, cmd, *q.Config)
 	r.Code = foundation.Code(code)
 	if code != equipment.OK {
 		return r
@@ -73,12 +83,31 @@ func (s *Server) dispatchConfig(ctx context.Context, uid uint32, q Request, owne
 		Profile: q.Profile, Activation: q.Activation, Authenticated: true, Config: &view}
 	return r
 }
+func (s *Server) dispatchConfigExport(ctx context.Context, q Request, cmd equipment.Command) Response {
+	r := Response{Version: 1, RequestID: q.RequestID}
+	exported, code := s.config.Export(ctx, cmd, *q.Config)
+	r.Code = foundation.Code(code)
+	if code != equipment.OK {
+		return r
+	}
+	encoded, err := json.Marshal(exported)
+	if err != nil || len(encoded) > clientFrameLimit(q.Op, true)-4096 {
+		r.Code = foundation.Code(equipment.Limit)
+		return r
+	}
+	r.Data = &Data{ContractRevision: ProductRevision, ProductVersion: ProductVersion, Instance: s.identity.Instance,
+		Profile: q.Profile, Activation: q.Activation, Authenticated: true, ConfigExport: &exported}
+	return r
+}
 
 func validConfigInput(op string, in cfgbackup.Input) bool {
-	if op == "config.compare" || op == "config.download" {
+	if op == "config.compare" || op == "config.download" || op == "config.export" {
 		if !access.ValidCompanyID(in.VersionID) {
 			return false
 		}
+	}
+	if op == "config.export" && (!in.Confirmed || in.Path != "") {
+		return false
 	}
 	if op == "config.download" && (!in.Confirmed || len(in.Path) == 0 || len(in.Path) > 4096) {
 		return false

@@ -105,6 +105,7 @@ export type DeviceHealth = {
   uptime: PPInterval;
   version?: string;
   temperature?: number;
+  voltage?: number;
   clock_offset: PPInterval;
   ntp_enabled?: boolean;
   ntp_status?: string;

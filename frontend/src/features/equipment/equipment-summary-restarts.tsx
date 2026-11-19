@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { DataState } from '../../shared/ui/DataBlock';
 import type { Device } from './equipment-api';
 import { useEquipmentSnapshot } from './equipment-snapshot';
-import { formatDate } from './network-format';
+import { formatLastReboot } from './equipment-reading-format';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { KeyValues } from '../../shared/ui/KeyValues';
 export function EquipmentSummaryRestarts(p: {
@@ -29,12 +29,7 @@ export function EquipmentSummaryRestarts(p: {
           {' '}
           <KeyValues
             rows={[
-              [
-                'Último',
-                p.device.last_reboot
-                  ? formatDate(p.device.last_reboot)
-                  : 'Não informado nesta leitura',
-              ],
+              ['Último', formatLastReboot(p.device)],
               ['Últimos 7 dias', r?.used ?? 'Não informado nesta leitura'],
               ['Últimos 30 dias', r?.size ?? 'Não informado nesta leitura'],
             ]}

@@ -100,6 +100,7 @@ type DeviceHealth struct {
 	Uptime      PPInterval `json:"uptime"`
 	Version     string     `json:"version,omitempty"`
 	Temperature *float64   `json:"temperature,omitempty"`
+	Voltage     *float64   `json:"voltage,omitempty"`
 	ClockOffset PPInterval `json:"clock_offset"`
 	NTPEnabled  *bool      `json:"ntp_enabled,omitempty"`
 	NTPStatus   string     `json:"ntp_status,omitempty"`

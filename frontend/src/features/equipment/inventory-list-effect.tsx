@@ -117,6 +117,19 @@ export function useDeviceListEffect(p: UseDeviceListEffectProps) {
   ]);
 }
 
+const pulseFields = [
+  'state',
+  'since',
+  'last_reply',
+  'checked_at',
+  'latency_ms',
+  'loss_percent',
+] as const;
+
+function pulseEqual(a?: Device['pulse'], b?: Device['pulse']) {
+  return pulseFields.every((field) => a?.[field] === b?.[field]);
+}
+
 function selectedInventoryLabels(
   previous: Device | undefined,
   devices: Device[],
@@ -131,7 +144,8 @@ function selectedInventoryLabels(
     previous.name === latest.name &&
     previous.identity === latest.identity &&
     previous.group_id === latest.group_id &&
-    previous.group_path === latest.group_path
+    previous.group_path === latest.group_path &&
+    pulseEqual(previous.pulse, latest.pulse)
   )
     return previous;
   return {
@@ -140,5 +154,6 @@ function selectedInventoryLabels(
     identity: latest.identity,
     group_id: latest.group_id,
     group_path: latest.group_path,
+    pulse: latest.pulse,
   };
 }

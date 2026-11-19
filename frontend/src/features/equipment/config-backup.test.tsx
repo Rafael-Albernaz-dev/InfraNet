@@ -127,3 +127,34 @@ it('só chama o diálogo nativo de baixar depois da confirmação e respeita can
   );
   expect(screen.getAllByRole('button', { name: 'Baixar' })).toHaveLength(2);
 });
+it('mostra Salvar configuração agora no estado vazio e inclui data e próxima ronda na falha automática', async () => {
+  vi.mocked(configAPI.list).mockResolvedValueOnce({
+    code: 'OK',
+    data: { ...history, supported: false, versions: [] },
+  });
+  const rendered = render(configScreen());
+  await screen.findAllByText(
+    'Este equipamento ainda não tem cópia de configuração',
+  );
+  expect(
+    screen.getAllByRole('button', { name: 'Salvar configuração agora' }),
+  ).toHaveLength(2);
+
+  const attemptAt = new Date(2026, 10, 17, 3, 12, 0).toISOString();
+  vi.mocked(configAPI.list).mockResolvedValueOnce({
+    code: 'OK',
+    data: {
+      ...history,
+      versions: [],
+      status: {
+        at: attemptAt,
+        code: 'CONNECT_FAILED',
+        unchanged: false,
+        automatic: true,
+      },
+    },
+  });
+  rendered.rerender(configScreen('auto-failed'));
+  const messages = await screen.findAllByText(/às 03:12 de 17\/11/);
+  expect(messages[0]).toHaveTextContent(/próxima ronda 03–06 h/);
+});

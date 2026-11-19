@@ -97,3 +97,37 @@ it('orders exact uint64 port counters without losing the last digits', () => {
     within(screen.getByRole('table')).getAllByRole('row')[1],
   ).toHaveTextContent('Maior');
 });
+it('exibe tensão vinda de monitoring para concentrador na coluna opcional Tensão', () => {
+  const at = new Date().toISOString();
+  const p = {
+    devices: [
+      {
+        id: 'conc-7',
+        name: 'RB4011',
+        active: true,
+        role: 'concentrator',
+        address: '192.0.2.7',
+        monitoring_at: at,
+        monitoring: {
+          voltage: 26.2,
+          uptime: { known: false, min: 0, max: 0 },
+          clock_offset: { known: false, min: 0, max: 0 },
+        },
+      },
+    ],
+    ready: true,
+    selectedRows: {},
+    setSelectedRows: vi.fn(),
+    openDevice: vi.fn(),
+    credentials: [],
+    displayNow: Date.now(),
+    blocks: [],
+    models: [],
+  } as unknown as InventoryState;
+  render(<InventoryTable p={p} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Tensão' }));
+  expect(
+    within(screen.getByRole('table')).getByText('RB4011').closest('tr'),
+  ).toHaveTextContent('26,2 V');
+});

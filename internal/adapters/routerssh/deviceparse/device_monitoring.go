@@ -28,6 +28,15 @@ func deviceValue(menu, property string) string {
 		name +
 		`); `
 }
+func deviceHealthProbe(metric, varName, fallback string) string {
+	singleton := `:return ("=".[/system health get ` + metric + `])`
+	return `:local ` + varName + ` "?"; :do {:local ppOpF [:parse ` +
+		routeros.Literal(singleton) +
+		`]; :set ` + varName + ` [$ppOpF]} on-error={:do {:local ppOpF [:parse ` +
+		routeros.Literal(fallback) +
+		`]; :set ` + varName + ` [$ppOpF]} on-error={}}; :put ("R\t` +
+		metric + `\t".$` + varName + `); `
+}
 func buildDeviceOperationalCommand() string {
 	s := routeros.EscapeScript + `; :local up [/system resource get uptime]; :put ("O\t1\t".[/system resource get version]."\t".$up); `
 	for _, property := range []string{"cpu-load", "free-memory", "total-memory", "uptime", "version"} {
@@ -35,17 +44,17 @@ func buildDeviceOperationalCommand() string {
 	}
 	// Both firmware grammars must be deferred: either parser rejects the other
 	// version's health menu before an enclosing on-error could execute.
-	temperatureSingleton := `:return ("=".[/system health get temperature])`
 	temperatureFallback := `:local ppOpSensors [/system health find where name="temperature"` +
 		`]; :if ([:len $ppOpSensors]=1) do={:return ("=".[/system health ` +
 		`get [:pick $ppOpSensors 0] value])}; :return "?"`
-	s += `:local ppOpTemp "?"; :do {:local ppOpF [:parse ` +
-		routeros.Literal(temperatureSingleton) +
-		`]; :set ppOpTemp [$ppOpF]} on-error={:do {:local ppOpF [:parse ` +
-		routeros.Literal(temperatureFallback) +
-		`]; :set ppOpTemp [$ppOpF]} on-error={}}; :put ("R\ttemperature\t` +
-
-		`".$ppOpTemp); `
+	voltageFallback := `:local ppOpSensors [/system health find where name="voltage"` +
+		`]; :if ([:len $ppOpSensors]=1) do={:return ("=".[/system health ` +
+		`get [:pick $ppOpSensors 0] value])}; :foreach ppOpS in=[/system` +
+		` health find where type="V"] do={:local ppOpV [/system health g` +
+		`et $ppOpS value]; :if (([:len $ppOpV]>0)&&($ppOpV!="0")&&($ppOp` +
+		`V!="0V")) do={:return ("=".$ppOpV)}}; :return "?"`
+	s += deviceHealthProbe("temperature", "ppOpTemp", temperatureFallback)
+	s += deviceHealthProbe("voltage", "ppOpVolt", voltageFallback)
 	s += deviceClockProjection
 	s += `:local ppOpErrors "?"; :do {:set ppOpErrors ("=".[/log print cou` +
 		`nt-only where topics~"error"])} on-error={}; :put ("R\terror-cou` +

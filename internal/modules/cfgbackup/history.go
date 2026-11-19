@@ -29,30 +29,50 @@ func (s *Service) compare(ctx context.Context, st equipment.State, d equipment.D
 	}
 	return equipment.Invalid
 }
+func (s *Service) findVersion(ctx context.Context, company, deviceID, versionID string) (Stored, equipment.Code) {
+	versions, code := s.Store.ConfigVersions(ctx, company, deviceID)
+	if code != equipment.OK {
+		return Stored{}, code
+	}
+	for _, v := range versions {
+		if v.ID == versionID {
+			return v, equipment.OK
+		}
+	}
+	return Stored{}, equipment.Invalid
+}
+func (s *Service) exportVersion(
+	ctx context.Context, st equipment.State, d equipment.Device, versionID string, out *Exported,
+) equipment.Code {
+	v, code := s.findVersion(ctx, st.Company, d.ID, versionID)
+	if code != equipment.OK {
+		return code
+	}
+	text, c := s.open(ctx, st, v)
+	if c != equipment.OK {
+		return c
+	}
+	out.Format, out.Text = v.Format, text
+	return equipment.OK
+}
 func (s *Service) download(ctx context.Context, q equipment.Command, st equipment.State, d equipment.Device, in Input) equipment.Code {
 	if !in.Confirmed || in.Path == "" || s.Files == nil {
 		return equipment.Invalid
 	}
-	versions, code := s.Store.ConfigVersions(ctx, st.Company, d.ID)
+	v, code := s.findVersion(ctx, st.Company, d.ID, in.VersionID)
 	if code != equipment.OK {
 		return code
 	}
-	for _, v := range versions {
-		if v.ID != in.VersionID {
-			continue
-		}
-		text, c := s.open(ctx, st, v)
-		if c != equipment.OK {
-			return c
-		}
-		// Handle already holds the authorization lock. Publication stays inside that
-		// same short transaction, so logout/company selection cannot interleave.
-		return s.Files.WriteConfig(in.Path, v.Format, text, func(publish func() equipment.Code) equipment.Code {
-			if ctx.Err() != nil {
-				return equipment.Cancelled
-			}
-			return publish()
-		})
+	text, c := s.open(ctx, st, v)
+	if c != equipment.OK {
+		return c
 	}
-	return equipment.Invalid
+	// Handle already holds the authorization lock. Publication stays inside that
+	// same short transaction, so logout/company selection cannot interleave.
+	return s.Files.WriteConfig(in.Path, v.Format, text, func(publish func() equipment.Code) equipment.Code {
+		if ctx.Err() != nil {
+			return equipment.Cancelled
+		}
+		return publish()
+	})
 }

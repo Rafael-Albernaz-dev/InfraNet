@@ -11,7 +11,7 @@ import {
   exactVolume,
   formatVolumePair,
 } from './network-format';
-import { stamp } from './equipment-reading-format';
+import { formatLastReboot, stamp } from './equipment-reading-format';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { readingUpdateState } from './reading-update-state';
 import type { ReadingUpdateStatus } from './reading-update-state';
@@ -34,10 +34,7 @@ export function Summary({
     ['Modelo', r.board],
     ['Versão', r.version],
     ['Ligado há', formatRouterDuration(r.uptime)],
-    [
-      'Último reinício',
-      device.last_reboot ? formatDate(device.last_reboot) : '—',
-    ],
+    ['Último reinício', formatLastReboot(device)],
     ['Visto online por último', lastSeen(device)],
   ];
   return (
@@ -80,7 +77,7 @@ export function Summary({
             <dt>Temperatura</dt>
             <dd>{formatMetric(device.monitoring?.temperature, '°C')}</dd>
             <dt>Tensão</dt>
-            <dd>Não informado nesta leitura</dd>
+            <dd>{formatMetric(device.monitoring?.voltage, 'V')}</dd>
             <dt>Latência / perda</dt>
             <dd title="Do ping do coletor">{collectorMetricText(device)}</dd>
           </dl>,

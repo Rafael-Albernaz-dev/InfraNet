@@ -170,7 +170,9 @@ func (st *operationalParseState) parseResourceField(f []string) (equipment.Code,
 	case "total-memory":
 		st.health.TotalMemory = deviceNumber(f[2])
 	case "temperature":
-		st.health.Temperature = parseDeviceTemperature(f[2])
+		st.health.Temperature = parseHealthMetric(f[2], "", -100, 200, false)
+	case "voltage":
+		st.health.Voltage = parseHealthMetric(f[2], "V", 0, 200, true)
 	case "error-count":
 		return st.parseErrorCount(f[2])
 	case "uptime", "version":
@@ -180,13 +182,20 @@ func (st *operationalParseState) parseResourceField(f []string) (equipment.Code,
 	return equipment.OK, ""
 }
 
-func parseDeviceTemperature(raw string) *float64 {
+func parseHealthMetric(raw, suffix string, minVal, maxVal float64, rejectNonPositive bool) *float64 {
 	v := deviceOptional(raw)
 	if v == nil {
 		return nil
 	}
-	n, err := strconv.ParseFloat(*v, 64)
-	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) || n < -100 || n > 200 {
+	text := strings.TrimSpace(*v)
+	if suffix != "" && len(text) > len(suffix) && strings.EqualFold(text[len(text)-len(suffix):], suffix) {
+		text = strings.TrimSpace(text[:len(text)-len(suffix)])
+	}
+	n, err := strconv.ParseFloat(text, 64)
+	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) || n < minVal || n > maxVal {
+		return nil
+	}
+	if rejectNonPositive && n <= 0 {
 		return nil
 	}
 	return &n
