@@ -15,9 +15,8 @@ func ReconcilePP(previous, next *PPObservation) Code {
 		return Invalid
 	}
 	compatible := PPCompatible(previous, next)
-	previousKeys := collectPreviousOnlineKeys(previous, compatible)
-	present, reconnected := markNextRowsOnline(next.Rows, previousKeys)
-	offline := collectRetainedOfflineRows(previous, next, now, compatible, present, reconnected)
+	present, online := markNextRowsOnline(next.Rows)
+	offline := collectRetainedOfflineRows(previous, next, now, compatible, present, online)
 	sortOfflineRows(offline)
 	room := PPMaxRows - len(next.Rows)
 	if len(offline) > room {
@@ -44,24 +43,12 @@ func reconcileRowKey(r PPRow) string {
 	return r.RemoteID + "\x00" + r.SessionID + "\x00" + r.Login
 }
 
-func collectPreviousOnlineKeys(previous *PPObservation, compatible bool) map[string]bool {
-	previousKeys := map[string]bool{}
-	if !compatible {
-		return previousKeys
-	}
-	for _, r := range previous.Rows {
-		if r.State != "OFFLINE" {
-			previousKeys[reconcileRowKey(r)] = true
-		}
-	}
-	return previousKeys
-}
-
-func markNextRowsOnline(
-	rows []PPRow, previousKeys map[string]bool,
-) (map[string]bool, map[string]bool) {
+// markNextRowsOnline also returns every login ONLINE in this reading: a login
+// ONLINE here never keeps an OFFLINE row of an older session (reconnection with a
+// new IP, or the old session lingering for a few readings next to the new one).
+func markNextRowsOnline(rows []PPRow) (map[string]bool, map[string]bool) {
 	present := map[string]bool{}
-	reconnected := map[string]bool{}
+	online := map[string]bool{}
 	for i := range rows {
 		r := &rows[i]
 		r.State = "ONLINE"
@@ -69,23 +56,23 @@ func markNextRowsOnline(
 		r.AbsentEnd = ""
 		k := reconcileRowKey(*r)
 		present[k] = true
-		if r.Login != "" && !previousKeys[k] {
-			reconnected[r.Login] = true
+		if r.Login != "" {
+			online[r.Login] = true
 		}
 	}
-	return present, reconnected
+	return present, online
 }
 
 func collectRetainedOfflineRows(
 	previous, next *PPObservation, now time.Time, compatible bool,
-	present, reconnected map[string]bool,
+	present, online map[string]bool,
 ) []PPRow {
 	offline := []PPRow{}
 	if !compatible {
 		return offline
 	}
 	for _, r := range previous.Rows {
-		if present[reconcileRowKey(r)] || reconnected[r.Login] {
+		if present[reconcileRowKey(r)] || online[r.Login] {
 			continue
 		}
 		if r.State != "OFFLINE" {

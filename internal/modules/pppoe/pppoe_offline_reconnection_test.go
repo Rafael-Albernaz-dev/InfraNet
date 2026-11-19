@@ -102,7 +102,10 @@ func assertOfflineCapacityAndCompatibility(t *testing.T, at time.Time, b *PPObse
 	}
 }
 
-func TestPPPoESiblingSessionDoesNotHideAbsence(t *testing.T) {
+// Rule changed on 19/11 (user homologation): a login still ONLINE on the
+// concentrator never keeps an OFFLINE row for its ended sibling session; the end of
+// that session stays in the connection history.
+func TestPPPoESiblingOnlineSessionReplacesEndedOne(t *testing.T) {
 	at := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 	x := PPRow{ID: "x", RemoteID: "*1", SessionID: "1", Login: "same"}
 	y := PPRow{ID: "y", RemoteID: "*2", SessionID: "2", Login: "same"}
@@ -110,20 +113,19 @@ func TestPPPoESiblingSessionDoesNotHideAbsence(t *testing.T) {
 	ReconcilePP(nil, a)
 	b := makeOfflineTestObservation("b", at.Add(time.Minute), y)
 	ReconcilePP(a, b)
-	if b.Online != 1 || b.Offline != 1 ||
-		b.Rows[1].ID != "x" || b.Rows[1].State != "OFFLINE" || b.Rows[0].Duplicates != 1 {
-		t.Fatal("surviving sibling hides missing identity", b)
-	}
-	c := makeOfflineTestObservation("c", at.Add(2*time.Minute), y)
-	ReconcilePP(b, c)
-	if c.Offline != 1 {
-		t.Fatal("continuing sibling erased retained absence", c)
+	if b.Online != 1 || b.Offline != 0 || len(b.Rows) != 1 || b.Rows[0].ID != "y" {
+		t.Fatal("ended sibling kept OFFLINE next to the ONLINE login", b)
 	}
 	z := PPRow{ID: "z", RemoteID: "*3", SessionID: "3", Login: "same"}
 	d := makeOfflineTestObservation("d", at.Add(3*time.Minute), y, z)
-	ReconcilePP(c, d)
+	ReconcilePP(b, d)
 	if d.Online != 2 || d.Offline != 0 {
-		t.Fatal("new identity did not clear prior offline login", d)
+		t.Fatal("two live sessions of the same login must both stay ONLINE", d)
+	}
+	e := makeOfflineTestObservation("e", at.Add(4*time.Minute))
+	ReconcilePP(d, e)
+	if e.Online != 0 || e.Offline != 2 {
+		t.Fatal("login without any live session keeps its OFFLINE rows", e)
 	}
 }
 
