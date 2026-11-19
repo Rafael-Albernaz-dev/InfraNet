@@ -17,7 +17,7 @@ func ValidPPPQuery(q *equipment.PPPQuery) bool {
 		return false
 	}
 	switch q.Screen {
-	case "sessions", "servers", "secrets", "profiles", "l2tp":
+	case "sessions", "servers", "secrets", "profiles", "l2tp", "removed":
 	default:
 		return false
 	}
@@ -74,11 +74,19 @@ func (s *Service) handlePPPList(ctx context.Context, q Command, in PPInput, v *P
 	return OK
 }
 
+func pppScreenKind(screen string) string {
+	kinds := map[string]string{
+		"sessions": "session", "servers": "server", "secrets": "secret",
+		"profiles": "profile", "l2tp": "l2tp", "removed": "removed",
+	}
+	return kinds[screen]
+}
+
 func filterPPP(entries []equipment.PPPEntry, q *equipment.PPPQuery) []equipment.PPPEntry {
-	kinds := map[string]string{"sessions": "session", "servers": "server", "secrets": "secret", "profiles": "profile", "l2tp": "l2tp"}
+	kind := pppScreenKind(q.Screen)
 	out := []equipment.PPPEntry{}
 	for _, e := range entries {
-		if e.Kind != kinds[q.Screen] {
+		if e.Kind != kind {
 			continue
 		}
 		if matchesPPP(e, q) {
@@ -97,10 +105,20 @@ func (s *Service) handlePPPSummary(ctx context.Context, q Command, in PPInput, v
 	if code != OK {
 		return code
 	}
+	summary := summarizePPPEntries(entries)
+	now := s.inv.Now()
+	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	summary.DropsToday, code = s.inv.Store.(equipment.PPPCatalogStore).PPPDropsToday(ctx, q.Scope.Profile, in.DeviceID, PPTime(start))
+	v.Summary = &summary
+	return code
+}
+
+func summarizePPPEntries(entries []equipment.PPPEntry) equipment.PPPSummary {
 	summary := equipment.PPPSummary{}
 	plans := map[string]bool{}
 	for _, e := range entries {
-		if e.Kind == "session" {
+		switch e.Kind {
+		case "session":
 			if e.State == "OFFLINE" {
 				summary.Offline++
 			} else {
@@ -109,47 +127,47 @@ func (s *Service) handlePPPSummary(ctx context.Context, q Command, in PPInput, v
 					plans[e.Profile] = true
 				}
 			}
-		}
-		if e.Kind == "server" {
-			summary.Servers++
-			if len(e.APs) == 0 {
-				summary.UnlinkedServers++
+		case "secret":
+			summary.Wallet++
+			if e.State == "" {
+				summary.NeverSeen++
 			}
-			if e.Drop != nil && *e.Drop >= 50 && e.Peak != nil && *e.Peak >= 5 {
-				summary.FallingServers++
+			if e.Blocked {
+				summary.Blocked++
 			}
-			if PPPValues(e)["state"] == "Inválido" {
-				summary.InvalidServers++
-			}
+		case "server":
+			accumulateServerSummary(&summary, e)
 		}
 	}
 	summary.Plans = len(plans)
-	now := s.inv.Now()
-	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-	summary.DropsToday, code = s.inv.Store.(equipment.PPPCatalogStore).PPPDropsToday(ctx, q.Scope.Profile, in.DeviceID, PPTime(start))
-	v.Summary = &summary
-	return code
+	return summary
+}
+
+func accumulateServerSummary(summary *equipment.PPPSummary, e equipment.PPPEntry) {
+	summary.Servers++
+	if len(e.APs) == 0 {
+		summary.UnlinkedServers++
+	}
+	if e.Drop != nil && *e.Drop >= 50 && e.Peak != nil && *e.Peak >= 5 {
+		summary.FallingServers++
+	}
+	if PPPValues(e)["state"] == "Inválido" {
+		summary.InvalidServers++
+	}
 }
 
 func PPPOptions(entries []equipment.PPPEntry, screen string) map[string][]string {
-	kinds := map[string]string{"sessions": "session", "servers": "server", "secrets": "secret", "profiles": "profile", "l2tp": "l2tp"}
+	kind := pppScreenKind(screen)
 	sets := map[string]map[string]bool{}
+	hasKind := false
 	for _, e := range entries {
-		if e.Kind != kinds[screen] {
+		if e.Kind != kind {
 			continue
 		}
-		values := PPPValues(e)
-		for key, value := range values {
-			value = pppFilterValue(e, key, values)
-			if value == "" || !pppFilterColumn(screen, key) {
-				continue
-			}
-			if sets[key] == nil {
-				sets[key] = map[string]bool{}
-			}
-			sets[key][value] = true
-		}
+		hasKind = true
+		collectPPPEntryOptions(sets, screen, e)
 	}
+	addDefaultStateOptions(sets, screen, hasKind)
 	out := map[string][]string{}
 	for key, values := range sets {
 		for value := range values {
@@ -158,6 +176,35 @@ func PPPOptions(entries []equipment.PPPEntry, screen string) map[string][]string
 		sort.Strings(out[key])
 	}
 	return out
+}
+
+func collectPPPEntryOptions(sets map[string]map[string]bool, screen string, e equipment.PPPEntry) {
+	values := PPPValues(e)
+	for key := range values {
+		value := pppFilterValue(e, key, values)
+		if value == "" || !pppFilterColumn(screen, key) {
+			continue
+		}
+		if sets[key] == nil {
+			sets[key] = map[string]bool{}
+		}
+		sets[key][value] = true
+	}
+}
+
+func addDefaultStateOptions(sets map[string]map[string]bool, screen string, hasKind bool) {
+	if !hasKind || (screen != "sessions" && screen != "secrets") {
+		return
+	}
+	if sets["state"] == nil {
+		sets["state"] = map[string]bool{}
+	}
+	sets["state"]["ONLINE"] = true
+	sets["state"]["OFFLINE"] = true
+	sets["state"]["Bloqueado"] = true
+	if screen == "secrets" {
+		sets["state"]["Sem sessão vista"] = true
+	}
 }
 
 func pppNumericColumn(column string) bool {
@@ -179,7 +226,7 @@ func validPPPFilters(filters map[string]string) bool {
 func matchesPPP(e equipment.PPPEntry, q *equipment.PPPQuery) bool {
 	values := PPPValues(e)
 	for key, want := range q.Filters {
-		if want != "" && pppFilterValue(e, key, values) != want {
+		if want != "" && !matchesPPPFilter(e, key, want, values) {
 			return false
 		}
 	}
@@ -188,6 +235,13 @@ func matchesPPP(e equipment.PPPEntry, q *equipment.PPPQuery) bool {
 		all = append(all, value)
 	}
 	return strings.Contains(strings.ToLower(strings.Join(all, "\x00")), strings.ToLower(q.Search))
+}
+
+func matchesPPPFilter(e equipment.PPPEntry, key, want string, values map[string]string) bool {
+	if key == "state" && want == "Bloqueado" {
+		return e.Kind != "removed" && e.Blocked
+	}
+	return pppFilterValue(e, key, values) == want
 }
 func lessPPP(x, y equipment.PPPEntry, q *equipment.PPPQuery) bool {
 	a, b := PPPValues(x)[q.Sort], PPPValues(y)[q.Sort]
@@ -229,7 +283,7 @@ func pppFilterColumn(screen, key string) bool {
 		return key == "state" || key == "profile" || key == "vlan" || key == "service" || key == "duplicates"
 	case "servers":
 		return key == "state" || key == "aps"
-	case "secrets":
+	case "secrets", "removed":
 		return key == "profile" || key == "registration" || key == "state" || key == "last_disconnect_reason"
 	}
 	return false
@@ -243,29 +297,64 @@ func pppFilterValue(e equipment.PPPEntry, key string, values map[string]string) 
 		return "Com AP ligado"
 	}
 	if key == "state" && e.Kind == "secret" && e.State == "" {
-		return "Sem estado"
+		return "Sem sessão vista"
 	}
 	return values[key]
 }
 
 func PPPListCounts(entries []equipment.PPPEntry, screen string) map[string]int {
-	if screen != "sessions" {
-		return nil
+	if screen == "sessions" {
+		return pppSessionCounts(entries)
 	}
-	counts := map[string]int{"ONLINE": 0, "OFFLINE": 0}
+	if screen == "secrets" || screen == "removed" {
+		return pppSecretCounts(entries)
+	}
+	return nil
+}
+
+func pppSessionCounts(entries []equipment.PPPEntry) map[string]int {
+	counts := map[string]int{"ONLINE": 0, "OFFLINE": 0, "BLOCKED": 0}
 	known := false
 	for _, e := range entries {
-		if e.Kind == "session" {
-			known = true
-			state := "ONLINE"
-			if e.State == "OFFLINE" {
-				state = "OFFLINE"
-			}
-			counts[state]++
+		if e.Kind != "session" {
+			continue
+		}
+		known = true
+		if e.State == "OFFLINE" {
+			counts["OFFLINE"]++
+			continue
+		}
+		counts["ONLINE"]++
+		if e.Blocked {
+			counts["BLOCKED"]++
 		}
 	}
 	if !known {
 		return nil
+	}
+	return counts
+}
+
+func pppSecretCounts(entries []equipment.PPPEntry) map[string]int {
+	counts := map[string]int{"TOTAL": 0, "BLOCKED": 0, "BLOCKED_SECRETS": 0, "DISABLED": 0, "REMOVED": 0, "POOLS": 0}
+	for _, e := range entries {
+		switch e.Kind {
+		case "secret":
+			counts["TOTAL"]++
+			if e.Blocked {
+				counts["BLOCKED"]++
+			}
+			if BlockedSecret(e) {
+				counts["BLOCKED_SECRETS"]++
+			}
+			if e.Disabled != nil && *e.Disabled {
+				counts["DISABLED"]++
+			}
+		case "removed":
+			counts["REMOVED"]++
+		case "pool":
+			counts["POOLS"]++
+		}
 	}
 	return counts
 }

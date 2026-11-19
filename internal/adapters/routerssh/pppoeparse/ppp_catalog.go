@@ -16,17 +16,21 @@ var catalogFields = map[string][]string{
 	"vlan":    {"name", "vlan-id", "interface"},
 	"profile": {"name", "rate-limit", "local-address", "remote-address", "only-one"},
 	"server":  {"service-name", "interface", "disabled", "invalid", "max-mtu", "max-mru", "default-profile", "authentication"},
+	"pool":    {"name", "ranges"},
 }
 
 func buildPPPCatalog() string {
 	s := routeros.EscapeScript + `; :local n 0; :local bytes 0; :local limited false; :put "P\t1"; `
-	for _, kind := range []string{"secret", "profile", "server", "vlan"} {
+	for _, kind := range []string{"secret", "profile", "server", "vlan", "pool"} {
 		path := "/ppp " + kind
 		if kind == "vlan" {
 			path = "/interface vlan"
 		}
 		if kind == "server" {
 			path = "/interface pppoe-server server"
+		}
+		if kind == "pool" {
+			path = "/ip pool"
 		}
 		s += `:local ids [` + path + ` find]; :local count 0; :foreach i in=$ids do={:if ($count<4096) do={`
 		expr := `"` + kind + `\t".[$esc $i]`
@@ -111,6 +115,7 @@ func catalogEntry(f []string) equipment.PPPEntry {
 	}
 	e := equipment.PPPEntry{ID: f[1], Kind: f[0], Name: values["name"], Service: values["service"], Profile: values["profile"],
 		Client: pppoe.ClientName(values["comment"]), Caller: values["caller-id"], RemoteAddress: values["remote-address"],
+		Ranges:  values["ranges"],
 		LastOut: values["last-logged-out"], LastCaller: values["last-caller-id"], LastReason: values["last-disconnect-reason"],
 		Rate: values["rate-limit"], LocalAddress: values["local-address"], OnlyOne: values["only-one"],
 		Interface: values["interface"], MTU: values["max-mtu"], MRU: values["max-mru"], Authentication: values["authentication"]}

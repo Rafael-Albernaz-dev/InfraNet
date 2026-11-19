@@ -31,6 +31,7 @@ var (
 	companyNetworkEventsSchema     = companyMigration("021_network_events.sql")
 	companyNetworkCleanupSchema    = companyMigration("022_network_events_cleanup.sql")
 	companyNetworkReasonSchema     = companyMigration("023_network_event_reason.sql")
+	companyPPPSecretRemovalsSchema = companyMigration("024_ppp_secret_removals.sql")
 )
 
 // companyMigration reads one company migration from the single migrations embed.
@@ -52,7 +53,8 @@ func companySchemas() []string {
 		companyTablePreferencesSchema,
 		companyGroupsIdentitySchema,
 		companyPulseHistorySchema, companyPPPCatalogSchema, companyEnlaceSchema, companyConfigSchema,
-		companyNetworkEventsSchema, companyNetworkCleanupSchema, companyNetworkReasonSchema}
+		companyNetworkEventsSchema, companyNetworkCleanupSchema, companyNetworkReasonSchema,
+		companyPPPSecretRemovalsSchema}
 }
 func applyCompanyMigrations(db *sql.DB, current int, schemas []string) error {
 	for version := current + 1; version <= len(schemas); version++ {

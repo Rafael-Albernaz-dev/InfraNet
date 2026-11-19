@@ -12,8 +12,11 @@ export function pppFixtureOperations(result: (data: object) => unknown) {
       result({
         total: 0,
         summary: {
+          wallet: 0,
           online: 0,
           offline: 0,
+          never_seen: 0,
+          blocked: 0,
           drops_today: 0,
           plans: 0,
           servers: 0,

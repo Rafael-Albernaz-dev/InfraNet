@@ -32,12 +32,14 @@ type PPPEntry struct {
 	Rate           string            `json:"rate,omitempty"`
 	LocalAddress   string            `json:"local_address,omitempty"`
 	RemoteAddress  string            `json:"remote_address,omitempty"`
+	Ranges         string            `json:"ranges,omitempty"`
 	OnlyOne        string            `json:"only_one,omitempty"`
 	Caller         string            `json:"caller_id,omitempty"`
 	LastOut        string            `json:"last_logged_out,omitempty"`
 	LastCaller     string            `json:"last_caller_id,omitempty"`
 	LastReason     string            `json:"last_disconnect_reason,omitempty"`
 	State          string            `json:"state,omitempty"`
+	Blocked        bool              `json:"blocked,omitempty"`
 	Online         int               `json:"online"`
 	Registrations  int               `json:"registrations"`
 	Session        *PPRow            `json:"session,omitempty"`
@@ -59,8 +61,11 @@ type PPPQuery struct {
 }
 
 type PPPSummary struct {
+	Wallet          int `json:"wallet"`
 	Online          int `json:"online"`
 	Offline         int `json:"offline"`
+	NeverSeen       int `json:"never_seen"`
+	Blocked         int `json:"blocked"`
 	DropsToday      int `json:"drops_today"`
 	Plans           int `json:"plans"`
 	Servers         int `json:"servers"`
@@ -73,5 +78,6 @@ type PPPCatalogStore interface {
 	PPPRadioLinks(context.Context, string, string) ([]RadioLink, Code)
 	SavePPPCatalog(context.Context, string, Device, uint64, *PPReadResult) Code
 	ReadPPPCatalog(context.Context, string, string) ([]PPPEntry, map[string]string, bool, Code)
+	ReadPPPRemovals(context.Context, string, string) ([]PPPEntry, Code)
 	PPPDropsToday(context.Context, string, string, string) (int, Code)
 }

@@ -67,3 +67,43 @@ it('reabre projeção local após erro e não converte ausência de reinícios e
   await waitFor(() => expect(screen.queryByText('2')).toBeNull());
   expect(await screen.findAllByRole('alert')).toHaveLength(3);
 });
+
+it('exibe Cadastros, Offline sem 24 h, Sem sessão vista e Bloqueados entre os cadastros', async () => {
+  vi.mocked(pppCatalogAPI.summary).mockResolvedValue({
+    code: 'OK',
+    profile_id: 'p',
+    activation_id: 'a',
+    data: {
+      total: 0,
+      summary: {
+        wallet: 58,
+        online: 50,
+        offline: 6,
+        never_seen: 2,
+        blocked: 2,
+        drops_today: 5,
+        plans: 3,
+        servers: 4,
+        invalid_servers: 1,
+        falling_servers: 1,
+        unlinked_servers: 2,
+      },
+    },
+  });
+  vi.mocked(deviceMonitoringAPI.current).mockResolvedValue({
+    code: 'OK',
+    profile_id: 'p',
+    activation_id: 'a',
+    data: { total: 0 },
+  });
+  render(
+    <EquipmentSummaryStatistics profile="p" activation="a" device={device} />,
+  );
+  const clients = screen.getByText('Clientes').closest('.block') as HTMLElement;
+  expect(await within(clients).findByText('58')).toBeVisible();
+  expect(within(clients).getByText('Cadastros')).toBeVisible();
+  expect(within(clients).getByText('Offline')).toBeVisible();
+  expect(within(clients).queryByText('Offline (24 h)')).toBeNull();
+  expect(within(clients).getByText('Sem sessão vista')).toBeVisible();
+  expect(within(clients).getByText('entre os cadastros')).toBeVisible();
+});

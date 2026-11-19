@@ -36,13 +36,20 @@ func (s *Service) pppSnapshot(ctx context.Context, company string, in PPInput, v
 	names := equipment.DisplayNames(state.Devices)
 	devices := pppDevices(state.Devices, in.DeviceID)
 	filtered := []equipment.PPPEntry{}
+	catalogByDevice := map[string][]equipment.PPPEntry{}
 	for _, e := range entries {
 		if devices[e.DeviceID].ID != "" {
 			e.Concentrator = names[e.DeviceID]
 			filtered = append(filtered, e)
+			catalogByDevice[e.DeviceID] = append(catalogByDevice[e.DeviceID], e)
 		}
 	}
-	allSessions, liveSessions, sources, code := s.collectPPPSessions(ctx, company, devices, names, in)
+	removals, code := store.ReadPPPRemovals(ctx, company, in.DeviceID)
+	if code != OK {
+		return nil, code
+	}
+	removed := filterPPPRemovals(removals, devices, names)
+	allSessions, liveSessions, sources, code := s.collectPPPSessions(ctx, company, devices, names, catalogByDevice, in)
 	if code != OK {
 		return nil, code
 	}
@@ -55,11 +62,26 @@ func (s *Service) pppSnapshot(ctx context.Context, company string, in PPInput, v
 	}
 	v.Sources = sources
 	v.CatalogDates, v.CatalogLimited = dates, limited
-	return append(filtered, liveSessions...), OK
+	return append(append(filtered, liveSessions...), removed...), OK
+}
+
+func filterPPPRemovals(
+	removals []equipment.PPPEntry, devices map[string]Device, names map[string]string,
+) []equipment.PPPEntry {
+	out := make([]equipment.PPPEntry, 0, len(removals))
+	for _, r := range removals {
+		if devices[r.DeviceID].ID != "" {
+			r.Concentrator = names[r.DeviceID]
+			r.Kind = "removed"
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 func (s *Service) collectPPPSessions(
-	ctx context.Context, company string, devices map[string]Device, names map[string]string, in PPInput,
+	ctx context.Context, company string, devices map[string]Device,
+	names map[string]string, catalogByDevice map[string][]equipment.PPPEntry, in PPInput,
 ) ([]equipment.PPPEntry, []equipment.PPPEntry, []equipment.PPPSource, Code) {
 	now := time.Now()
 	if s.inv.Now != nil {
@@ -70,7 +92,7 @@ func (s *Service) collectPPPSessions(
 	allSessions, liveSessions := []equipment.PPPEntry{}, []equipment.PPPEntry{}
 	sources := make([]equipment.PPPSource, 0, len(ordered))
 	for _, d := range ordered {
-		rows, source, c := s.pppDeviceSessions(ctx, company, d, names[d.ID], now)
+		rows, source, c := s.pppDeviceSessions(ctx, company, d, names[d.ID], catalogByDevice[d.ID], now)
 		if c != OK {
 			return nil, nil, nil, c
 		}
@@ -110,7 +132,7 @@ func pppDevices(devices []Device, id string) map[string]Device {
 }
 
 func (s *Service) pppDeviceSessions(
-	ctx context.Context, company string, d Device, name string, now time.Time,
+	ctx context.Context, company string, d Device, name string, catalog []equipment.PPPEntry, now time.Time,
 ) ([]equipment.PPPEntry, equipment.PPPSource, Code) {
 	source := equipment.PPPSource{DeviceID: d.ID, Name: name}
 	store := s.inv.Store.(PPStore)
@@ -125,17 +147,20 @@ func (s *Service) pppDeviceSessions(
 	if code != OK {
 		return nil, source, code
 	}
+	MarkBlocked(o.Rows, catalog)
 	source.ReadAt = o.Provenance.Ended
 	source.Fresh = pppSourceFresh(o.Provenance.Ended, now)
 	entries := []equipment.PPPEntry{}
 	for _, row := range o.Rows {
-		e := equipment.PPPEntry{ID: row.ID, Kind: "session", Name: row.Login, DeviceID: d.ID, Concentrator: name,
-			At: o.Provenance.Ended, ObservationID: o.ID, State: row.State, Session: &row, Client: row.Client}
-		if row.Context != nil {
-			e.Profile = row.Context.Profile
-			e.Service = row.Context.Service
-			e.Interface = row.Context.Interface
-			e.VLAN = row.Context.VLAN
+		rowCopy := row
+		e := equipment.PPPEntry{ID: rowCopy.ID, Kind: "session", Name: rowCopy.Login, DeviceID: d.ID, Concentrator: name,
+			At: o.Provenance.Ended, ObservationID: o.ID, State: rowCopy.State, Blocked: rowCopy.Blocked,
+			Session: &rowCopy, Client: rowCopy.Client}
+		if rowCopy.Context != nil {
+			e.Profile = rowCopy.Context.Profile
+			e.Service = rowCopy.Context.Service
+			e.Interface = rowCopy.Context.Interface
+			e.VLAN = rowCopy.Context.VLAN
 		}
 		entries = append(entries, e)
 	}

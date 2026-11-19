@@ -3,7 +3,7 @@ package storage
 import "testing"
 
 // latestCompanySchema is the newest company migration the synthetic fixtures know.
-const latestCompanySchema = 23
+const latestCompanySchema = 24
 
 func dropRadioFixtureSchema(t *testing.T, j *journey) {
 	dropPulseFixtureSchema(t, j)
@@ -58,7 +58,7 @@ func dropPulseFixtureSchema(t *testing.T, j *journey) {
 		t.Fatal(err)
 	}
 	for _, table := range []string{"config_versions", "config_backup_status", "cpe_logins", "ppp_interface_aps",
-		"ppp_catalog", "device_presence",
+		"ppp_secret_removals", "ppp_catalog", "device_presence",
 		"device_pulse_events", "network_events",
 		"device_boot_checkpoint",
 		"device_identity_checkpoint",

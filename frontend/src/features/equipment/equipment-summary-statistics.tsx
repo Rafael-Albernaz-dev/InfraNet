@@ -64,26 +64,7 @@ export function EquipmentSummaryStatistics(
 ) {
   const s = usePPPSummary(p);
   const value = s.state?.value;
-  const clients = (
-    <KeyValues
-      rows={[
-        [
-          'Online',
-          <span className="st-on">
-            {value?.online ?? 'Não informado nesta leitura'}
-          </span>,
-        ],
-        [
-          'Offline (24 h)',
-          <span className="st-off">
-            {value?.offline ?? 'Não informado nesta leitura'}
-          </span>,
-        ],
-        ['Quedas hoje', value?.drops_today ?? 'Não informado nesta leitura'],
-        ['Planos em uso', value?.plans ?? 'Não informado nesta leitura'],
-      ]}
-    />
-  );
+  const clients = clientValues(value);
   const servers = serverValues(value);
   return (
     <>
@@ -119,6 +100,34 @@ export function EquipmentSummaryStatistics(
       />
       <EquipmentSummaryRestarts {...p} />
     </>
+  );
+}
+
+function clientValues(value: PPPSummary | undefined) {
+  const missing = 'Não informado nesta leitura';
+  const blocked =
+    value?.blocked === undefined ? (
+      missing
+    ) : (
+      <>
+        {value.blocked} <small className="muted">entre os cadastros</small>
+      </>
+    );
+  return (
+    <KeyValues
+      rows={[
+        ['Cadastros', value?.wallet ?? missing],
+        ['Online', <span className="st-on">{value?.online ?? missing}</span>],
+        [
+          'Offline',
+          <span className="st-off">{value?.offline ?? missing}</span>,
+        ],
+        ['Sem sessão vista', value?.never_seen ?? missing],
+        ['Bloqueados', blocked],
+        ['Quedas hoje', value?.drops_today ?? missing],
+        ['Planos em uso', value?.plans ?? missing],
+      ]}
+    />
   );
 }
 

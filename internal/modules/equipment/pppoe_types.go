@@ -70,6 +70,7 @@ type PPRow struct {
 	LinkedDeviceName string     `json:"linked_device_name,omitempty"`
 	Context          *PPContext `json:"context,omitempty"`
 	State            string     `json:"state,omitempty"`
+	Blocked          bool       `json:"blocked,omitempty"`
 	AbsentStart      string     `json:"absent_start,omitempty"`
 	AbsentEnd        string     `json:"absent_end,omitempty"`
 	ID               string     `json:"row_id"`
@@ -84,18 +85,19 @@ type PPRow struct {
 }
 
 type PPObservation struct {
-	ContextReadAt  string       `json:"context_read_at,omitempty"`
-	ContextOmitted bool         `json:"context_omitted,omitempty"`
-	Online         int          `json:"online"`
-	Offline        int          `json:"offline"`
-	ID             string       `json:"observation_id"`
-	DeviceID       string       `json:"device_id"`
-	Scope          string       `json:"scope"`
-	Provenance     PPProvenance `json:"provenance"`
-	Quality        PPQuality    `json:"quality"`
-	Count          int          `json:"count"`
-	Bytes          int          `json:"bytes"`
-	Rows           []PPRow      `json:"-"`
+	ContextReadAt  string          `json:"context_read_at,omitempty"`
+	ContextOmitted bool            `json:"context_omitted,omitempty"`
+	Online         int             `json:"online"`
+	Offline        int             `json:"offline"`
+	ID             string          `json:"observation_id"`
+	DeviceID       string          `json:"device_id"`
+	Scope          string          `json:"scope"`
+	Provenance     PPProvenance    `json:"provenance"`
+	Quality        PPQuality       `json:"quality"`
+	Count          int             `json:"count"`
+	Bytes          int             `json:"bytes"`
+	Rows           []PPRow         `json:"-"`
+	Wallet         map[string]bool `json:"-"`
 }
 
 type PPAttempt struct {

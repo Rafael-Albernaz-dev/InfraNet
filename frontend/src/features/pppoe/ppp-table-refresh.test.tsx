@@ -295,5 +295,5 @@ it('shows stale concentrator notice with Ao vivo when another is fresh, and hide
   ).toBeVisible();
   expect(screen.getByText(/última leitura \d{2}:\d{2}/)).toBeVisible();
   expect(screen.queryByText('Ao vivo')).toBeNull();
-  expect(screen.queryByText(/ONLINE/)).toBeNull();
+  expect(screen.queryByText(/\d+ ONLINE/)).toBeNull();
 });

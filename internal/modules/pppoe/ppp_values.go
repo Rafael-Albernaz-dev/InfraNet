@@ -31,6 +31,10 @@ func PPPValues(e equipment.PPPEntry) map[string]string {
 	if e.Kind == "secret" {
 		values["registration"] = registrationState(e.Disabled)
 	}
+	if e.Kind == "removed" {
+		values["registration"] = "Removido do roteador"
+		values["state"] = ""
+	}
 	return values
 }
 func sessionPPPValues(values map[string]string, r PPRow) {
@@ -68,7 +72,7 @@ func registrationState(disabled *bool) string {
 		return "Não informado nesta leitura"
 	}
 	if *disabled {
-		return "Desativado"
+		return "Desativado · autentica pelo RADIUS"
 	}
-	return "Ativo"
+	return "Ativo · local"
 }

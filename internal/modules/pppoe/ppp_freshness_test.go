@@ -21,6 +21,9 @@ func (s *freshnessStore) ReadEquipment(context.Context, string) (equipment.State
 func (s *freshnessStore) ReadPPPCatalog(context.Context, string, string) ([]equipment.PPPEntry, map[string]string, bool, Code) {
 	return nil, map[string]string{}, false, OK
 }
+func (s *freshnessStore) ReadPPPRemovals(context.Context, string, string) ([]equipment.PPPEntry, Code) {
+	return nil, OK
+}
 func (s *freshnessStore) SavePPPCatalog(context.Context, string, Device, uint64, *PPReadResult) Code {
 	return OK
 }

@@ -30,8 +30,10 @@ export function PPPExportActions(p: {
       <div className="bar">
         {p.counts && (
           <b>
-            <span className="st-on">{p.counts.ONLINE} ONLINE</span> ·{' '}
-            <span className="st-off">{p.counts.OFFLINE} OFFLINE</span>
+            <span className="st-on">{p.counts.ONLINE} ONLINE</span>
+            {(p.counts.BLOCKED || 0) > 0 &&
+              ` (${p.counts.BLOCKED} bloqueados)`}{' '}
+            · <span className="st-off">{p.counts.OFFLINE} OFFLINE</span>
           </b>
         )}
         {showLive && (

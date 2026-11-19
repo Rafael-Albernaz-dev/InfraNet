@@ -13,7 +13,8 @@ import { DataTable } from '../../shared/ui/DataTable';
 import { StateNotice } from '../../shared/ui/StateNotice';
 import type { PPPEntry } from '../../platform/wails/ppp-catalog';
 import type { PPPSource } from '../../platform/wails/pppoe-types';
-import { PPP_SCREENS, pppValue } from './ppp-columns';
+import { PPP_SCREENS, PPP_SESSIONS_FOOTER, pppValue } from './ppp-columns';
+import { PPPSecretsHeader, PPPStateCell } from './ppp-wallet-ui';
 import { usePPPTable, type PPPTableInput } from './use-ppp-table';
 type CatalogPanelInput = PPPTableInput & {
   devices?: Device[];
@@ -23,7 +24,15 @@ type CatalogPanelInput = PPPTableInput & {
   openEquipment?: (id: string) => void;
 };
 function canOpenPPPEntry(entry: PPPEntry) {
+  if (entry.kind === 'removed' || entry.state === 'REMOVED') return false;
   return Boolean(entry.session && entry.observation_id);
+}
+function isInactivePPPEntry(entry: PPPEntry) {
+  return (
+    entry.kind === 'removed' ||
+    entry.state === 'REMOVED' ||
+    (entry.kind === 'secret' && entry.disabled === true)
+  );
 }
 function resolveCatalogTable(
   loaded: ReturnType<typeof usePPPTable>,
@@ -53,7 +62,13 @@ function pppBlockTitle(p: CatalogPanelInput) {
 }
 
 export function PPPCatalogPanel(p: CatalogPanelInput) {
-  const table = resolveCatalogTable(usePPPTable(p), p.linkageOnly);
+  const [showRemoved, setShowRemoved] = useState(false);
+  const viewingRemoved = p.screen === 'secrets' && showRemoved;
+  const activeScreen = viewingRemoved ? 'removed' : p.screen;
+  const table = resolveCatalogTable(
+    usePPPTable({ ...p, screen: activeScreen }),
+    p.linkageOnly,
+  );
   const navigation = useContext(SessionRoute);
   const data = table.result?.data || table.previous?.data;
   const entries = data?.entries || [];
@@ -65,6 +80,10 @@ export function PPPCatalogPanel(p: CatalogPanelInput) {
   });
   const dates = pppReadingDates(p.screen, entries, data?.catalog_dates);
   const freshness = pppSessionFreshness(p.screen, data?.sources, data?.counts);
+  const toggleRemoved = () => {
+    table.setPage(1);
+    setShowRemoved((v) => !v);
+  };
   const content = (
     <>
       {' '}
@@ -74,6 +93,8 @@ export function PPPCatalogPanel(p: CatalogPanelInput) {
         table={table}
         entries={sampled.entries}
         freshness={freshness}
+        showRemoved={viewingRemoved}
+        onToggleRemoved={toggleRemoved}
         open={(e) => {
           if (!canOpenPPPEntry(e)) return;
           navigation?.open({
@@ -113,12 +134,14 @@ function PPPTableRow({
 }) {
   const rowKey = entry.device_id + entry.id;
   const clickable = canOpenPPPEntry(entry);
+  const inactive = isInactivePPPEntry(entry);
   const opening = clickable && openingId === rowKey;
   let rowClass: string | undefined;
   if (clickable) rowClass = opening ? 'click opening' : 'click';
   return (
     <tr
       data-row-id={rowKey}
+      data-inativa={inactive ? '' : undefined}
       className={rowClass}
       onClick={
         clickable
@@ -153,11 +176,15 @@ function PPPTablePreamble({
   p,
   data,
   freshness,
+  showRemoved,
+  onToggleRemoved,
   onPolicy,
 }: {
   p: CatalogPanelInput;
   data?: NonNullable<ReturnType<typeof usePPPTable>['result']>['data'];
   freshness: PPPSessionFreshness;
+  showRemoved: boolean;
+  onToggleRemoved: () => void;
   onPolicy: (threshold: number, minimum: number) => void;
 }) {
   return (
@@ -175,11 +202,12 @@ function PPPTablePreamble({
         <PPPServerPolicy onChange={onPolicy} />
       )}
       {p.screen === 'secrets' && (
-        <p className="muted">
-          Cópia do cadastro mantida pelo SGP no roteador; quem autentica é o
-          RADIUS. A senha nunca é lida. O nome do cliente vem do comentário e
-          fica só neste computador.
-        </p>
+        <PPPSecretsHeader
+          counts={data?.counts}
+          totalFallback={data?.total || 0}
+          showRemoved={showRemoved}
+          onToggleRemoved={onToggleRemoved}
+        />
       )}
       {p.screen === 'l2tp' && <p className="muted">A senha nunca é lida.</p>}
       {data?.catalog_limited && <p role="status">Lista limitada</p>}
@@ -192,12 +220,16 @@ function PPPTable({
   table,
   entries,
   freshness,
+  showRemoved,
+  onToggleRemoved,
   open,
 }: {
   p: CatalogPanelInput;
   table: ReturnType<typeof usePPPTable>;
   entries: PPPEntry[];
   freshness: PPPSessionFreshness;
+  showRemoved: boolean;
+  onToggleRemoved: () => void;
   open: (e: PPPEntry) => void;
 }) {
   const [policy, setPolicy] = useState({ threshold: 50, minimum: 5 });
@@ -220,6 +252,8 @@ function PPPTable({
         p={p}
         data={data}
         freshness={freshness}
+        showRemoved={showRemoved}
+        onToggleRemoved={onToggleRemoved}
         onPolicy={(threshold, minimum) => setPolicy({ threshold, minimum })}
       />
       <DataTable
@@ -260,6 +294,9 @@ function PPPTable({
           ))}
         </tbody>
       </DataTable>
+      {p.screen === 'sessions' && (
+        <p className="muted">{PPP_SESSIONS_FOOTER}</p>
+      )}
     </>
   );
 }
@@ -289,6 +326,17 @@ function pppFilters(screen: PPPTableInput['screen'], linkageOnly = false) {
   if (screen === 'secrets')
     return ['profile', 'registration', 'state', 'last_disconnect_reason'];
   return [];
+}
+function isAlertDrop(
+  entry: PPPEntry,
+  policy: { threshold: number; minimum: number },
+) {
+  return (
+    entry.drop !== undefined &&
+    entry.peak !== undefined &&
+    entry.drop >= policy.threshold &&
+    entry.peak >= policy.minimum
+  );
 }
 function PPPTableCell({
   context,
@@ -333,16 +381,14 @@ function PPPTableCell({
     );
   if (column === 'aps' && entry.kind === 'server' && entry.invalid !== true)
     return <PPPServerAPs entry={entry} context={context} changed={changed} />;
-  if (
-    column === 'drop' &&
-    entry.drop !== undefined &&
-    entry.peak !== undefined &&
-    entry.drop >= policy.threshold &&
-    entry.peak >= policy.minimum
-  )
+  if (column === 'drop' && isAlertDrop(entry, policy))
     return <span className="st-off">{value}</span>;
-  if (column === 'state')
-    return <span className={pppStateClass(value)}>{value}</span>;
+  if (column === 'state') {
+    if (entry.kind === 'server') {
+      return <span className={pppStateClass(value)}>{value}</span>;
+    }
+    return <PPPStateCell entry={entry} value={value} />;
+  }
   return value;
 }
 

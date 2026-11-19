@@ -3,6 +3,12 @@ import { appliedSpeed, sessionPlan } from './pppoe-plan';
 import { formatInstantRate } from './live-rate-cache';
 import { formatDate } from '../equipment/network-format';
 import { formatPPUptime } from '../equipment/pppoe-format';
+export const PPP_SESSIONS_FOOTER =
+  'OFFLINE fica com os últimos dados enquanto o login tiver cadastro no ' +
+  'concentrador, mesmo desativado. Sem cadastro no roteador (só RADIUS), ' +
+  'fica 24 h. Sai antes se o login aparecer ONLINE em outro concentrador ' +
+  'cadastrado.';
+
 export const PPP_SCREENS: [PPPScreen, string][] = [
   ['sessions', 'Sessões'],
   ['servers', 'Servidores PPPoE'],
@@ -16,8 +22,10 @@ const column = (id: string, label: string, optional = false): Column => ({
   label,
   optional,
 });
+type BasePPPScreen = Exclude<PPPScreen, 'removed'>;
 export function pppColumns(screen: PPPScreen, all: boolean): Column[] {
-  const cols: Record<PPPScreen, Column[]> = {
+  const key: BasePPPScreen = screen === 'removed' ? 'secrets' : screen;
+  const cols: Record<BasePPPScreen, Column[]> = {
     sessions: [
       column('name', 'Usuário'),
       column('client', 'Cliente'),
@@ -54,7 +62,7 @@ export function pppColumns(screen: PPPScreen, all: boolean): Column[] {
     ],
     secrets: [
       column('name', 'Login'),
-      column('client', 'Cliente', true),
+      column('client', 'Cliente'),
       column('profile', 'Plano'),
       column('registration', 'Cadastro'),
       column('state', 'Sessão'),
@@ -82,20 +90,20 @@ export function pppColumns(screen: PPPScreen, all: boolean): Column[] {
       column('last_logged_out', 'Último logout'),
     ],
   };
-  if (!all) return cols[screen];
-  const before: Record<PPPScreen, string> = {
+  if (!all) return cols[key];
+  const before: Record<BasePPPScreen, string> = {
     sessions: 'vlan',
     servers: 'state',
     secrets: 'last_caller_id',
     profiles: 'local_address',
     l2tp: '',
   };
-  const at = cols[screen].findIndex((c) => c.id === before[screen]);
-  const index = at < 0 ? cols[screen].length : at;
+  const at = cols[key].findIndex((c) => c.id === before[key]);
+  const index = at < 0 ? cols[key].length : at;
   return [
-    ...cols[screen].slice(0, index),
+    ...cols[key].slice(0, index),
     column('concentrator', 'Concentrador'),
-    ...cols[screen].slice(index),
+    ...cols[key].slice(index),
   ];
 }
 export function pppValue(e: PPPEntry, key: string): string | number {
@@ -104,7 +112,7 @@ export function pppValue(e: PPPEntry, key: string): string | number {
   if (key === 'aps') return e.aps?.join(', ') || '—';
   if (key === 'drop')
     return e.drop === undefined ? '—' : e.drop.toFixed(0) + '%';
-  if (key === 'registration') return registration(e.disabled);
+  if (key === 'registration') return registration(e);
   if (e.session) {
     const value = sessionValue(e, key);
     if (value !== undefined) return value;
@@ -116,9 +124,14 @@ export function pppValue(e: PPPEntry, key: string): string | number {
   return 'Não informado nesta leitura';
 }
 
-function registration(disabled: boolean | undefined) {
-  if (disabled === undefined) return 'Não informado nesta leitura';
-  return disabled ? 'Desativado' : 'Ativo';
+function registration(e: PPPEntry) {
+  if (e.kind === 'removed' || e.state === 'REMOVED') {
+    return e.at
+      ? `Removido do roteador · notado em ${formatDate(e.at)}`
+      : 'Removido do roteador';
+  }
+  if (e.disabled === undefined) return 'Não informado nesta leitura';
+  return e.disabled ? 'Desativado · autentica pelo RADIUS' : 'Ativo · local';
 }
 function sessionValue(e: PPPEntry, key: string): string | number | undefined {
   const r = e.session;
@@ -143,11 +156,13 @@ function sessionValue(e: PPPEntry, key: string): string | number | undefined {
 }
 
 function entryState(e: PPPEntry) {
+  if (e.kind === 'removed' || e.state === 'REMOVED') return '—';
   if (e.kind === 'server') {
     if (e.invalid || e.disabled) return 'Inválido';
     if (e.invalid === undefined || e.disabled === undefined)
       return 'Não informado nesta leitura';
     return 'Válido';
   }
+  if (e.kind === 'secret' && !e.state) return 'Sem sessão vista';
   return e.state || '—';
 }

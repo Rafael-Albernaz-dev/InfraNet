@@ -29,6 +29,14 @@ func (a Adapter) readPPPCatalog(
 	if code = check(); code != equipment.OK {
 		return nil, code
 	}
+	pools := 0
+	for _, row := range rows {
+		if row.Kind == "pool" {
+			pools++
+		}
+	}
+	poolsAvailable := true
 	return ppMeasureRead(&equipment.PPReadResult{Scope: equipment.PPPCatalogScope, Started: equipment.PPTime(start),
-		Ended: equipment.PPTime(time.Now()), Rows: rows, CatalogLimited: limited})
+		Ended: equipment.PPTime(time.Now()), Rows: rows, CatalogLimited: limited,
+		PoolTotal: pools, PoolsAvailable: &poolsAvailable})
 }

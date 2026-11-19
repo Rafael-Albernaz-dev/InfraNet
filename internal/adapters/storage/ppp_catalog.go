@@ -23,18 +23,53 @@ func (s *Store) SavePPPCatalog(ctx context.Context, company string, device equip
 	if err != nil || len(body) > equipment.PPPCatalogBytes {
 		return equipment.Limit
 	}
+	save := pppCatalogSave{
+		company: company, device: device, credential: credential,
+		result: result, entries: entries, body: body,
+	}
 	return s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
-		if code := s.verifyMonitoringSaveTarget(ctx, tx, company, device, credential); code != equipment.OK {
-			return code
+		return s.savePPPCatalogTx(ctx, tx, save)
+	})
+}
+
+type pppCatalogSave struct {
+	company    string
+	device     equipment.Device
+	credential uint64
+	result     *equipment.PPReadResult
+	entries    []equipment.PPPEntry
+	body       []byte
+}
+
+func (s *Store) savePPPCatalogTx(ctx context.Context, tx *sql.Tx, save pppCatalogSave) equipment.Code {
+	if code := s.verifyMonitoringSaveTarget(ctx, tx, save.company, save.device, save.credential); code != equipment.OK {
+		return code
+	}
+	prevSecrets, hasPrev, err := loadPreviousCatalogSecrets(ctx, tx, save.device.ID)
+	if err != nil {
+		return equipment.Unavailable
+	}
+	currSecrets := secretEntriesByLogin(save.entries)
+	if hasPrev && len(currSecrets) == 0 && len(prevSecrets) > 0 {
+		return equipment.OK
+	}
+	// ignored: Only the SQL error is needed; the catalog atomically replaces the previous reading.
+	_, err = tx.ExecContext(ctx, `INSERT INTO ppp_catalog VALUES(?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET
+   at=excluded.at,limited=excluded.limited,body=excluded.body`,
+		save.device.ID, save.result.Ended, save.result.CatalogLimited, string(save.body))
+	if err != nil {
+		return equipment.Unavailable
+	}
+	if hasPrev {
+		diff := secretCatalogDiff{
+			deviceID: save.device.ID, endedAt: save.result.Ended, limited: save.result.CatalogLimited,
+			prev: prevSecrets, curr: currSecrets,
 		}
-		// ignored: Only the SQL error is needed; the catalog atomically replaces the previous reading.
-		_, err := tx.ExecContext(ctx, `INSERT INTO ppp_catalog VALUES(?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET
-   at=excluded.at,limited=excluded.limited,body=excluded.body`, device.ID, result.Ended, result.CatalogLimited, string(body))
-		if err != nil {
+		if err = reconcileSecretRemovals(ctx, tx, diff); err != nil {
 			return equipment.Unavailable
 		}
-		return equipment.OK
-	})
+	}
+	return equipment.OK
 }
 
 func (s *Store) ReadPPPCatalog(

@@ -211,7 +211,17 @@ func (c *InspectClient) executeInspectCatalogRead(
 			},
 		})
 		if r.Code == foundation.OK && r.Data != nil && r.Data.PPPoE != nil {
-			report.Counts[screen] = r.Data.PPPoE.Total
+			pp := r.Data.PPPoE
+			report.Counts[screen] = pp.Total
+			if screen == "secrets" {
+				report.Counts["wallet"] = pp.Total
+				report.Counts["blocked_secrets"] = pp.Counts["BLOCKED_SECRETS"]
+				report.Counts["removed"] = pp.Counts["REMOVED"]
+				// ignored: Only key presence is checked to preserve live read pool total.
+				if _, hasPools := report.Counts["pools"]; !hasPools {
+					report.Counts["pools"] = pp.Counts["POOLS"]
+				}
+			}
 		}
 	}
 	report.Stages = append(report.Stages, InspectStage{

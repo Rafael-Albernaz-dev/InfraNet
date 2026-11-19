@@ -133,10 +133,16 @@ func (s *Service) dispatchStorePPOp(
 	case "pppoe.sessions-list":
 		var c Code
 		*v, c = store.PPPage(ctx, q.Scope.Profile, in)
+		if c == OK {
+			s.markDeviceRowsBlocked(ctx, q.Scope.Profile, in.DeviceID, v.Rows)
+		}
 		return c
 	case "pppoe.session-get":
 		var c Code
 		*v, c = store.PPSession(ctx, q.Scope.Profile, in)
+		if c == OK {
+			s.markDeviceRowsBlocked(ctx, q.Scope.Profile, in.DeviceID, v.Rows)
+		}
 		return c
 	default:
 		return s.dispatchReferenceOrExportOp(ctx, store, q, in, v)
@@ -202,11 +208,29 @@ func (s *Service) handleCurrent(
 		}
 		in.ObservationID = v.Current.ID
 		page, code := store.PPPage(ctx, q.Scope.Profile, in)
+		if code == OK {
+			s.markDeviceRowsBlocked(ctx, q.Scope.Profile, in.DeviceID, page.Rows)
+		}
 		page.Attempt = v.Attempt
 		*v = page
 		return code
 	}
 	return c
+}
+
+func (s *Service) markDeviceRowsBlocked(ctx context.Context, company, deviceID string, rows []PPRow) {
+	if len(rows) == 0 || deviceID == "" {
+		return
+	}
+	catStore, ok := s.inv.Store.(equipment.PPPCatalogStore)
+	if !ok {
+		return
+	}
+	// ignored: Catalog dates and limited flag are not needed to mark blocked rows.
+	entries, _, _, code := catStore.ReadPPPCatalog(ctx, company, deviceID)
+	if code == OK && len(entries) > 0 {
+		MarkBlocked(rows, entries)
+	}
 }
 
 func (s *Service) handleContextCounts(ctx context.Context, q Command, in PPInput, v *PPView) Code {

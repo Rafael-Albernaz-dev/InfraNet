@@ -74,6 +74,7 @@ export type PPRow = {
   linked_device_name?: string;
   context?: PPContext;
   state?: string;
+  blocked?: boolean;
   absent_start?: string;
   absent_end?: string;
   row_id: string;

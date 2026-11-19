@@ -6,7 +6,7 @@ import {
 import type { equipment } from '../../../wailsjs/go/models';
 import type { PPResult, PPRow } from './pppoe-types';
 export type PPPScreen =
-  'sessions' | 'servers' | 'secrets' | 'profiles' | 'l2tp';
+  'sessions' | 'servers' | 'secrets' | 'profiles' | 'l2tp' | 'removed';
 export type PPPQuery = {
   screen: PPPScreen;
   search: string;
@@ -40,19 +40,24 @@ export type PPPEntry = {
   rate?: string;
   local_address?: string;
   remote_address?: string;
+  ranges?: string;
   only_one?: string;
   caller_id?: string;
   last_logged_out?: string;
   last_caller_id?: string;
   last_disconnect_reason?: string;
   state?: string;
+  blocked?: boolean;
   online: number;
   registrations: number;
   session?: PPRow;
 };
 export type PPPSummary = {
+  wallet?: number;
   online: number;
   offline: number;
+  never_seen?: number;
+  blocked?: number;
   drops_today: number;
   plans: number;
   servers: number;

@@ -52,14 +52,20 @@ func enrichPPPEntry(e *equipment.PPPEntry, idx pppIndex) {
 	key := entryKey(e.DeviceID, e.Name)
 	switch e.Kind {
 	case "secret":
+		if e.Service == "l2tp" {
+			e.Kind = "l2tp"
+			e.Blocked = false
+			return
+		}
 		if s, ok := idx.sessions[key]; ok {
 			e.State = s.State
 			e.Session = s.Session
 			e.ObservationID = s.ObservationID
+			e.Blocked = s.Blocked
+			return
 		}
-		if e.Service == "l2tp" {
-			e.Kind = "l2tp"
-		}
+		e.State = ""
+		e.Blocked = BlockedSecret(*e)
 	case "profile":
 		e.Registrations = idx.registrations[key]
 		e.Online = idx.online[key]

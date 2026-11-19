@@ -94,7 +94,11 @@ func collectRetainedOfflineRows(
 			r.AbsentEnd = next.Provenance.Ended
 		}
 		at, e := time.Parse(time.RFC3339Nano, r.AbsentEnd)
-		if e != nil || now.Before(at) || now.Sub(at) >= 24*time.Hour {
+		if e != nil || now.Before(at) {
+			continue
+		}
+		inWallet := r.Login != "" && next.Wallet[r.Login]
+		if !inWallet && now.Sub(at) >= 24*time.Hour {
 			continue
 		}
 		offline = append(offline, r)

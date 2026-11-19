@@ -11,12 +11,8 @@ import (
 )
 
 func (s *Store) FinishPPCollection(
-	ctx context.Context,
-	company string,
-	target equipment.PPTarget,
-	job string,
-	a equipment.PPAttempt,
-	o *equipment.PPObservation,
+	ctx context.Context, company string, target equipment.PPTarget,
+	job string, a equipment.PPAttempt, o *equipment.PPObservation,
 ) equipment.Code {
 	return s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
 		s.observe("pp-phase-read-start")
@@ -74,11 +70,12 @@ func (s *Store) verifyCollectionTarget(
 	return t, equipment.OK
 }
 
-func (s *Store) persistPPCollection(
-	ctx context.Context, tx *sql.Tx, o *equipment.PPObservation,
-) equipment.Code {
+func (s *Store) persistPPCollection(ctx context.Context, tx *sql.Tx, o *equipment.PPObservation) equipment.Code {
 	previous, previousID, code := loadPreviousPPObservation(ctx, tx, o.DeviceID)
 	if code != equipment.OK {
+		return code
+	}
+	if o.Wallet, code = readPPPWallet(ctx, tx, o.DeviceID); code != equipment.OK {
 		return code
 	}
 	if code = equipment.ReconcilePP(previous, o); code != equipment.OK {

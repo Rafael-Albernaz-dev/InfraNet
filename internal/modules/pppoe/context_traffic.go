@@ -95,7 +95,7 @@ func PPReadBudget(scope string) time.Duration {
 func PPReadWithinBudget(v *PPReadResult) bool {
 	limit := PPMaxRows
 	if v != nil && v.Scope == "ppp-catalog" {
-		limit = 4 * equipment.PPPMaxSecrets
+		limit = 5 * equipment.PPPMaxSecrets
 	}
 	if v == nil || len(v.Rows) > limit {
 		return false

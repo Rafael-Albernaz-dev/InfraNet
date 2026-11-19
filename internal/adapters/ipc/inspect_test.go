@@ -28,6 +28,7 @@ type inspectTestRemote struct {
 	identities map[string]string
 	radioFail  bool
 	configText string
+	readPP     func(context.Context, equipment.PPReadRequest) (*equipment.PPReadResult, equipment.Code)
 }
 
 func (r *inspectTestRemote) Inspect(ctx context.Context, d equipment.Device) (string, equipment.Code) {
@@ -52,9 +53,10 @@ func (r *inspectTestRemote) CollectPPPoE(
 	return r.adapter.CollectPPPoE(ctx, d, user, secret, check)
 }
 
-func (r *inspectTestRemote) ReadPP(
-	ctx context.Context, req equipment.PPReadRequest,
-) (*equipment.PPReadResult, equipment.Code) {
+func (r *inspectTestRemote) ReadPP(ctx context.Context, req equipment.PPReadRequest) (*equipment.PPReadResult, equipment.Code) {
+	if r.readPP != nil {
+		return r.readPP(ctx, req)
+	}
 	return r.adapter.ReadPP(ctx, req)
 }
 

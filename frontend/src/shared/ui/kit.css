@@ -291,6 +291,10 @@ th {
 tr.click {
   cursor: pointer;
 }
+tr[data-inativa] td {
+  font-style: italic;
+  opacity: 0.55;
+}
 tr.click:hover td,
 tr.click:focus td,
 tr.click.opening td {
