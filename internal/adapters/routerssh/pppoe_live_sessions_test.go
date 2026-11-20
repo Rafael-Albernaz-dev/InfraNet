@@ -82,7 +82,9 @@ func startManySessionsPeer(
 			t.Error("live meter used a per-page filter")
 		}
 		switch {
-		case strings.HasPrefix(command, `:put ("L\t1\t"`):
+		case strings.Contains(command, "/log find"):
+			return "C\t=2026-11-19\t=12:00:00\t=-10800\nZ\t0\t*0\tfalse\n", true
+		case strings.Contains(command, `:put ("L\t1\t"`):
 			return fmt.Sprintf("L\t1\t1d0h0m0s\t5\t%d\tCCR\r\n", total), true
 		case command == pppoeparse.PPPoECommand:
 			return buildManySessionsPPPoETranscript(total), true

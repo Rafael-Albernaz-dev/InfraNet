@@ -22,24 +22,30 @@ func ListenAccess(dir string, uid uint32, svc *access.Service, identity foundati
 	s.closeState = closeState
 	return s, nil
 }
+func (s *Server) dispatchCapability(ctx context.Context, uid uint32, q Request, peer, owner string) (Response, bool) {
+	switch {
+	case isEvents(q.Op):
+		return s.finishInspectAudit(uid, peer, q, s.dispatchEvents(ctx, uid, q, owner)), true
+	case isInspect(q.Op):
+		return s.finishInspectAudit(uid, peer, q, s.dispatchInspect(ctx, uid, q, peer)), true
+	case isConfig(q.Op):
+		return s.finishInspectAudit(uid, peer, q, s.dispatchConfig(ctx, uid, q, owner)), true
+	case isRadio(q.Op):
+		return s.finishInspectAudit(uid, peer, q, s.dispatchRadio(ctx, uid, q, owner)), true
+	case isPPPoE(q.Op):
+		return s.finishInspectAudit(uid, peer, q, s.dispatchPPPoE(ctx, uid, q, owner)), true
+	case isEquipment(q.Op):
+		return s.finishInspectAudit(uid, peer, q, s.dispatchEquipment(ctx, uid, q, owner)), true
+	default:
+		return Response{}, false
+	}
+}
 func (s *Server) dispatchAccess(ctx context.Context, uid uint32, q Request, owner string) Response {
 	r := Response{Version: 1, RequestID: q.RequestID, Code: foundation.Invalid}
 	peer := owner
 	owner = s.resolveInspectOwner(q, owner)
-	if isInspect(q.Op) {
-		return s.finishInspectAudit(uid, peer, q, s.dispatchInspect(ctx, uid, q, peer))
-	}
-	if isConfig(q.Op) {
-		return s.finishInspectAudit(uid, peer, q, s.dispatchConfig(ctx, uid, q, owner))
-	}
-	if isRadio(q.Op) {
-		return s.finishInspectAudit(uid, peer, q, s.dispatchRadio(ctx, uid, q, owner))
-	}
-	if isPPPoE(q.Op) {
-		return s.finishInspectAudit(uid, peer, q, s.dispatchPPPoE(ctx, uid, q, owner))
-	}
-	if isEquipment(q.Op) {
-		return s.finishInspectAudit(uid, peer, q, s.dispatchEquipment(ctx, uid, q, owner))
+	if resp, handled := s.dispatchCapability(ctx, uid, q, peer, owner); handled {
+		return resp
 	}
 	if !isAccessOperation(q.Op) {
 		return r

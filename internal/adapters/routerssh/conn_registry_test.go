@@ -240,7 +240,9 @@ func registryCommandHandler(cmd string) (string, bool) {
 		return "P\t1\nZ\t0\tfalse\n", true
 	case cmd == "/export show-sensitive" || cmd == "/export":
 		return "# routeros\n/system identity set name=CCR-PILOT\n", true
-	case strings.HasPrefix(cmd, `:put ("L\t1\t"`):
+	case strings.Contains(cmd, "/log find"):
+		return "C\t=2026-11-19\t=12:00:00\t=-10800\nZ\t0\t*0\tfalse\n", true
+	case strings.Contains(cmd, `:put ("L\t1\t"`):
 		return "L\t1\t1d2h\t8\t0\tCCR-PILOT\r\n", true
 	case strings.Contains(cmd, `:put ("B\t1\t"`):
 		return "B\t1\t7.26\t1d2h\t8\nT\t*1\t<pppoe-u1>\tu1\t02:00:00:00:00:01\t198.51.100.1\t1h\t1000\t2000\nZ\t1\tcomplete\t1d2h\n", true

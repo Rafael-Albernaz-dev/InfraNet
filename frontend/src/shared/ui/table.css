@@ -71,6 +71,10 @@ td.lin-menu {
   color: var(--ok);
   font-weight: 600;
 }
+.st-off {
+  color: var(--erro);
+  font-weight: 600;
+}
 .col-item {
   display: flex;
   gap: 6px;

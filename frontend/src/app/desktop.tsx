@@ -1,7 +1,11 @@
 import { useDesktopSession } from './desktop-session';
 import { PPPMenuProvider } from '../features/pppoe/ppp-menu-provider';
 import { useCallback, useState } from 'react';
-import type { DesktopProps, Page } from '../features/access/desktop-model';
+import type {
+  DesktopProps,
+  Page,
+  RouteName,
+} from '../features/access/desktop-model';
 import { normalizeRoute } from '../features/access/desktop-model';
 import { CompanyList, Settings } from './desktop-pages';
 import { Sidebar, Topbar } from './desktop-shell';
@@ -41,6 +45,12 @@ export function Statusbar({
       Reconectando ao serviço
     </p>
   );
+}
+function DesktopMain({ route, p }: { route: RouteName; p: DesktopProps }) {
+  if (route === 'overview') return <h1>Visão geral</h1>;
+  if (route === 'settings') return <Settings p={p} />;
+  if (route === 'events') return p.events;
+  return p.inventory;
 }
 export function Desktop(
   p: DesktopProps & { onRoot?: (root: HTMLDivElement | null) => void },
@@ -114,13 +124,7 @@ export function Desktop(
                       detailTitle={detailTitle}
                     />
                     <main>
-                      {route === 'overview' ? (
-                        <h1>Visão geral</h1>
-                      ) : route === 'settings' ? (
-                        <Settings p={p} />
-                      ) : (
-                        p.inventory
-                      )}
+                      <DesktopMain route={route} p={p} />
                       {p.error && <p role="alert">{p.error}</p>}
                       <Statusbar connected={p.connected} />
                     </main>

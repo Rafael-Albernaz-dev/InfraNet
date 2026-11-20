@@ -68,6 +68,8 @@ func (s *Service) withPulse(devices []Device, profile string, v *View) []Device 
 	return out
 }
 
+const cpeSessionFreshWindow = 2 * time.Minute
+
 func loginSessionPulse(d Device, now time.Time) *equipment.PulseStatus {
 	result := &equipment.PulseStatus{}
 	session := d.CPELogin.Session
@@ -75,8 +77,11 @@ func loginSessionPulse(d Device, now time.Time) *equipment.PulseStatus {
 		return result
 	}
 	result.LastReply = session.LastOnline
+	if result.LastReply == "" && session.State == string(pulse.Online) {
+		result.LastReply = session.ReadAt
+	}
 	at, err := time.Parse(time.RFC3339Nano, session.ReadAt)
-	if !d.Active || err != nil || now.Before(at) || now.Sub(at) >= 24*time.Hour {
+	if !d.Active || err != nil || now.Before(at) || now.After(at.Add(cpeSessionFreshWindow)) {
 		return result
 	}
 	if session.State != string(pulse.Online) && session.State != string(pulse.Offline) {

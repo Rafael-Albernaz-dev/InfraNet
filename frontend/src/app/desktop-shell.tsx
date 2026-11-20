@@ -100,6 +100,7 @@ export function Sidebar({
           </a>
         </div>
       )}
+      <EventsMenuLink route={route} navigate={(e) => navigateTo(e, 'events')} />
       <PPPMenuLink
         route={route}
         navigate={(e) => navigateTo(e, 'pppoe')}
@@ -189,6 +190,25 @@ function SidebarBrand({ connected }: { connected: boolean }) {
       </div>
       <NetworkBadge connected={connected} />
     </>
+  );
+}
+
+function EventsMenuLink({
+  route,
+  navigate,
+}: {
+  route: RouteName;
+  navigate: (event: React.MouseEvent) => void;
+}) {
+  return (
+    <a
+      href="#eventos"
+      className={route === 'events' ? 'on' : ''}
+      aria-current={route === 'events' ? 'page' : undefined}
+      onClick={navigate}
+    >
+      Eventos
+    </a>
   );
 }
 

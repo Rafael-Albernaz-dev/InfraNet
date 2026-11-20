@@ -147,6 +147,7 @@ func newInspectFixture(t *testing.T) *inspectFixture {
 		t.Fatal(err)
 	}
 	AttachEquipment(srv, svc)
+	AttachEvents(srv, store)
 	srv.AttachConfig(cfgSvc)
 	attachInspectFixtureHooks(srv, store, registry)
 	ctx, cancel := context.WithCancel(context.Background())

@@ -23,6 +23,7 @@ type liveSession struct {
 	conn      net.Conn
 	previous  *equipment.PPObservation
 	contextAt time.Time
+	logCursor uint64
 }
 
 // OpenLiveWithRegistry acquires or reuses the persistent SSH connection for d.
@@ -135,9 +136,45 @@ func (s *liveSession) Read(ctx context.Context, t pulse.ReadTarget) (pulse.Readi
 	reading.Started, reading.At = started, time.Now()
 	if t.Role == equipment.RoleConcentrator {
 		reading.Observation, reading.Tunnels = s.readSessions(ctx)
+		reading.Log = s.readLog(ctx)
 		reading.At = time.Now()
 	}
 	return reading, pulse.ReadOK
+}
+
+const liveLogWireLimit = 64 * 1024
+
+func (s *liveSession) readLog(ctx context.Context) *equipment.DeviceLog {
+	parsed, ok := s.fetchLog(ctx, s.logCursor)
+	if !ok {
+		return nil
+	}
+	if s.logCursor > 0 && parsed.MaxID < s.logCursor {
+		s.logCursor = 0
+		if parsed.MaxID > 0 {
+			retry, retryOK := s.fetchLog(ctx, 0)
+			if !retryOK {
+				return nil
+			}
+			parsed = retry
+		}
+	}
+	if parsed.MaxID > s.logCursor {
+		s.logCursor = parsed.MaxID
+	}
+	return &parsed
+}
+
+func (s *liveSession) fetchLog(ctx context.Context, after uint64) (equipment.DeviceLog, bool) {
+	output, fault := s.runLive(ctx, deviceparse.LogCommand(after), liveLogWireLimit)
+	if fault != pulse.ReadOK {
+		return equipment.DeviceLog{}, false
+	}
+	parsed, code := deviceparse.ParseLiveLog(output)
+	if code != equipment.OK {
+		return equipment.DeviceLog{}, false
+	}
+	return parsed, true
 }
 
 // readSessions never discards the device reading of the same cycle: a failed list

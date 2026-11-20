@@ -14,6 +14,7 @@ import {
   type RouteName,
 } from '../features/access/desktop-model';
 import { Equipment } from './pages/equipment';
+import { EventsView } from '../features/monitoring/events-view';
 import { useEquipmentOperations } from '../features/equipment/equipment-operations';
 import type { useInventoryNavigation } from '../features/inventory/inventory-navigation';
 import type { NavigationAttempt } from '../shared/navigation-guard';
@@ -55,6 +56,40 @@ function renderInventory(
       onTotal={inv.reportInventory}
     />
   );
+}
+function renderEvents(
+  props: AuthenticatedShellProps,
+  openEquipment: (id: string) => void,
+) {
+  if (props.route !== 'events') return undefined;
+  const { view, connected } = props.session;
+  return (
+    <EventsView
+      key={`${view.profile_id}|${view.activation_id}`}
+      profile={view.profile_id}
+      activation={view.activation_id}
+      connected={connected}
+      openEquipment={openEquipment}
+    />
+  );
+}
+function createDesktopNavigator(
+  props: AuthenticatedShellProps,
+  close: () => void,
+) {
+  return (next: Page) => {
+    if (props.session.securityLockedRef.current) return;
+    const navigate = () => {
+      props.session.invalidate();
+      if (normalizeRoute(next) === 'equipment') {
+        props.inv.detailBack.current?.();
+        props.inv.selectInventory('');
+      }
+      props.setPage(normalizeRoute(next));
+      close();
+    };
+    props.attemptNavigation(navigate);
+  };
 }
 type AuthenticatedShellProps = {
   theme: string;
@@ -101,6 +136,10 @@ function AuthenticatedContent(props: AuthenticatedShellProps) {
     session.setDialog(title);
   };
   const close = () => open('');
+  const openEquipment = (id: string) => {
+    inv.selectInventory(id);
+    setPage('equipment');
+  };
   const hasDevices =
     inv.inventoryState.key === inv.contextPair && inv.inventoryState.total > 0;
   return (
@@ -109,10 +148,7 @@ function AuthenticatedContent(props: AuthenticatedShellProps) {
         onRoot={props.setRoot}
         operations={operations}
         inventoryDetailOpen={inv.inventoryDetail}
-        openEquipment={(id) => {
-          inv.selectInventory(id);
-          setPage('equipment');
-        }}
+        openEquipment={openEquipment}
         inventoryHasDevices={hasDevices}
         inventory={renderInventory(
           brand.brandKey,
@@ -123,23 +159,10 @@ function AuthenticatedContent(props: AuthenticatedShellProps) {
           setPage,
           inv,
         )}
-        addEquipment={() => {
-          setPage('adicionar');
-        }}
+        events={renderEvents(props, openEquipment)}
+        addEquipment={() => setPage('adicionar')}
         page={route}
-        navigate={(next: Page) => {
-          if (session.securityLockedRef.current) return;
-          const navigate = () => {
-            session.invalidate();
-            if (normalizeRoute(next) === 'equipment') {
-              inv.detailBack.current?.();
-              inv.selectInventory('');
-            }
-            setPage(normalizeRoute(next));
-            close();
-          };
-          props.attemptNavigation(navigate);
-        }}
+        navigate={createDesktopNavigator(props, close)}
         brand={{
           ...brand.savedBrand,
           name: brand.savedBrand.name || company?.name || '',

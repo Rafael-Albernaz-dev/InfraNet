@@ -28,34 +28,35 @@ const Budget = 3 * time.Second * foundation.RaceScale
 var errProtocol = errors.New("invalid frame")
 
 type Request struct {
-	Inspect            *InspectInput         `json:"inspect,omitempty"`
-	Config             *cfgbackup.Input      `json:"config,omitempty"`
-	Columns            []string              `json:"columns,omitempty"`
-	Radio              *equipment.RadioInput `json:"radio,omitempty"`
-	PPPoE              *equipment.PPInput    `json:"pppoe,omitempty"`
-	Equipment          *EquipmentInput       `json:"equipment,omitempty"`
-	ContractRevision   int                   `json:"contract_revision,omitempty"`
-	Version            int                   `json:"version"`
-	RequestID          string                `json:"request_id"`
-	Op                 string                `json:"op"`
-	Capability         string                `json:"capability,omitempty"`
-	Session            string                `json:"session,omitempty"`
-	Profile            string                `json:"profile_id,omitempty"`
-	Activation         string                `json:"activation_id,omitempty"`
-	Label              string                `json:"label,omitempty"`
-	Name               string                `json:"name,omitempty"`
-	Password           string                `json:"password,omitempty"`
-	CurrentPassword    string                `json:"current_password,omitempty"`
-	ResetNonce         string                `json:"reset_nonce,omitempty"`
-	Recovery           string                `json:"recovery,omitempty"`
-	Grant              string                `json:"grant,omitempty"`
-	Theme              string                `json:"theme,omitempty"`
-	Operation          string                `json:"operation_id,omitempty"`
-	Replace            bool                  `json:"replace_pending,omitempty"`
-	Remember           bool                  `json:"remember,omitempty"`
-	ExpectedProfile    string                `json:"expected_profile,omitempty"`
-	ExpectedActivation string                `json:"expected_activation,omitempty"`
-	Brand              *Branding             `json:"brand,omitempty"`
+	Events             *equipment.EventsInput `json:"events,omitempty"`
+	Inspect            *InspectInput          `json:"inspect,omitempty"`
+	Config             *cfgbackup.Input       `json:"config,omitempty"`
+	Columns            []string               `json:"columns,omitempty"`
+	Radio              *equipment.RadioInput  `json:"radio,omitempty"`
+	PPPoE              *equipment.PPInput     `json:"pppoe,omitempty"`
+	Equipment          *EquipmentInput        `json:"equipment,omitempty"`
+	ContractRevision   int                    `json:"contract_revision,omitempty"`
+	Version            int                    `json:"version"`
+	RequestID          string                 `json:"request_id"`
+	Op                 string                 `json:"op"`
+	Capability         string                 `json:"capability,omitempty"`
+	Session            string                 `json:"session,omitempty"`
+	Profile            string                 `json:"profile_id,omitempty"`
+	Activation         string                 `json:"activation_id,omitempty"`
+	Label              string                 `json:"label,omitempty"`
+	Name               string                 `json:"name,omitempty"`
+	Password           string                 `json:"password,omitempty"`
+	CurrentPassword    string                 `json:"current_password,omitempty"`
+	ResetNonce         string                 `json:"reset_nonce,omitempty"`
+	Recovery           string                 `json:"recovery,omitempty"`
+	Grant              string                 `json:"grant,omitempty"`
+	Theme              string                 `json:"theme,omitempty"`
+	Operation          string                 `json:"operation_id,omitempty"`
+	Replace            bool                   `json:"replace_pending,omitempty"`
+	Remember           bool                   `json:"remember,omitempty"`
+	ExpectedProfile    string                 `json:"expected_profile,omitempty"`
+	ExpectedActivation string                 `json:"expected_activation,omitempty"`
+	Brand              *Branding              `json:"brand,omitempty"`
 }
 type Branding struct {
 	Name   string `json:"name"`
@@ -67,37 +68,38 @@ type Company struct {
 	Name string `json:"name"`
 }
 type Data struct {
-	Inspect          *InspectView         `json:"inspect,omitempty"`
-	Config           *cfgbackup.View      `json:"config,omitempty"`
-	ConfigExport     *cfgbackup.Exported  `json:"config_export,omitempty"`
-	Columns          []string             `json:"columns,omitempty"`
-	Radio            *equipment.RadioView `json:"radio,omitempty"`
-	VaultAvailable   bool                 `json:"vault_available"`
-	PPPoE            *equipment.PPView    `json:"pppoe,omitempty"`
-	Equipment        *equipment.View      `json:"equipment,omitempty"`
-	ContractRevision int                  `json:"contract_revision,omitempty"`
-	ProductVersion   string               `json:"product_version,omitempty"`
-	Brand            *Branding            `json:"brand,omitempty"`
-	Setup            bool                 `json:"setup"`
-	Authenticated    bool                 `json:"authenticated"`
-	Name             string               `json:"name,omitempty"`
-	Theme            string               `json:"theme,omitempty"`
-	Recovery         string               `json:"recovery,omitempty"`
-	ResetNonce       string               `json:"reset_nonce,omitempty"`
-	Grant            string               `json:"grant,omitempty"`
-	Companies        []Company            `json:"companies,omitempty"`
-	Session          string               `json:"session,omitempty"`
-	Expires          string               `json:"expires_at,omitempty"`
-	Instance         string               `json:"instance_id"`
-	Activation       string               `json:"activation_id"`
-	Profile          string               `json:"profile_id"`
-	Heartbeat        int64                `json:"heartbeat"`
-	Observations     uint64               `json:"observations"`
-	Label            string               `json:"label,omitempty"`
-	Value            *int                 `json:"value,omitempty"`
-	At               string               `json:"observed_at,omitempty"`
-	Source           string               `json:"source,omitempty"`
-	Quality          string               `json:"quality,omitempty"`
+	Events           *equipment.EventsView `json:"events,omitempty"`
+	Inspect          *InspectView          `json:"inspect,omitempty"`
+	Config           *cfgbackup.View       `json:"config,omitempty"`
+	ConfigExport     *cfgbackup.Exported   `json:"config_export,omitempty"`
+	Columns          []string              `json:"columns,omitempty"`
+	Radio            *equipment.RadioView  `json:"radio,omitempty"`
+	VaultAvailable   bool                  `json:"vault_available"`
+	PPPoE            *equipment.PPView     `json:"pppoe,omitempty"`
+	Equipment        *equipment.View       `json:"equipment,omitempty"`
+	ContractRevision int                   `json:"contract_revision,omitempty"`
+	ProductVersion   string                `json:"product_version,omitempty"`
+	Brand            *Branding             `json:"brand,omitempty"`
+	Setup            bool                  `json:"setup"`
+	Authenticated    bool                  `json:"authenticated"`
+	Name             string                `json:"name,omitempty"`
+	Theme            string                `json:"theme,omitempty"`
+	Recovery         string                `json:"recovery,omitempty"`
+	ResetNonce       string                `json:"reset_nonce,omitempty"`
+	Grant            string                `json:"grant,omitempty"`
+	Companies        []Company             `json:"companies,omitempty"`
+	Session          string                `json:"session,omitempty"`
+	Expires          string                `json:"expires_at,omitempty"`
+	Instance         string                `json:"instance_id"`
+	Activation       string                `json:"activation_id"`
+	Profile          string                `json:"profile_id"`
+	Heartbeat        int64                 `json:"heartbeat"`
+	Observations     uint64                `json:"observations"`
+	Label            string                `json:"label,omitempty"`
+	Value            *int                  `json:"value,omitempty"`
+	At               string                `json:"observed_at,omitempty"`
+	Source           string                `json:"source,omitempty"`
+	Quality          string                `json:"quality,omitempty"`
 }
 type ErrorDetail struct {
 	Reason string `json:"reason,omitempty"`
@@ -264,6 +266,9 @@ func validate(b []byte) (Request, foundation.Code) {
 }
 
 func validateCapability(b []byte, q Request, fields map[string]json.RawMessage) (Request, foundation.Code) {
+	if isEvents(q.Op) {
+		return validateEvents(b, q, fields)
+	}
 	if isInspect(q.Op) {
 		return validateInspect(b, q, fields)
 	}

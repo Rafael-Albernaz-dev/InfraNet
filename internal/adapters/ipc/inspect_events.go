@@ -33,7 +33,17 @@ func (s *Server) handleInspectEvents(ctx context.Context, uid uint32, q Request,
 		since = 24 * time.Hour
 	}
 	cutoff := time.Now().UTC().Add(-since)
-	events := s.collectDeviceEvents(ctx, uid, scope, dev)
+	var events []InspectEvent
+	if s.events != nil {
+		var listCode equipment.Code
+		events, listCode = s.collectUnifiedInspectEvents(ctx, q.Profile, dev.ID, cutoff)
+		if listCode != equipment.OK {
+			r.Code = foundation.Code(listCode)
+			return r
+		}
+	} else {
+		events = s.collectDeviceEvents(ctx, uid, scope, dev)
+	}
 	filtered := filterAndSortInspectEvents(events, cutoff, q.Inspect.Kind)
 	return Response{
 		Version: 1, RequestID: q.RequestID, Code: foundation.OK,
@@ -229,6 +239,65 @@ func (s *Server) collectGapEvents(
 	return out
 }
 
+func (s *Server) collectUnifiedInspectEvents(
+	ctx context.Context, company, deviceID string, cutoff time.Time,
+) ([]InspectEvent, equipment.Code) {
+	// ignored: total count is not rendered by inspect events output.
+	rows, _, code := s.events.ListEvents(ctx, company, equipment.EventQuery{
+		From:     equipment.PPTime(cutoff),
+		DeviceID: deviceID,
+		Limit:    equipment.EventMaxLimit,
+	})
+	if code != equipment.OK {
+		return nil, code
+	}
+	out := make([]InspectEvent, 0, len(rows))
+	for _, row := range rows {
+		ev := InspectEvent{
+			Kind:     row.Kind,
+			DeviceID: row.DeviceID,
+			At:       row.Started,
+			Reason:   inspectEventReason(row),
+		}
+		if inspectEventSubjectIsLogin(row.Kind) {
+			ev.Login = row.Subject
+		} else if row.Subject != "" {
+			if ev.Reason == "" {
+				ev.Reason = row.Subject
+			} else {
+				ev.Reason = row.Subject + ": " + ev.Reason
+			}
+		}
+		if row.Ended != "" && row.Ended != row.Started {
+			ev.EndedAt = row.Ended
+		}
+		out = append(out, ev)
+	}
+	return out, equipment.OK
+}
+
+func inspectEventSubjectIsLogin(kind string) bool {
+	switch kind {
+	case "PPP_SESSION", "AP_CHANGED", "WALLET_REMOVED":
+		return true
+	default:
+		return false
+	}
+}
+
+func inspectEventReason(row equipment.EventRow) string {
+	if row.Reason != "" {
+		return row.Reason
+	}
+	if row.Before != "" && row.After != "" {
+		return row.Before + " -> " + row.After
+	}
+	if row.After != "" {
+		return row.After
+	}
+	return ""
+}
+
 func filterAndSortInspectEvents(events []InspectEvent, cutoff time.Time, kindFilter string) []InspectEvent {
 	out := []InspectEvent{}
 	for _, e := range events {
@@ -244,8 +313,15 @@ func filterAndSortInspectEvents(events []InspectEvent, cutoff time.Time, kindFil
 		}
 		out = append(out, e)
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].At > out[j].At })
+	sort.SliceStable(out, func(i, j int) bool { return inspectEventStamp(out[i]) > inspectEventStamp(out[j]) })
 	return out
+}
+
+func inspectEventStamp(e InspectEvent) string {
+	if e.EndedAt != "" {
+		return e.EndedAt
+	}
+	return e.At
 }
 
 func matchesInspectEventKind(kind, filter string) bool {
@@ -257,12 +333,14 @@ func matchesInspectEventKind(kind, filter string) bool {
 	switch f {
 	case "presence":
 		return k == "online" || k == "offline"
-	case "drop", "drops", "queda", "quedas", "session_drop", "session-drop":
-		return k == "session_drop"
+	case "drop", "drops", "queda", "quedas", "session_drop", "session-drop", "ppp_session":
+		return k == "session_drop" || k == "ppp_session"
 	case "reboot", "reboots", "reinicio", "reinicios", "reinício", "reinícios":
 		return k == "reboot"
 	case "gap", "gaps", "lacuna", "lacunas":
-		return k == "gap"
+		return k == "gap" || k == "collection_gap" || k == "log_gap"
+	case "port", "ports", "porta", "portas":
+		return k == "port_down" || k == "port_up" || k == "port_speed" || k == "port_change"
 	default:
 		return k == f
 	}

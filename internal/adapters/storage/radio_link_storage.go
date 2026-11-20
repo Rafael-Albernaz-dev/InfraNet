@@ -97,12 +97,60 @@ func validateStoredRadioLinkEndpoints(ctx context.Context, tx *sql.Tx,
 
 func writeRadioLinkEffect(ctx context.Context, tx *sql.Tx, link equipment.RadioLink,
 	operation, stamp string, body []byte) equipment.Code {
+	if err := recordAPChangedEvent(ctx, tx, link, stamp); err != nil {
+		return equipment.Unavailable
+	}
 	const insert = "INSERT INTO radio_links VALUES(?,?,?,?) ON CONFLICT(concentrator_id,scope,login) DO UPDATE SET body=excluded.body"
+	// ignored: Only the SQL error is needed; no result value is consumed.
 	if _, err := tx.ExecContext(ctx, insert, link.Concentrator, link.Scope, link.Login, string(body)); err != nil {
 		return equipment.Unavailable
 	}
+	// ignored: Only the SQL error is needed; no result value is consumed.
 	if _, err := tx.ExecContext(ctx, "INSERT INTO equipment_operations VALUES(?,?,?)", operation, stamp, link.AP); err != nil {
 		return equipment.Unavailable
 	}
 	return equipment.OK
+}
+
+func recordAPChangedEvent(ctx context.Context, tx *sql.Tx, link equipment.RadioLink, stamp string) error {
+	if link.AP == "" || link.CPE == "" {
+		return nil
+	}
+	var prevBody string
+	err := tx.QueryRowContext(ctx,
+		"SELECT body FROM radio_links WHERE concentrator_id=? AND scope=? AND login=?",
+		link.Concentrator, link.Scope, link.Login).Scan(&prevBody)
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var prev equipment.RadioLink
+	if json.Unmarshal([]byte(prevBody), &prev) != nil || prev.AP == "" || prev.AP == link.AP {
+		return nil
+	}
+	beforeName := lookupDeviceDisplayName(ctx, tx, prev.AP)
+	afterName := lookupDeviceDisplayName(ctx, tx, link.AP)
+	at := link.At
+	if at == "" {
+		at = stamp
+	}
+	// ignored: Only the SQL error is needed; no result value is consumed.
+	_, err = tx.ExecContext(ctx,
+		"INSERT OR IGNORE INTO device_events(device_id,kind,subject,at,before_value,after_value,source) "+
+			"VALUES(?,'AP_CHANGED',?,?,?,?,?)",
+		link.CPE, link.Login, at, beforeName, afterName, equipment.EventSourceCollector)
+	return err
+}
+
+func lookupDeviceDisplayName(ctx context.Context, tx *sql.Tx, deviceID string) string {
+	var name string
+	err := tx.QueryRowContext(ctx,
+		"SELECT COALESCE(NULLIF(identity,''),NULLIF(name,''),address,'') FROM devices WHERE id=?",
+		deviceID).Scan(&name)
+	if err != nil || name == "" {
+		return deviceID
+	}
+	return name
 }

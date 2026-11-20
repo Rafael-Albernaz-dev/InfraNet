@@ -19,19 +19,43 @@ func NetworkEventKind(net Network) string {
 	}
 }
 
-type Identity struct{ Firmware, Name, Model string }
+type Identity struct{ Firmware, Name, Model, Serial string }
 type IdentityChange struct{ Kind, Before, After string }
+type ClientSample struct {
+	At      time.Time
+	Clients int
+}
+
+const (
+	clientLossWindow  = 2 * time.Minute
+	clientLossMinDrop = 5
+)
+
+func ClientsLost(previous []ClientSample, current ClientSample) (int, bool) {
+	cutoff := current.At.Add(-clientLossWindow)
+	peak := 0
+	for _, sample := range previous {
+		if sample.At.Before(cutoff) || sample.At.After(current.At) {
+			continue
+		}
+		if sample.Clients > peak {
+			peak = sample.Clients
+		}
+	}
+	if peak == 0 {
+		return 0, false
+	}
+	drop := peak - current.Clients
+	return peak, drop >= clientLossMinDrop && current.Clients*2 <= peak
+}
 
 func IdentityChanges(before, after Identity) []IdentityChange {
-	values := []IdentityChange{{"firmware",
-		before.Firmware,
-		after.Firmware},
-		{"identity",
-			before.Name,
-			after.Name},
-		{"model",
-			before.Model,
-			after.Model}}
+	values := []IdentityChange{
+		{"firmware", before.Firmware, after.Firmware},
+		{"identity", before.Name, after.Name},
+		{"model", before.Model, after.Model},
+		{"replaced", before.Serial, after.Serial},
+	}
 	out := []IdentityChange{}
 	for _, v := range values {
 		if v.Before != "" && v.After != "" && v.Before != v.After {

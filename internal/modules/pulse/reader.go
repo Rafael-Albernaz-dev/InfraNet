@@ -25,7 +25,9 @@ type ReadTarget struct {
 type Reading struct {
 	Identity        string
 	Firmware, Model string
+	Serial          string
 	Observation     *equipment.PPObservation
+	Log             *equipment.DeviceLog
 	Tunnels         []equipment.PPTunnel
 	Started, At     time.Time
 	CPU, Clients    int

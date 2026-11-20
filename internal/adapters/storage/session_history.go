@@ -153,12 +153,14 @@ func applySessionHistoryPlan(ctx context.Context, tx *sql.Tx, o *equipment.PPObs
 		}
 	}
 	for _, id := range plan.Disconnect {
+		reason, disconnectedAt, err := sessionLogReason(ctx, tx, o.DeviceID, id, at)
+		if err != nil {
+			return err
+		}
 		// ignored: Only the SQL error is needed; no result value is consumed.
 		if _, err = tx.ExecContext(ctx,
 			"UPDATE session_history SET disconnected_at=?,reason=? WHERE id=?",
-			equipment.PPTime(at),
-			pppoe.UnknownDisconnectReason,
-			id); err != nil {
+			disconnectedAt, reason, id); err != nil {
 			return err
 		}
 	}

@@ -136,6 +136,10 @@ export function presentationMock(
       download: mockMethod(fallback.configAPI?.download),
       ...overrides.configAPI,
     },
+    eventsAPI: {
+      list: mockMethod(fallback.eventsAPI?.list),
+      ...overrides.eventsAPI,
+    },
     access: { ...accessMock(fallback.access), ...overrides.access },
     equipmentAPI: {
       ...equipmentAPIMock(fallback.equipmentAPI),

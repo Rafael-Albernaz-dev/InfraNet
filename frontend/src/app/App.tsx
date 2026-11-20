@@ -6,7 +6,7 @@ import {
   useBrandState,
 } from '../features/access/access-session';
 import { AuthenticatedShell } from './authenticated-shell';
-import type { Page } from './desktop';
+import type { Page, RouteName } from './desktop';
 import { normalizeRoute } from '../features/access/desktop-model';
 import { useEquipmentOperations } from '../features/equipment/equipment-operations';
 import { useInventoryNavigation } from '../features/inventory/inventory-navigation';
@@ -16,6 +16,53 @@ import { SessionRoute } from '../features/equipment/session-navigation';
 import '../shared/ui/kit.css';
 import '../shared/ui/tokens.css';
 import { useNavigationHistory } from './use-navigation-history';
+
+function useRouteHash(p: {
+  root: HTMLDivElement | null;
+  authenticated: boolean;
+  profileId: string;
+  route: RouteName;
+  sessionActive: boolean;
+  sessionLogin?: string;
+  onEventsHash: () => void;
+}) {
+  const {
+    root,
+    authenticated,
+    profileId,
+    route,
+    sessionActive,
+    sessionLogin,
+    onEventsHash,
+  } = p;
+  useEffect(() => {
+    const win = root?.ownerDocument.defaultView;
+    if (!win) return;
+    if (sessionActive && sessionLogin) {
+      win.history.replaceState(
+        null,
+        '',
+        '#sessao/' + encodeURIComponent(sessionLogin),
+      );
+    } else if (route === 'events') {
+      win.history.replaceState(null, '', '#eventos');
+    } else if (
+      win.location.hash.startsWith('#sessao/') ||
+      win.location.hash === '#eventos'
+    ) {
+      win.history.replaceState(null, '', '#equipamentos');
+    }
+  }, [root, route, sessionActive, sessionLogin]);
+  useEffect(() => {
+    const win = root?.ownerDocument.defaultView;
+    if (!win || !authenticated || !profileId) return;
+    const onHash = () => {
+      if (win.location.hash === '#eventos') onEventsHash();
+    };
+    win.addEventListener('hashchange', onHash);
+    return () => win.removeEventListener('hashchange', onHash);
+  }, [root, authenticated, profileId, onEventsHash]);
+}
 
 export default function App() {
   const [theme, setTheme] = useState('light');
@@ -80,19 +127,19 @@ export default function App() {
       setPage(step.route);
     },
   });
-  useEffect(() => {
-    const win = root?.ownerDocument.defaultView;
-    if (!win) return;
-    if (sessionActive) {
-      win.history.replaceState(
-        null,
-        '',
-        '#sessao/' + encodeURIComponent(selectedSession.login),
-      );
-    } else if (win.location.hash.startsWith('#sessao/')) {
-      win.history.replaceState(null, '', '#equipamentos');
-    }
-  }, [root, sessionActive, selectedSession]);
+  const openEventsFromHash = useCallback(() => {
+    if (session.securityLockedRef.current) return;
+    attemptNavigation(() => setPage('events'));
+  }, [attemptNavigation, session.securityLockedRef]);
+  useRouteHash({
+    root,
+    authenticated: session.view.authenticated,
+    profileId: session.view.profile_id,
+    route,
+    sessionActive,
+    sessionLogin: selectedSession?.login,
+    onEventsHash: openEventsFromHash,
+  });
   const brand = useBrandState(session.view, session.connected);
   const operations = useEquipmentOperations(
     session.view.profile_id,

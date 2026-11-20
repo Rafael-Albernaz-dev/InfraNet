@@ -17,6 +17,7 @@ import (
 )
 
 type Server struct {
+	events                equipment.EventsStore
 	inspect               *inspectState
 	config                *cfgbackup.Service
 	backgroundStops       []context.CancelFunc

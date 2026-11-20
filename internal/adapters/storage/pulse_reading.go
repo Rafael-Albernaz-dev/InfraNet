@@ -20,9 +20,19 @@ func (s *Store) SavePulseReading(ctx context.Context, company string, target equ
 		if err := recordIdentity(ctx, tx, target.Device.ID, reading); err != nil {
 			return equipment.Unavailable
 		}
+		if target.Device.Role == equipment.RoleAP {
+			if err := recordAPClients(ctx, tx, target.Device.ID, reading); err != nil {
+				return equipment.Unavailable
+			}
+		}
 		if reading.Observation != nil {
 			if code := s.persistPPCollection(ctx, tx, reading.Observation); code != equipment.OK {
 				return code
+			}
+		}
+		if reading.Log != nil {
+			if err := saveDeviceLogTx(ctx, tx, target.Device.ID, *reading.Log, reading.At); err != nil {
+				return equipment.Unavailable
 			}
 		}
 		if err := pulseHistoryGC(ctx, tx, reading.At); err != nil {
@@ -69,13 +79,10 @@ func recordBoot(ctx context.Context, tx *sql.Tx, device string, at time.Time, up
 }
 
 func recordIdentity(ctx context.Context, tx *sql.Tx, device string, reading pulse.Reading) error {
-	var firmware, identity, model, stamp string
+	var firmware, identity, model, serial, stamp string
 	err := tx.QueryRowContext(ctx,
-		"SELECT firmware,identity,model,at FROM device_identity_checkpoint WHERE device_id=?",
-		device).Scan(&firmware,
-		&identity,
-		&model,
-		&stamp)
+		"SELECT firmware,identity,model,serial,at FROM device_identity_checkpoint WHERE device_id=?",
+		device).Scan(&firmware, &identity, &model, &serial, &stamp)
 	if err != nil && err != sql.ErrNoRows {
 		return err
 	}
@@ -87,12 +94,9 @@ func recordIdentity(ctx context.Context, tx *sql.Tx, device string, reading puls
 		if !reading.At.After(previous) {
 			return nil
 		}
-	}
-	if err == nil {
-		before := pulse.Identity{Firmware: firmware, Name: identity, Model: model}
-		after := pulse.Identity{Firmware: reading.Firmware, Name: reading.Identity, Model: reading.Model}
+		before := pulse.Identity{Firmware: firmware, Name: identity, Model: model, Serial: serial}
+		after := pulse.Identity{Firmware: reading.Firmware, Name: reading.Identity, Model: reading.Model, Serial: reading.Serial}
 		for _, v := range pulse.IdentityChanges(before, after) {
-			// ignored: Only the SQL error is consumed; the result carries no required domain value.
 			// ignored: Only the SQL error is needed; no result value is consumed.
 			if _, err = tx.ExecContext(ctx, "INSERT INTO device_pulse_events(device_id,kind,started_at,ended_at,before_value,"+
 				"after_value) VALUES(?,?,?,?,?,?)",
@@ -102,15 +106,13 @@ func recordIdentity(ctx context.Context, tx *sql.Tx, device string, reading puls
 		}
 	}
 	// ignored: Only the SQL error is needed; no result value is consumed.
-	_, err = tx.ExecContext(ctx, `INSERT INTO device_identity_checkpoint VALUES(?,?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET
+	_, err = tx.ExecContext(ctx, `INSERT INTO device_identity_checkpoint(device_id,firmware,identity,model,at,serial)
+ VALUES(?,?,?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET
  at=excluded.at,firmware=CASE WHEN excluded.firmware='' THEN firmware ELSE excluded.firmware END,
  identity=CASE WHEN excluded.identity='' THEN identity ELSE excluded.identity END,
- model=CASE WHEN excluded.model='' THEN model ELSE excluded.model END`,
-		device,
-		reading.Firmware,
-		reading.Identity,
-		reading.Model,
-		equipment.PPTime(reading.At))
+ model=CASE WHEN excluded.model='' THEN model ELSE excluded.model END,
+ serial=CASE WHEN excluded.serial='' THEN serial ELSE excluded.serial END`,
+		device, reading.Firmware, reading.Identity, reading.Model, equipment.PPTime(reading.At), reading.Serial)
 	return err
 }
 

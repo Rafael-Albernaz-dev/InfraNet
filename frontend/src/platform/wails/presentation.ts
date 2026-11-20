@@ -12,3 +12,4 @@ export * from './table-preferences';
 export * from './ppp-catalog';
 
 export * from './config-backup';
+export * from './events';

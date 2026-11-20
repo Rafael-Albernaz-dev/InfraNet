@@ -10,7 +10,7 @@ import (
 
 func TestEnlaceCPEPulseFollowsLoginSessionWithoutAProbe(t *testing.T) {
 	now := time.Date(2026, 11, 14, 12, 0, 0, 0, time.UTC)
-	since, read, last := "2026-11-14T10:00:00Z", "2026-11-14T11:50:00Z", "2026-11-14T11:49:00Z"
+	since, read, last := "2026-11-14T10:00:00Z", "2026-11-14T11:59:00Z", "2026-11-14T11:58:00Z"
 	s := Service{Now: func() time.Time { return now }, Pulse: fixedPulse{pulse.Snapshot{Devices: map[string]pulse.DeviceStatus{
 		"cpe": {Address: "192.0.2.1", State: pulse.Online, CheckedAt: now, LastReply: now},
 	}}}}

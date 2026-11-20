@@ -294,6 +294,18 @@ func pulseHistoryGC(ctx context.Context, tx *sql.Tx, at time.Time) error {
 		return err
 	}
 	// ignored: Only the statement error is relevant to retention.
+	if _, err = tx.ExecContext(ctx, "DELETE FROM ppp_log_reasons WHERE at<?", equipment.PPTime(at.Add(-logReasonRetention))); err != nil {
+		return err
+	}
+	// ignored: Only the statement error is relevant to retention.
+	if _, err = tx.ExecContext(ctx, "DELETE FROM device_events WHERE at<?", cut); err != nil {
+		return err
+	}
+	// ignored: Only the statement error is relevant to retention.
+	if _, err = tx.ExecContext(ctx, "DELETE FROM ap_client_samples WHERE at<?", equipment.PPTime(at.Add(-apSampleRetention))); err != nil {
+		return err
+	}
+	// ignored: Only the statement error is relevant to retention.
 	_, err = tx.ExecContext(ctx, "DELETE FROM device_equipment_events WHERE at<?", at.Add(-pulse.HistoryRetention).Unix())
 	return err
 }

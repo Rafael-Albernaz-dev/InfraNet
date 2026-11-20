@@ -1,0 +1,368 @@
+import { useMemo, useState } from 'react';
+import type {
+  EventPeriod,
+  EventRow,
+  EventsResult,
+  EventsView as EventsViewData,
+} from '../../platform/wails/presentation';
+import { Button } from '../../shared/ui/Button';
+import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
+import { DataTable } from '../../shared/ui/DataTable';
+import { PageHeader } from '../../shared/ui/PageHeader';
+import { Select } from '../../shared/ui/Select';
+import type { TableFilter } from '../../shared/ui/table-model';
+import { useTablePreference } from '../../shared/ui/table-preferences';
+import {
+  EVENT_KIND_OPTIONS,
+  EVENT_PERIODS,
+  EVENT_SOURCE_OPTIONS,
+  EVENTS_FOOTER,
+  EVENTS_PAGE_LIMIT,
+  eventBlockAge,
+  eventDetailText,
+  eventDeviceOptions,
+  eventDurationSeconds,
+  eventDurationText,
+  eventKindLabel,
+  eventRowKey,
+  eventSourceLabel,
+  eventTimestamp,
+  eventWhenText,
+  matchesEventKindFilter,
+} from './events-format';
+import { useEventsData } from './use-events-data';
+
+const DEFAULT_EVENT_COLUMNS = [
+  'device',
+  'kind',
+  'subject',
+  'detail',
+  'duration',
+  'source',
+];
+
+export type EventsViewProps = {
+  profile: string;
+  activation: string;
+  connected: boolean;
+  openEquipment: (id: string) => void;
+};
+
+function renderEventRow(
+  row: EventRow,
+  index: number,
+  openEquipment: (id: string) => void,
+) {
+  const key = eventRowKey(row, index);
+  const stamp = eventTimestamp(row);
+  const stampMs = stamp ? Date.parse(stamp) : NaN;
+  const durationSec = eventDurationSeconds(row);
+  const kindLabel = eventKindLabel(row.kind);
+  return (
+    <tr
+      key={key}
+      data-row-id={key}
+      data-kind={row.kind}
+      data-device-id={row.device_id}
+      data-source={row.source}
+    >
+      <td data-number={Number.isFinite(stampMs) ? stampMs : ''}>
+        {eventWhenText(row)}
+      </td>
+      <td data-value={row.device || row.device_id || ''}>
+        {row.device_id ? (
+          <Button
+            className="link-control"
+            onClick={() => openEquipment(row.device_id)}
+          >
+            {row.device || row.device_id}
+          </Button>
+        ) : (
+          '—'
+        )}
+      </td>
+      <td data-value={kindLabel}>
+        {row.kind === 'OFFLINE' ? (
+          <span className="st-off">OFFLINE</span>
+        ) : (
+          kindLabel
+        )}
+      </td>
+      <td>{row.subject || '—'}</td>
+      <td>{eventDetailText(row)}</td>
+      <td data-number={durationSec ?? ''}>{eventDurationText(row)}</td>
+      <td>{eventSourceLabel(row.source)}</td>
+    </tr>
+  );
+}
+
+function EventsWindowBar({
+  offset,
+  count,
+  total,
+  more,
+  busy,
+  onOffset,
+}: {
+  offset: number;
+  count: number;
+  total: number;
+  more: boolean;
+  busy: boolean;
+  onOffset: (next: number) => void;
+}) {
+  const hasMore = more || offset + count < total;
+  if (offset === 0 && !hasMore && total <= EVENTS_PAGE_LIMIT) return null;
+  const start = count ? offset + 1 : 0;
+  const end = offset + count;
+  return (
+    <div className="bar" role="status">
+      <span className="muted">
+        Mostrando {start}–{end} de {total || end} eventos (página de{' '}
+        {EVENTS_PAGE_LIMIT})
+      </span>
+      {offset > 0 && (
+        <Button
+          disabled={busy}
+          onClick={() => onOffset(Math.max(0, offset - EVENTS_PAGE_LIMIT))}
+        >
+          Mais recentes
+        </Button>
+      )}
+      {hasMore && (
+        <Button
+          disabled={busy}
+          onClick={() => onOffset(offset + EVENTS_PAGE_LIMIT)}
+        >
+          Mais antigos
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function EventsTableContent({
+  data,
+  preference,
+  filters,
+  offset,
+  busy,
+  onOffset,
+  openEquipment,
+}: {
+  data: EventsViewData;
+  preference: ReturnType<typeof useTablePreference>;
+  filters: TableFilter[];
+  offset: number;
+  busy: boolean;
+  onOffset: (next: number) => void;
+  openEquipment: (id: string) => void;
+}) {
+  const rows = (data.rows || []).slice(0, EVENTS_PAGE_LIMIT);
+  return (
+    <>
+      <EventsWindowBar
+        offset={offset}
+        count={rows.length}
+        total={data.total || rows.length}
+        more={Boolean(data.more)}
+        busy={busy}
+        onOffset={onOffset}
+      />
+      <DataTable
+        tableId="events"
+        aria-label="Eventos"
+        preference={preference}
+        filters={filters}
+        ready={!busy}
+        emptyMessage={() => 'Nenhum evento encontrado para os filtros atuais.'}
+      >
+        <thead>
+          <tr>
+            <th data-column="when">Quando</th>
+            <th data-column="device">Equipamento</th>
+            <th data-column="kind">Tipo</th>
+            <th data-column="subject">Assunto</th>
+            <th data-column="detail">Detalhe</th>
+            <th data-column="duration">Duração</th>
+            <th data-column="source">Fonte</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => renderEventRow(row, index, openEquipment))}
+        </tbody>
+      </DataTable>
+      <p className="muted">{EVENTS_FOOTER}</p>
+    </>
+  );
+}
+
+function eventsBlockState(p: {
+  current?: EventsResult;
+  previous?: EventsResult;
+  hasFilter: boolean;
+  content?: React.ReactNode;
+  retry: () => void;
+}): DataState {
+  if (!p.current) {
+    if (p.previous?.data && p.content) {
+      return { state: 'refreshing', content: p.content };
+    }
+    return { state: 'loading' };
+  }
+  if (p.current.code !== 'OK' || !p.current.data) {
+    return {
+      state: 'failed',
+      reason: 'Não foi possível carregar os eventos.',
+      technical: p.current.code,
+      retry: p.retry,
+      previous: p.previous?.data ? p.content : undefined,
+    };
+  }
+  if (!p.current.data.rows?.length && !p.hasFilter) {
+    return {
+      state: 'empty',
+      message: 'Nenhum evento encontrado neste período.',
+    };
+  }
+  return { state: 'ready', content: p.content };
+}
+
+function buildEventFilters(
+  deviceOptions: { value: string; label: string }[],
+): TableFilter[] {
+  return [
+    {
+      id: 'kind',
+      label: 'Tipo',
+      options: EVENT_KIND_OPTIONS,
+      matches: (row, value) =>
+        matchesEventKindFilter(String(row.props['data-kind'] || ''), value),
+    },
+    {
+      id: 'device',
+      label: 'Equipamento',
+      options: deviceOptions,
+      matches: (row, value) =>
+        String(row.props['data-device-id'] || '') === value,
+    },
+    {
+      id: 'source',
+      label: 'Fonte',
+      options: EVENT_SOURCE_OPTIONS,
+      matches: (row, value) => String(row.props['data-source'] || '') === value,
+    },
+  ];
+}
+
+function activeEventQuery(
+  filters: Record<string, string>,
+  search: string,
+  offset: number,
+) {
+  const kind = filters.kind || '';
+  const deviceId = filters.device || '';
+  const source = filters.source || '';
+  const hasFilter = Boolean(kind || deviceId || source || search || offset > 0);
+  return { kind, deviceId, source, hasFilter };
+}
+
+export function EventsView({
+  profile,
+  activation,
+  connected,
+  openEquipment,
+}: EventsViewProps) {
+  const [period, setPeriod] = useState<EventPeriod>('24h');
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const preference = useTablePreference('events', {
+    columns: DEFAULT_EVENT_COLUMNS,
+    filters: {},
+    search: '',
+    sort: null,
+    manual: [],
+    page_size: 50,
+  });
+  const baseQuery = activeEventQuery(
+    preference.state.filters,
+    preference.state.search,
+    0,
+  );
+  const filterKey = [
+    profile,
+    activation,
+    period,
+    baseQuery.deviceId,
+    baseQuery.kind,
+    baseQuery.source,
+  ].join('|');
+  const [offsetState, setOffsetState] = useState({ key: filterKey, value: 0 });
+  const offset = offsetState.key === filterKey ? offsetState.value : 0;
+  const setOffset = (value: number) =>
+    setOffsetState({ key: filterKey, value });
+  const { current, previous, retry } = useEventsData({
+    profile,
+    activation,
+    connected,
+    loaded: preference.loaded,
+    period,
+    deviceId: baseQuery.deviceId,
+    kind: baseQuery.kind,
+    source: baseQuery.source,
+    offset,
+    container,
+  });
+  const activeData = current?.data || previous?.data;
+  const filters = useMemo(
+    () =>
+      buildEventFilters(
+        eventDeviceOptions(activeData?.devices, activeData?.rows || []),
+      ),
+    [activeData?.devices, activeData?.rows],
+  );
+  const hasFilter = baseQuery.hasFilter || offset > 0;
+  const content = activeData ? (
+    <EventsTableContent
+      data={activeData}
+      preference={preference}
+      filters={filters}
+      offset={offset}
+      busy={!current}
+      onOffset={setOffset}
+      openEquipment={openEquipment}
+    />
+  ) : undefined;
+  return (
+    <div ref={setContainer}>
+      <PageHeader title="Eventos">
+        <label>
+          Período{' '}
+          <Select
+            aria-label="Período"
+            value={period}
+            onChange={(e) => setPeriod(e.target.value as EventPeriod)}
+          >
+            {EVENT_PERIODS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        </label>
+      </PageHeader>
+      <div className="sp10" />
+      <DataBlock
+        title="Eventos da rede"
+        source="coleta local"
+        age={eventBlockAge(activeData?.at)}
+        data={eventsBlockState({
+          current,
+          previous,
+          hasFilter,
+          content,
+          retry,
+        })}
+      />
+    </div>
+  );
+}

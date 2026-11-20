@@ -59,6 +59,7 @@ function currentLabel(
     (
       {
         pppoe: 'PPP',
+        events: 'Eventos',
         vitrine: 'Vitrine',
         overview: 'Visão geral',
         settings: 'Configurações',

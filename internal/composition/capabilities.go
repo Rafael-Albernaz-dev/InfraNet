@@ -21,6 +21,7 @@ func mountCapabilities(server *ipc.Server, service *access.Service, store *stora
 		registry.Close()
 	})
 	ipc.AttachEquipment(server, composeLiveEquipment(server, service, store, provider, registry))
+	ipc.AttachEvents(server, store)
 	composeConfig(server, service, store, provider, registry)
 	composeInspect(server, store, registry)
 }

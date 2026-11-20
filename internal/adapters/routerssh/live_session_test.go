@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"infradesktop/internal/adapters/routerssh"
+	"infradesktop/internal/adapters/routerssh/deviceparse"
 	"infradesktop/internal/adapters/routerssh/pppoeparse"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/pulse"
@@ -25,26 +26,11 @@ func livePeer(t *testing.T, cfg sshfixture.Config) (*sshfixture.Server, equipmen
 func TestLiveReusesConnectionAndCountsBothRoles(t *testing.T) {
 	for _, role := range []equipment.Role{equipment.RoleConcentrator, equipment.RoleAP} {
 		t.Run(string(role), func(t *testing.T) {
-			prefix := `:put ("L\t1\t".[/system resource get uptime]."\t".[/system resource get cpu-load]."\t".`
-			command := prefix + "[:len [/ppp active find where service=pppoe]].\"\\t\".[/system identity get name].\"" +
-				"\\t\".[/system resource get version].\"\\t\".[/system resource get board-name])"
+			command := deviceparse.LiveConcentratorScript
 			if role == equipment.RoleAP {
-				command = prefix + "[:len [/interface wireless registration-table find]].\"\\t\".[/system identity get " +
-					"name].\"\\t\".[/system resource get version].\"\\t\".[/system resource get board-name]" +
-					")"
+				command = deviceparse.LiveAPScript
 			}
-			peer, d := livePeer(t, sshfixture.Config{Command: func(cmd string) (string, bool) {
-				if cmd == pppoeparse.PPPoECommand {
-					return "H\t1\t0\t7.14.3\t1d2h3m4s\nZ\t0\tcomplete\t1d2h3m4s\n", true
-				}
-				if cmd == pppoeparse.PulseCountersCommand {
-					return "Z\t0\n", true
-				}
-				if cmd != command {
-					return "invalid command", true
-				}
-				return "L\t1\t1d2h3m4s\t99\t1234\tCCR-RENAMED\r\n", true
-			}})
+			peer, d := livePeer(t, sshfixture.Config{Command: liveReuseCommandHandler(command)})
 			session, fault := routerssh.OpenLive(context.Background(), d, "reader", sshfixture.Password)
 			if fault != pulse.ReadOK {
 				t.Fatal(fault)
@@ -52,20 +38,33 @@ func TestLiveReusesConnectionAndCountsBothRoles(t *testing.T) {
 			defer session.Close()
 			for range 3 {
 				reading, fault := session.Read(context.Background(), pulse.ReadTarget{Role: role})
-				if !validLiveFixtureReading(reading, fault) ||
-					reading.CPU != 99 ||
-					reading.Clients != 1234 ||
-					reading.Uptime != 26*time.Hour+3*time.Minute+4*time.Second {
+				if !validLiveFixtureReading(reading, fault) || reading.CPU != 99 ||
+					reading.Clients != 1234 || reading.Uptime != 26*time.Hour+3*time.Minute+4*time.Second {
 					t.Fatal(reading, fault)
 				}
 			}
-			if peer.Auth.Load() != 1 ||
-				peer.Handshakes.Load() != 1 ||
-				peer.Commands.Load() != map[equipment.Role]int32{equipment.RoleConcentrator: 9,
-					equipment.RoleAP: 3}[role] {
+			want := map[equipment.Role]int32{equipment.RoleConcentrator: 12, equipment.RoleAP: 3}[role]
+			if peer.Auth.Load() != 1 || peer.Handshakes.Load() != 1 || peer.Commands.Load() != want {
 				t.Fatal("connection not reused")
 			}
 		})
+	}
+}
+
+func liveReuseCommandHandler(expected string) func(string) (string, bool) {
+	return func(cmd string) (string, bool) {
+		switch {
+		case cmd == pppoeparse.PPPoECommand:
+			return "H\t1\t0\t7.14.3\t1d2h3m4s\nZ\t0\tcomplete\t1d2h3m4s\n", true
+		case cmd == pppoeparse.PulseCountersCommand:
+			return "Z\t0\n", true
+		case strings.Contains(cmd, "/log find"):
+			return "C\t=2026-11-19\t=12:00:00\t=-10800\nZ\t0\t*0\tfalse\n", true
+		case cmd == expected:
+			return "L\t1\t1d2h3m4s\t99\t1234\tCCR-RENAMED\r\n", true
+		default:
+			return "invalid command", true
+		}
 	}
 }
 func TestLiveChangedKeySendsNoPassword(t *testing.T) {
@@ -110,7 +109,10 @@ func TestLiveAndManualReadsUseIndependentConnections(t *testing.T) {
 		if command == pppoeparse.PulseCountersCommand {
 			return "Z\t0\n", true
 		}
-		if !strings.HasPrefix(command, `:put ("L\t1\t"`) {
+		if strings.Contains(command, "/log find") {
+			return "C\t=2026-11-19\t=12:00:00\t=-10800\nZ\t0\t*0\tfalse\n", true
+		}
+		if !strings.Contains(command, `:put ("L\t1\t"`) {
 			return "", false
 		}
 		close(started)
@@ -181,7 +183,9 @@ func TestLiveConcentratorKeepsDeviceReadingWhenSessionsFail(t *testing.T) {
 					return "H\t1\t0\t7.14.3\t1h\nZ\t0\tcomplete\t1h\n", true
 				case cmd == pppoeparse.PulseCountersCommand:
 					return "Z\t0\n", true
-				case strings.HasPrefix(cmd, `:put ("L\t1\t"`):
+				case strings.Contains(cmd, "/log find"):
+					return "C\t=2026-11-19\t=12:00:00\t=-10800\nZ\t0\t*0\tfalse\n", true
+				case strings.Contains(cmd, `:put ("L\t1\t"`):
 					return "L\t1\t1h\t42\t7\tCCR\r\n", true
 				}
 				return "", false

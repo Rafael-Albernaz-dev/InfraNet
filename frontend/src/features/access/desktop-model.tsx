@@ -4,6 +4,7 @@ export type RouteName =
   | 'companies'
   | 'overview'
   | 'equipment'
+  | 'events'
   | 'adicionar'
   | 'sessao'
   | 'vitrine'
@@ -26,6 +27,7 @@ const ROUTE_TO_LEGACY: Record<RouteName, LegacyPage> = {
   companies: 2,
   overview: 3,
   equipment: 4,
+  events: 4,
   adicionar: 4,
   sessao: 4,
   credentials: 4,
@@ -137,6 +139,7 @@ export type DesktopProps = {
   operations?: Operations;
   openEquipment?: (id: string) => void;
   inventory?: ReactNode;
+  events?: ReactNode;
   addEquipment?: () => void;
   inventoryHasDevices?: boolean;
   inventoryDetailOpen?: boolean;
