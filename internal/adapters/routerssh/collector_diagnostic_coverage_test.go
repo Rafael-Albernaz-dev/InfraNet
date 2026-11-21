@@ -119,10 +119,10 @@ func assertCollectorSyntax(t *testing.T, name, body string) {
 	}
 }
 
-// onlyHealthPrint admits the v6 station read, whose `/system health print` was
-// observed in the sanitized v6 station golden; `get` forms stay forbidden because
+// onlyHealthPrint admits the v6 radio reads, whose `/system health print` was
+// observed in the sanitized v6 reads; `get` forms stay forbidden because
 // their grammar differs between RouterOS v6 and v7.
 func onlyHealthPrint(name, body string) bool {
-	return name == "RadioStationCommand" &&
+	return (name == "RadioStationCommand" || name == "RadioAPCommand") &&
 		strings.Count(body, "/system health") == strings.Count(body, "/system health print")
 }

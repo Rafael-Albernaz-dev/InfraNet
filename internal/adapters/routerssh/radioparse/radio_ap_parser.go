@@ -46,8 +46,8 @@ func ParseRadioAPWithIgnored(text string) (*equipment.RadioReading, IgnoredRadio
 	if routeros.CollectorSyntaxDiagnostic(text) {
 		return nil, ignored, equipment.CollectorDefect
 	}
-	parts, ok := radioMarkerSections(text, radioAPMarkers)
-	if !ok || len(parts) != 6 {
+	parts, ok := radioAPSections(text)
+	if !ok {
 		r, c := PartialReading("markers", len(text))
 		return r, ignored, c
 	}
@@ -61,6 +61,9 @@ func ParseRadioAPWithIgnored(text string) (*equipment.RadioReading, IgnoredRadio
 	if !parseRadioAPCPU(reading, resource, parts[3], parts[5]) {
 		r, c := PartialReading("cpu", len(text))
 		return r, ignored, c
+	}
+	if len(parts) > 6 {
+		addAPHealth(reading, radioColon(parts[6]))
 	}
 	index, disabled, reason := parseRadioAPInterfaces(reading, parts[1])
 	if reason != "" {
@@ -92,6 +95,7 @@ func parseRadioAPCPU(reading *equipment.RadioReading, resource map[string]string
 		}
 		reading.CPU = append(reading.CPU, value)
 	}
+	addAPResources(reading, resource)
 	return true
 }
 

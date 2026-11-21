@@ -172,7 +172,7 @@ func (st *operationalParseState) parseResourceField(f []string) (equipment.Code,
 	case "temperature":
 		st.health.Temperature = parseHealthMetric(f[2], "", -100, 200, false)
 	case "voltage":
-		st.health.Voltage = parseHealthMetric(f[2], "V", 0, 200, true)
+		st.health.Voltage = operationalVoltage(f[2], st.health.Version)
 	case "error-count":
 		return st.parseErrorCount(f[2])
 	case "uptime", "version":
@@ -180,6 +180,20 @@ func (st *operationalParseState) parseResourceField(f []string) (equipment.Code,
 		return equipment.Partial, "R:fields"
 	}
 	return equipment.OK, ""
+}
+
+func operationalVoltage(raw, version string) *float64 {
+	// RouterOS v6 get voltage reports an integer in tenths of a volt.
+	if strings.HasPrefix(version, "6.") {
+		if tenths, err := strconv.ParseUint(strings.TrimPrefix(raw, "="), 10, 16); strings.HasPrefix(raw, "=") && err == nil {
+			if tenths == 0 || tenths > 2000 {
+				return nil
+			}
+			volts := float64(tenths) / 10
+			return &volts
+		}
+	}
+	return parseHealthMetric(raw, "V", 0, 200, true)
 }
 
 func parseHealthMetric(raw, suffix string, minVal, maxVal float64, rejectNonPositive bool) *float64 {

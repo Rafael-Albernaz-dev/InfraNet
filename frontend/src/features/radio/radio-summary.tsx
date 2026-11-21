@@ -23,13 +23,18 @@ import {
 import { readingAge } from '../equipment/equipment-reading-format';
 import { radioRatePair } from './radio-table-format';
 type Ready = RadioEquipmentState & { reading: RadioReading };
-function metric(r: RadioReading, name: string) {
+function metric(
+  r: RadioReading,
+  name: string,
+  fallback?: number,
+  unit?: string,
+) {
   const m = r.metrics.find(
     (m) =>
       (m.name === name || (name === 'ccq' && m.name === 'ccq_tx')) &&
       m.quality !== 'unavailable',
   );
-  return m ? formatMetric(m.value, m.unit) : 'Não informado nesta leitura';
+  return m ? formatMetric(m.value, m.unit) : formatMetric(fallback, unit || '');
 }
 export function RadioSummary({ state }: { state: Ready }) {
   const d = state.device,
@@ -67,8 +72,11 @@ export function RadioSummary({ state }: { state: Ready }) {
         rows={[
           ['CPU', metric(r, 'cpu')],
           ['Memória em uso', metric(r, 'memory')],
-          ['Temperatura', metric(r, 'temperature')],
-          ['Tensão', metric(r, 'voltage')],
+          [
+            'Temperatura',
+            metric(r, 'temperature', d.monitoring?.temperature, '°C'),
+          ],
+          ['Tensão', metric(r, 'voltage', d.monitoring?.voltage, 'V')],
           ['Latência / perda', collectorMetricText(d)],
         ]}
       />

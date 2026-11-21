@@ -1,0 +1,10 @@
+# P02 resource exit=0 ms=299 bytes=671 stderr_bytes=0
+              free-memory: 32.8MiB
+             total-memory: 64.0MiB
+                 cpu-load: 7%
+# P02 health exit=0 ms=191 bytes=44 stderr_bytes=0
+      voltage: 25.2V
+  temperature: 41C
+# P02 operations exit=0 ms=1737 bytes=796 stderr_bytes=0
+R	temperature	=41
+R	voltage	=252

@@ -1,0 +1,11 @@
+# 7 resource exit=0 ms=141 bytes=658 stderr_bytes=0
+              free-memory: 899.0MiB
+             total-memory: 1024.0MiB
+                 cpu-load: 5%
+# 7 health exit=0 ms=437 bytes=117 stderr_bytes=0
+#  NAME         VALUE  TYPE
+0  voltage      27.7   V
+1  temperature  39     C
+# 7 operations exit=0 ms=584 bytes=2184 stderr_bytes=0
+R	temperature	=41
+R	voltage	=27.7

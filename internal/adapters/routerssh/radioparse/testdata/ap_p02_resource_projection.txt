@@ -1,0 +1,12 @@
+L07-CPU-BEFORE
+              free-memory: 32.4MiB
+             total-memory: 64.0MiB
+                 cpu-load: 92%
+L07-INTERFACES
+L07-MONITORS
+L07-CPU-DURING
+cpu-load=92
+L07-CLIENTS
+L07-CPU-AFTER
+cpu-load=92
+L07-DONE

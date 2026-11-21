@@ -1,0 +1,6 @@
+# 31 resource exit=0 ms=189 bytes=673 stderr_bytes=0
+              free-memory: 34.0MiB
+             total-memory: 64.0MiB
+                 cpu-load: 20%
+# 31 health exit=0 ms=189 bytes=2 stderr_bytes=0
+# 31 operations exit=0 ms=1532 bytes=1178 stderr_bytes=0
