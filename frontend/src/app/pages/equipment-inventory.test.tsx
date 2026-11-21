@@ -235,6 +235,7 @@ it('inactive filtering and an empty search recover through the frozen list and e
     'Estado: todos',
     'ONLINE',
     'OFFLINE',
+    'Sem acesso',
     'Sem estado',
   ]);
   expect(screen.getByRole('table')).toBeVisible();

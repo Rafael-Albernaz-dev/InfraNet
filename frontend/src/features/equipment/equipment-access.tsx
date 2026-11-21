@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import type { Credential, Device, Job } from './equipment-api';
 import { equipmentAPI as api } from './equipment-api';
+import { equipmentAccessFailure } from './equipment-access-state';
 import { id } from './equipment-reading-format';
 import { useDisplayNow } from './equipment-snapshot';
 import type { EquipmentPerformFn } from './equipment-state';
@@ -59,7 +60,8 @@ export function EquipmentAccessDetails(p: {
     credentials.find((c) => c.id === selected.credential_id)?.alias ||
     (selected.credential_id ? 'Acesso salvo' : 'Não vinculada');
   const at = selected.result?.observed_at;
-  const rows = [
+  const failure = equipmentAccessFailure(selected);
+  const rows: [string, React.ReactNode][] = [
     ['Endereço', `${selected.address}:${selected.port}`],
     ['Credencial', alias],
     [
@@ -68,6 +70,14 @@ export function EquipmentAccessDetails(p: {
         ? 'há ' + formatDuration((now - Date.parse(at)) / 1000)
         : 'Ainda sem leitura',
     ],
+    ...(failure
+      ? [
+          [
+            'Última tentativa',
+            <AccessAttempt key="attempt" failure={failure} />,
+          ] as [string, React.ReactNode],
+        ]
+      : []),
     ['Chave SSH', keyAcceptanceLabel(selected)],
   ];
   return (
@@ -84,6 +94,19 @@ export function EquipmentAccessDetails(p: {
     </>
   );
 }
+function AccessAttempt({
+  failure,
+}: {
+  failure: NonNullable<ReturnType<typeof equipmentAccessFailure>>;
+}) {
+  return (
+    <>
+      <span className="st-aviso">{failure.cause}</span>
+      {failure.at && <> · {formatDate(failure.at)}</>}
+    </>
+  );
+}
+
 export function EquipmentSecondaryActions(p: {
   selected: Device;
   connected: boolean;

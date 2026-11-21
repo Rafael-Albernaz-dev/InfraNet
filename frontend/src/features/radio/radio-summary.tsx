@@ -53,7 +53,7 @@ export function RadioSummary({ state }: { state: Ready }) {
           ['Tipo', formatEquipmentRole(d.role)],
           ['Modelo', r.model || 'Não informado nesta leitura'],
           ['Versão', r.version || 'Não informado nesta leitura'],
-          ['Estado', <EquipmentStateLabel value={d.pulse?.state} />],
+          ['Estado', <EquipmentStateLabel device={d} />],
           ['Ligado há', formatRouterDuration(r.device_uptime)],
           [
             'Último reinício',

@@ -321,6 +321,10 @@ func readFaultFromCode(code equipment.Code) pulse.ReadFault {
 		return pulse.ReadRefused
 	case equipment.TrustChanged:
 		return pulse.ReadKeyChanged
+	case equipment.RadioCodeSSHNegotiationFailed:
+		return pulse.ReadNegotiationFailed
+	case equipment.RadioCodeSSHAuthMethodUnsupported:
+		return pulse.ReadAuthMethodUnsupported
 	default:
 		return pulse.ReadLost
 	}

@@ -12,14 +12,15 @@ import { DataBlock } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
 import { Checkbox } from '../../shared/ui/Checkbox';
 import { equipmentType } from './equipment-layout';
-import { equipmentPulseState } from './equipment-reading-format';
+import {
+  equipmentDisplayState,
+  noAccessLabel,
+  noAccessState,
+} from './equipment-access-state';
+import { EquipmentStateLabel } from './equipment-state-label';
 import type { TableFilter } from '../../shared/ui/table-model';
 import { roleGroups } from './equipment-role-options';
 import './equipment-groups.css';
-const pulseClasses: Record<string, string> = {
-  ONLINE: 'st-on',
-  OFFLINE: 'st-off',
-};
 
 export function EquipmentGroups(p: GroupsProps) {
   const m = useEquipmentGroups(p);
@@ -66,7 +67,10 @@ function GroupTree({ m }: { m: GroupsModel }) {
                 aria-current={m.selected === g.value}
               >
                 <span>{group?.name || g.label}</span>
-                <span className="muted">{m.count(g.value)}</span>
+                <span className="muted">
+                  {m.count(g.value)}
+                  <GroupAccessCount count={m.countNoAccess(g.value)} />
+                </span>
               </Button>
             </li>
           );
@@ -80,6 +84,12 @@ function GroupTree({ m }: { m: GroupsModel }) {
     </div>
   );
 }
+function GroupAccessCount({ count }: { count: number }) {
+  return count > 0 ? (
+    <small className="st-aviso"> · {count} sem acesso</small>
+  ) : null;
+}
+
 function GroupActions({ m }: { m: GroupsModel }) {
   return (
     <div className="actions">
@@ -129,7 +139,11 @@ function groupsFilters(): TableFilter[] {
     {
       id: 'state',
       label: 'Estado',
-      options: ['ONLINE', 'OFFLINE'].map((value) => ({ value, label: value })),
+      options: [
+        { value: 'ONLINE', label: 'ONLINE' },
+        { value: 'OFFLINE', label: 'OFFLINE' },
+        { value: noAccessState, label: noAccessLabel },
+      ],
       matches: (r, v) => r.props['data-state'] === v,
     },
   ];
@@ -170,7 +184,7 @@ function GroupDevices({ m }: { m: GroupsModel }) {
         </thead>
         <tbody>
           {m.devices.map((d) => {
-            const state = equipmentPulseState(d);
+            const state = equipmentDisplayState(d, m.s.displayNow);
             return (
               <tr
                 key={d.id}
@@ -202,7 +216,13 @@ function GroupDevices({ m }: { m: GroupsModel }) {
                   />
                 </td>
                 <td>{d.name}</td>
-                <td className={pulseClasses[state]}>{state || '—'}</td>
+                <td>
+                  <EquipmentStateLabel
+                    device={d}
+                    now={m.s.displayNow}
+                    empty="—"
+                  />
+                </td>
                 <td>{equipmentType(d.role)}</td>
                 <td>{d.group_path || '—'}</td>
                 <td>{d.address}</td>

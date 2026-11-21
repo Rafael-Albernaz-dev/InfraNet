@@ -1,6 +1,10 @@
 import { groupTreeOptions, groupContains } from '../equipment/groups';
 import type { InventoryState } from './inventory-selection-state';
 import type { TableFilter } from '../../shared/ui/table-model';
+import {
+  noAccessLabel,
+  noAccessState,
+} from '../equipment/equipment-access-state';
 import { roleGroups } from '../equipment/equipment-role-options';
 export function inventoryFilters(p: InventoryState): TableFilter[] {
   const options = (values: string[]) =>
@@ -12,6 +16,7 @@ export function inventoryFilters(p: InventoryState): TableFilter[] {
       options: [
         { value: 'ONLINE', label: 'ONLINE' },
         { value: 'OFFLINE', label: 'OFFLINE' },
+        { value: noAccessState, label: noAccessLabel },
         { value: 'unknown', label: 'Sem estado' },
       ],
       matches: (r, v) => r.props['data-pulse'] === (v === 'unknown' ? '—' : v),

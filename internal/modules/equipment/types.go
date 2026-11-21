@@ -115,6 +115,7 @@ type PulseStatus struct {
 }
 
 type LiveReading struct {
+	FaultAt       string `json:"fault_at,omitempty"`
 	CPU           *int   `json:"cpu,omitempty"`
 	Clients       *int   `json:"clients,omitempty"`
 	UptimeSeconds *int64 `json:"uptime_seconds,omitempty"`
@@ -125,7 +126,16 @@ type ConfigSummary struct {
 	At        string `json:"at"`
 	Unchanged bool   `json:"unchanged"`
 }
+
+const DeviceStateNoAccess = "SEM ACESSO"
+
+type AccessFailure struct {
+	Code Code   `json:"code"`
+	At   string `json:"at,omitempty"`
+}
+
 type Device struct {
+	AccessFailure   *AccessFailure   `json:"access_failure,omitempty"`
 	Config          *ConfigSummary   `json:"config,omitempty"`
 	CPELogin        *CPELogin        `json:"cpe_login,omitempty"`
 	LastReboot      string           `json:"last_reboot,omitempty"`

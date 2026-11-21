@@ -1,6 +1,10 @@
 import { sessionPlan } from '../pppoe/pppoe-plan';
 import type { PPRow } from '../../platform/wails/presentation';
 import { useEffect, useState } from 'react';
+import {
+  equipmentDisplayState,
+  noAccessState,
+} from '../equipment/equipment-access-state';
 import { equipmentMessage } from '../equipment/equipment-api';
 import { readingAge } from '../equipment/equipment-reading-format';
 import type { LinkedSessionTarget } from '../pppoe/linked-session-navigation';
@@ -244,7 +248,10 @@ export function RadioCPEClient({
   const projection = useLinkedSession(state);
   const view = projection.view;
   let data = localSessionData(state, projection, summary);
-  if (state.radio.error)
+  if (
+    state.radio.error &&
+    (!summary || equipmentDisplayState(state.device) !== noAccessState)
+  )
     data = {
       state: 'failed',
       reason: state.radio.error,

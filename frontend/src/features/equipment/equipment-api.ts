@@ -4,7 +4,6 @@ export { equipmentAPI } from '../../platform/wails/presentation';
 export type {
   Credential,
   CredentialInput,
-  Device,
   EquipmentResult,
   Job,
 } from '../../platform/wails/presentation';
@@ -65,4 +64,8 @@ export type DeviceInput = BoundDeviceInput & {
       'address' | 'port' | 'transport' | 'role' | 'group_id' | 'credential_id'
     >
   >;
+};
+
+export type Device = import('../../platform/wails/presentation').Device & {
+  access_failure?: { code: string; at?: string };
 };

@@ -292,6 +292,7 @@ func (s *Service) presentDevice(ctx context.Context, q Command, v *View) Code {
 		return Changed
 	}
 	devices := s.withPulse([]Device{*projected}, q.Scope.Profile, v)
+	devices = s.withLive(devices, state.Credentials, q.Scope.Profile)
 	v.Device = &devices[0]
 	return OK
 }

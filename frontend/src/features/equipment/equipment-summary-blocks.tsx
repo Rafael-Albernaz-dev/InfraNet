@@ -30,7 +30,7 @@ export function Summary({
     ['IP', device.address],
     ['Tipo', formatEquipmentRole(device.role)],
     ['Grupo', device.group_path || 'Sem grupo'],
-    ['Estado', <EquipmentStateLabel value={device.pulse?.state} />],
+    ['Estado', <EquipmentStateLabel device={device} />],
     ['Modelo', r.board],
     ['Versão', r.version],
     ['Ligado há', formatRouterDuration(r.uptime)],

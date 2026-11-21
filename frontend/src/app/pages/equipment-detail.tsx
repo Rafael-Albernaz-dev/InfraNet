@@ -16,6 +16,7 @@ import { EquipmentInsights } from './equipment-insights';
 import { EquipmentReading } from '../../features/equipment/equipment-reading';
 import { EquipmentQueryFailure } from '../../features/equipment/equipment-reading-status';
 import { driverOwners } from '../../features/equipment/equipment-role-options';
+import { EquipmentAccessNotice } from '../../features/equipment/equipment-access-notice';
 import { EquipmentSheetHeader } from './equipment-sheet-header';
 import type { useEquipmentState } from '../../features/equipment/equipment-state';
 import { useSummaryRefresh } from './equipment-summary-refresh';
@@ -246,6 +247,25 @@ function SheetContent({
     />
   );
 }
+function SheetAccessNotice({
+  p,
+  openAccess,
+}: {
+  p: Props;
+  openAccess: () => void;
+}) {
+  return (
+    <EquipmentAccessNotice
+      device={p.selected}
+      credentials={p.credentials}
+      locked={p.locked}
+      now={p.displayNow}
+      edit={() => p.setForm(p.selected)}
+      openAccess={openAccess}
+    />
+  );
+}
+
 export function EquipmentDetailPane(p: Props) {
   const sessionRoute = useContext(SessionRoute);
   const [pppTab, setPPPTab] =
@@ -288,6 +308,7 @@ export function EquipmentDetailPane(p: Props) {
             back={back}
             setRadioActions={setRadioActions}
           />
+          <SheetAccessNotice p={p} openAccess={() => setTab('Acesso')} />
           <div className="chain" ref={setChainHost}>
             {!isRadio && (
               <EquipmentChain

@@ -1,9 +1,9 @@
 import { collectorMetric } from '../equipment/collector-metrics';
 import './inventory-pulse.css';
+import { EquipmentStateLabel } from '../equipment/equipment-state-label';
 import type { Device, Credential } from '../equipment/equipment-api';
 import { equipmentType } from '../equipment/equipment-layout';
 import {
-  equipmentPulseState,
   latestSavedReading,
   liveReading,
 } from '../equipment/equipment-reading-format';
@@ -123,7 +123,10 @@ export const columns: Column[] = [
     cell: ({ device }) => {
       const now = Date.now();
       const fault = device.live?.fault;
-      if (fault === 'refused' || fault === 'key_changed')
+      if (
+        !device.access_failure &&
+        (fault === 'refused' || fault === 'key_changed')
+      )
         return (
           <span className="st-off">
             {fault === 'refused' ? 'SENHA INCORRETA' : 'CHAVE SSH ALTERADA'}
@@ -199,25 +202,18 @@ export const defaultColumns = [
 ];
 export const columnById = (id: string) => columns.find((c) => c.id === id);
 
-const pulseColors: Record<string, string> = {
-  ONLINE: 'st-on',
-  OFFLINE: 'st-off',
-};
-function pulseCell({ device }: Context) {
+function pulseCell({ device, now }: Context) {
   const p = device.pulse;
   const age = p?.checked_at
     ? Math.max(0, (Date.now() - Date.parse(p.checked_at)) / 1000)
     : undefined;
-  const state = equipmentPulseState(device);
   const source = device.cpe_login ? 'Sessão lida' : 'Ping';
   let title = device.cpe_login
     ? 'Ainda sem leitura da sessão'
     : 'Ainda sem ping';
   if (age !== undefined) title = `${source} há ${formatDuration(age)}`;
   return (
-    <span className={pulseColors[state || '']} title={title}>
-      {state || '—'}
-    </span>
+    <EquipmentStateLabel device={device} now={now} empty="—" title={title} />
   );
 }
 

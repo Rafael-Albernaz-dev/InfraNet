@@ -99,7 +99,7 @@ func pulseMatches(d Device, state string) bool {
 	}
 	current := ""
 	if d.Pulse != nil && d.Active {
-		current = d.Pulse.State
+		current = inventoryDeviceState(d)
 	}
 	if state == "unknown" {
 		return current == ""
@@ -118,5 +118,10 @@ func countPulseOnline(devices map[string]pulse.DeviceStatus) int {
 }
 
 func validPulseFilter(state string) bool {
-	return state == "" || state == string(pulse.Online) || state == string(pulse.Offline) || state == "unknown"
+	switch state {
+	case "", string(pulse.Online), string(pulse.Offline), equipment.DeviceStateNoAccess, "unknown":
+		return true
+	default:
+		return false
+	}
 }

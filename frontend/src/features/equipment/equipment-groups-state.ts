@@ -1,6 +1,7 @@
 import { id } from './equipment-reading-format';
 import { useState } from 'react';
 import { equipmentAPI, equipmentMessage } from './equipment-api';
+import { equipmentDisplayState, noAccessState } from './equipment-access-state';
 import { groupContains } from './groups';
 import type { useEquipmentState } from './equipment-state';
 export type GroupsProps = {
@@ -110,9 +111,15 @@ export function useEquipmentGroups(p: GroupsProps) {
 export type GroupsModel = ReturnType<typeof useEquipmentGroups>;
 
 function groupSelection(s: GroupsProps['s'], selected: string) {
+  const inGroup = (id: string, group: string) =>
+    id === '*' || groupContains(s.groups, id, group);
   const count = (id: string) =>
+    s.devices.filter((d) => inGroup(id, d.group_id || '')).length;
+  const countNoAccess = (id: string) =>
     s.devices.filter(
-      (d) => id === '*' || groupContains(s.groups, id, d.group_id || ''),
+      (d) =>
+        inGroup(id, d.group_id || '') &&
+        equipmentDisplayState(d, s.displayNow) === noAccessState,
     ).length;
   const devices = s.devices.filter(
     (d) =>
@@ -121,6 +128,7 @@ function groupSelection(s: GroupsProps['s'], selected: string) {
   const real = s.groups.find((g) => g.id === selected);
   return {
     count,
+    countNoAccess,
     devices,
     real,
     occupied:

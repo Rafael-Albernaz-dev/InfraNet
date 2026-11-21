@@ -4,7 +4,7 @@ import { Equipment } from '../../app/pages/equipment';
 import { equipmentAPI } from '../equipment/equipment-api';
 import type { Device, EquipmentResult } from '../equipment/equipment-api';
 import { NetworkBadge, NetworkPulseProvider } from '../equipment/network-pulse';
-import { RadioRoles } from '../equipment/radio-contract';
+import { RadioCodes, RadioRoles } from '../equipment/radio-contract';
 
 vi.mock('../../platform/wails/presentation', async (importOriginal) =>
   (await import('../../shared/testing/presentation-mock')).presentationMock(
@@ -455,4 +455,37 @@ it('shows the no_edge notice with reason, online count and vpn_down interface wi
   expect(
     screen.queryByText(/Parte da rede sem resposta/),
   ).not.toBeInTheDocument();
+});
+
+it('filters responding equipment with failed access and clears the notice on recovery', async () => {
+  const response = result();
+  const retry = response.data!.devices[0] as Device;
+  const healthy = { ...retry, id: 'healthy', name: 'Healthy device' };
+  const refusal = {
+    ...retry,
+    access_failure: { code: RadioCodes.REMOTE_AUTH_FAILED },
+  };
+  vi.mocked(equipmentAPI.list).mockResolvedValue({
+    ...response,
+    data: { ...response.data!, devices: [refusal, healthy] },
+  });
+  open();
+  await flush();
+
+  const row = screen.getByText(device.name).closest('tr')!;
+  expect(within(row).getByText('Sem acesso')).toHaveClass('st-aviso');
+  expect(within(row).getByText('· senha recusada')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Ver' }));
+  expect(screen.getByText(device.name)).toBeVisible();
+  expect(screen.queryByText(healthy.name)).not.toBeInTheDocument();
+
+  vi.mocked(equipmentAPI.list).mockResolvedValue({
+    ...response,
+    data: { ...response.data!, devices: [retry, healthy] },
+  });
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(5000);
+  });
+  expect(screen.queryByRole('button', { name: 'Ver' })).not.toBeInTheDocument();
+  expect(screen.queryByText(device.name)).not.toBeInTheDocument();
 });

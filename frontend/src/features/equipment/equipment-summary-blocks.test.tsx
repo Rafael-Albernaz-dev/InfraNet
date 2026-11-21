@@ -23,7 +23,12 @@ function baseConcentrator(): Device {
     fingerprint: '',
     trust_origin: '',
     role: 'concentrator',
-    pulse: { state: 'ONLINE', since: '', last_reply: '', checked_at: '' },
+    pulse: {
+      state: 'ONLINE',
+      since: '',
+      last_reply: '',
+      checked_at: new Date().toISOString(),
+    },
     result: {
       source: RadioTransports.ssh,
       family: 'v7',

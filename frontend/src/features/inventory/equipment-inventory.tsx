@@ -7,7 +7,7 @@ import {
 } from '../equipment/network-pulse-context';
 import type { useEquipmentState } from '../equipment/equipment-state';
 import { InventoryBulkDialog } from './inventory-bulk-dialog';
-import { InventoryTable } from './inventory-table';
+import { InventoryAccessTable } from './inventory-access-table';
 import { Button } from '../../shared/ui/Button';
 import { StateNotice } from '../../shared/ui/StateNotice';
 
@@ -44,7 +44,7 @@ export function EquipmentInventoryPane(p: Props) {
         <p role="status">Carregando equipamentos…</p>
       )}
       {pulseNotice(p.pulseReading)}
-      <InventoryTable p={state} />
+      <InventoryAccessTable p={state} />
       {bulk && selected.length > 0 && (
         <InventoryBulkDialog
           mode={bulk}

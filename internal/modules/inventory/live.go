@@ -12,12 +12,10 @@ type LiveReader interface {
 }
 
 func (s *Service) withLive(devices []Device, credentials []equipment.SealedCredential, profile string) []Device {
-	if s.Live == nil {
-		return devices
-	}
-	snapshot, ok := s.Live.Snapshot(profile, s.Now())
-	if !ok {
-		return devices
+	var snapshot map[string]pulse.DeviceReading
+	if s.Live != nil {
+		// ignored: a missing snapshot is equivalent to having no live observations.
+		snapshot, _ = s.Live.Snapshot(profile, s.Now())
 	}
 	revisions := map[string]uint64{}
 	for _, c := range credentials {
@@ -26,16 +24,21 @@ func (s *Service) withLive(devices []Device, credentials []equipment.SealedCrede
 	for n := range devices {
 		d := &devices[n]
 		value, exists := snapshot[d.ID]
-		stamp := pulse.ReadStamp(profile, equipment.PPConnection(*d), d.Revision, revisions[d.CredentialID])
-		if !d.Active || !exists || value.Stamp != stamp {
-			continue
+		credential := revisions[d.CredentialID]
+		stamp := pulse.ReadStamp(profile, equipment.PPConnection(*d), d.Revision, credential)
+		if d.Active && exists && value.Stamp == stamp {
+			d.Live = liveDeviceReading(value)
 		}
-		live := &equipment.LiveReading{Fault: string(value.Fault)}
-		if value.HasReading {
-			cpu, clients, uptime := value.CPU, value.Clients, int64(value.Uptime/time.Second)
-			live.CPU, live.Clients, live.UptimeSeconds, live.At = &cpu, &clients, &uptime, pulseTime(value.At)
-		}
-		d.Live = live
+		d.AccessFailure = deviceAccessFailure(*d, credential)
 	}
 	return devices
+}
+
+func liveDeviceReading(value pulse.DeviceReading) *equipment.LiveReading {
+	live := &equipment.LiveReading{Fault: string(value.Fault), At: pulseTime(value.At), FaultAt: pulseTime(value.FaultAt)}
+	if value.HasReading {
+		cpu, clients, uptime := value.CPU, value.Clients, int64(value.Uptime/time.Second)
+		live.CPU, live.Clients, live.UptimeSeconds = &cpu, &clients, &uptime
+	}
+	return live
 }

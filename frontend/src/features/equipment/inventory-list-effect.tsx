@@ -170,7 +170,9 @@ function selectedInventoryLabels(
     previous.identity === latest.identity &&
     previous.group_id === latest.group_id &&
     previous.group_path === latest.group_path &&
-    pulseEqual(previous.pulse, latest.pulse)
+    pulseEqual(previous.pulse, latest.pulse) &&
+    previous.access_failure?.code === latest.access_failure?.code &&
+    previous.access_failure?.at === latest.access_failure?.at
   )
     return previous;
   return {
@@ -180,5 +182,6 @@ function selectedInventoryLabels(
     group_id: latest.group_id,
     group_path: latest.group_path,
     pulse: latest.pulse,
+    access_failure: latest.access_failure,
   };
 }

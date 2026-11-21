@@ -127,6 +127,10 @@ func summarizeInspectDevice(
 		}
 	}
 	errCode, errReason, errAt := deriveInspectDeviceError(d, recorded)
+	if d.Active && state == "ONLINE" && d.AccessFailure != nil {
+		state = equipment.DeviceStateNoAccess
+		errCode, errReason, errAt = string(d.AccessFailure.Code), string(d.AccessFailure.Code), d.AccessFailure.At
+	}
 	return InspectDeviceSummary{
 		ID:              d.ID,
 		Name:            name,

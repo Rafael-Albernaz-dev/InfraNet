@@ -5,13 +5,20 @@ import {
   columns,
   defaultColumns,
   inventorySortValue,
-  equipmentPulseState,
 } from './inventory-columns';
 import { inventoryFilters } from './inventory-table-filters';
 import { Checkbox } from '../../shared/ui/Checkbox';
 import { DataTable } from '../../shared/ui/DataTable';
+import { equipmentDisplayState } from '../equipment/equipment-access-state';
+import type { useTablePreference } from '../../shared/ui/table-preferences';
 
-export function InventoryTable({ p }: { p: InventoryState }) {
+export function InventoryTable({
+  p,
+  preference,
+}: {
+  p: InventoryState;
+  preference?: ReturnType<typeof useTablePreference>;
+}) {
   const definitions = columns;
   const [openingId, setOpeningId] = useState('');
   const [wasOpen, setWasOpen] = useState(p.detailOpen);
@@ -35,6 +42,7 @@ export function InventoryTable({ p }: { p: InventoryState }) {
       {p.total >= 5000 && <p role="status">Limite de 5.000 equipamentos</p>}
       <DataTable
         tableId="equipment"
+        preference={preference}
         emptyMessage={emptyInventoryMessage}
         manual
         ready={p.ready}
@@ -96,7 +104,7 @@ function renderInventoryRow({
       data-device-id={d.id}
       data-row-id={d.id}
       data-active={d.active}
-      data-pulse={equipmentPulseState(d, p.displayNow) || '—'}
+      data-pulse={equipmentDisplayState(d, p.displayNow) || '—'}
       data-role={d.role}
       data-group={d.group_id || ''}
       data-model={d.result?.board || d.radio_summary?.model || ''}

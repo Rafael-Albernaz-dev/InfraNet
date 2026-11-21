@@ -5,6 +5,11 @@ import { driverOwners } from '../../features/equipment/equipment-role-options';
 import { equipmentReadBlocked } from './equipment-query-policy';
 import { formatDuration } from '../../features/equipment/network-format';
 import { Button } from '../../shared/ui/Button';
+import { EquipmentStateLabel } from '../../features/equipment/equipment-state-label';
+import {
+  noAccessState,
+  equipmentDisplayState,
+} from '../../features/equipment/equipment-access-state';
 import { PageHeader } from '../../shared/ui/PageHeader';
 
 import type { Props } from './equipment-detail';
@@ -71,6 +76,11 @@ export function EquipmentSheetHeader(props: HeaderProps) {
         <>
           {device.name} · {equipmentType(role)}
           {device.group_path && ` · ${device.group_path}`} ·{' '}
+          {equipmentDisplayState(device, p.displayNow) === noAccessState && (
+            <>
+              <EquipmentStateLabel device={device} now={p.displayNow} /> ·{' '}
+            </>
+          )}
           {saved.version || 'Não informado nesta leitura'} ·{' '}
           {saved.at ? `atualizado ${age}` : age}
         </>

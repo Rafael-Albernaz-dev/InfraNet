@@ -36,10 +36,12 @@ type Reading struct {
 type ReadFault string
 
 const (
-	ReadOK         ReadFault = ""
-	ReadRefused    ReadFault = "refused"
-	ReadKeyChanged ReadFault = "key_changed"
-	ReadLost       ReadFault = "lost"
+	ReadOK                    ReadFault = ""
+	ReadRefused               ReadFault = "refused"
+	ReadKeyChanged            ReadFault = "key_changed"
+	ReadNegotiationFailed     ReadFault = "negotiation_failed"
+	ReadAuthMethodUnsupported ReadFault = "auth_method_unsupported"
+	ReadLost                  ReadFault = "lost"
 )
 
 type ReadSession interface {
@@ -56,6 +58,7 @@ type DeviceReading struct {
 	Stamp string
 	Reading
 	HasReading bool
+	FaultAt    time.Time
 	At         time.Time
 	Fault      ReadFault
 }
@@ -152,7 +155,14 @@ func (c *ReadCollector) readSlot(ctx context.Context, second int, at time.Time) 
 	}
 	wg.Wait()
 }
-func terminalReadFault(f ReadFault) bool { return f == ReadRefused || f == ReadKeyChanged }
+func terminalReadFault(f ReadFault) bool {
+	switch f {
+	case ReadRefused, ReadKeyChanged, ReadNegotiationFailed, ReadAuthMethodUnsupported:
+		return true
+	default:
+		return false
+	}
+}
 func (c *ReadCollector) readOne(ctx context.Context, profile string, round int, at time.Time, e *readEntry) {
 	ctx, cancel := context.WithCancel(ctx)
 	stop := context.AfterFunc(e.ctx, cancel)
@@ -247,7 +257,7 @@ func (c *ReadCollector) recordRead(ctx context.Context, result readResult) {
 	if session == nil && fault == ReadOK {
 		fault = ReadLost
 	}
-	e.value.Fault = fault
+	e.value.Fault, e.value.FaultAt = fault, at
 	if fault == ReadOK {
 		e.failures, e.next = 0, 0
 		e.value = DeviceReading{Reading: reading, HasReading: true, At: at}

@@ -1,4 +1,9 @@
 import { useAPClientLinksRefresh } from './ap-client-links-refresh';
+import {
+  equipmentDisplayState,
+  noAccessState,
+} from '../equipment/equipment-access-state';
+import { RadioCPEAccessSummary } from './radio-cpe-access-summary';
 import { RadioCPEClient } from './radio-cpe-client';
 import type { RefreshOpeningRef } from '../equipment/use-refresh-on-open';
 import { useRadioTabRefresh } from './automatic-tab-refresh';
@@ -134,6 +139,13 @@ function RadioOperationalFeedback({
 }
 function RadioEquipmentBody({ state, start, tab }: RadioBodyProps) {
   const { radio } = state;
+  if (
+    tab === 'Resumo' &&
+    state.device.role === RadioRoles.cpe &&
+    !state.reading &&
+    equipmentDisplayState(state.device) === noAccessState
+  )
+    return <RadioCPEAccessSummary state={state} />;
   const hidden = tab === 'Acesso' || tab === 'Roteador';
   return (
     <>

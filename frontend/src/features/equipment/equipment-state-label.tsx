@@ -1,8 +1,44 @@
-export function EquipmentStateLabel({ value }: { value?: string }) {
-  let color: string | undefined;
-  if (value === 'ONLINE') color = 'st-on';
-  if (value === 'OFFLINE') color = 'st-off';
+import type { Device } from './equipment-api';
+import {
+  equipmentAccessFailure,
+  equipmentDisplayState,
+  noAccessLabel,
+  noAccessState,
+} from './equipment-access-state';
+import './equipment-access-state.css';
+
+const colors: Record<string, string> = {
+  ONLINE: 'st-on',
+  OFFLINE: 'st-off',
+};
+
+export function EquipmentStateLabel({
+  device,
+  now,
+  title,
+  empty = 'Não informado nesta leitura',
+}: {
+  device: Device;
+  now?: number;
+  title?: string;
+  empty?: string;
+}) {
+  const state = equipmentDisplayState(device, now);
+  if (state === noAccessState) {
+    return (
+      <>
+        <span className="st-aviso" title={title}>
+          {noAccessLabel}
+        </span>{' '}
+        <small className="muted">
+          · {equipmentAccessFailure(device)?.cause}
+        </small>
+      </>
+    );
+  }
   return (
-    <span className={color}>{value || 'Não informado nesta leitura'}</span>
+    <span className={colors[state]} title={title}>
+      {state || empty}
+    </span>
   );
 }
