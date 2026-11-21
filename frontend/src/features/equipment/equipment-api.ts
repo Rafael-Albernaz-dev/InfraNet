@@ -5,7 +5,6 @@ export type {
   Credential,
   CredentialInput,
   Device,
-  DeviceInput,
   EquipmentResult,
   Job,
 } from '../../platform/wails/presentation';
@@ -57,3 +56,13 @@ export const equipmentMessage = (code: string) =>
     SERVICE_UNAVAILABLE:
       'O serviço está indisponível. Tente novamente quando estiver ativo.',
   })[code] || 'Não foi possível concluir a operação.';
+
+type BoundDeviceInput = import('../../platform/wails/presentation').DeviceInput;
+export type DeviceInput = BoundDeviceInput & {
+  edit_base?: Required<
+    Pick<
+      BoundDeviceInput,
+      'address' | 'port' | 'transport' | 'role' | 'group_id' | 'credential_id'
+    >
+  >;
+};

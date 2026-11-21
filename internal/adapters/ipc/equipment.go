@@ -53,7 +53,7 @@ var equipmentFields = map[string][]string{
 		"port",
 		"transport",
 		"credential_id",
-		"block", "group_id"},
+		"block", "group_id", "edit_base"},
 	"inventory.set-active": {"operation_id", "id", "revision", "active"},
 	"credential.list":      {"cursor"},
 	"credential.delete":    {"operation_id", "id", "revision"},

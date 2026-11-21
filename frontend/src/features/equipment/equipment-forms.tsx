@@ -32,6 +32,14 @@ type EditProps = {
 
 function initialDraft(device: Device): DeviceInput {
   return {
+    edit_base: {
+      address: device.address,
+      port: device.port,
+      transport: device.transport || RadioTransports.ssh,
+      role: device.role || 'other',
+      group_id: device.group_id || '',
+      credential_id: device.credential_id || '',
+    },
     id: device.id,
     operation_id: id(),
     revision: device.revision,
@@ -41,7 +49,7 @@ function initialDraft(device: Device): DeviceInput {
     role: device.role || 'other',
     address: device.address,
     port: device.port,
-    transport: RadioTransports.ssh,
+    transport: device.transport || RadioTransports.ssh,
     credential_id: device.credential_id || '',
     user: '',
     secret: '',

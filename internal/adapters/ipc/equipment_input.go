@@ -8,6 +8,7 @@ import (
 // EquipmentInput is operation-specific on the wire; presence allowlists below
 // reject unrelated fields even when their values are zero.
 type EquipmentInput struct {
+	EditBase        *equipment.DeviceEditBase  `json:"edit_base,omitempty"`
 	GroupEmpty      bool                       `json:"group_empty,omitempty"`
 	GroupID         string                     `json:"group_id,omitempty"`
 	ParentID        string                     `json:"parent_id,omitempty"`
@@ -49,7 +50,7 @@ func equipmentCommand(uid uint32, owner string, q Request) equipment.Command {
 		All: e.All, Table: e.Table, TablePreference: e.TablePreference,
 		Scope: access.Command{Session: q.Session, Owner: owner, Profile: q.Profile, Activation: q.Activation,
 			ExpectedProfile: q.ExpectedProfile, ExpectedActivation: q.ExpectedActivation},
-		ID: e.ID, Operation: e.Operation, Revision: e.Revision, Role: e.Role, Name: e.Name, Block: e.Block,
+		EditBase: e.EditBase, ID: e.ID, Operation: e.Operation, Revision: e.Revision, Role: e.Role, Name: e.Name, Block: e.Block,
 		Address: e.Address, Port: e.Port, Transport: e.Transport, CredentialID: e.CredentialID,
 		Active: e.Active, Inactive: e.Inactive, IncludeInactive: e.IncludeInactive, Search: e.Search,
 		State: e.State, Model: e.Model, BlockEmpty: e.BlockEmpty, Cursor: e.Cursor, Alias: e.Alias,

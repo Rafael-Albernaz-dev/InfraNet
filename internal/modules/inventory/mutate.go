@@ -47,6 +47,9 @@ func buildMutationStamp(q Command, secretStamp string) string {
 		q.Alias, q.User, secretStamp, fmt.Sprint(q.Affected),
 	}
 	stamp := fmt.Sprintf("%q", parts) + fmt.Sprintf(";group:%q;contact-secret:%q", q.GroupID, q.ContactSecretStamp)
+	if q.EditBase != nil {
+		stamp += fmt.Sprintf(";edit-base:%q", fmt.Sprint(*q.EditBase))
+	}
 	if q.Block != "" {
 		stamp += fmt.Sprintf(";block:%q", q.Block)
 	}
@@ -276,7 +279,14 @@ func prepareDeviceCreate(st *State, old *Device, q Command, d *Device) Code {
 }
 
 func prepareDeviceUpdate(old *Device, q Command, d *Device) Code {
-	if old == nil || old.Revision != q.Revision {
+	if old == nil || q.Revision == 0 || old.Revision < q.Revision {
+		return Revision
+	}
+	if q.EditBase != nil && q.Op == "inventory.update" {
+		if !mergeDeviceEdit(d, *old, *q.EditBase) {
+			return Revision
+		}
+	} else if old.Revision != q.Revision {
 		return Revision
 	}
 	d.Name = old.Name

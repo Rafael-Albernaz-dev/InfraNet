@@ -3,6 +3,7 @@ package equipment
 import "infradesktop/internal/modules/access"
 
 type Command struct {
+	EditBase                                                        *DeviceEditBase
 	GroupEmpty                                                      bool
 	ContactSecretStamp                                              string
 	PendingCredential                                               *SealedCredential

@@ -362,7 +362,8 @@
       "transport",
       "credential_id",
       "block",
-      "group_id"
+      "group_id",
+      "edit_base"
     ],
     "inventory.set-active": [
       "operation_id",
