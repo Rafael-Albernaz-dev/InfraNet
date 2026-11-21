@@ -104,6 +104,32 @@ func runEventsCmd(
 	return 0
 }
 
+func runLogCmd(
+	ctx context.Context, client *ipc.InspectClient, args []string, opts cliOptions,
+) int {
+	if len(args) != 1 {
+		fmt.Fprintln(opts.stderr, "usage: infranet-inspect log <equipamento> [--category c] [--problems] [--since 24h] [--json]")
+		return 2
+	}
+	since, err := parseSinceDuration(opts.since)
+	if err != nil {
+		fmt.Fprintln(opts.stderr, err.Error())
+		return 2
+	}
+	rows, code := client.Log(ctx, args[0], since, opts.categoryFilter, opts.problemsOnly)
+	if code != foundation.OK {
+		return printError(opts, code, "log failed")
+	}
+	if opts.jsonOut {
+		return writeJSON(opts.stdout, rows)
+	}
+	for _, row := range rows {
+		fmt.Fprintf(opts.stdout, "%s\tcat=%s\tsev=%s\trepeat=%d\tevent=%s\tmsg=%s\n",
+			row.LastAt, row.Category, row.Severity, max(1, row.Repeat), emptyDash(row.Event), row.Message)
+	}
+	return 0
+}
+
 func runReadCmd(
 	ctx context.Context, client *ipc.InspectClient, args []string, opts cliOptions,
 ) int {

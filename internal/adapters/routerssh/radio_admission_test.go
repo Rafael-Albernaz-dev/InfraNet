@@ -31,8 +31,10 @@ func TestRadioSessionAdmissionByFamilyRoleAndLink(t *testing.T) {
 func TestRadioSessionInvalidLinkStopsBeforeAuthorizationAndNetwork(t *testing.T) {
 	calls := 0
 	check := func() equipment.Code { calls++; return equipment.Cancelled }
-	session, code := openRadioSession(context.Background(), equipment.Device{Role: equipment.RoleAP}, "", "",
-		equipment.RadioRouterOSWirelessV6, &equipment.RadioLink{MAC: "invalid"}, check, false)
+	session, code := openRadioSession(context.Background(), radioOpenTarget{
+		device: equipment.Device{Role: equipment.RoleAP}, family: equipment.RadioRouterOSWirelessV6,
+		link: &equipment.RadioLink{MAC: "invalid"}, check: check,
+	})
 	if code != equipment.Invalid || session != nil || calls != 0 {
 		t.Fatalf("session=%v code=%s checks=%d", session, code, calls)
 	}

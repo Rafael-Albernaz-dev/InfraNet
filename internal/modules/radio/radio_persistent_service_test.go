@@ -157,16 +157,11 @@ type reopenedCPUSession struct {
 	ap    bool
 }
 
-func (r *reopenedCPURemote) OpenRadioSession(ctx context.Context,
-	d Device,
-	u,
-	p string,
-	f RadioFamily,
-	l *RadioLink,
-	check func() Code) (RadioReadSession,
-	Code) {
-	session, c := r.radioLiveRemote.OpenRadioSession(ctx, d, u, p, f, l, check)
-	return reopenedCPUSession{session, r, d.Role == RoleAP}, c
+func (r *reopenedCPURemote) OpenRadioSession(
+	ctx context.Context, target RadioSessionTarget, u, p string, check func() Code,
+) (RadioReadSession, Code) {
+	session, c := r.radioLiveRemote.OpenRadioSession(ctx, target, u, p, check)
+	return reopenedCPUSession{session, r, target.Device.Role == RoleAP}, c
 }
 func (s reopenedCPUSession) Tick() (*RadioReading, Code) {
 	if s.ap && s.owner.apReads.Add(1) == 1 {

@@ -309,7 +309,8 @@ func applyContactOutcome(st *State, q Command, d *Device) Code {
 		acceptContact(d, q.Contact, q.Scope.Profile, q.UID, time.Now())
 	}
 	if q.ContactCode != "" && q.ContactCode != OK {
-		d.LastAttempt = &Attempt{Code: q.ContactCode, State: "FAILED", At: PPTime(time.Now()), DeviceRevision: d.Revision}
+		d.LastAttempt = &Attempt{Code: q.ContactCode, State: "FAILED", At: PPTime(time.Now()),
+			DeviceRevision: d.Revision, AuthPolicy: SSHAuthPolicy}
 		if cr := CredentialByID(st, d.CredentialID); cr != nil {
 			d.LastAttempt.CredentialRevision = cr.Metadata.Revision
 		}

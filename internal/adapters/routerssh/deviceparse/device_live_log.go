@@ -12,18 +12,59 @@ import (
 )
 
 const (
-	liveLogMaxEntries = 300
-	liveLogWireLimit  = 64 * 1024
+	liveLogMaxEntries       = 300
+	deviceLogInitialEntries = 100
+	liveLogWireLimit        = 64 * 1024
+	liveLogFilterB          = `(topics~"pppoe" and message~"terminating") or (topics~"interface" and message~"link (up|down)")`
+	deviceLogFilter         = `!(topics~"debug")`
 )
+
+// DeviceLogCommand returns a read-only RouterOS script that emits the router clock,
+// the newest non-debug entries after the given numeric .id cursor and a footer.
+// The first read bounds history more tightly than incremental reads.
+func DeviceLogCommand(after uint64) string {
+	maxEntries := liveLogMaxEntries
+	if after == 0 {
+		maxEntries = deviceLogInitialEntries
+	}
+	return routeros.EscapeScript + `; ` +
+		`:local ppAfter ` + strconv.FormatUint(after, 10) + `; ` +
+		`:local ppIDs [/log find where ` + deviceLogFilter + `]; ` +
+		`:local ppD "?"; :local ppT "?"; :local ppG "?"; ` +
+		`:do {:set ppD ("=".[/system clock get date]); ` +
+		`:set ppT ("=".[/system clock get time]); ` +
+		`:set ppG ("=".[:tonum [/system clock get gmt-offset]])} on-error={}; ` +
+		`:put ("C\t".$ppD."\t".$ppT."\t".$ppG); ` +
+		`:local ppIdx [:len $ppIDs]; :local ppMax "*0"; :local ppMaxN 0; ` +
+		`:local ppEmit 0; :local ppBytes 0; :local ppLim "false"; :local ppDone false; ` +
+		`:while (($ppIdx>0)&&(!$ppDone)) do={:set ppIdx ($ppIdx-1); ` +
+		`:local ppI ($ppIDs->$ppIdx); :local ppS [:tostr $ppI]; ` +
+		`:if ([:pick $ppS 0 1]="*") do={:local ppN [:tonum ("0x".[:pick $ppS 1 [:len $ppS]])]; ` +
+		`:if ([:typeof $ppN]="num") do={:if ($ppN>$ppMaxN) do={:set ppMaxN $ppN; :set ppMax $ppS}; ` +
+		`:if ($ppN<=$ppAfter) do={:set ppDone true} else={` +
+		`:if ($ppEmit>=` + strconv.Itoa(maxEntries) + `) do={:set ppLim "true"; :set ppDone true} else={` +
+		`:do {:local ppR [/log get $ppI]; :local ppTp ""; ` +
+		`:foreach ppK in=($ppR->"topics") do={:if ([:len $ppTp]>0) do={:set ppTp ($ppTp.",".$ppK)} ` +
+		`else={:set ppTp $ppK}}; ` +
+		`:local ppLn ("L\t".$ppS."\t=".[$esc ($ppR->"time")]."\t=".[$esc $ppTp].` +
+		`"\t=".[$esc ($ppR->"message")]); ` +
+		`:if (($ppBytes+[:len $ppLn]+2)<=60000) do={:put $ppLn; ` +
+		`:set ppBytes ($ppBytes+[:len $ppLn]+2); :set ppEmit ($ppEmit+1)} ` +
+		`else={:set ppLim "true"; :set ppDone true}} on-error={}}}}}}; ` +
+		`:put ("Z\t".$ppEmit."\t".$ppMax."\t".$ppLim)`
+}
 
 // LogCommand returns a read-only RouterOS script that emits the router clock,
 // up to the 300 newest PPPoE disconnect and interface link log entries after
 // the given numeric .id cursor, and a bounded summary footer.
 func LogCommand(after uint64) string {
+	return buildLogCommand(after, liveLogFilterB)
+}
+
+func buildLogCommand(after uint64, filter string) string {
 	return routeros.EscapeScript + `; ` +
 		`:local ppAfter ` + strconv.FormatUint(after, 10) + `; ` +
-		`:local ppIDs [/log find where (topics~"pppoe" and message~"terminating") ` +
-		`or (topics~"interface" and message~"link (up|down)")]; ` +
+		`:local ppIDs [/log find where ` + filter + `]; ` +
 		`:local ppD "?"; :local ppT "?"; :local ppG "?"; ` +
 		`:do {:set ppD ("=".[/system clock get date]); ` +
 		`:set ppT ("=".[/system clock get time]); ` +
@@ -63,11 +104,56 @@ type liveLogParser struct {
 }
 
 func ParseLiveLog(text string) (equipment.DeviceLog, equipment.Code) {
-	if routeros.CollectorSyntaxDiagnostic(text) {
-		return equipment.DeviceLog{}, equipment.CollectorDefect
+	parser, code := scanLiveLog(text)
+	if code != equipment.OK {
+		return equipment.DeviceLog{}, code
 	}
+	if !parser.ended {
+		return equipment.DeviceLog{}, equipment.Partial
+	}
+	return parser.result(), equipment.OK
+}
+
+// ParseLiveLogTruncated recovers only complete records from a timed-out read.
+func ParseLiveLogTruncated(text string) (equipment.DeviceLog, equipment.Code) {
 	if len(text) > liveLogWireLimit {
 		return equipment.DeviceLog{}, equipment.Limit
+	}
+	var tail string
+	if !strings.HasSuffix(text, "\n") {
+		end := strings.LastIndexByte(text, '\n') + 1
+		text, tail = text[:end], strings.TrimSuffix(text[end:], "\r")
+	}
+	parser, code := scanLiveLog(text)
+	if code != equipment.OK {
+		return equipment.DeviceLog{}, code
+	}
+	if parser.ended {
+		if strings.TrimSpace(tail) != "" {
+			return equipment.DeviceLog{}, equipment.Partial
+		}
+		return parser.result(), equipment.OK
+	}
+	// A complete footer can arrive without its final newline.
+	if strings.HasPrefix(tail, "Z\t") && parser.parseFooter(strings.Split(tail, "\t")) == equipment.OK {
+		return parser.result(), equipment.OK
+	}
+	if len(parser.lines) == 0 {
+		return equipment.DeviceLog{}, equipment.Partial
+	}
+	for _, line := range parser.lines {
+		parser.maxID = max(parser.maxID, line.ID)
+	}
+	parser.limited = true
+	return parser.result(), equipment.OK
+}
+
+func scanLiveLog(text string) (*liveLogParser, equipment.Code) {
+	if routeros.CollectorSyntaxDiagnostic(text) {
+		return nil, equipment.CollectorDefect
+	}
+	if len(text) > liveLogWireLimit {
+		return nil, equipment.Limit
 	}
 	scanner := bufio.NewScanner(strings.NewReader(text))
 	scanner.Buffer(make([]byte, 4096), 8192)
@@ -78,13 +164,17 @@ func ParseLiveLog(text string) (equipment.DeviceLog, equipment.Code) {
 			continue
 		}
 		if code := p.consume(strings.Split(raw, "\t")); code != equipment.OK {
-			return equipment.DeviceLog{}, code
+			return nil, code
 		}
 	}
-	if scanner.Err() != nil || !p.hasClock || !p.ended {
-		return equipment.DeviceLog{}, equipment.Partial
+	if scanner.Err() != nil || !p.hasClock {
+		return nil, equipment.Partial
 	}
-	return equipment.DeviceLog{Lines: p.lines, MaxID: p.maxID, Limited: p.limited}, equipment.OK
+	return p, equipment.OK
+}
+
+func (p *liveLogParser) result() equipment.DeviceLog {
+	return equipment.DeviceLog{Lines: p.lines, MaxID: p.maxID, Limited: p.limited}
 }
 
 func (p *liveLogParser) consume(f []string) equipment.Code {

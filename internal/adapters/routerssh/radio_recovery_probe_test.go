@@ -13,9 +13,10 @@ import (
 type recoverySSHRemote struct{ routerssh.Adapter }
 type recoveryProbeSession struct{ equipment.RadioReadSession }
 
-func (r *recoverySSHRemote) OpenRadioSession(ctx context.Context, d equipment.Device, u, p string,
-	family equipment.RadioFamily, link *equipment.RadioLink, check func() equipment.Code) (equipment.RadioReadSession, equipment.Code) {
-	session, code := r.Adapter.OpenRadioSession(ctx, d, u, p, family, link, check)
+func (r *recoverySSHRemote) OpenRadioSession(
+	ctx context.Context, target equipment.RadioSessionTarget, u, p string, check func() equipment.Code,
+) (equipment.RadioReadSession, equipment.Code) {
+	session, code := r.Adapter.OpenRadioSession(ctx, target, u, p, check)
 	if code != equipment.OK {
 		return nil, code
 	}

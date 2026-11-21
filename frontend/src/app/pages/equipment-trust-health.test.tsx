@@ -53,7 +53,7 @@ it('changed key stays visible without trust confirmation or authentication', asy
   await openDeviceSheet('Router X');
   fireEvent.click(screen.getByRole('button', { name: 'Verificar identidade' }));
   expect(await screen.findByRole('alert')).toHaveTextContent(
-    'A chave do destino mudou',
+    'A chave SSH mudou',
   );
   expect(
     screen.queryByRole('dialog', { name: 'Primeira conexão' }),
@@ -116,9 +116,7 @@ it.each(['OK', 'TRUST_CHANGED'])(
     expect(
       screen.getByRole('heading', { name: 'Adicionar equipamento' }),
     ).toBeVisible();
-    expect(
-      screen.queryByText(/A chave do destino mudou/),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/A chave SSH mudou/)).not.toBeInTheDocument();
     expect(api.confirm).not.toHaveBeenCalled();
     expect(api.start).not.toHaveBeenCalled();
   },

@@ -28,7 +28,8 @@ func assertPersistentRadioFamily(t *testing.T, api equipment.RadioSessionRemote,
 	d := equipment.Device{Role: role, Address: "127.0.0.1", Port: peer.Port(), Fingerprint: peer.Fingerprint()}
 	requirePersistentRadioAPI(t, ok, ctx, d, family, check, peer)
 	link := &equipment.RadioLink{MAC: "AA:BB:CC:DD:EE:FF", Interface: "wlan1", BSSID: "02:00:00:00:10:05"}
-	s, c := api.OpenRadioSession(ctx, d, "reader", sshfixture.Password, family, link, check)
+	target := equipment.RadioSessionTarget{Device: d, Family: family, Link: link}
+	s, c := api.OpenRadioSession(ctx, target, "reader", sshfixture.Password, check)
 	if c != equipment.OK {
 		t.Fatal(c)
 	}

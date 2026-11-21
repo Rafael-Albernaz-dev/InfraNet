@@ -17,6 +17,8 @@ import (
 )
 
 type Server struct {
+	deviceLog             equipment.DeviceLogStore
+	deviceLogReader       equipment.DeviceLogReader
 	events                equipment.EventsStore
 	inspect               *inspectState
 	config                *cfgbackup.Service

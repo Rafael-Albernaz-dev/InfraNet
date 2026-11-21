@@ -140,6 +140,12 @@ export function presentationMock(
       list: mockMethod(fallback.eventsAPI?.list),
       ...overrides.eventsAPI,
     },
+    deviceLogAPI: {
+      list: mockMethod(fallback.deviceLogAPI?.list),
+      read: mockMethod(fallback.deviceLogAPI?.read),
+      export: mockMethod(fallback.deviceLogAPI?.export),
+      ...overrides.deviceLogAPI,
+    },
     access: { ...accessMock(fallback.access), ...overrides.access },
     equipmentAPI: {
       ...equipmentAPIMock(fallback.equipmentAPI),

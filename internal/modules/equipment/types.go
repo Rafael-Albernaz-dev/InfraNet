@@ -82,6 +82,7 @@ type TrustAcceptance struct {
 type Attempt struct {
 	DeviceRevision     uint64 `json:"device_revision,omitempty"`
 	CredentialRevision uint64 `json:"credential_revision,omitempty"`
+	AuthPolicy         uint64 `json:"auth_policy,omitempty"`
 	JobID              string `json:"job_id"`
 	State              string `json:"state"`
 	Code               Code   `json:"code"`

@@ -24,6 +24,8 @@ type cliOptions struct {
 	groupFilter    string
 	since          string
 	kindFilter     string
+	categoryFilter string
+	problemsOnly   bool
 	jsonOut        bool
 	raw            bool
 	golden         bool
@@ -112,6 +114,9 @@ func consumeCLIFlag(opts *cliOptions, args []string, i int) (int, error) {
 	case "--golden", "-golden":
 		opts.golden = true
 		return i, nil
+	case "--problems", "-problems":
+		opts.problemsOnly = true
+		return i, nil
 	case "--password", "-password", "-p":
 		return i, fmt.Errorf("password flag is forbidden; use interactive terminal prompt")
 	default:
@@ -141,6 +146,8 @@ func consumeCLIValueFlag(
 		opts.since = v
 	case "--kind", "-kind":
 		opts.kindFilter = v
+	case "--category", "-category":
+		opts.categoryFilter = v
 	default:
 		return next, fmt.Errorf("unknown flag: %s", flag)
 	}
@@ -169,6 +176,8 @@ func runCLI(ctx context.Context, uid uint32, opts cliOptions) int {
 		return runConnsCmd(ctx, client, opts)
 	case "events":
 		return runEventsCmd(ctx, client, rest, opts)
+	case "log":
+		return runLogCmd(ctx, client, rest, opts)
 	case "read":
 		return runReadCmd(ctx, client, rest, opts)
 	default:
@@ -183,7 +192,11 @@ func validateCLIOptions(opts cliOptions) bool {
 		return false
 	}
 	if len(opts.args) == 0 {
-		fmt.Fprintln(opts.stderr, "usage: infranet-inspect <status|login|logout|devices|device|conns|events|read> [flags]")
+		fmt.Fprintln(opts.stderr, "usage: infranet-inspect <status|login|logout|devices|device|conns|events|log|read> [flags]")
+		return false
+	}
+	if opts.raw && opts.args[0] == "log" {
+		fmt.Fprintln(opts.stderr, "--raw is not allowed with 'log'; log output is always masked")
 		return false
 	}
 	if opts.golden && opts.args[0] != "read" {

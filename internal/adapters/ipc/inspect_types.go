@@ -3,6 +3,7 @@ package ipc
 import (
 	"encoding/json"
 	"infradesktop/internal/modules/access"
+	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
 	"time"
 )
@@ -16,6 +17,7 @@ var inspectFields = map[string][]string{
 	"inspect.logout":              {},
 	"inspect.conns":               {},
 	"inspect.events":              {"device_id", "since_seconds", "kind"},
+	"inspect.log":                 {"device_id", "category", "problems", "since_seconds"},
 	"inspect.radio-golden-start":  {"device_id"},
 	"inspect.radio-golden-status": {"job_id"},
 }
@@ -28,6 +30,8 @@ type InspectInput struct {
 	JobID        string `json:"job_id,omitempty"`
 	SinceSeconds int64  `json:"since_seconds,omitempty"`
 	Kind         string `json:"kind,omitempty"`
+	Category     string `json:"category,omitempty"`
+	Problems     bool   `json:"problems,omitempty"`
 	Password     string `json:"password,omitempty"`
 	Grant        string `json:"grant,omitempty"`
 }
@@ -98,6 +102,7 @@ type InspectView struct {
 	Status         *InspectStatus                `json:"status,omitempty"`
 	Conns          []InspectConn                 `json:"conns,omitempty"`
 	Events         []InspectEvent                `json:"events,omitempty"`
+	Log            []equipment.LogRow            `json:"log,omitempty"`
 	Errors         map[string]InspectDeviceError `json:"errors,omitempty"`
 	Audit          []InspectAuditEntry           `json:"audit,omitempty"`
 	Golden         string                        `json:"golden,omitempty"`
@@ -145,6 +150,8 @@ func validInspectInput(op string, in InspectInput) bool {
 		return len(in.Grant) == 64
 	case "inspect.events":
 		return access.ValidCompanyID(in.DeviceID) && in.SinceSeconds >= 0 && len(in.Kind) <= 64
+	case "inspect.log":
+		return access.ValidCompanyID(in.DeviceID) && in.SinceSeconds >= 0 && validLogCategory(in.Category)
 	case "inspect.radio-golden-start":
 		return access.ValidCompanyID(in.DeviceID)
 	case "inspect.radio-golden-status":

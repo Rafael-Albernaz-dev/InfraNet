@@ -2,10 +2,8 @@ package routerssh
 
 import (
 	"context"
-	"golang.org/x/crypto/ssh"
 	"infradesktop/internal/adapters/routerssh/internal/routeros"
 	"infradesktop/internal/modules/equipment"
-	"strings"
 	"time"
 )
 
@@ -27,7 +25,7 @@ func (a Adapter) openRadioTarget(ctx context.Context, target radioOpenTarget) (*
 	if a.Registry != nil {
 		return a.openPooledRadioSession(ctx, target)
 	}
-	return openRadioSession(ctx, target.device, target.user, target.secret, target.family, target.link, target.check, target.probe)
+	return openRadioSession(ctx, target)
 }
 
 func (a Adapter) openPooledRadioSession(ctx context.Context, target radioOpenTarget) (*radioSession, equipment.Code) {
@@ -101,35 +99,6 @@ func (r *radioSession) classifyRadioOutput(
 		return "", seconds, equipment.Partial
 	}
 	return outText, seconds, equipment.OK
-}
-
-// Classification observes the error before the caller closes its context.
-// This helper neither authenticates nor changes the connection or credentials.
-func radioHandshakeResult(ctx context.Context, err error, authCode equipment.Code, mismatch, seen bool) equipment.Code {
-	switch {
-	case authCode != equipment.OK:
-		return authCode
-	case mismatch:
-		return equipment.TrustChanged
-	case ctx.Err() == context.Canceled:
-		return equipment.Cancelled
-	case timedOut(ctx, err):
-		return equipment.RadioCodeDeadlineExceeded
-	case strings.Contains(err.Error(), "unable to authenticate"):
-		return equipment.RadioCodeRemoteAuthFailed
-	case !seen:
-		return equipment.RadioCodeSSHNegotiationFailed
-	default:
-		return equipment.RadioCodeSSHConnectionLost
-	}
-}
-
-func (r *radioSession) recordNegotiatedConnection(conn ssh.Conn) {
-	r.legacy = legacyNegotiated(conn)
-	if algorithms, ok := conn.(ssh.AlgorithmsConnMetadata); ok {
-		selected := algorithms.Algorithms()
-		r.negotiated = []string{selected.KeyExchange, selected.HostKey}
-	}
 }
 
 func (r *radioSession) startProbe() {

@@ -219,6 +219,9 @@ function inspect(name, code) {
         n.moduleSpecifier.text === "../../../wailsjs/go/presentation/App"
       ) {
         const approved = new Set([
+          "ListDeviceLog",
+          "ReadDeviceLog",
+          "ExportDeviceLog",
           "ListEvents",
           "ListConfig", "SaveConfig", "CompareConfig", "DownloadConfig",
           "RegistrationStatus",

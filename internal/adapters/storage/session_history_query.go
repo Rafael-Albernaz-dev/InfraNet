@@ -39,7 +39,8 @@ func (s *Store) PPSessionHistory(ctx context.Context, company string, in equipme
 		return v, equipment.Unavailable
 	}
 	rows, err := s.unit.QueryContext(ctx, `SELECT id,kind,device_id,login,connected_at,disconnected_at,reason,row_json`+where+
-		" ORDER BY connected_at DESC,id DESC LIMIT ? OFFSET ?", append(args, equipment.PageSize, in.Offset)...)
+		" ORDER BY COALESCE(NULLIF(connected_at,''),disconnected_at) DESC,id DESC LIMIT ? OFFSET ?",
+		append(args, equipment.PageSize, in.Offset)...)
 	if err != nil {
 		return v, equipment.Unavailable
 	}

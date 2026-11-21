@@ -16,17 +16,12 @@ type radioFatalSession struct {
 	code Code
 }
 
-func (r radioFatalRemote) OpenRadioSession(ctx context.Context,
-	d Device,
-	u,
-	p string,
-	f RadioFamily,
-	l *RadioLink,
-	check func() Code) (RadioReadSession,
-	Code) {
-	s, c := r.radioLiveRemote.OpenRadioSession(ctx, d, u, p, f, l, check)
+func (r radioFatalRemote) OpenRadioSession(
+	ctx context.Context, target RadioSessionTarget, u, p string, check func() Code,
+) (RadioReadSession, Code) {
+	s, c := r.radioLiveRemote.OpenRadioSession(ctx, target, u, p, check)
 	code := OK
-	if d.Role == RoleAP {
+	if target.Device.Role == RoleAP {
 		code = r.code
 	}
 	return radioFatalSession{s, code}, c

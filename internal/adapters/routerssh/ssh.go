@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"golang.org/x/crypto/ssh"
 	"infradesktop/internal/adapters/routerssh/internal/routeros"
 	"infradesktop/internal/modules/equipment"
 	"net"
@@ -18,7 +17,6 @@ import (
 const MaxOutput = 512 * 1024
 
 var errLimit = errors.New("output limit")
-var errInspect = errors.New("inspection complete before authentication")
 
 type Adapter struct{ Registry *Registry }
 type outputBudget struct {
@@ -89,39 +87,6 @@ func dialBudget(ctx context.Context, d equipment.Device, budget time.Duration) (
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
 	return conn, func() { stop(); cancel(); conn.Close() }, equipment.OK
 }
-func config(user string) *ssh.ClientConfig {
-	a := ssh.SupportedAlgorithms()
-	// User-authorized global fallback, L07 dispatch P2.4 and Grill decision 19:
-	// append only algorithms required by observed pilots, modern algorithms first.
-	legacy := ssh.InsecureAlgorithms()
-	for _, candidate := range legacy.KeyExchanges {
-		if candidate == ssh.InsecureKeyExchangeDH14SHA1 {
-			a.KeyExchanges = append(a.KeyExchanges, candidate)
-		}
-	}
-	for _, candidate := range legacy.HostKeys {
-		if candidate == ssh.KeyAlgoRSA {
-			a.HostKeys = append(a.HostKeys, candidate)
-		}
-	}
-	return &ssh.ClientConfig{User: user, Config: ssh.Config{KeyExchanges: a.KeyExchanges, Ciphers: a.Ciphers, MACs: a.MACs}, HostKeyAlgorithms: a.HostKeys, Timeout: 5 * time.Second}
-}
-
-func legacyNegotiated(conn ssh.Conn) []string {
-	a, ok := conn.(ssh.AlgorithmsConnMetadata)
-	if !ok {
-		return nil
-	}
-	negotiated := a.Algorithms()
-	var legacy []string
-	if negotiated.KeyExchange == ssh.InsecureKeyExchangeDH14SHA1 {
-		legacy = append(legacy, negotiated.KeyExchange)
-	}
-	if negotiated.HostKey == ssh.KeyAlgoRSA {
-		legacy = append(legacy, negotiated.HostKey)
-	}
-	return legacy
-}
 func permissionDiagnostic(output string) bool {
 	for _, line := range routeros.Lines(output) {
 		line = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(line)), "failure: ")
@@ -138,21 +103,6 @@ func (Adapter) Inspect(ctx context.Context, d equipment.Device) (string, equipme
 		return "", c
 	}
 	defer done()
-	fingerprint := ""
-	cfg := config("infradesktop-host-key-inspection")
-	cfg.HostKeyCallback = func(_ string, _ net.Addr, key ssh.PublicKey) error {
-		fingerprint = ssh.FingerprintSHA256(key)
-		return errInspect
-	}
-	_, _, _, err := ssh.NewClientConn(conn, net.JoinHostPort(d.Address, strconv.Itoa(d.Port)), cfg)
-	if timedOut(ctx, err) {
-		return "", "DEADLINE_EXCEEDED"
-	}
-	if fingerprint == "" {
-		return "", "SSH_NEGOTIATION_FAILED"
-	}
-	if d.Fingerprint != "" && d.Fingerprint != fingerprint {
-		return "", equipment.TrustChanged
-	}
-	return fingerprint, equipment.OK
+	result, code := connectSSH(ctx, conn, connDialSpec{device: d, user: "infradesktop-host-key-inspection"}, true)
+	return result.fingerprint, code
 }

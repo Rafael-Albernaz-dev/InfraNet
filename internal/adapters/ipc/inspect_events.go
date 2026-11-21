@@ -3,6 +3,7 @@ package ipc
 import (
 	"context"
 	"infradesktop/internal/modules/access"
+	"infradesktop/internal/modules/devicelog"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
 	"sort"
@@ -257,15 +258,19 @@ func (s *Server) collectUnifiedInspectEvents(
 			Kind:     row.Kind,
 			DeviceID: row.DeviceID,
 			At:       row.Started,
-			Reason:   inspectEventReason(row),
+			Reason:   devicelog.Mask(inspectEventReason(row)),
+		}
+		if row.Count > 0 {
+			ev.Count = uint64(row.Count)
 		}
 		if inspectEventSubjectIsLogin(row.Kind) {
 			ev.Login = row.Subject
 		} else if row.Subject != "" {
+			subject := devicelog.Mask(row.Subject)
 			if ev.Reason == "" {
-				ev.Reason = row.Subject
+				ev.Reason = subject
 			} else {
-				ev.Reason = row.Subject + ": " + ev.Reason
+				ev.Reason = subject + ": " + ev.Reason
 			}
 		}
 		if row.Ended != "" && row.Ended != row.Started {

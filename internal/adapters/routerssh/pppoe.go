@@ -2,14 +2,9 @@ package routerssh
 
 import (
 	"context"
-	"errors"
-	"golang.org/x/crypto/ssh"
 	"infradesktop/internal/adapters/routerssh/pppoeparse"
 	"infradesktop/internal/modules/equipment"
 	"log"
-	"net"
-	"strconv"
-	"strings"
 	"time"
 )
 
@@ -82,38 +77,17 @@ func openDirectPPConnection(ctx context.Context,
 	if c != equipment.OK {
 		return nil, c
 	}
-	cfg := config(user)
-	mismatch := false
-	hostSeen := false
-
-	cfg.HostKeyCallback = func(_ string, _ net.Addr, key ssh.PublicKey) error {
-		hostSeen = true
-		if ssh.FingerprintSHA256(key) != d.Fingerprint {
-			mismatch = true
-			return errors.New("host key mismatch")
-		}
-		if c := check(); c != equipment.OK {
-			return errors.New("authorization changed")
-		}
-		return nil
-	}
-	cfg.Auth = []ssh.AuthMethod{ssh.PasswordCallback(func() (string, error) {
-		if c := check(); c != equipment.OK {
-			return "", errors.New("authorization changed")
-		}
-		return secret, nil
-	})}
-	cc, channels, requests, e := ssh.NewClientConn(conn, net.JoinHostPort(d.Address, strconv.Itoa(d.Port)), cfg)
+	result, c := connectSSH(ctx, conn, connDialSpec{device: d, user: user, secret: secret, check: check}, false)
 	secret = ""
-	if e != nil {
+	if c != equipment.OK {
 		done()
-		return nil, ppHandshakeFailure(ctx, e, mismatch, hostSeen)
+		return nil, c
 	}
-	client := ssh.NewClient(cc, channels, requests)
+	client := result.Client
 	budget := &outputBudget{conn: conn}
 	commands := 0
 	runner := &ppCommandRunner{ctx: ctx, client: client, budget: budget, check: check, commands: &commands}
-	return newPPConnection(runner, budget, legacyNegotiated(cc), func() {
+	return newPPConnection(runner, budget, result.legacy, func() {
 		// ignored: cleanup closes the transport after the operation result has been determined
 		_ = client.Close()
 		done()
@@ -138,24 +112,6 @@ func newPPConnection(runner *ppCommandRunner, budget *outputBudget, legacy []str
 		close:          closeFn,
 		tighten:        runner.tighten,
 	}
-}
-
-func ppHandshakeFailure(ctx context.Context, e error, mismatch, hostSeen bool) equipment.Code {
-	if mismatch {
-		return equipment.TrustChanged
-	}
-	if timedOut(ctx, e) {
-		return equipment.RadioCodeDeadlineExceeded
-	}
-	// x/crypto wraps authentication rejection as this fixed protocol diagnostic.
-	// Callback invocation alone does not prove an authentication failure.
-	if strings.Contains(e.Error(), "unable to authenticate, attempted methods") {
-		return equipment.RadioCodeRemoteAuthFailed
-	}
-	if !hostSeen || strings.Contains(e.Error(), "no common algorithm") || strings.Contains(e.Error(), "no common") {
-		return equipment.RadioCodeSSHNegotiationFailed
-	}
-	return equipment.RadioCodeSSHConnectionLost
 }
 
 func (a Adapter) CollectPPPoE(ctx context.Context,

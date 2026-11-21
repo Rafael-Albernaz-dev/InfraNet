@@ -25,6 +25,7 @@ import {
 } from './equipment-query-policy';
 import { ConfigProvider } from '../../features/equipment/config-provider';
 import { ConfigTab } from '../../features/equipment/config-backup';
+import { DeviceLogTab } from '../../features/equipment/device-log-tab';
 import { SummaryTab } from './equipment-summary-tab';
 import { PPPoE } from './pppoe-with-link';
 import { DeviceMonitoring } from '../../features/pppoe/device-monitoring';
@@ -51,6 +52,7 @@ const TABS: Record<string, string[]> = {
     'PPP',
     'Interfaces e saúde',
     'Serviços',
+    'Log',
     'Configuração',
     'Acesso',
   ],
@@ -59,6 +61,7 @@ const TABS: Record<string, string[]> = {
     'Clientes',
     'Rádio',
     'Interfaces',
+    'Log',
     'Configuração',
     'Acesso',
   ],
@@ -67,6 +70,7 @@ const TABS: Record<string, string[]> = {
     'Enlace',
     'Cliente',
     'Roteador',
+    'Log',
     'Configuração',
     'Acesso',
   ],
@@ -158,6 +162,34 @@ function HealthTab({ p }: { p: Props }) {
     </>
   );
 }
+function PPPSheetTab({
+  p,
+  tab,
+  pppTab,
+}: {
+  p: Props;
+  tab: string;
+  pppTab: import('../../features/pppoe/pppoe-state').PPPoETab;
+}) {
+  const isPPP = tab === 'PPP';
+  return (
+    <PPPoE
+      key={tab}
+      initialTab={isPPP ? pppTab : undefined}
+      profile={p.profile}
+      activation={p.activation}
+      device={p.selected}
+      section={isPPP ? 'sessions' : 'services'}
+      sessionTarget={p.sessionTarget}
+      onSessionConsumed={() => p.setSessionTarget(undefined)}
+      refreshAvailable={
+        p.connected && p.vault && !p.locked && !equipmentQueryRunning(p)
+      }
+      back={() => p.setDetailOpen(false)}
+      openEquipment={p.openById}
+    />
+  );
+}
 function SheetContent({
   p,
   tab,
@@ -173,16 +205,22 @@ function SheetContent({
 }) {
   if (tab === 'Configuração') return <ConfigTab />;
   if (tab === 'Acesso') return <AccessTab p={p} />;
-  if (tab === 'Resumo' && driverOwners[p.selected.role || ''])
+  if (tab === 'Log')
+    return (
+      <DeviceLogTab
+        profile={p.profile}
+        activation={p.activation}
+        device={p.selected}
+        connected={p.connected}
+      />
+    );
+  const owner = driverOwners[p.selected.role || ''];
+  if (tab === 'Resumo' && owner)
     return (
       <DataBlock
         title="Resumo"
         source="cadastro local"
-        data={{
-          state: 'unbuilt',
-          slice: driverOwners[p.selected.role || ''],
-          label: 'Não feito',
-        }}
+        data={{ state: 'unbuilt', slice: owner, label: 'Não feito' }}
       />
     );
   if (tab === 'Resumo')
@@ -196,23 +234,7 @@ function SheetContent({
     );
   if (tab === 'Interfaces e saúde') return <HealthTab p={p} />;
   if (tab === 'PPP' || tab === 'Serviços')
-    return (
-      <PPPoE
-        key={tab}
-        initialTab={tab === 'PPP' ? pppTab : undefined}
-        profile={p.profile}
-        activation={p.activation}
-        device={p.selected}
-        section={tab === 'PPP' ? 'sessions' : 'services'}
-        sessionTarget={p.sessionTarget}
-        onSessionConsumed={() => p.setSessionTarget(undefined)}
-        refreshAvailable={
-          p.connected && p.vault && !p.locked && !equipmentQueryRunning(p)
-        }
-        back={() => p.setDetailOpen(false)}
-        openEquipment={p.openById}
-      />
-    );
+    return <PPPSheetTab p={p} tab={tab} pppTab={pppTab} />;
   return (
     <DataBlock
       title={tab}
@@ -284,7 +306,7 @@ export function EquipmentDetailPane(p: Props) {
           />
         </div>
         <HeaderActionHost value={radioActions}>
-          {isRadio && tab !== 'Configuração' && (
+          {showsRadio(isRadio, tab) && (
             <RadioEquipment
               key={[p.profile, p.activation, device.id, device.revision].join(
                 '|',
@@ -304,10 +326,7 @@ export function EquipmentDetailPane(p: Props) {
               openSession={p.openSession}
             />
           )}
-          {(!isRadio ||
-            tab === 'Acesso' ||
-            tab === 'Roteador' ||
-            tab === 'Configuração') && (
+          {showsSheet(isRadio, tab) && (
             <SheetContent
               p={p}
               tab={tab}
@@ -371,6 +390,19 @@ function EquipmentConfigProvider({
     >
       {children}
     </ConfigProvider>
+  );
+}
+
+function showsRadio(isRadio: boolean, tab: string) {
+  return isRadio && tab !== 'Configuração' && tab !== 'Log';
+}
+function showsSheet(isRadio: boolean, tab: string) {
+  return (
+    !isRadio ||
+    tab === 'Acesso' ||
+    tab === 'Roteador' ||
+    tab === 'Configuração' ||
+    tab === 'Log'
   );
 }
 

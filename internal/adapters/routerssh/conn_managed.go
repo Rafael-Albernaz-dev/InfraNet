@@ -30,15 +30,16 @@ type managedConn struct {
 	closed     bool
 }
 
-func newManagedConn(deviceID string, want [32]byte, client *ssh.Client, conn net.Conn) *managedConn {
+func newManagedConn(deviceID string, want [32]byte, result sshHandshakeResult, conn net.Conn) *managedConn {
+	client := result.Client
 	mc := &managedConn{
 		deviceID:      deviceID,
 		digest:        want,
 		client:        client,
 		conn:          conn,
 		serverVersion: string(client.ServerVersion()),
-		legacy:        legacyNegotiated(client),
-		negotiated:    negotiatedAlgorithms(client),
+		legacy:        result.legacy,
+		negotiated:    result.negotiated,
 	}
 	mc.cond = sync.NewCond(&mc.mu)
 	go func() {
@@ -47,15 +48,6 @@ func newManagedConn(deviceID string, want [32]byte, client *ssh.Client, conn net
 		mc.close("lost")
 	}()
 	return mc
-}
-
-func negotiatedAlgorithms(conn ssh.Conn) []string {
-	a, ok := conn.(ssh.AlgorithmsConnMetadata)
-	if !ok {
-		return nil
-	}
-	n := a.Algorithms()
-	return []string{n.KeyExchange, n.HostKey}
 }
 
 func (m *managedConn) isClosed() bool {
@@ -255,8 +247,20 @@ func runOnManagedConn(
 		// ignored: cancel closes only this SSH channel.
 		_ = session.Close()
 		mc.finishCancelledRun(done, release)
-		return "", "", contextErrorCode(ctx), nil
+		code := contextErrorCode(ctx)
+		if code == equipment.RadioCodeDeadlineExceeded {
+			stdout, errout := snapshotCommandOutput(out, stderr)
+			return stdout, errout, code, nil
+		}
+		return "", "", code, nil
 	}
+}
+
+func snapshotCommandOutput(stdout, stderr *limitedOutput) (string, string) {
+	// The command writer may still be draining the channel after cancellation.
+	stdout.budget.mu.Lock()
+	defer stdout.budget.mu.Unlock()
+	return stdout.buf.String(), stderr.buf.String()
 }
 
 func (m *managedConn) finishCancelledRun(done <-chan error, release func()) {
@@ -306,8 +310,6 @@ func logConnDialFailure(deviceID string, code equipment.Code) {
 	switch code {
 	case equipment.RadioCodeRemoteAuthFailed:
 		log.Printf("routerssh conn event=auth_failed device=%s reason=refused", deviceID)
-	case equipment.TrustChanged:
-		log.Printf("routerssh conn event=key_changed device=%s reason=mismatch", deviceID)
 	}
 }
 

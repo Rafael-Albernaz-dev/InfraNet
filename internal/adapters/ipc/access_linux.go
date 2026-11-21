@@ -24,6 +24,8 @@ func ListenAccess(dir string, uid uint32, svc *access.Service, identity foundati
 }
 func (s *Server) dispatchCapability(ctx context.Context, uid uint32, q Request, peer, owner string) (Response, bool) {
 	switch {
+	case isDeviceLog(q.Op):
+		return s.finishInspectAudit(uid, peer, q, s.dispatchDeviceLog(ctx, uid, q, owner)), true
 	case isEvents(q.Op):
 		return s.finishInspectAudit(uid, peer, q, s.dispatchEvents(ctx, uid, q, owner)), true
 	case isInspect(q.Op):

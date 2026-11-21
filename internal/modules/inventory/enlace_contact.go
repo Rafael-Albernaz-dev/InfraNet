@@ -7,7 +7,7 @@ import (
 )
 
 // BasicContact keeps the same pin and guarded first-contact adapter on later
-// rounds. A refused password is retried only after its credential changes.
+// rounds. A refusal is retried after a credential or auth policy change.
 func (s *Service) BasicContact(ctx context.Context, profile string, d Device, active func() bool) Code {
 	state, code := s.Store.ReadEquipment(ctx, profile)
 	if code != OK {
@@ -17,35 +17,14 @@ func (s *Service) BasicContact(ctx context.Context, profile string, d Device, ac
 	if cr == nil {
 		return MissingCredential
 	}
+	if code := matchingContactTarget(&state, d, cr.Metadata.Revision); code != OK {
+		return code
+	}
+	d = *DeviceByID(&state, d.ID)
 	if !BasicContactDue(d, cr.Metadata.Revision, s.Now()) {
 		return Changed
 	}
-	guard := func() Code {
-		if !active() {
-			return Changed
-		}
-		current, code := s.Store.ReadEquipment(ctx, profile)
-		if code != OK {
-			return code
-		}
-		return matchingContactTarget(&current, d, cr.Metadata.Revision)
-	}
-	result, outcome := s.ProbeFirstContact(ctx, d, *cr, state, guard)
-	if code := guard(); code != OK {
-		return code
-	}
-	return s.Store.UpdateEquipment(ctx, profile, func(current *State) Code {
-		if code := matchingContactTarget(current, d, cr.Metadata.Revision); code != OK {
-			return code
-		}
-		target := DeviceByID(current, d.ID)
-		if outcome == OK {
-			acceptContact(target, result, profile, 0, s.Now())
-		}
-		target.LastAttempt = &Attempt{Code: outcome, State: jobStateForCode(outcome), At: PPTime(s.Now()),
-			DeviceRevision: d.Revision, CredentialRevision: cr.Metadata.Revision}
-		return OK
-	})
+	return s.runScheduledContact(ctx, profile, d, *cr, state, active)
 }
 
 func BasicContactDue(d Device, credential uint64, now time.Time) bool {
@@ -56,7 +35,10 @@ func BasicContactDue(d Device, credential uint64, now time.Time) bool {
 	if a == nil || a.CredentialRevision != credential {
 		return true
 	}
-	if a.Code == equipment.RadioCodeRemoteAuthFailed || a.Code == TrustChanged {
+	if a.Code == equipment.RadioCodeRemoteAuthFailed {
+		return a.AuthPolicy < SSHAuthPolicy
+	}
+	if a.Code == TrustChanged {
 		return false
 	}
 	if a.DeviceRevision != d.Revision {

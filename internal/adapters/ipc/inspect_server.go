@@ -237,6 +237,8 @@ func (s *Server) dispatchInspect(ctx context.Context, uid uint32, q Request, pee
 		return s.handleInspectConns(ctx, q)
 	case "inspect.events":
 		return s.handleInspectEvents(ctx, uid, q, s.resolveInspectOwner(q, peer))
+	case "inspect.log":
+		return s.handleInspectLog(ctx, uid, q, s.resolveInspectOwner(q, peer))
 	case "inspect.radio-golden-start":
 		return s.handleInspectRadioGoldenStart(ctx, uid, q, s.resolveInspectOwner(q, peer))
 	case "inspect.radio-golden-status":

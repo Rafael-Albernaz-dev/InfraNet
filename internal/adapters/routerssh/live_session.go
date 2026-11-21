@@ -2,28 +2,29 @@ package routerssh
 
 import (
 	"context"
-	"errors"
 	"golang.org/x/crypto/ssh"
 	"infradesktop/internal/adapters/routerssh/deviceparse"
 	"infradesktop/internal/adapters/routerssh/pppoeparse"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/pppoe"
 	"infradesktop/internal/modules/pulse"
+	"log"
 	"net"
 	"strconv"
-	"strings"
 	"time"
 )
 
 type liveSession struct {
-	reg       *Registry
-	mc        *managedConn
-	deviceID  string
-	client    *ssh.Client
-	conn      net.Conn
-	previous  *equipment.PPObservation
-	contextAt time.Time
-	logCursor uint64
+	reg              *Registry
+	mc               *managedConn
+	deviceID         string
+	client           *ssh.Client
+	conn             net.Conn
+	previous         *equipment.PPObservation
+	contextAt        time.Time
+	logCursor        uint64
+	logEmptyTimeouts int
+	logPausedUntil   time.Time
 }
 
 // OpenLiveWithRegistry acquires or reuses the persistent SSH connection for d.
@@ -60,12 +61,13 @@ func OpenLive(ctx context.Context, d equipment.Device, user, secret string) (pul
 		conn.Close()
 		return nil, pulse.ReadLost
 	}
-	client, fault := liveHandshake(conn, d, user, secret)
+	result, code := connectSSH(ctx, conn, connDialSpec{device: d, user: user, secret: secret}, false)
 	secret = ""
-	if fault != pulse.ReadOK {
+	if code != equipment.OK {
 		conn.Close()
-		return nil, fault
+		return nil, readFaultFromCode(code)
 	}
+	client := result.Client
 	if !stop() || ctx.Err() != nil {
 		client.Close()
 		return nil, pulse.ReadLost
@@ -74,36 +76,7 @@ func OpenLive(ctx context.Context, d equipment.Device, user, secret string) (pul
 		client.Close()
 		return nil, pulse.ReadLost
 	}
-	return &liveSession{client: client, conn: conn}, pulse.ReadOK
-}
-func liveHandshake(conn net.Conn, d equipment.Device, user, secret string) (*ssh.Client, pulse.ReadFault) {
-	cfg := config(user)
-	mismatch := false
-	cfg.HostKeyCallback = func(_ string, _ net.Addr, key ssh.PublicKey) error {
-		if d.Fingerprint == "" || ssh.FingerprintSHA256(key) != d.Fingerprint {
-			mismatch = true
-			return errors.New("host key mismatch")
-		}
-		return nil
-	}
-	cfg.Auth = []ssh.AuthMethod{ssh.PasswordCallback(func() (string, error) { return secret, nil })}
-	endpoint := net.JoinHostPort(d.Address, strconv.Itoa(d.Port))
-	cc, channels, requests, err := ssh.NewClientConn(conn, endpoint, cfg)
-	secret = ""
-	cfg.Auth = nil
-	if err != nil {
-		return nil, liveConnectFault(err, mismatch)
-	}
-	return ssh.NewClient(cc, channels, requests), pulse.ReadOK
-}
-func liveConnectFault(err error, mismatch bool) pulse.ReadFault {
-	if mismatch {
-		return pulse.ReadKeyChanged
-	}
-	if strings.Contains(err.Error(), "unable to authenticate, attempted methods") {
-		return pulse.ReadRefused
-	}
-	return pulse.ReadLost
+	return &liveSession{client: client, conn: conn, deviceID: registryDeviceKey(d)}, pulse.ReadOK
 }
 func (s *liveSession) Close() {
 	if s.reg != nil {
@@ -136,23 +109,34 @@ func (s *liveSession) Read(ctx context.Context, t pulse.ReadTarget) (pulse.Readi
 	reading.Started, reading.At = started, time.Now()
 	if t.Role == equipment.RoleConcentrator {
 		reading.Observation, reading.Tunnels = s.readSessions(ctx)
-		reading.Log = s.readLog(ctx)
-		reading.At = time.Now()
 	}
+	reading.Log = s.readLog(ctx, t.ID)
+	reading.At = time.Now()
 	return reading, pulse.ReadOK
 }
 
-const liveLogWireLimit = 64 * 1024
+const (
+	liveLogWireLimit     = 64 * 1024
+	liveLogTimeoutStreak = 3
+	liveLogBackoff       = 10 * time.Minute
+)
 
-func (s *liveSession) readLog(ctx context.Context) *equipment.DeviceLog {
-	parsed, ok := s.fetchLog(ctx, s.logCursor)
+func (s *liveSession) readLog(ctx context.Context, targetID string) *equipment.DeviceLog {
+	if time.Now().Before(s.logPausedUntil) {
+		return nil
+	}
+	devID := targetID
+	if devID == "" {
+		devID = s.deviceID
+	}
+	parsed, ok := s.fetchLog(ctx, devID, s.logCursor)
 	if !ok {
 		return nil
 	}
 	if s.logCursor > 0 && parsed.MaxID < s.logCursor {
 		s.logCursor = 0
 		if parsed.MaxID > 0 {
-			retry, retryOK := s.fetchLog(ctx, 0)
+			retry, retryOK := s.fetchLog(ctx, devID, 0)
 			if !retryOK {
 				return nil
 			}
@@ -165,16 +149,102 @@ func (s *liveSession) readLog(ctx context.Context) *equipment.DeviceLog {
 	return &parsed
 }
 
-func (s *liveSession) fetchLog(ctx context.Context, after uint64) (equipment.DeviceLog, bool) {
-	output, fault := s.runLive(ctx, deviceparse.LogCommand(after), liveLogWireLimit)
-	if fault != pulse.ReadOK {
+func (s *liveSession) fetchLog(ctx context.Context, devID string, after uint64) (equipment.DeviceLog, bool) {
+	started := time.Now()
+	output, fault := s.runLiveLog(ctx, deviceparse.DeviceLogCommand(after), liveLogWireLimit)
+	if fault == "timeout" {
+		return s.recoverLiveLogTimeout(output, devID, started)
+	}
+	s.logEmptyTimeouts = 0
+	if fault != "" {
+		log.Printf("router log device=%s fault=%s ms=%d", devID, fault, time.Since(started).Milliseconds())
 		return equipment.DeviceLog{}, false
 	}
 	parsed, code := deviceparse.ParseLiveLog(output)
 	if code != equipment.OK {
+		kind := "parse"
+		if code == equipment.Limit {
+			kind = "limit"
+		}
+		log.Printf("router log device=%s fault=%s ms=%d", devID, kind, time.Since(started).Milliseconds())
 		return equipment.DeviceLog{}, false
 	}
 	return parsed, true
+}
+
+func (s *liveSession) recoverLiveLogTimeout(output, devID string, started time.Time) (equipment.DeviceLog, bool) {
+	parsed, code := deviceparse.ParseLiveLogTruncated(output)
+	log.Printf("router log device=%s fault=timeout lines=%d ms=%d", devID, len(parsed.Lines), time.Since(started).Milliseconds())
+	if len(parsed.Lines) > 0 {
+		s.logEmptyTimeouts = 0
+	} else {
+		s.logEmptyTimeouts++
+		if s.logEmptyTimeouts == liveLogTimeoutStreak {
+			s.logEmptyTimeouts = 0
+			s.logPausedUntil = time.Now().Add(liveLogBackoff)
+			log.Printf("router log device=%s fault=backoff", devID)
+		}
+	}
+	return parsed, code == equipment.OK
+}
+
+func (s *liveSession) runLiveLog(ctx context.Context, command string, limit int) (string, string) {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if s.mc != nil {
+		return s.runLiveLogManaged(ctx, command, limit)
+	}
+	session, err := s.client.NewSession()
+	if err != nil {
+		return liveLogOutput(ctx, "", "", true, false)
+	}
+	closeSess := func() {
+		// ignored: timeout or overflow closes only this SSH session channel.
+		_ = session.Close()
+	}
+	defer closeSess()
+	budget := &outputBudget{limit: limit}
+	stdout := &limitedOutput{budget: budget, onOverflow: closeSess}
+	stderr := &limitedOutput{budget: budget, onOverflow: closeSess}
+	session.Stdout, session.Stderr = stdout, stderr
+	done := make(chan error, 1)
+	go func() { done <- session.Run(command) }()
+	var runErr error
+	select {
+	case runErr = <-done:
+	case <-ctx.Done():
+		closeSess()
+	}
+	out, errout := snapshotCommandOutput(stdout, stderr)
+	return liveLogOutput(ctx, out, errout, runErr != nil, budget.overflowed())
+}
+
+func (s *liveSession) runLiveLogManaged(ctx context.Context, command string, limit int) (string, string) {
+	budget := &outputBudget{limit: limit}
+	out, errout, openCode, err := runOnManagedConn(ctx, s.mc, command, budget)
+	if ctx.Err() == nil && (openCode == equipment.RadioCodeSSHConnectionLost || isTransportDropError(s.mc, err)) {
+		s.reg.closeConn(s.deviceID, s.mc, "lost")
+	}
+	return liveLogOutput(ctx, out, errout, openCode != equipment.OK || err != nil, budget.overflowed())
+}
+
+func liveLogOutput(ctx context.Context, stdout, stderr string, failed, overflow bool) (string, string) {
+	if overflow {
+		return "", "limit"
+	}
+	if ctx.Err() == context.DeadlineExceeded {
+		if stderr != "" {
+			stdout = ""
+		}
+		return stdout, "timeout"
+	}
+	if ctx.Err() != nil {
+		return "", "cancelled"
+	}
+	if failed || stderr != "" {
+		return "", "ssh_error"
+	}
+	return stdout, ""
 }
 
 // readSessions never discards the device reading of the same cycle: a failed list

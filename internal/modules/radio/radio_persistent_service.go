@@ -35,7 +35,8 @@ func (s *Service) openRadioSide(ctx context.Context,
 	if c != OK {
 		return nil, c
 	}
-	session, c := remote.OpenRadioSession(ctx, d, user, secret, family, link, check)
+	target := RadioSessionTarget{Device: d, Family: family, Link: link}
+	session, c := remote.OpenRadioSession(ctx, target, user, secret, check)
 	secret = ""
 	return session, c
 }

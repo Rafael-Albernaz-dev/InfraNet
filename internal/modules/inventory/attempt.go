@@ -16,7 +16,7 @@ func (s *Service) RecordAttempt(ctx context.Context, profile string, device Devi
 		return s.Store.UpdateEquipment(persistCtx, profile, func(state *State) Code {
 			target := DeviceByID(state, device.ID)
 			if target != nil && target.CredentialID == device.CredentialID {
-				target.LastAttempt = &Attempt{JobID: jobID, State: jobStateForCode(code), Code: code, At: at}
+				target.LastAttempt = &Attempt{JobID: jobID, State: jobStateForCode(code), Code: code, At: at, AuthPolicy: SSHAuthPolicy}
 			}
 			return OK
 		})

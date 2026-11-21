@@ -38,7 +38,8 @@ func diagnosticCommands(t *testing.T) map[string]string {
 		"DeviceFastTrackCommand": deviceparse.DeviceFastTrackCommand, "DevicePortsCommand": deviceparse.DevicePortsCommand,
 		"DeviceOperationalCommand":  deviceparse.DeviceOperationalCommand,
 		"DeviceAuthFailuresCommand": deviceparse.DeviceAuthFailuresCommand,
-		"LogCommand":                deviceparse.LogCommand(0), "BuildPPBandCommand": band,
+		"LogCommand":                deviceparse.LogCommand(0), "DeviceLogCommand": deviceparse.DeviceLogCommand(0),
+		"BuildPPBandCommand":     band,
 		"BuildPPFastBandCommand": fastBand, "BuildPPLogCommand": log, "BuildPPSecretCommand": secret}
 	for _, family := range []string{"6", "7"} {
 		out["BuildPDPingCommand-v"+family] = diagnosticPingCommand(t, family)

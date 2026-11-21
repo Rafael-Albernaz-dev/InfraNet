@@ -115,7 +115,7 @@ func (s *Service) recordStartedAttempt(ctx context.Context, q Command, id string
 				return Revision
 			}
 			at := s.Now().UTC().Format(time.RFC3339Nano)
-			target.LastAttempt = &Attempt{JobID: id, State: "STARTED", Code: OK, At: at}
+			target.LastAttempt = &Attempt{JobID: id, State: "STARTED", Code: OK, At: at, AuthPolicy: SSHAuthPolicy}
 		}
 		return OK
 	})
@@ -381,7 +381,8 @@ func (s *Service) applyDeviceQueryResult(
 		return Revision
 	}
 	at := s.Now().UTC().Format(time.RFC3339Nano)
-	d.LastAttempt = &Attempt{JobID: j.View.ID, State: jobStateForCode(outcome), Code: outcome, At: at}
+	d.LastAttempt = &Attempt{JobID: j.View.ID, State: jobStateForCode(outcome), Code: outcome, At: at,
+		DeviceRevision: d.Revision, CredentialRevision: j.CredentialRevision, AuthPolicy: SSHAuthPolicy}
 	if outcome == OK && result != nil {
 		preserveStaleInterfaces(d, result)
 		d.Result = result

@@ -89,16 +89,11 @@ type radioFakeSession struct {
 	check  func() Code
 }
 
-func (r *radioLiveRemote) OpenRadioSession(ctx context.Context,
-	d Device,
-	_,
-	_ string,
-	_ RadioFamily,
-	_ *RadioLink,
-	check func() Code) (RadioReadSession,
-	Code) {
+func (r *radioLiveRemote) OpenRadioSession(
+	ctx context.Context, target RadioSessionTarget, _, _ string, check func() Code,
+) (RadioReadSession, Code) {
 	r.opens.Add(1)
-	return &radioFakeSession{r, ctx, d, check}, OK
+	return &radioFakeSession{r, ctx, target.Device, check}, OK
 }
 func (r *radioFakeSession) Initial() (*RadioReading, Code) {
 	fresh := &radioLiveRemote{slowSide: r.remote.slowSide}

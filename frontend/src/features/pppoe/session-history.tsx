@@ -23,18 +23,19 @@ const labels = [
   'Concentrador',
 ];
 function historyCells(row: PPSessionHistory, device: Device) {
-  const duration = row.disconnected_at
-    ? formatDuration(
-        Math.max(
-          0,
-          (Date.parse(row.disconnected_at) - Date.parse(row.connected_at)) /
-            1000,
-        ),
-      )
-    : '—';
+  const duration =
+    row.connected_at && row.disconnected_at
+      ? formatDuration(
+          Math.max(
+            0,
+            (Date.parse(row.disconnected_at) - Date.parse(row.connected_at)) /
+              1000,
+          ),
+        )
+      : '—';
   const c = row.row.context;
   const values = [
-    formatDate(row.connected_at),
+    row.connected_at ? formatDate(row.connected_at) : '—',
     row.disconnected_at ? formatDate(row.disconnected_at) : '—',
     duration,
     row.reason || '—',

@@ -11,6 +11,12 @@ type RadioReadSession interface {
 	Close()
 }
 
+type RadioSessionTarget struct {
+	Device Device
+	Family RadioFamily
+	Link   *RadioLink
+}
+
 type RadioSessionRemote interface {
-	OpenRadioSession(context.Context, Device, string, string, RadioFamily, *RadioLink, func() Code) (RadioReadSession, Code)
+	OpenRadioSession(context.Context, RadioSessionTarget, string, string, func() Code) (RadioReadSession, Code)
 }

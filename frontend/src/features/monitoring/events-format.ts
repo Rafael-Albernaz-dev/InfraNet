@@ -30,6 +30,15 @@ export const EVENT_KIND_OPTIONS: { value: string; label: string }[] = [
   { value: 'OFFLINE', label: 'OFFLINE' },
   { value: 'PPP_SESSION', label: 'Queda PPPoE' },
   { value: 'PORT', label: 'Porta' },
+  { value: 'PORT_COLLISION', label: 'Porta com colisão' },
+  { value: 'LOGIN_FAILURE', label: 'Falha de login' },
+  { value: 'DEVICE_ACCESS', label: 'Acesso ao equipamento' },
+  { value: 'CONFIG_CHANGE', label: 'Mudança de configuração' },
+  { value: 'RADIUS_FALLBACK', label: 'Contingência do RADIUS' },
+  { value: 'SCRIPT_ERROR', label: 'Erro de script' },
+  { value: 'VPN_DOWN', label: 'VPN caiu' },
+  { value: 'WIRELESS_DROP', label: 'CPE caiu do rádio' },
+  { value: 'POWER_REBOOT', label: 'Reinício por falta de energia' },
   { value: 'AP_CLIENTS_LOST', label: 'AP perdeu clientes' },
   { value: 'AP_CHANGED', label: 'Cliente trocou de AP' },
   { value: 'NO_NETWORK', label: 'Coletor sem rede' },
@@ -62,6 +71,15 @@ const KIND_LABELS: Record<string, string> = {
   PORT_UP: 'Porta',
   PORT_SPEED: 'Porta',
   PORT_CHANGE: 'Porta',
+  PORT_COLLISION: 'Porta com colisão',
+  LOGIN_FAILURE: 'Falha de login',
+  DEVICE_ACCESS: 'Acesso ao equipamento',
+  CONFIG_CHANGE: 'Mudança de configuração',
+  RADIUS_FALLBACK: 'Contingência do RADIUS',
+  SCRIPT_ERROR: 'Erro de script',
+  VPN_DOWN: 'VPN caiu',
+  WIRELESS_DROP: 'CPE caiu do rádio',
+  POWER_REBOOT: 'Reinício por falta de energia',
   AP_CLIENTS_LOST: 'AP perdeu clientes',
   AP_CHANGED: 'Cliente trocou de AP',
   NO_NETWORK: 'Coletor sem rede',
@@ -85,12 +103,32 @@ const SOURCE_LABELS: Record<string, string> = {
 const STATIC_DETAILS: Record<string, string> = {
   OFFLINE: 'Sem resposta ao ping',
   PORT_DOWN: 'Link caiu',
+  PORT_COLLISION: 'Colisão tardia, duplex errado?',
+  POWER_REBOOT: 'Provável falta de energia',
   WALLET_REMOVED: 'Cadastro removido do roteador',
   REBOOT: 'Tempo ligado voltou a zero',
   REPLACED: 'Número de série mudou',
   PORT_CHANGE: '—',
   COLLECTION_GAP: '—',
   LOG_GAP: '—',
+};
+
+const ACCESS_SERVICES: Record<string, string> = {
+  winbox: 'WinBox',
+  api: 'API',
+  'api-ssl': 'API-SSL',
+  ssh: 'SSH',
+  web: 'Web',
+  www: 'Web',
+  'www-ssl': 'Web',
+  telnet: 'Telnet',
+  ftp: 'FTP',
+};
+
+const WIRELESS_REASONS: Record<string, string> = {
+  'extensive data loss': 'Perda de dados extensa',
+  'received deauth: sending station leaving': 'Desautenticada pela estação',
+  disassociated: 'Desassociada',
 };
 
 const ARROW_KINDS = new Set(['AP_CHANGED', 'FIRMWARE', 'IDENTITY', 'MODEL']);
@@ -163,7 +201,118 @@ function formatNetworkEventReason(row: EventRow): string {
   return 'Nenhum roteador de borda responde.';
 }
 
-export function eventDetailText(row: EventRow): string {
+function appendEventCount(text: string, count?: number): string {
+  const total = count ?? 1;
+  if (total <= 1 || text.includes(`${total} vezes`)) return text;
+  if (!text || text === '—') return `${total} vezes`;
+  return `${text} · ${total} vezes`;
+}
+
+function formatLoginFailure(row: EventRow): string {
+  const total = row.count ?? 1;
+  if (total <= 1) return 'Senha recusada';
+  if (row.started_at && Number.isFinite(Date.parse(row.started_at))) {
+    return `Senha recusada · ${total} vezes desde ${formatDate(row.started_at)}`;
+  }
+  return `Senha recusada · ${total} vezes`;
+}
+
+function formatAccessService(raw: string): string {
+  const clean = raw.trim();
+  if (!clean) return '';
+  return ACCESS_SERVICES[clean.toLowerCase()] || clean;
+}
+
+function formatDeviceAccess(row: EventRow): string {
+  const from = row.before.trim();
+  const via = formatAccessService(row.after);
+  let base = 'Acesso ao equipamento';
+  if (from && via) base = `Entrou de ${from} pelo ${via}`;
+  else if (from) base = `Entrou de ${from}`;
+  else if (via) base = `Entrou pelo ${via}`;
+  return appendEventCount(base, row.count);
+}
+
+function formatConfigPart(n: number, singular: string, plural: string): string {
+  return `${n} ${n === 1 ? singular : plural}`;
+}
+
+function formatConfigChange(row: EventRow): string {
+  const raw = row.after.trim();
+  const added = /\badded=(\d+)\b/.exec(raw);
+  const removed = /\bremoved=(\d+)\b/.exec(raw);
+  const changed = /\bchanged=(\d+)\b/.exec(raw);
+  if (added || removed || changed) {
+    const parts: string[] = [];
+    const a = Number(added?.[1] || 0);
+    const r = Number(removed?.[1] || 0);
+    const c = Number(changed?.[1] || 0);
+    if (a > 0) parts.push(formatConfigPart(a, 'adicionado', 'adicionados'));
+    if (r > 0) parts.push(formatConfigPart(r, 'removido', 'removidos'));
+    if (c > 0) parts.push(formatConfigPart(c, 'trocado', 'trocados'));
+    if (parts.length) return parts.join(', ');
+  }
+  return appendEventCount(raw || 'Configuração alterada', row.count);
+}
+
+function formatRadiusFallback(row: EventRow): string {
+  const raw = row.after.trim();
+  const ligou = /\bligou=(\d+)\b/.exec(raw);
+  const desligou = /\bdesligou=(\d+)\b/.exec(raw);
+  if (ligou || desligou) {
+    const on = Number(ligou?.[1] || 0);
+    const off = Number(desligou?.[1] || 0);
+    const noun = on === 1 ? 'cadastro local' : 'cadastros locais';
+    return `Ligou ${on} ${noun} · desligou ${off}`;
+  }
+  return appendEventCount(raw || 'Contingência do RADIUS', row.count);
+}
+
+function formatScriptError(row: EventRow): string {
+  const text = row.after.trim() || row.reason.trim() || 'Erro de script';
+  return appendEventCount(text, row.count);
+}
+
+function formatVpnDown(row: EventRow): string {
+  const raw = (row.after || row.reason).trim();
+  const lower = raw.toLowerCase();
+  let text = raw || 'Conexão encerrada';
+  if (lower === 'peer is not responding') {
+    text = 'O outro lado parou de responder';
+  } else if (lower === 'disconnected') {
+    text = 'O outro lado encerrou a conexão';
+  }
+  return appendEventCount(text, row.count);
+}
+
+function formatWirelessDrop(row: EventRow): string {
+  const rawReason = row.before.trim();
+  const reason = rawReason
+    ? WIRELESS_REASONS[rawReason.toLowerCase()] || rawReason
+    : '';
+  const rawSignal = row.after.trim();
+  let signal = '';
+  if (rawSignal) {
+    signal = /dbm$/i.test(rawSignal)
+      ? `sinal ${rawSignal}`
+      : `sinal ${rawSignal} dBm`;
+  }
+  const parts = [reason, signal].filter(Boolean);
+  const base = parts.length ? parts.join(' · ') : 'Desconectada do rádio';
+  return appendEventCount(base, row.count);
+}
+
+const LOG_DETAIL_FORMATTERS: Record<string, (row: EventRow) => string> = {
+  LOGIN_FAILURE: formatLoginFailure,
+  DEVICE_ACCESS: formatDeviceAccess,
+  CONFIG_CHANGE: formatConfigChange,
+  RADIUS_FALLBACK: formatRadiusFallback,
+  SCRIPT_ERROR: formatScriptError,
+  VPN_DOWN: formatVpnDown,
+  WIRELESS_DROP: formatWirelessDrop,
+};
+
+function baseEventDetail(row: EventRow): string {
   if (row.kind in STATIC_DETAILS) return STATIC_DETAILS[row.kind];
   if (row.kind === 'PPP_SESSION') {
     return row.reason.trim() || 'Não informado nesta leitura';
@@ -190,8 +339,16 @@ export function eventDetailText(row: EventRow): string {
   return row.reason.trim() || formatArrow(row.before, row.after);
 }
 
+export function eventDetailText(row: EventRow): string {
+  const formatter = LOG_DETAIL_FORMATTERS[row.kind];
+  if (formatter) return formatter(row);
+  return appendEventCount(baseEventDetail(row), row.count);
+}
+
 export function eventTimestamp(row: EventRow): string {
-  if (row.kind === 'PPP_SESSION') return row.ended_at || row.started_at;
+  if (row.kind === 'PPP_SESSION' || (row.count ?? 1) > 1) {
+    return row.ended_at || row.started_at;
+  }
   return row.started_at || row.ended_at;
 }
 

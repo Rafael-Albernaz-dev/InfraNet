@@ -3,7 +3,6 @@ package routerssh
 import (
 	"context"
 	"crypto/sha256"
-	"errors"
 	"log"
 	"net"
 	"sort"
@@ -12,7 +11,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"golang.org/x/crypto/ssh"
 	"infradesktop/internal/modules/equipment"
 )
 
@@ -314,7 +312,7 @@ func dialManagedConn(
 		// ignored: handshake timeout bounds socket read/write.
 		_ = conn.SetDeadline(deadline)
 	}
-	client, code := handshakeManagedConn(dialCtx, conn, spec)
+	result, code := connectSSH(dialCtx, conn, spec, false)
 	spec.secret = ""
 	if code != equipment.OK {
 		// ignored: cleanup closes failed handshake socket.
@@ -323,54 +321,15 @@ func dialManagedConn(
 	}
 	if !stop() || dialCtx.Err() != nil {
 		// ignored: cleanup closes cancelled SSH client.
-		_ = client.Close()
+		_ = result.Close()
 		return nil, contextErrorCode(dialCtx)
 	}
 	if err := conn.SetDeadline(time.Time{}); err != nil {
 		// ignored: cleanup closes client after deadline reset failure.
-		_ = client.Close()
+		_ = result.Close()
 		return nil, equipment.RadioCodeSSHConnectionLost
 	}
-	return newManagedConn(deviceID, want, client, conn), equipment.OK
-}
-
-func handshakeManagedConn(
-	ctx context.Context,
-	conn net.Conn,
-	spec connDialSpec,
-) (*ssh.Client, equipment.Code) {
-	defer func() { spec.secret = "" }()
-	d, user, secret, check := spec.device, spec.user, spec.secret, spec.check
-	cfg := config(user)
-	mismatch, hostSeen := false, false
-	cfg.HostKeyCallback = func(_ string, _ net.Addr, key ssh.PublicKey) error {
-		hostSeen = true
-		if d.Fingerprint == "" || ssh.FingerprintSHA256(key) != d.Fingerprint {
-			mismatch = true
-			return errors.New("host key mismatch")
-		}
-		if check != nil {
-			if c := check(); c != equipment.OK {
-				return errors.New("authorization changed")
-			}
-		}
-		return nil
-	}
-	cfg.Auth = []ssh.AuthMethod{ssh.PasswordCallback(func() (string, error) {
-		if check != nil {
-			if c := check(); c != equipment.OK {
-				return "", errors.New("authorization changed")
-			}
-		}
-		return secret, nil
-	})}
-	cc, ch, req, err := ssh.NewClientConn(conn, net.JoinHostPort(d.Address, strconv.Itoa(d.Port)), cfg)
-	secret = ""
-	cfg.Auth = nil
-	if err != nil {
-		return nil, ppHandshakeFailure(ctx, err, mismatch, hostSeen)
-	}
-	return ssh.NewClient(cc, ch, req), equipment.OK
+	return newManagedConn(deviceID, want, result, conn), equipment.OK
 }
 
 func (r *Registry) RecordFirstSample(deviceID, scope, source string, elapsedMS int64, at time.Time) {

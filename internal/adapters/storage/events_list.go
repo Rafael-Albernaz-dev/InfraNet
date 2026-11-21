@@ -33,7 +33,7 @@ func (s *Store) ListEvents(
 	queryArgs := append(append([]any{}, args...), limit, offset)
 	rows, err := s.unit.QueryContext(ctx,
 		"SELECT e.device_id,COALESCE(NULLIF(d.identity,''),NULLIF(d.name,''),d.address,''),"+
-			"e.kind,e.subject,e.started_at,e.ended_at,e.before_value,e.after_value,e.reason,e.source "+
+			"e.kind,e.subject,e.started_at,e.ended_at,e.before_value,e.after_value,e.reason,e.source,e.count "+
 			"FROM events e LEFT JOIN devices d ON d.id=e.device_id WHERE "+where+
 			" ORDER BY COALESCE(NULLIF(e.ended_at,''),e.started_at) DESC,e.started_at DESC LIMIT ? OFFSET ?",
 		queryArgs...)
@@ -45,7 +45,7 @@ func (s *Store) ListEvents(
 	for rows.Next() {
 		var row equipment.EventRow
 		if err = rows.Scan(&row.DeviceID, &row.Device, &row.Kind, &row.Subject,
-			&row.Started, &row.Ended, &row.Before, &row.After, &row.Reason, &row.Source); err != nil {
+			&row.Started, &row.Ended, &row.Before, &row.After, &row.Reason, &row.Source, &row.Count); err != nil {
 			return nil, 0, equipment.Unavailable
 		}
 		out = append(out, row)

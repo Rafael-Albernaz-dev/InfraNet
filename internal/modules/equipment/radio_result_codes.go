@@ -16,6 +16,7 @@ const (
 	RadioCodeRemoteAuthFailed           Code = "REMOTE_AUTH_FAILED"
 	RadioCodeSSHConnectionLost          Code = "SSH_CONNECTION_LOST"
 	RadioCodeSSHNegotiationFailed       Code = "SSH_NEGOTIATION_FAILED"
+	RadioCodeSSHAuthMethodUnsupported   Code = "SSH_AUTH_METHOD_UNSUPPORTED"
 	RadioCodeUnsupported                Code = "UNSUPPORTED"
 	RouterFamilyV6                           = "v6"
 	RouterFamilyV7                           = "v7"

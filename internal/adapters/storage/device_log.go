@@ -26,6 +26,11 @@ type portLinkChange struct {
 	speed string
 }
 
+// Without uptime the collector stores the sample time as a display fallback.
+// It cannot rule out a log reason that predates that sample.
+const logMatchSessionStart = `CASE WHEN json_extract(row_json,'$.row_id')<>''
+ AND COALESCE(json_extract(row_json,'$.uptime.known'),0)=0 THEN '' ELSE connected_at END`
+
 func (s *Store) SaveDeviceLog(
 	ctx context.Context, company string, target equipment.PPTarget, dlog equipment.DeviceLog,
 ) equipment.Code {
@@ -84,7 +89,10 @@ func saveDeviceLogTx(ctx context.Context, tx *sql.Tx, deviceID string, dlog equi
 		log.Printf("router log device=%s lines=%d reasons=%d ports=%d limited=%t",
 			deviceID, len(dlog.Lines), reasons, ports, dlog.Limited)
 	}
-	return nil
+	if err := storeDeviceLogLines(ctx, tx, deviceID, ordered); err != nil {
+		return err
+	}
+	return saveUnseenLogSessions(ctx, tx, deviceID, now, ordered)
 }
 
 // A log line closes one session only (column session_id, 0 while unused). A client
@@ -126,7 +134,7 @@ func applyLogReasonToSession(
 	low := equipment.PPTime(logAt.Add(-logReasonMatchWindow - time.Second))
 	high := equipment.PPTime(logAt.Add(logReasonMatchWindow + time.Second))
 	rows, err := tx.QueryContext(ctx,
-		"SELECT id,disconnected_at FROM session_history WHERE device_id=? AND login=? AND kind='session' "+
+		"SELECT id,disconnected_at,"+logMatchSessionStart+" FROM session_history WHERE device_id=? AND login=? AND kind='session' "+
 			"AND disconnected_at<>'' AND disconnected_at>=? AND disconnected_at<=? AND (reason='' OR reason=?) ORDER BY id DESC",
 		deviceID, login, low, high, pppoe.UnknownDisconnectReason)
 	if err != nil {
@@ -137,13 +145,13 @@ func applyLogReasonToSession(
 	var bestDiff time.Duration
 	for rows.Next() {
 		var id int64
-		var raw string
-		if err = rows.Scan(&id, &raw); err != nil {
+		var raw, start string
+		if err = rows.Scan(&id, &raw, &start); err != nil {
 			rows.Close()
 			return 0, err
 		}
 		parsed, parseErr := time.Parse(time.RFC3339Nano, raw)
-		if parseErr != nil {
+		if parseErr != nil || logPredatesSession(logAt, start) {
 			continue
 		}
 		diff := absDuration(parsed.Sub(logAt))
@@ -176,11 +184,12 @@ func sessionLogReason(
 	ctx context.Context, tx *sql.Tx, deviceID string, id int64, at time.Time,
 ) (string, string, error) {
 	reason, disconnectedAt := pppoe.UnknownDisconnectReason, equipment.PPTime(at)
-	var login string
-	if err := tx.QueryRowContext(ctx, "SELECT login FROM session_history WHERE id=?", id).Scan(&login); err != nil || login == "" {
+	var login, start string
+	if err := tx.QueryRowContext(ctx, "SELECT login,"+logMatchSessionStart+" FROM session_history WHERE id=?", id).
+		Scan(&login, &start); err != nil || login == "" {
 		return reason, disconnectedAt, nil
 	}
-	found, lineAt, err := findLogDisconnectReason(ctx, tx, deviceID, login, at)
+	found, lineAt, err := findLogDisconnectReason(ctx, tx, deviceID, login, start, at)
 	if err != nil || found == "" {
 		return reason, disconnectedAt, err
 	}
@@ -191,7 +200,7 @@ func sessionLogReason(
 }
 
 func findLogDisconnectReason(
-	ctx context.Context, tx *sql.Tx, deviceID, login string, disconnectAt time.Time,
+	ctx context.Context, tx *sql.Tx, deviceID, login, start string, disconnectAt time.Time,
 ) (string, time.Time, error) {
 	low := equipment.PPTime(disconnectAt.Add(-logReasonMatchWindow - time.Second))
 	high := equipment.PPTime(disconnectAt.Add(logReasonMatchWindow + time.Second))
@@ -211,7 +220,7 @@ func findLogDisconnectReason(
 			return "", time.Time{}, err
 		}
 		parsed, parseErr := time.Parse(time.RFC3339Nano, raw)
-		if parseErr != nil {
+		if parseErr != nil || logPredatesSession(parsed, start) {
 			continue
 		}
 		diff := absDuration(disconnectAt.Sub(parsed))
@@ -223,6 +232,14 @@ func findLogDisconnectReason(
 		}
 	}
 	return bestReason, bestAt, rows.Err()
+}
+
+func logPredatesSession(logAt time.Time, connected string) bool {
+	if connected == "" {
+		return false
+	}
+	start, err := time.Parse(time.RFC3339Nano, connected)
+	return err != nil || logAt.Before(start)
 }
 
 func saveLogPortLink(ctx context.Context, tx *sql.Tx, deviceID string, at time.Time, link portLinkChange) error {

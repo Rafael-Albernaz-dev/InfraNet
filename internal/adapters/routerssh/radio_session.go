@@ -2,7 +2,6 @@ package routerssh
 
 import (
 	"context"
-	"errors"
 	"golang.org/x/crypto/ssh"
 	"infradesktop/internal/adapters/routerssh/radioparse"
 	"infradesktop/internal/modules/equipment"
@@ -53,23 +52,22 @@ type radioProbeState struct {
 	code equipment.Code
 }
 
-func (Adapter) OpenRadioSession(ctx context.Context,
-	d equipment.Device,
-	user,
-	secret string,
-	family equipment.RadioFamily,
-	link *equipment.RadioLink,
-	check func() equipment.Code) (equipment.RadioReadSession,
-	equipment.Code) {
-	session, c := openRadioSession(ctx, d, user, secret, family, link, check, true)
+func (Adapter) OpenRadioSession(
+	ctx context.Context, target equipment.RadioSessionTarget, user, secret string, check func() equipment.Code,
+) (equipment.RadioReadSession, equipment.Code) {
+	session, c := openRadioSession(ctx, radioOpenTarget{
+		device: target.Device, user: user, secret: secret, family: target.Family, link: target.Link,
+		check: check, probe: true,
+	})
 	if c != equipment.OK {
 		return nil, c
 	}
 	return session, equipment.OK
 }
-func openRadioSession(ctx context.Context, d equipment.Device, user, secret string, family equipment.RadioFamily,
-	link *equipment.RadioLink, check func() equipment.Code, probe bool) (*radioSession, equipment.Code) {
-	if !admitsRadioSession(d.Role, family, link) {
+func openRadioSession(ctx context.Context, target radioOpenTarget) (*radioSession, equipment.Code) {
+	defer func() { target.secret = "" }()
+	d, check := target.device, target.check
+	if !admitsRadioSession(d.Role, target.family, target.link) {
 		return nil, equipment.Invalid
 	}
 
@@ -82,47 +80,25 @@ func openRadioSession(ctx context.Context, d equipment.Device, user, secret stri
 		cancel()
 		return nil, equipment.RadioCodeConnectFailed
 	}
-	r := &radioSession{ctx: ctx, cancel: cancel, conn: conn, check: check, d: d, family: family, link: link}
-	r.stop = context.AfterFunc(ctx, func() { _ = conn.Close() })
+	r := &radioSession{ctx: ctx, cancel: cancel, conn: conn, check: check, d: d, family: target.family, link: target.link}
+	r.stop = context.AfterFunc(ctx, func() { conn.Close() })
+	// ignored: the session context still bounds the handshake if setting the socket deadline fails.
 	_ = conn.SetDeadline(time.Now().Add(equipment.QueryBudget))
-	cfg := config(user)
-	authCode := equipment.OK
-	seen, mismatch := false, false
-	cfg.HostKeyCallback = func(_ string, _ net.Addr, key ssh.PublicKey) error {
-		seen = true
-		if ssh.FingerprintSHA256(key) != d.Fingerprint {
-			mismatch = true
-			return errors.New("pin changed")
-		}
-		authCode = check()
-		if authCode != equipment.OK {
-			return errors.New("authorization changed")
-		}
-		return nil
+	result, code := connectSSH(ctx, conn, connDialSpec{device: d, user: target.user, secret: target.secret, check: check}, false)
+	target.secret = ""
+	if code != equipment.OK {
+		r.Close()
+		return nil, code
 	}
-	cfg.Auth = []ssh.AuthMethod{ssh.PasswordCallback(func() (string, error) {
-		authCode = check()
-		if authCode != equipment.OK {
-			return "", errors.New("authorization changed")
-		}
-		return secret, nil
-	})}
-	cc, ch, req, e := ssh.NewClientConn(conn, net.JoinHostPort(d.Address, strconv.Itoa(d.Port)), cfg)
-	secret = ""
-	if e != nil {
-		// Classify before Close cancels the session context.
-		defer r.Close()
-		return nil, radioHandshakeResult(ctx, e, authCode, mismatch, seen)
-	}
-	r.serverVersion = string(cc.ServerVersion())
-	r.client = ssh.NewClient(cc, ch, req)
-	r.recordNegotiatedConnection(cc)
+	r.serverVersion = string(result.ServerVersion())
+	r.client, r.legacy, r.negotiated = result.Client, result.legacy, result.negotiated
+	// ignored: individual reads also have their own deadlines.
 	_ = conn.SetDeadline(time.Time{})
 	if c := check(); c != equipment.OK {
 		r.Close()
 		return nil, c
 	}
-	if d.Role == equipment.RoleAP && probe {
+	if d.Role == equipment.RoleAP && target.probe {
 		r.startProbe()
 	}
 	return r, equipment.OK

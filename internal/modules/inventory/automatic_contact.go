@@ -6,6 +6,8 @@ import (
 	"time"
 )
 
+const SSHAuthPolicy = 1
+
 func ContactDue(device Device, credentialRevision uint64, now time.Time) bool {
 	if !device.Active || device.Fingerprint != "" || device.CredentialID == "" {
 		return false
@@ -15,7 +17,7 @@ func ContactDue(device Device, credentialRevision uint64, now time.Time) bool {
 		return true
 	}
 	if attempt.Code == equipment.RadioCodeRemoteAuthFailed {
-		return false
+		return attempt.AuthPolicy < SSHAuthPolicy
 	}
 	at, err := time.Parse(time.RFC3339Nano, attempt.At)
 	return err == nil && now.Sub(at) >= 10*time.Minute
@@ -29,9 +31,25 @@ func (s *Service) AutomaticContact(ctx context.Context, profile string, d Device
 		return code
 	}
 	cr := CredentialByID(&state, d.CredentialID)
-	if cr == nil || !s.AutomaticContactDue(profile, d, cr.Metadata.Revision, s.Now()) {
+	if cr == nil || matchingContactTarget(&state, d, cr.Metadata.Revision) != OK {
 		return Changed
 	}
+	d = *DeviceByID(&state, d.ID)
+	if !ContactDue(d, cr.Metadata.Revision, s.Now()) {
+		return Changed
+	}
+	return s.runScheduledContact(ctx, profile, d, *cr, state, active)
+}
+
+func (s *Service) runScheduledContact(
+	ctx context.Context, profile string, d Device, cr SealedCredential, state State, active func() bool,
+) Code {
+	finish, reserved := s.reserveContact(profile, d, cr.Metadata.Revision)
+	if !reserved {
+		return Changed
+	}
+	outcome, completed := Cancelled, false
+	defer func() { finish(outcome, completed) }()
 	guard := func() Code {
 		if !active() {
 			return Changed
@@ -42,15 +60,22 @@ func (s *Service) AutomaticContact(ctx context.Context, profile string, d Device
 		}
 		return matchingContactTarget(&current, d, cr.Metadata.Revision)
 	}
-	result, outcome := s.ProbeFirstContact(ctx, d, *cr, state, guard)
-	s.Mu.Lock()
-	s.ContactAttempts[profile+":"+d.ID] = contactAttempt{revision: d.Revision, credential: cr.Metadata.Revision, outcome: outcome, at: s.Now()}
-	s.Mu.Unlock()
+	result, outcome := s.ProbeFirstContact(ctx, d, cr, state, guard)
 	if code := guard(); code != OK {
 		return code
 	}
+	if outcome == Cancelled {
+		return outcome
+	}
+	completed = true
+	return s.publishContact(ctx, profile, d, cr.Metadata.Revision, result, outcome)
+}
+
+func (s *Service) publishContact(
+	ctx context.Context, profile string, d Device, credential uint64, result *equipment.ContactResult, outcome Code,
+) Code {
 	return s.Store.UpdateEquipment(ctx, profile, func(current *State) Code {
-		if code := matchingContactTarget(current, d, cr.Metadata.Revision); code != OK {
+		if code := matchingContactTarget(current, d, credential); code != OK {
 			return code
 		}
 		target := DeviceByID(current, d.ID)
@@ -58,7 +83,7 @@ func (s *Service) AutomaticContact(ctx context.Context, profile string, d Device
 			acceptContact(target, result, profile, 0, s.Now())
 		}
 		target.LastAttempt = &Attempt{Code: outcome, State: jobStateForCode(outcome), At: PPTime(s.Now()),
-			DeviceRevision: d.Revision, CredentialRevision: cr.Metadata.Revision}
+			DeviceRevision: d.Revision, CredentialRevision: credential, AuthPolicy: SSHAuthPolicy}
 		return OK
 	})
 }
@@ -78,6 +103,7 @@ type contactAttempt struct {
 	revision, credential uint64
 	outcome              Code
 	at                   time.Time
+	inFlight             bool
 }
 
 func (s *Service) AutomaticContactDue(profile string, d Device, credential uint64, now time.Time) bool {
@@ -86,12 +112,40 @@ func (s *Service) AutomaticContactDue(profile string, d Device, credential uint6
 	}
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
-	previous, exists := s.ContactAttempts[profile+":"+d.ID]
-	if !exists || previous.revision != d.Revision || previous.credential != credential {
+	return s.ContactAttempts[profile+":"+d.ID].due(d.Revision, credential, now)
+}
+
+func (a contactAttempt) due(revision, credential uint64, now time.Time) bool {
+	if a.revision != revision || a.credential != credential {
 		return true
 	}
-	if previous.outcome == equipment.RadioCodeRemoteAuthFailed {
-		return false
+	return !a.inFlight && a.outcome != equipment.RadioCodeRemoteAuthFailed && now.Sub(a.at) >= 10*time.Minute
+}
+
+func (s *Service) reserveContact(profile string, d Device, credential uint64) (func(Code, bool), bool) {
+	key := profile + ":" + d.ID
+	s.Mu.Lock()
+	defer s.Mu.Unlock()
+	previous, exists := s.ContactAttempts[key]
+	if !previous.due(d.Revision, credential, s.Now()) {
+		return nil, false
 	}
-	return now.Sub(previous.at) >= 10*time.Minute
+	reservation := contactAttempt{revision: d.Revision, credential: credential, inFlight: true}
+	s.ContactAttempts[key] = reservation
+	// A superseding revision can replace the reservation. Its result must win.
+	return func(outcome Code, completed bool) {
+		s.Mu.Lock()
+		defer s.Mu.Unlock()
+		if s.ContactAttempts[key] != reservation {
+			return
+		}
+		if completed {
+			reservation.inFlight, reservation.outcome, reservation.at = false, outcome, s.Now()
+			s.ContactAttempts[key] = reservation
+		} else if exists {
+			s.ContactAttempts[key] = previous
+		} else {
+			delete(s.ContactAttempts, key)
+		}
+	}, true
 }

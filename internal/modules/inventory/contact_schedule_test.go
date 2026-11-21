@@ -31,6 +31,9 @@ func TestFirstContactEligibilityAndTenMinuteBudget(t *testing.T) {
 	refused := base
 	refused.LastAttempt = &equipment.Attempt{Code: equipment.RadioCodeRemoteAuthFailed,
 		At: equipment.PPTime(now.Add(-time.Hour)), DeviceRevision: 7, CredentialRevision: 3}
+	cases = append(cases, scenario{"legacy refusal", refused, 3, true})
+	refused.LastAttempt = &equipment.Attempt{Code: equipment.RadioCodeRemoteAuthFailed,
+		At: equipment.PPTime(now.Add(-time.Hour)), DeviceRevision: 7, CredentialRevision: 3, AuthPolicy: inventory.SSHAuthPolicy}
 	cases = append(cases, scenario{"refused", refused, 3, false})
 	revised := refused
 	revised.Revision++

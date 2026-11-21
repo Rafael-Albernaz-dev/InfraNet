@@ -25,13 +25,14 @@ type publicationSession struct {
 	ap   bool
 }
 
-func (r *publicationRemote) OpenRadioSession(ctx context.Context, d Device, u, p string, f RadioFamily, link *RadioLink,
-	check func() Code) (RadioReadSession, Code) {
-	session, code := r.radioLiveRemote.OpenRadioSession(ctx, d, u, p, f, link, check)
+func (r *publicationRemote) OpenRadioSession(
+	ctx context.Context, target RadioSessionTarget, u, p string, check func() Code,
+) (RadioReadSession, Code) {
+	session, code := r.radioLiveRemote.OpenRadioSession(ctx, target, u, p, check)
 	if code != OK {
 		return nil, code
 	}
-	return &publicationSession{RadioReadSession: session, gate: r.gate, ap: d.Role == RoleAP}, OK
+	return &publicationSession{RadioReadSession: session, gate: r.gate, ap: target.Device.Role == RoleAP}, OK
 }
 func (s *publicationSession) Tick() (*RadioReading, Code) {
 	if s.ap {

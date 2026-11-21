@@ -8,7 +8,6 @@ import (
 	"infradesktop/internal/adapters/routerssh/deviceparse"
 	"infradesktop/internal/modules/equipment"
 	"net"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -98,53 +97,9 @@ func openQuerySSHClient(
 	user, secret string,
 	check func() equipment.Code,
 ) (*ssh.Client, equipment.Code) {
-	cfg := config(user)
-	mismatch := false
-	hostSeen := false
-	cfg.HostKeyCallback = func(_ string, _ net.Addr, key ssh.PublicKey) error {
-		hostSeen = true
-		if ssh.FingerprintSHA256(key) != d.Fingerprint {
-			mismatch = true
-			return errors.New("host key mismatch")
-		}
-		if c := check(); c != equipment.OK {
-			return errors.New("authorization changed")
-		}
-		return nil
-	}
-	cfg.Auth = []ssh.AuthMethod{ssh.PasswordCallback(func() (string, error) {
-		if c := check(); c != equipment.OK {
-			return "", errors.New("authorization changed")
-		}
-		return secret, nil
-	})}
-	endpoint := net.JoinHostPort(d.Address, strconv.Itoa(d.Port))
-	cc, channels, requests, e := ssh.NewClientConn(conn, endpoint, cfg)
+	result, code := connectSSH(ctx, conn, connDialSpec{device: d, user: user, secret: secret, check: check}, false)
 	secret = ""
-	if e != nil {
-		return nil, classifySSHConnectError(ctx, e, mismatch, hostSeen)
-	}
-	return ssh.NewClient(cc, channels, requests), equipment.OK
-}
-
-func classifySSHConnectError(
-	ctx context.Context, e error, mismatch, hostSeen bool,
-) equipment.Code {
-	if mismatch {
-		return equipment.TrustChanged
-	}
-	if timedOut(ctx, e) {
-		return equipment.RadioCodeDeadlineExceeded
-	}
-	if strings.Contains(e.Error(), "unable to authenticate, attempted methods") {
-		return equipment.RadioCodeRemoteAuthFailed
-	}
-	if !hostSeen ||
-		strings.Contains(e.Error(), "no common algorithm") ||
-		strings.Contains(e.Error(), "no common") {
-		return equipment.RadioCodeSSHNegotiationFailed
-	}
-	return equipment.RadioCodeSSHConnectionLost
+	return result.Client, code
 }
 
 func runQuerySession(

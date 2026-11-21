@@ -25,7 +25,9 @@ func CollectorSyntaxDiagnostic(text string) bool {
 
 const EscapeScript = `:local esc do={:local v [:tostr $1]; :local out ""; :if ([:len $` +
 	`v]=0) do={:return ""}; :if ([:len $v] > 512) do={:error "field-l` +
-	`imit"}; :for n from=0 to=([:len $v]-1) do={:local c [:pick $v $n` +
+	`imit"}; :if (([:typeof [:find $v "\\"]]="nil")&&([:typeof [:find $v "\t"]]="nil")&&` +
+	`([:typeof [:find $v "\r"]]="nil")&&([:typeof [:find $v "\n"]]="nil")) do={:return $v}; ` +
+	`:for n from=0 to=([:len $v]-1) do={:local c [:pick $v $n` +
 	` ($n+1)]; :if ($c="\\") do={:set c "\\\\"} else={:if ($c="\t") d` +
 	`o={:set c "\\t"} else={:if ($c="\r") do={:set c "\\r"} else={:if` +
 	` ($c="\n") do={:set c "\\n"}}}}; :set out ($out.$c)}; :return $o` +

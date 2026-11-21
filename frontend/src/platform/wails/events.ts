@@ -21,6 +21,7 @@ export type EventRow = {
   after: string;
   reason: string;
   source: string;
+  count?: number;
 };
 export type EventDevice = {
   id: string;

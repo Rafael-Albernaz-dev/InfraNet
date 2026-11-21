@@ -14,7 +14,7 @@ func clientFrameLimit(op string, response bool) int {
 	if response && op == "config.export" {
 		return MaxConfigFrame
 	}
-	if response && (isTablePage(op) || isGroupOperation(op) || op == "config.compare" || isInspect(op) || isEvents(op)) {
+	if response && (isTablePage(op) || isGroupOperation(op) || op == "config.compare" || isInspect(op) || isEvents(op) || isDeviceLog(op)) {
 		return MaxBrandFrame
 	}
 	if isImport(op) || op == "company.brand-set" || response && op == "company.brand-get" {

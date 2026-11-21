@@ -18,6 +18,8 @@ export const RadioModes = {
 export const RadioTransports = { ssh: 'ssh' } as const;
 export const RadioCodes = {
   REMOTE_AUTH_FAILED: 'REMOTE_AUTH_FAILED',
+  SSH_AUTH_METHOD_UNSUPPORTED: 'SSH_AUTH_METHOD_UNSUPPORTED',
+  SSH_NEGOTIATION_FAILED: 'SSH_NEGOTIATION_FAILED',
   UNSUPPORTED: 'UNSUPPORTED',
 } as const;
 

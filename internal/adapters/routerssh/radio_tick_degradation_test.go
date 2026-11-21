@@ -68,9 +68,10 @@ func TestRadioTickDataErrorKeepsConnectionTransportCloses(t *testing.T) {
 	defer peer.Close()
 	_, link := tickIdentity()
 	link.Interface = "wlan1"
-	s, c := (routerssh.Adapter{}).OpenRadioSession(context.Background(), e.Device{Role: e.RoleAP, Address: "127.0.0.1",
-		Port: peer.Port(), Fingerprint: peer.Fingerprint()}, "reader", sshfixture.Password,
-		e.RadioRouterOSWirelessV6, link, func() e.Code { return e.OK })
+	d := e.Device{Role: e.RoleAP, Address: "127.0.0.1", Port: peer.Port(), Fingerprint: peer.Fingerprint()}
+	target := e.RadioSessionTarget{Device: d, Family: e.RadioRouterOSWirelessV6, Link: link}
+	s, c := (routerssh.Adapter{}).OpenRadioSession(context.Background(), target, "reader", sshfixture.Password,
+		func() e.Code { return e.OK })
 	if c != e.OK {
 		t.Fatal(c)
 	}

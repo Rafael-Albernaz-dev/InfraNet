@@ -25,8 +25,9 @@ func TestRadioPersistentICMPReportsActualWindow(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	d := equipment.Device{Role: equipment.RoleAP, Address: "127.0.0.1", Port: peer.Port(), Fingerprint: peer.Fingerprint()}
-	session, c := (routerssh.Adapter{}).OpenRadioSession(ctx, d, "reader", sshfixture.Password,
-		equipment.RadioRouterOSWirelessV6, &equipment.RadioLink{MAC: "AA:BB:CC:DD:EE:FF"},
+	target := equipment.RadioSessionTarget{Device: d, Family: equipment.RadioRouterOSWirelessV6,
+		Link: &equipment.RadioLink{MAC: "AA:BB:CC:DD:EE:FF"}}
+	session, c := (routerssh.Adapter{}).OpenRadioSession(ctx, target, "reader", sshfixture.Password,
 		func() equipment.Code { return equipment.OK })
 	if c != equipment.OK {
 		t.Fatal(c)

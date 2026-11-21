@@ -18,10 +18,11 @@ type dataTickSession struct {
 	ap    bool
 }
 
-func (r *dataTickRemote) OpenRadioSession(ctx context.Context, d Device, u, p string, f RadioFamily, l *RadioLink,
-	check func() Code) (RadioReadSession, Code) {
-	session, c := r.radioLiveRemote.OpenRadioSession(ctx, d, u, p, f, l, check)
-	return dataTickSession{session, r, d.Role == RoleAP}, c
+func (r *dataTickRemote) OpenRadioSession(
+	ctx context.Context, target RadioSessionTarget, u, p string, check func() Code,
+) (RadioReadSession, Code) {
+	session, c := r.radioLiveRemote.OpenRadioSession(ctx, target, u, p, check)
+	return dataTickSession{session, r, target.Device.Role == RoleAP}, c
 }
 func (s dataTickSession) Tick() (*RadioReading, Code) {
 	if s.ap && s.owner.ticks.Add(1) == 1 {

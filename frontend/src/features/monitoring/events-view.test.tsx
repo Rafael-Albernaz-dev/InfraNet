@@ -16,7 +16,7 @@ import {
   type Result,
 } from '../../platform/wails/presentation';
 import { EventsView } from './events-view';
-import { EVENTS_FOOTER } from './events-format';
+import { EVENT_KIND_OPTIONS, EVENTS_FOOTER } from './events-format';
 import App from '../../app/App';
 import { RadioTransports } from '../equipment/radio-contract';
 import type { Device } from '../equipment/equipment-api';
@@ -39,6 +39,21 @@ function makeRow(overrides: Partial<EventRow> = {}): EventRow {
     source: 'collector',
     ...overrides,
   };
+}
+
+function logRow(kind: string, overrides: Partial<EventRow> = {}): EventRow {
+  return makeRow({ kind, ended_at: '', source: 'router_log', ...overrides });
+}
+
+function renderEvents(openEquipment: (id: string) => void = () => {}) {
+  return render(
+    <EventsView
+      profile="company-1"
+      activation="act-1"
+      connected
+      openEquipment={openEquipment}
+    />,
+  );
 }
 
 function okEvents(
@@ -78,13 +93,7 @@ const ALL_KIND_ROWS: EventRow[] = [
     reason: 'A CPE parou de responder',
     source: 'router_log',
   }),
-  makeRow({
-    kind: 'PPP_SESSION',
-    subject: 'cliente-sem-motivo',
-    started_at: '2026-11-19T13:55:00Z',
-    ended_at: '2026-11-19T13:56:00Z',
-    reason: '',
-  }),
+  makeRow({ kind: 'PPP_SESSION', subject: 'cliente-sem-motivo', reason: '' }),
   makeRow({
     kind: 'PORT_DOWN',
     subject: 'l2tp-out-erp',
@@ -92,20 +101,13 @@ const ALL_KIND_ROWS: EventRow[] = [
     ended_at: '2026-11-19T13:50:34Z',
     source: 'router_log',
   }),
-  makeRow({
-    kind: 'PORT_UP',
-    subject: 'ether7',
-    after: '1Gbps',
-    ended_at: '',
-    source: 'router_log',
-  }),
+  makeRow({ kind: 'PORT_UP', subject: 'ether7', after: '1Gbps', ended_at: '' }),
   makeRow({
     kind: 'PORT_SPEED',
     subject: 'ether7-switch',
     before: '1 Gbps',
     after: '100 Mbps',
     ended_at: '',
-    source: 'router_log',
   }),
   makeRow({
     device_id: 'dev-ap',
@@ -114,8 +116,6 @@ const ALL_KIND_ROWS: EventRow[] = [
     subject: 'wlan1',
     before: '18',
     after: '4',
-    started_at: '2026-11-19T13:40:00Z',
-    ended_at: '2026-11-19T13:46:00Z',
   }),
   makeRow({
     device_id: 'dev-ap',
@@ -132,8 +132,6 @@ const ALL_KIND_ROWS: EventRow[] = [
     kind: 'NO_NETWORK',
     subject: 'ppp0',
     reason: 'vpn_down',
-    started_at: '2026-11-19T08:05:00Z',
-    ended_at: '2026-11-19T08:11:00Z',
   }),
   makeRow({
     device_id: '',
@@ -148,24 +146,51 @@ const ALL_KIND_ROWS: EventRow[] = [
     ended_at: '',
     source: 'inferred',
   }),
-  makeRow({
-    kind: 'FIRMWARE',
-    before: '7.14.2',
-    after: '7.14.3',
-    ended_at: '',
-  }),
-  makeRow({
-    kind: 'IDENTITY',
-    before: 'CCR-OLD',
-    after: 'CCR-CENTRO',
-    ended_at: '',
-  }),
-  makeRow({ kind: 'MODEL', before: 'CCR1009', after: 'CCR2004', ended_at: '' }),
+  makeRow({ kind: 'FIRMWARE', before: '7.14.2', after: '7.14.3' }),
+  makeRow({ kind: 'IDENTITY', before: 'CCR-OLD', after: 'CCR-CENTRO' }),
+  makeRow({ kind: 'MODEL', before: 'CCR1009', after: 'CCR2004' }),
   makeRow({ kind: 'REBOOT', ended_at: '' }),
   makeRow({ kind: 'REPLACED', ended_at: '' }),
   makeRow({ kind: 'PORT_CHANGE', ended_at: '' }),
   makeRow({ kind: 'COLLECTION_GAP', ended_at: '' }),
   makeRow({ kind: 'LOG_GAP', ended_at: '', source: 'router_log' }),
+];
+
+const LOG_EVENT_ROWS: EventRow[] = [
+  logRow('LOGIN_FAILURE', {
+    subject: 'erp via api',
+    started_at: '2026-11-17T18:55:00Z',
+    ended_at: '2026-11-19T13:50:00Z',
+    count: 546,
+  }),
+  logRow('DEVICE_ACCESS', {
+    subject: 'admin',
+    before: '192.0.2.10',
+    after: 'winbox',
+  }),
+  logRow('CONFIG_CHANGE', {
+    subject: 'script:erp',
+    after: 'added=31 removed=54 changed=2',
+    count: 87,
+  }),
+  logRow('RADIUS_FALLBACK', {
+    subject: '192.0.2.1',
+    after: 'ligou=55 desligou=0',
+    count: 55,
+  }),
+  logRow('SCRIPT_ERROR', { after: 'failure: secret exists', count: 3 }),
+  logRow('VPN_DOWN', {
+    subject: 'VPN-ERP',
+    after: 'peer is not responding',
+    count: 17,
+  }),
+  logRow('PORT_COLLISION', { subject: 'ether1', count: 730 }),
+  logRow('WIRELESS_DROP', {
+    subject: '02:00:5E:00:00:21',
+    before: 'extensive data loss',
+    after: '-78',
+  }),
+  logRow('POWER_REBOOT'),
 ];
 
 const accountSnapshot: Result = {
@@ -206,14 +231,7 @@ describe('EventsView formatting and actions', () => {
   it('renders all event kinds with exact labels, details, sources, durations, red OFFLINE and equipment links', async () => {
     vi.mocked(eventsAPI.list).mockResolvedValue(okEvents(ALL_KIND_ROWS));
     const openEquipment = vi.fn();
-    render(
-      <EventsView
-        profile="company-1"
-        activation="act-1"
-        connected
-        openEquipment={openEquipment}
-      />,
-    );
+    renderEvents(openEquipment);
     expect(await screen.findByText('Sem resposta ao ping')).toBeVisible();
     const table = within(screen.getByRole('table'));
     expect(table.getByText('OFFLINE')).toHaveClass('st-off');
@@ -248,6 +266,45 @@ describe('EventsView formatting and actions', () => {
   });
 });
 
+describe('EventsView router log kinds', () => {
+  it('renders the 8 router log event kinds with repeat counts and excludes Queda massiva and Anomalia', async () => {
+    vi.mocked(eventsAPI.list).mockResolvedValue(okEvents(LOG_EVENT_ROWS));
+    renderEvents();
+    expect(
+      await screen.findByText('Entrou de 192.0.2.10 pelo WinBox'),
+    ).toBeVisible();
+    const table = within(screen.getByRole('table'));
+    for (const text of [
+      'Falha de login',
+      'Acesso ao equipamento',
+      'Mudança de configuração',
+      '31 adicionados, 54 removidos, 2 trocados',
+      'Contingência do RADIUS',
+      'Ligou 55 cadastros locais · desligou 0',
+      'Erro de script',
+      'failure: secret exists · 3 vezes',
+      'VPN caiu',
+      'O outro lado parou de responder · 17 vezes',
+      'Porta com colisão',
+      'Colisão tardia, duplex errado? · 730 vezes',
+      'CPE caiu do rádio',
+      'Perda de dados extensa · sinal -78 dBm',
+      'Reinício por falta de energia',
+      'Provável falta de energia',
+    ]) {
+      expect(table.getByText(text)).toBeVisible();
+    }
+    expect(table.getByText(/Senha recusada · 546 vezes desde /)).toBeVisible();
+    const labels = EVENT_KIND_OPTIONS.map((o) => o.label);
+    const values = EVENT_KIND_OPTIONS.map((o) => o.value);
+    expect(labels).not.toContain('Queda massiva');
+    expect(labels).not.toContain('Anomalia');
+    expect(values).not.toContain('MASS_OUTAGE');
+    expect(values).not.toContain('ANOMALY');
+    expect(EVENTS_FOOTER).not.toMatch(/Queda massiva|Anomalia/i);
+  });
+});
+
 describe('EventsView period, filters and 600-event pagination', () => {
   it('queries backend when changing period and filters', async () => {
     const initialRows = [
@@ -261,14 +318,7 @@ describe('EventsView period, filters and 600-event pagination', () => {
       }),
     ];
     vi.mocked(eventsAPI.list).mockResolvedValue(okEvents(initialRows));
-    render(
-      <EventsView
-        profile="company-1"
-        activation="act-1"
-        connected
-        openEquipment={() => {}}
-      />,
-    );
+    renderEvents();
     await screen.findByText('Sem resposta ao ping');
     expect(eventsAPI.list).toHaveBeenLastCalledWith('company-1', 'act-1', {
       period: '24h',
@@ -335,14 +385,7 @@ describe('EventsView period, filters and 600-event pagination', () => {
         more: offset + slice.length < filtered.length,
       });
     });
-    render(
-      <EventsView
-        profile="company-1"
-        activation="act-1"
-        connected
-        openEquipment={() => {}}
-      />,
-    );
+    renderEvents();
     expect(
       await screen.findByText(/Mostrando 1–500 de 600 eventos/),
     ).toBeVisible();
@@ -381,14 +424,7 @@ describe('EventsView live refresh, empty and error states', () => {
         }),
       ]);
     });
-    const view = render(
-      <EventsView
-        profile="company-1"
-        activation="act-1"
-        connected
-        openEquipment={() => {}}
-      />,
-    );
+    const view = renderEvents();
     await act(async () => {});
     expect(screen.getByText('cliente-rodada-1')).toBeVisible();
     expect(screen.queryByLabelText('Carregando')).not.toBeInTheDocument();
@@ -413,14 +449,7 @@ describe('EventsView live refresh, empty and error states', () => {
         activation_id: 'act-1',
       })
       .mockResolvedValueOnce(okEvents([]));
-    render(
-      <EventsView
-        profile="company-1"
-        activation="act-1"
-        connected
-        openEquipment={() => {}}
-      />,
-    );
+    renderEvents();
     expect(
       await screen.findByText('Não foi possível carregar os eventos.'),
     ).toBeVisible();

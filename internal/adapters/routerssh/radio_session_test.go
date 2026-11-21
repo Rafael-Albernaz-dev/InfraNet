@@ -30,17 +30,10 @@ func TestRadioPersistentCancellationClosesInflight(t *testing.T) {
 	defer close(hold)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	s,
-		c := api.OpenRadioSession(ctx,
-		equipment.Device{Role: equipment.RoleAP,
-			Address:     "127.0.0.1",
-			Port:        peer.Port(),
-			Fingerprint: peer.Fingerprint()},
-		"reader",
-		sshfixture.Password,
-		equipment.RadioRouterOSWirelessV6,
-		&equipment.RadioLink{MAC: "AA:BB:CC:DD:EE:FF"},
-		func() equipment.Code { return equipment.OK })
+	d := equipment.Device{Role: equipment.RoleAP, Address: "127.0.0.1", Port: peer.Port(), Fingerprint: peer.Fingerprint()}
+	target := equipment.RadioSessionTarget{Device: d, Family: equipment.RadioRouterOSWirelessV6,
+		Link: &equipment.RadioLink{MAC: "AA:BB:CC:DD:EE:FF"}}
+	s, c := api.OpenRadioSession(ctx, target, "reader", sshfixture.Password, func() equipment.Code { return equipment.OK })
 	if c != equipment.OK {
 		t.Fatal(c)
 	}
@@ -77,21 +70,15 @@ func TestRadioPersistentPinAndExpiration(t *testing.T) {
 	defer peer.Close()
 	d := equipment.Device{Role: equipment.RoleCPE, Address: "127.0.0.1", Port: peer.Port(), Fingerprint: "wrong-pin"}
 	check := func() equipment.Code { return equipment.OK }
-	if _,
-		c := (routerssh.Adapter{}).OpenRadioSession(context.Background(),
-		d,
-		"reader",
-		sshfixture.Password,
-		equipment.RadioAirOSV6,
-		nil,
-		check); c != equipment.TrustChanged ||
-		peer.Auth.Load() != 0 {
-		t.Fatal("secret crossed changed pin", c, peer.Auth.Load())
+	target := equipment.RadioSessionTarget{Device: d, Family: equipment.RadioAirOSV6}
+	_, code := (routerssh.Adapter{}).OpenRadioSession(context.Background(), target, "reader", sshfixture.Password, check)
+	if code != equipment.TrustChanged || peer.Auth.Load() != 0 {
+		t.Fatal("secret crossed changed pin", code, peer.Auth.Load())
 	}
-	d.Fingerprint = peer.Fingerprint()
+	target.Device.Fingerprint = peer.Fingerprint()
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
-	s, c := (routerssh.Adapter{}).OpenRadioSession(ctx, d, "reader", sshfixture.Password, equipment.RadioAirOSV6, nil, check)
+	s, c := (routerssh.Adapter{}).OpenRadioSession(ctx, target, "reader", sshfixture.Password, check)
 	if c != equipment.OK {
 		t.Fatal(c)
 	}
@@ -129,16 +116,9 @@ func TestRadioPersistentCommandDeadlineClosesConnection(t *testing.T) {
 	defer peer.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	s,
-		c := (routerssh.Adapter{}).OpenRadioSession(ctx,
-		equipment.Device{Role: equipment.RoleCPE,
-			Address:     "127.0.0.1",
-			Port:        peer.Port(),
-			Fingerprint: peer.Fingerprint()},
-		"reader",
-		sshfixture.Password,
-		equipment.RadioAirOSV6,
-		nil,
+	d := equipment.Device{Role: equipment.RoleCPE, Address: "127.0.0.1", Port: peer.Port(), Fingerprint: peer.Fingerprint()}
+	target := equipment.RadioSessionTarget{Device: d, Family: equipment.RadioAirOSV6}
+	s, c := (routerssh.Adapter{}).OpenRadioSession(ctx, target, "reader", sshfixture.Password,
 		func() equipment.Code { return equipment.OK })
 	if c != equipment.OK {
 		t.Fatal(c)

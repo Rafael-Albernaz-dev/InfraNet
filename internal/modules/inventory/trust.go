@@ -53,7 +53,7 @@ func (s *Service) cancelJobLocked(ctx context.Context, q Command, j *RunningJob)
 		}
 		if d.LastAttempt != nil && d.LastAttempt.JobID == j.View.ID {
 			at := s.Now().UTC().Format(time.RFC3339Nano)
-			d.LastAttempt = &Attempt{JobID: j.View.ID, State: "CANCELLED", Code: Cancelled, At: at}
+			d.LastAttempt = &Attempt{JobID: j.View.ID, State: "CANCELLED", Code: Cancelled, At: at, AuthPolicy: SSHAuthPolicy}
 		}
 		return OK
 	})

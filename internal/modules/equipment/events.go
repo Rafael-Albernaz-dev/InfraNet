@@ -14,6 +14,13 @@ const (
 	EventSourceCollector = "collector"
 	EventSourceRouterLog = "router_log"
 	EventSourceInferred  = "inferred"
+
+	LogMaxLimit  = 500
+	LogPeriod1h  = "1h"
+	LogPeriod24h = "24h"
+	LogPeriod7d  = "7d"
+	LogPeriod30d = "30d"
+	LogPeriod90d = "90d"
 )
 
 type LogLine struct {
@@ -50,6 +57,42 @@ type EventRow struct {
 	After    string `json:"after"`
 	Reason   string `json:"reason"`
 	Source   string `json:"source"`
+	Count    int    `json:"count,omitempty"`
+}
+
+type LogRow struct {
+	At       string `json:"at"`
+	LastAt   string `json:"last_at"`
+	Category string `json:"category"`
+	Severity string `json:"severity"`
+	Message  string `json:"message"`
+	Event    string `json:"event"`
+	Repeat   int    `json:"repeat"`
+}
+
+type LogQuery struct {
+	DeviceID string `json:"device_id,omitempty"`
+	Category string `json:"category,omitempty"`
+	Problems bool   `json:"problems,omitempty"`
+	From     string `json:"from,omitempty"`
+	Offset   int    `json:"offset,omitempty"`
+	Limit    int    `json:"limit,omitempty"`
+}
+
+type LogInput struct {
+	DeviceID string `json:"device_id"`
+	Category string `json:"category,omitempty"`
+	Problems bool   `json:"problems,omitempty"`
+	Period   string `json:"period,omitempty"`
+	Offset   int    `json:"offset,omitempty"`
+	Limit    int    `json:"limit,omitempty"`
+}
+
+type LogView struct {
+	Rows  []LogRow `json:"rows"`
+	Total int      `json:"total"`
+	More  bool     `json:"more,omitempty"`
+	At    string   `json:"at,omitempty"`
 }
 
 type EventDevice struct {
@@ -76,4 +119,12 @@ type EventsView struct {
 
 type EventsStore interface {
 	ListEvents(context.Context, string, EventQuery) ([]EventRow, int, Code)
+}
+
+type DeviceLogStore interface {
+	ListDeviceLog(context.Context, string, LogQuery) ([]LogRow, int, Code)
+}
+
+type DeviceLogReader interface {
+	ReadDeviceLog(context.Context, string, string) Code
 }

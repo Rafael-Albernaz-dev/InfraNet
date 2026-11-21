@@ -2,6 +2,8 @@ module infradesktop
 
 go 1.27.3
 
+godebug rsa1024min=0
+
 require (
 	github.com/google/uuid v1.6.0
 	github.com/wailsapp/wails/v2 v2.17.0

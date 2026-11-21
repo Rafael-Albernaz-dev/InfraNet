@@ -50,6 +50,7 @@ type (
 	RadioReading       = equipment.RadioReading
 	RadioRemote        = equipment.RadioRemote
 	RadioSessionRemote = equipment.RadioSessionRemote
+	RadioSessionTarget = equipment.RadioSessionTarget
 	RadioStore         = equipment.RadioStore
 	RadioTickReceipt   = equipment.RadioTickReceipt
 	RadioTiming        = equipment.RadioTiming
