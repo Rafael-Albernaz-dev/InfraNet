@@ -11,6 +11,7 @@ import {
   formatTrustOrigin,
 } from './network-format';
 import { Button } from '../../shared/ui/Button';
+import { automaticMACTrust } from './radio-contract';
 function SSHKeyDetails(p: {
   selected: Device;
   locked: boolean;
@@ -168,5 +169,9 @@ function keyAcceptanceLabel(device: Device) {
   if (!device.fingerprint)
     return 'O app tenta sozinho quando o equipamento responder';
   const at = device.trust_acceptance?.accepted_at;
+  if (device.trust_acceptance?.mode === automaticMACTrust) {
+    const proof = device.trust_acceptance.proof;
+    return `Nova, aceita sozinha${at ? ' em ' + formatDate(at) : ''}${proof ? ' · prova: ' + proof : ''}`;
+  }
   return `Guardada sozinha no primeiro acesso · ${at ? formatDate(at) : 'Data não registrada'}`;
 }

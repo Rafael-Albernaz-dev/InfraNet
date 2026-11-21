@@ -16,6 +16,11 @@ import { createEquipmentPage } from './radio-equipment-state';
 import type { DataState } from '../../shared/ui/DataBlock';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { KeyValues } from '../../shared/ui/KeyValues';
+import {
+  cpeSessionAddressHint,
+  cpeSessionAddressState,
+} from './radio-cpe-session-address';
+import { RadioCodes } from '../equipment/radio-contract';
 
 type LinkedSessionView = {
   key: string;
@@ -151,6 +156,7 @@ function LinkedSessionValues({
   name?: string;
   summary?: boolean;
 }) {
+  const addressHint = cpeSessionAddressHint(linkedAddressState(state, row));
   return (
     <KeyValues
       rows={
@@ -172,7 +178,9 @@ function LinkedSessionValues({
             'IP da sessão',
             <>
               {row.address || 'Não informado nesta leitura'}{' '}
-              {summary && <span className="muted">· é o IP desta CPE</span>}
+              {summary && addressHint && (
+                <span className="muted">· {addressHint}</span>
+              )}
             </>,
           ],
           ['Plano', sessionPlan(row.context)],
@@ -202,6 +210,25 @@ function LinkedSessionValues({
     />
   );
 }
+function linkedAddressState(state: RadioEquipmentState, row: PPRow) {
+  const mode =
+    state.reading?.network_mode ?? state.device.radio_summary?.network_mode;
+  return cpeSessionAddressState(state.device.address, row.address, mode);
+}
+
+function incompatibleLinkedSession(
+  address: string,
+  row: PPRow,
+  retry: () => void,
+): DataState {
+  return {
+    state: 'failed',
+    reason: `Vínculo incompatível. A sessão usa ${row.address} e o cadastro desta CPE usa ${address}.`,
+    technical: RadioCodes.CPE_LINK_MISMATCH,
+    retry,
+  };
+}
+
 function localSessionData(
   state: RadioEquipmentState,
   projection: ReturnType<typeof useLinkedSession>,
@@ -220,6 +247,8 @@ function localSessionData(
   if (!view) return { state: 'loading' };
   if (!view.observation) return { state: 'unread', action: retry };
   if (!view.row) return { state: 'empty', message: 'Sem vínculo' };
+  if (linkedAddressState(state, view.row) === 'mismatch')
+    return incompatibleLinkedSession(state.device.address, view.row, retry);
   const target: LinkedSessionTarget = {
     deviceID: link.concentrator_id,
     observation: view.observation,
@@ -250,6 +279,9 @@ export function RadioCPEClient({
   let data = localSessionData(state, projection, summary);
   if (
     state.radio.error &&
+    !(
+      data.state === 'failed' && data.technical === RadioCodes.CPE_LINK_MISMATCH
+    ) &&
     (!summary || equipmentDisplayState(state.device) !== noAccessState)
   )
     data = {

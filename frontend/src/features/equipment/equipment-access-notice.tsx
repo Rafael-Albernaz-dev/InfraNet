@@ -2,12 +2,16 @@ import { Button } from '../../shared/ui/Button';
 import { StateNotice } from '../../shared/ui/StateNotice';
 import type { Credential, Device } from './equipment-api';
 import {
+  cpeIdentityMismatchLabel,
   equipmentAccessFailure,
   equipmentDisplayState,
   noAccessLabel,
   noAccessState,
+  searchingState,
+  searchingLabel,
 } from './equipment-access-state';
 import { formatDate } from './network-format';
+import { RadioRoles } from './radio-contract';
 import './equipment-access-state.css';
 
 export function EquipmentAccessNotice({
@@ -25,9 +29,10 @@ export function EquipmentAccessNotice({
   edit: () => void;
   openAccess: () => void;
 }) {
+  const state = equipmentDisplayState(device, now);
+  if (state === searchingState) return <CPESearchingNotice device={device} />;
   const failure = equipmentAccessFailure(device);
-  if (!failure || equipmentDisplayState(device, now) !== noAccessState)
-    return null;
+  if (!failure || state !== noAccessState) return null;
   const keyChanged = failure.code === 'TRUST_CHANGED';
   const alias = credentials.find((c) => c.id === device.credential_id)?.alias;
   return (
@@ -50,6 +55,9 @@ export function EquipmentAccessNotice({
         </>
       )}
       . {failure.at && <>Última tentativa {formatDate(failure.at)}. </>}
+      {!keyChanged && device.role === RadioRoles.cpe && device.cpe_login && (
+        <>Nova tentativa sozinha a cada 10 min. </>
+      )}
       Os dados mostrados são da última leitura válida.{' '}
       <Button
         disabled={!keyChanged && locked}
@@ -57,6 +65,17 @@ export function EquipmentAccessNotice({
       >
         {keyChanged ? 'Conferir chave' : 'Editar credencial'}
       </Button>
+    </StateNotice>
+  );
+}
+
+function CPESearchingNotice({ device }: { device: Device }) {
+  return (
+    <StateNotice>
+      <span className="st-aviso">{searchingLabel}</span>. O IP {device.address}{' '}
+      apresentou uma identidade diferente ({cpeIdentityMismatchLabel(device)}).
+      O app procura esta CPE pelo login <b>{device.cpe_login?.login}</b> nos
+      concentradores.
     </StateNotice>
   );
 }

@@ -8,6 +8,7 @@ import { Button } from '../../shared/ui/Button';
 import { EquipmentStateLabel } from '../../features/equipment/equipment-state-label';
 import {
   noAccessState,
+  searchingState,
   equipmentDisplayState,
 } from '../../features/equipment/equipment-access-state';
 import { PageHeader } from '../../shared/ui/PageHeader';
@@ -69,6 +70,7 @@ export function EquipmentSheetHeader(props: HeaderProps) {
     role = device.role || 'other';
   const saved = latestSavedReading(device);
   const age = readingAge(saved.at);
+  const state = equipmentDisplayState(device, p.displayNow);
   return (
     <PageHeader
       title={device.name}
@@ -76,7 +78,7 @@ export function EquipmentSheetHeader(props: HeaderProps) {
         <>
           {device.name} · {equipmentType(role)}
           {device.group_path && ` · ${device.group_path}`} ·{' '}
-          {equipmentDisplayState(device, p.displayNow) === noAccessState && (
+          {(state === noAccessState || state === searchingState) && (
             <>
               <EquipmentStateLabel device={device} now={p.displayNow} /> ·{' '}
             </>

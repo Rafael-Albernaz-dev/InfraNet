@@ -3,6 +3,7 @@ import { collectorMetricText } from '../equipment/collector-metrics';
 import { EquipmentStateLabel } from '../equipment/equipment-state-label';
 import { RadioAPPPP } from './radio-ap-ppp';
 import { RadioCPEClient } from './radio-cpe-client';
+import { RadioCPEIdentification } from './radio-cpe-identification';
 import { equipmentRadioError } from './radio-equipment-status';
 import { RadioModes, RadioFamilies } from '../equipment/radio-contract';
 import { RadioRoles } from '../equipment/radio-contract';
@@ -22,6 +23,7 @@ import {
 } from '../equipment/network-format';
 import { readingAge } from '../equipment/equipment-reading-format';
 import { radioRatePair } from './radio-table-format';
+import { radioReadingSource } from './radio-reading-source';
 type Ready = RadioEquipmentState & { reading: RadioReading };
 function metric(
   r: RadioReading,
@@ -43,31 +45,10 @@ export function RadioSummary({ state }: { state: Ready }) {
 
   return (
     <div className="grid">
-      <SummaryValues
-        title="Equipamento"
-        status={radioSummaryStatus(state)}
-        age={age}
-        rows={[
-          ['Nome', d.name],
-          ['IP', d.address],
-          ['Tipo', formatEquipmentRole(d.role)],
-          ['Modelo', r.model || 'Não informado nesta leitura'],
-          ['Versão', r.version || 'Não informado nesta leitura'],
-          ['Estado', <EquipmentStateLabel device={d} />],
-          ['Ligado há', formatRouterDuration(r.device_uptime)],
-          [
-            'Último reinício',
-            d.last_reboot
-              ? formatDate(d.last_reboot)
-              : 'Não informado nesta leitura',
-          ],
-          ['Visto online por último', radioLastSeen(d)],
-          ['Grupo', d.group_path || 'Sem grupo'],
-          ...cpeOriginRows(d),
-        ]}
-      />
+      <RadioSummaryIdentity state={state} age={age} />
       <SummaryValues
         title="Recursos"
+        source={radioReadingSource(r)}
         age={age}
         rows={[
           ['CPU', metric(r, 'cpu')],
@@ -97,6 +78,47 @@ export function RadioSummary({ state }: { state: Ready }) {
   );
 }
 
+function RadioSummaryIdentity({ state, age }: { state: Ready; age: string }) {
+  const d = state.device;
+  const r = state.reading;
+  const status = radioSummaryStatus(state);
+  if (d.role === RadioRoles.cpe) {
+    return (
+      <RadioCPEIdentification
+        device={d}
+        reading={r}
+        age={age}
+        status={status}
+      />
+    );
+  }
+  return (
+    <SummaryValues
+      title="Equipamento"
+      status={status}
+      age={age}
+      rows={[
+        ['Nome', d.name],
+        ['IP', d.address],
+        ['Tipo', formatEquipmentRole(d.role)],
+        ['Modelo', r.model || 'Não informado nesta leitura'],
+        ['Versão', r.version || 'Não informado nesta leitura'],
+        ['Estado', <EquipmentStateLabel device={d} />],
+        ['Ligado há', formatRouterDuration(r.device_uptime)],
+        [
+          'Último reinício',
+          d.last_reboot
+            ? formatDate(d.last_reboot)
+            : 'Não informado nesta leitura',
+        ],
+        ['Visto online por último', radioLastSeen(d)],
+        ['Grupo', d.group_path || 'Sem grupo'],
+        ...cpeOriginRows(d),
+      ]}
+    />
+  );
+}
+
 function radioLastSeen(d: Ready['device']) {
   if (d.pulse?.state === 'ONLINE' && !d.cpe_login) return 'agora';
   if (d.pulse?.last_reply) return formatDate(d.pulse.last_reply);
@@ -121,6 +143,7 @@ function RadioSummaryWireless({ state, age }: { state: Ready; age: string }) {
   return (
     <SummaryValues
       title="Rádio"
+      source={radioReadingSource(r)}
       age={age}
       rows={
         d.role === RadioRoles.ap

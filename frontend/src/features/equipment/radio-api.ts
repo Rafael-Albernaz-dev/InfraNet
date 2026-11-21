@@ -20,6 +20,8 @@ export type RadioReading = {
   manufacturer?: string;
   driver_reason?: string;
   mode?: string;
+  network_mode?: string;
+  source?: string;
   wireless_protocol?: string;
   scope?: string;
   cpu_before_during_after?: number[];

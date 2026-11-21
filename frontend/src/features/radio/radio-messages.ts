@@ -7,6 +7,9 @@ export const radioMessage = (code: string) =>
       'A CPE cadastrada não corresponde ao IP desta sessão. Confira o vínculo e o caminho de gestão.',
     RADIO_LINK_REQUIRED:
       'Confirme o vínculo com uma CPE e um AP cadastrados antes de consultar.',
+    RADIO_CPE_LINK_MISMATCH:
+      'A CPE selecionada tem uma identidade diferente da sessão PPPoE. Confira o cadastro e o AP do vínculo.',
+    RADIO_CPE_WEB_DEADLINE: 'A leitura web ultrapassou 3 segundos.',
     RADIO_LINK_UNCONFIRMED:
       'Vínculo não confirmado agora. Confira MAC, AP e interface; o vínculo salvo foi preservado.',
     RADIO_FAMILY_CONFIRMATION_REQUIRED:

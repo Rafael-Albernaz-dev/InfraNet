@@ -1,3 +1,4 @@
+import { useEffect, useEffectEvent } from 'react';
 import type { RefreshOpeningRef } from '../equipment/use-refresh-on-open';
 import type { RadioEquipmentState } from './radio-equipment-state';
 import { useRefreshOnOpen } from '../equipment/use-refresh-on-open';
@@ -30,4 +31,22 @@ export function useRadioTabRefresh(
     },
     refresh,
   });
+  useWebRadioRefresh(
+    tab === 'Resumo' &&
+      available &&
+      !state.blocked &&
+      !state.radio.busy &&
+      !state.radio.error &&
+      state.reading?.source === 'web',
+    refresh,
+  );
+}
+
+function useWebRadioRefresh(enabled: boolean, refresh: () => void) {
+  const attempt = useEffectEvent(refresh);
+  useEffect(() => {
+    if (!enabled) return;
+    const timer = setTimeout(() => attempt(), 60_000);
+    return () => clearTimeout(timer);
+  }, [enabled]);
 }

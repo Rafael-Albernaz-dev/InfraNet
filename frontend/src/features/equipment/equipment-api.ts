@@ -67,5 +67,8 @@ export type DeviceInput = BoundDeviceInput & {
 };
 
 export type Device = import('../../platform/wails/presentation').Device & {
-  access_failure?: { code: string; at?: string };
+  access_failure?: { code: string; at?: string; identity_mismatch?: string };
+  trust_acceptance?: import('../../platform/wails/presentation').Device['trust_acceptance'] & {
+    proof?: string;
+  };
 };

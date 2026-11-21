@@ -4,6 +4,8 @@ import {
   equipmentDisplayState,
   noAccessLabel,
   noAccessState,
+  searchingLabel,
+  searchingState,
 } from './equipment-access-state';
 import './equipment-access-state.css';
 
@@ -24,6 +26,12 @@ export function EquipmentStateLabel({
   empty?: string;
 }) {
   const state = equipmentDisplayState(device, now);
+  if (state === searchingState)
+    return (
+      <span className="st-aviso" title={title}>
+        {searchingLabel}
+      </span>
+    );
   if (state === noAccessState) {
     return (
       <>

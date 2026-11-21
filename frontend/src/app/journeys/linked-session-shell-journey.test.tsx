@@ -154,6 +154,7 @@ it('opens a linked session through the shell and returns to its origin', async (
     id: 'synthetic-cpe',
     name: 'CPE sintética',
     role: RadioRoles.cpe,
+    address: rows[0].address,
   };
   const concentrator = {
     ...device,

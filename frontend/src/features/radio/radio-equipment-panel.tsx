@@ -2,6 +2,7 @@ import { useAPClientLinksRefresh } from './ap-client-links-refresh';
 import {
   equipmentDisplayState,
   noAccessState,
+  searchingState,
 } from '../equipment/equipment-access-state';
 import { RadioCPEAccessSummary } from './radio-cpe-access-summary';
 import { RadioCPEClient } from './radio-cpe-client';
@@ -9,6 +10,7 @@ import type { RefreshOpeningRef } from '../equipment/use-refresh-on-open';
 import { useRadioTabRefresh } from './automatic-tab-refresh';
 import { equipmentRadioError } from './radio-equipment-status';
 import { StateNotice } from '../../shared/ui/StateNotice';
+import { radioWebGuide } from './radio-reading-source';
 import { EquipmentChain } from '../equipment/equipment-chain';
 import type { Device } from '../equipment/equipment-api';
 import {
@@ -64,6 +66,12 @@ function RadioEquipmentMessages({
   if (tab === 'Cliente') return null;
   return (
     <>
+      {reading?.source === 'web' && (
+        <StateNotice>
+          <span className="st-aviso">SSH desligado.</span> O app está lendo pela
+          web, só leitura. Para ligar o SSH, abra {radioWebGuide(reading)}.
+        </StateNotice>
+      )}
       {offerReopen && (
         <Button
           type="submit"
@@ -139,11 +147,12 @@ function RadioOperationalFeedback({
 }
 function RadioEquipmentBody({ state, start, tab }: RadioBodyProps) {
   const { radio } = state;
+  const accessState = equipmentDisplayState(state.device);
   if (
     tab === 'Resumo' &&
     state.device.role === RadioRoles.cpe &&
-    !state.reading &&
-    equipmentDisplayState(state.device) === noAccessState
+    (accessState === searchingState ||
+      (!state.reading && accessState === noAccessState))
   )
     return <RadioCPEAccessSummary state={state} />;
   const hidden = tab === 'Acesso' || tab === 'Roteador';
