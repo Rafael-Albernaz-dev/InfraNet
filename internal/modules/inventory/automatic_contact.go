@@ -80,7 +80,11 @@ func (s *Service) publishContact(
 		}
 		target := DeviceByID(current, d.ID)
 		if outcome == OK {
-			acceptContact(target, result, profile, 0, s.Now())
+			if target.Fingerprint == "" {
+				acceptContact(target, result, profile, 0, s.Now())
+			} else {
+				target.Identity, target.Result = result.Observation.Identity, result.Observation
+			}
 		}
 		target.LastAttempt = &Attempt{Code: outcome, State: jobStateForCode(outcome), At: PPTime(s.Now()),
 			DeviceRevision: d.Revision, CredentialRevision: credential, AuthPolicy: SSHAuthPolicy}
@@ -112,14 +116,17 @@ func (s *Service) AutomaticContactDue(profile string, d Device, credential uint6
 	}
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
-	return s.ContactAttempts[profile+":"+d.ID].due(d.Revision, credential, now)
+	return s.ContactAttempts[profile+":"+d.ID].due(d, credential, now)
 }
 
-func (a contactAttempt) due(revision, credential uint64, now time.Time) bool {
-	if a.revision != revision || a.credential != credential {
+func (a contactAttempt) due(d Device, credential uint64, now time.Time) bool {
+	if a.revision != d.Revision || a.credential != credential {
 		return true
 	}
-	return !a.inFlight && a.outcome != equipment.RadioCodeRemoteAuthFailed && now.Sub(a.at) >= 10*time.Minute
+	if a.outcome == equipment.RadioCodeRemoteAuthFailed && !CPEContactHasTimedRetry(d, a.outcome) {
+		return false
+	}
+	return !a.inFlight && now.Sub(a.at) >= 10*time.Minute
 }
 
 func (s *Service) reserveContact(profile string, d Device, credential uint64) (func(Code, bool), bool) {
@@ -127,7 +134,7 @@ func (s *Service) reserveContact(profile string, d Device, credential uint64) (f
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
 	previous, exists := s.ContactAttempts[key]
-	if !previous.due(d.Revision, credential, s.Now()) {
+	if !previous.due(d, credential, s.Now()) {
 		return nil, false
 	}
 	reservation := contactAttempt{revision: d.Revision, credential: credential, inFlight: true}

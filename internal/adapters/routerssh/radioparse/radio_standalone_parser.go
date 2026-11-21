@@ -18,7 +18,11 @@ const RadioStationCommand = (":put \"L07-AVULSO-RESOURCE\"; /system resource pri
 	"int; :put \"L07-AVULSO-HEALTH\"; /system health print; :put \"L07-AVULSO-WIREL" +
 	"ESS\"; /interface wireless print detail without-paging; :put \"L07-AVULSO-REGI" +
 	"STRATION\"; /interface wireless registration-table print stats detail without-" +
-	"paging; :put \"L07-AVULSO-DONE\"")
+	"paging; " + radioStationNetworkMode + "; :put \"L07-AVULSO-DONE\"")
+
+const radioStationModeMarker = "CPE-PPPOE-RUNNING"
+const radioStationNetworkMode = `:do { :foreach id in=[/interface pppoe-client find] do={ ` +
+	`:if ([/interface pppoe-client get $id running]) do={ :put "` + radioStationModeMarker + `" } } } on-error={}`
 
 func ParseRadioStationV6(text string) (*equipment.RadioReading, equipment.Code) {
 	if len(text) > equipment.PPWireBytes {
@@ -54,7 +58,12 @@ func ParseRadioStationV6(text string) (*equipment.RadioReading, equipment.Code) 
 	if !appendRadioStationInterface(reading, fields, local) {
 		return PartialReading("interface-metric", len(text))
 	}
-	return parseRadioStationPeer(parts[5], fields["name"], reading, len(text))
+	// ignored: running PPPoE marker presence is sufficient, regardless of client count.
+	peers, _, running := strings.Cut(parts[5], "\n"+radioStationModeMarker)
+	if running {
+		reading.NetworkMode = equipment.CPENetworkRouter
+	}
+	return parseRadioStationPeer(peers, fields["name"], reading, len(text))
 }
 
 func radioStationIdentity(parts []string) (map[string]string, map[string]string, equipment.Code) {
@@ -296,7 +305,9 @@ func IdentifyAirOS(text string) (*equipment.RadioReading, bool) {
 			if !ok {
 				continue
 			}
-			if k != "firmwareVersion" && k != "platform" && k != "wlanOpmode" && k != "deviceName" {
+			switch k {
+			case "firmwareVersion", "platform", "wlanOpmode", "deviceName", "deviceId":
+			default:
 				continue
 			}
 			if _, exists := fields[k]; exists {
@@ -320,5 +331,7 @@ func IdentifyAirOS(text string) (*equipment.RadioReading, bool) {
 		Interfaces:   []equipment.RadioInterface{},
 		Clients:      []equipment.RadioClient{},
 		Metrics:      []equipment.RadioMetric{}}
+	// ignored: discovery also serves status screens without a valid WLAN MAC.
+	r.WirelessMAC, _ = equipment.RadioMAC(fields["deviceId"])
 	return r, true
 }

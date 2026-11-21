@@ -127,7 +127,10 @@ func summarizeInspectDevice(
 		}
 	}
 	errCode, errReason, errAt := deriveInspectDeviceError(d, recorded)
-	if d.Active && state == "ONLINE" && d.AccessFailure != nil {
+	if d.Active && d.AccessFailure != nil && d.AccessFailure.Code == equipment.RadioCodeCPESearching {
+		state = equipment.DeviceStateSearching
+		errCode, errReason, errAt = string(d.AccessFailure.Code), d.AccessFailure.IdentityMismatch, d.AccessFailure.At
+	} else if d.Active && state == "ONLINE" && d.AccessFailure != nil {
 		state = equipment.DeviceStateNoAccess
 		errCode, errReason, errAt = string(d.AccessFailure.Code), string(d.AccessFailure.Code), d.AccessFailure.At
 	}

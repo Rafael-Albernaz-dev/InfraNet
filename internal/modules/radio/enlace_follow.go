@@ -2,7 +2,9 @@ package radio
 
 import (
 	"context"
+	"fmt"
 	"infradesktop/internal/modules/equipment"
+	"time"
 )
 
 func (s *Service) enlaceLinks(ctx context.Context, profile string, sessions []equipment.EnlaceSession) (map[string]RadioLink, Code) {
@@ -45,10 +47,10 @@ func (s *Service) FollowEnlaceSessions(ctx context.Context, profile string, sess
 	for key, link := range links {
 		d := device(&state, link.CPE)
 		session, exists := by[key]
-		if d == nil || d.CPELogin == nil || !exists || ambiguous[key] {
+		if !followsEnlaceAddress(d, link) || !exists || ambiguous[key] || mismatchingCPESession(d.RadioSummary, link.MAC, session.Row) {
 			continue
 		}
-		if ip, changed := FollowLogin(d.Address, session.Row); changed {
+		if ip, changed := equipment.FollowCPELogin(d.Address, link.MAC, session.Row); changed {
 			addresses[d.ID] = ip
 		}
 	}
@@ -56,6 +58,13 @@ func (s *Service) FollowEnlaceSessions(ctx context.Context, profile string, sess
 		return OK
 	}
 	return s.applyEnlaceAddresses(ctx, profile, state, addresses)
+}
+
+func followsEnlaceAddress(d *Device, link RadioLink) bool {
+	if d == nil || !d.Active || d.CPELogin == nil || d.CPELogin.Login != link.Login {
+		return false
+	}
+	return d.RadioSummary == nil || d.RadioSummary.NetworkMode != equipment.CPENetworkBridge
 }
 func uniqueEnlaceSessions(profile string, sessions []equipment.EnlaceSession) (map[string]equipment.EnlaceSession, map[string]bool) {
 	by := map[string]equipment.EnlaceSession{}
@@ -71,6 +80,7 @@ func uniqueEnlaceSessions(profile string, sessions []equipment.EnlaceSession) (m
 	return by, ambiguous
 }
 func (s *Service) applyEnlaceAddresses(ctx context.Context, profile string, state State, addresses map[string]string) Code {
+	at := s.Now().UTC().Format(time.RFC3339Nano)
 	return s.Store.UpdateEquipment(ctx, profile, func(current *State) Code {
 		for _, old := range state.Devices {
 			address, exists := addresses[old.ID]
@@ -81,6 +91,10 @@ func (s *Service) applyEnlaceAddresses(ctx context.Context, profile string, stat
 			if d == nil || d.Revision != old.Revision || d.CPELogin == nil || d.Fingerprint != old.Fingerprint {
 				return Revision
 			}
+			current.PendingEvents = append(current.PendingEvents, equipment.EventRow{
+				DeviceID: d.ID, Kind: equipment.EventCPEIPChanged, Started: at, Source: equipment.EventSourceCollector,
+				Subject: fmt.Sprintf("IP mudou de %s para %s", d.Address, address), Before: d.Address, After: address,
+			})
 			d.Address = address
 			d.Revision++
 		}

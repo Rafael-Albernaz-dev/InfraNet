@@ -37,7 +37,46 @@ ON CONFLICT(singleton) DO UPDATE SET envelope=excluded.envelope`, current.Wrappe
 	if c := persistEquipmentDevices(ctx, tx, old.Devices, current.Devices); c != equipment.OK {
 		return c
 	}
+	if c := persistEquipmentEvents(ctx, tx, current.PendingEvents); c != equipment.OK {
+		return c
+	}
 	return persistEquipmentOperations(ctx, tx, old.Operations, current.Operations)
+}
+
+func persistEquipmentEvents(ctx context.Context, tx *sql.Tx, events []equipment.EventRow) equipment.Code {
+	for _, event := range events {
+		if event.CPEProof != nil {
+			if code := verifyCPEEventProof(ctx, tx, event.DeviceID, *event.CPEProof); code != equipment.OK {
+				return code
+			}
+		}
+		// ignored: Only the insert error is needed.
+		_, err := tx.ExecContext(ctx,
+			"INSERT INTO device_events(device_id,kind,subject,at,before_value,after_value,source) VALUES(?,?,?,?,?,?,?)",
+			event.DeviceID, event.Kind, event.Subject, event.Started, event.Before, event.After, event.Source)
+		if err != nil {
+			return equipment.Unavailable
+		}
+	}
+	return equipment.OK
+}
+
+func verifyCPEEventProof(ctx context.Context, tx *sql.Tx, deviceID string, p equipment.CPEEventProof) equipment.Code {
+	const query = `SELECT EXISTS(SELECT 1 FROM pppoe_current AS c JOIN radio_links AS l ON l.concentrator_id=c.device_id
+JOIN cpe_logins AS m ON m.login=l.login AND m.device_id=json_extract(l.body,'$.cpe_id')
+WHERE c.device_id=? AND c.scope=? AND c.observation_id=? AND l.scope=? AND l.login=?
+AND json_extract(l.body,'$.cpe_id')=? AND upper(json_extract(l.body,'$.mac'))=upper(?)
+AND json_extract(l.body,'$.ap_id')=?)`
+	var current bool
+	err := tx.QueryRowContext(ctx, query, p.Concentrator, equipment.PPScope, p.Observation, p.LinkScope, p.Login,
+		deviceID, p.WLAN, p.AP).Scan(&current)
+	if err != nil {
+		return equipment.Unavailable
+	}
+	if !current {
+		return equipment.Revision
+	}
+	return equipment.OK
 }
 func persistEquipmentCredentials(ctx context.Context, tx *sql.Tx, old, current equipment.State) equipment.Code {
 	if c := deleteRemovedCredentials(ctx, tx, old.Credentials, current.Credentials); c != equipment.OK {

@@ -1,6 +1,10 @@
 package radio
 
-import "context"
+import (
+	"context"
+
+	"infradesktop/internal/modules/equipment"
+)
 
 // Only the first assembled link reads radio details. Later automatic rounds use
 // BasicContact; opening the client keeps the existing full/live use case.
@@ -50,17 +54,26 @@ func (s *Service) readInitialEnlace(ctx context.Context, profile string, work en
 	if reading == nil {
 		return Partial
 	}
+	if mismatchingCPEMAC(work.link.MAC, reading.WirelessMAC) {
+		return s.recordEnlaceReadFailure(ctx, profile, *d, cr.Metadata.Revision, equipment.RadioCodeCPESearching)
+	}
+	return s.saveInitialEnlace(ctx, profile, *d, cr.Metadata.Revision, reading)
+}
+
+func (s *Service) saveInitialEnlace(ctx context.Context, profile string, d Device, revision uint64, reading *RadioReading) Code {
+	var code Code
 	reading.ID, code = s.IDs.ID()
 	if code != OK {
 		return code
 	}
-	StampRadio(reading, *d, cr.Metadata.Revision, s.Now())
+	StampRadio(reading, d, revision, s.Now())
 	store, ok := s.Store.(RadioStore)
 	if !ok {
 		return Unavailable
 	}
-	return store.SaveRadio(ctx, profile, *d, cr.Metadata.Revision, reading)
+	return store.SaveRadio(ctx, profile, d, revision, reading)
 }
+
 func (s *Service) recordEnlaceReadFailure(ctx context.Context, profile string, d Device, revision uint64, outcome Code) Code {
 	code := s.Store.UpdateEquipment(ctx, profile, func(state *State) Code {
 		current := device(state, d.ID)
@@ -68,7 +81,13 @@ func (s *Service) recordEnlaceReadFailure(ctx context.Context, profile string, d
 		if !sameRadioTarget(current, d) || cr == nil || cr.Metadata.Revision != revision {
 			return Revision
 		}
+		if a := current.LastAttempt; a != nil && a.DeviceRevision == d.Revision && a.Code == outcome {
+			return OK
+		}
 		current.LastAttempt = &Attempt{Code: outcome, At: PPTime(s.Now()), DeviceRevision: d.Revision, CredentialRevision: revision}
+		if outcome == equipment.RadioCodeCPESearching {
+			current.LastAttempt.IdentityMismatch = equipment.CPEIdentityMismatchMAC
+		}
 		return OK
 	})
 	if code != OK {

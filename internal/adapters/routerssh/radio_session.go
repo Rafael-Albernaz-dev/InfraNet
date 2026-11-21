@@ -342,10 +342,10 @@ func (a Adapter) ReadRadio(ctx context.Context,
 	session, c := a.openRadioTarget(ctx, radioOpenTarget{
 		device: d, user: user, secret: secret, family: family, check: check, probe: true,
 	})
-	secret = ""
 	if c != equipment.OK {
-		return nil, c
+		return a.readRadioWeb(ctx, d, webRadioCredential{user, secret}, c, check)
 	}
+	secret = ""
 	defer session.Close()
 	r, c := session.Initial()
 	if c != equipment.OK {

@@ -7,7 +7,7 @@ import (
 )
 
 // BasicContact keeps the same pin and guarded first-contact adapter on later
-// rounds. A refusal is retried after a credential or auth policy change.
+// rounds. The Enlace retry keeps the same configured credential.
 func (s *Service) BasicContact(ctx context.Context, profile string, d Device, active func() bool) Code {
 	state, code := s.Store.ReadEquipment(ctx, profile)
 	if code != OK {
@@ -35,10 +35,17 @@ func BasicContactDue(d Device, credential uint64, now time.Time) bool {
 	if a == nil || a.CredentialRevision != credential {
 		return true
 	}
-	if a.Code == equipment.RadioCodeRemoteAuthFailed {
-		return a.AuthPolicy < SSHAuthPolicy
+	if a.Code == equipment.RadioCodeRemoteAuthFailed && a.AuthPolicy < SSHAuthPolicy {
+		return true
 	}
-	if a.Code == TrustChanged {
+	if CPEContactHasTimedRetry(d, a.Code) {
+		at, err := time.Parse(time.RFC3339Nano, a.At)
+		return err == nil && now.Sub(at) >= 10*time.Minute
+	}
+	if a.Code == equipment.RadioCodeRemoteAuthFailed {
+		return false
+	}
+	if a.Code == TrustChanged || a.Code == equipment.RadioCodeCPESearching {
 		return false
 	}
 	if a.DeviceRevision != d.Revision {
@@ -46,4 +53,9 @@ func BasicContactDue(d Device, credential uint64, now time.Time) bool {
 	}
 	at, err := time.Parse(time.RFC3339Nano, a.At)
 	return err == nil && now.Sub(at) >= 10*time.Minute
+}
+
+func CPEContactHasTimedRetry(d Device, code Code) bool {
+	return d.Role == equipment.RoleCPE && d.CPELogin != nil && code != TrustChanged &&
+		code != equipment.RadioCodeCPESearching && accessFailureCode(code)
 }

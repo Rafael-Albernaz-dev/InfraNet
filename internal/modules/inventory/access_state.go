@@ -7,6 +7,9 @@ import (
 )
 
 func inventoryDeviceState(d Device) string {
+	if d.AccessFailure != nil && d.AccessFailure.Code == equipment.RadioCodeCPESearching {
+		return equipment.DeviceStateSearching
+	}
 	if d.Pulse.State == string(pulse.Online) && d.AccessFailure != nil {
 		return equipment.DeviceStateNoAccess
 	}
@@ -56,7 +59,7 @@ func currentAccessAttempt(d Device, credential uint64) *equipment.AccessFailure 
 		(a.CredentialRevision != 0 && a.CredentialRevision != credential) {
 		return nil
 	}
-	return &equipment.AccessFailure{Code: a.Code, At: a.At}
+	return &equipment.AccessFailure{Code: a.Code, At: a.At, IdentityMismatch: a.IdentityMismatch}
 }
 
 func liveAccessAttempt(live equipment.LiveReading) *equipment.AccessFailure {
@@ -85,7 +88,7 @@ func laterAccessTime(a, b string) bool {
 
 func accessFailureCode(code equipment.Code) bool {
 	switch code {
-	case equipment.RadioCodeRemoteAuthFailed, equipment.TrustChanged,
+	case equipment.RadioCodeRemoteAuthFailed, equipment.TrustChanged, equipment.RadioCodeCPESearching,
 		equipment.RadioCodeSSHNegotiationFailed, equipment.RadioCodeSSHAuthMethodUnsupported:
 		return true
 	default:

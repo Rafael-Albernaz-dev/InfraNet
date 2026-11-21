@@ -34,3 +34,36 @@ func TestScheduledContactReservationReleasesAbortAndRetainsCurrentRefusal(t *tes
 		t.Fatal("changed credential should allow a new attempt")
 	}
 }
+
+func TestLinkedCPECanRetrySameCredentialAfterTenMinutes(t *testing.T) {
+	now := time.Now()
+	s := &Service{Now: func() time.Time { return now }, ContactAttempts: map[string]contactAttempt{}}
+	d := Device{ID: "cpe", Role: equipment.RoleCPE, CPELogin: &equipment.CPELogin{},
+		Active: true, CredentialID: "credential", Revision: 2}
+	finish, ok := s.reserveContact("company", d, 3)
+	if !ok {
+		t.Fatal("initial attempt unavailable")
+	}
+	finish(equipment.RadioCodeRemoteAuthFailed, true)
+	d.LastAttempt = &Attempt{At: PPTime(now), Code: equipment.RadioCodeRemoteAuthFailed,
+		DeviceRevision: d.Revision, CredentialRevision: 3, AuthPolicy: SSHAuthPolicy}
+	now = now.Add(10*time.Minute - time.Nanosecond)
+	if BasicContactDue(d, 3, now) {
+		t.Fatal("retry became due before ten minutes")
+	}
+	if _, ok = s.reserveContact("company", d, 3); ok {
+		t.Fatal("reservation allowed an early retry")
+	}
+	now = now.Add(time.Nanosecond)
+	if !BasicContactDue(d, 3, now) {
+		t.Fatal("retry did not become due after ten minutes")
+	}
+	finish, ok = s.reserveContact("company", d, 3)
+	if !ok {
+		t.Fatal("the same credential could not be retried")
+	}
+	defer finish(OK, true)
+	if _, ok = s.reserveContact("company", d, 3); ok {
+		t.Fatal("multiple retries reserved concurrently")
+	}
+}

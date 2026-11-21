@@ -93,6 +93,15 @@ type RadioFailure struct {
 	Bytes  int    `json:"bytes"`
 }
 
+type CPENetworkMode string
+type CPESource string
+
+const (
+	CPENetworkRouter CPENetworkMode = "router"
+	CPENetworkBridge CPENetworkMode = "bridge"
+	CPESourceWeb     CPESource      = "web"
+)
+
 type RadioReading struct {
 	Identity           string            `json:"identity,omitempty"`
 	Failure            *RadioFailure     `json:"failure,omitempty"`
@@ -100,6 +109,8 @@ type RadioReading struct {
 	Manufacturer       string            `json:"manufacturer,omitempty"`
 	DriverReason       string            `json:"driver_reason,omitempty"`
 	Mode               string            `json:"mode,omitempty"`
+	NetworkMode        CPENetworkMode    `json:"network_mode,omitempty"`
+	Source             CPESource         `json:"source,omitempty"`
 	WirelessProtocol   string            `json:"wireless_protocol,omitempty"`
 	Scope              string            `json:"scope,omitempty"`
 	Counters           map[string]string `json:"counters,omitempty"`

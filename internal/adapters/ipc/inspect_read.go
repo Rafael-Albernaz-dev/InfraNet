@@ -379,7 +379,7 @@ func applyRadioReadOutcome(
 	rd := rv.Reading
 	if rd.CommandSeconds > 0 {
 		report.Stages = append(report.Stages, InspectStage{
-			Name: "ssh_command", DurationMS: int64(rd.CommandSeconds * 1000),
+			Name: inspectRadioSourceStage(rd.Source), DurationMS: int64(rd.CommandSeconds * 1000),
 		})
 	}
 	report.Counts["interfaces"] = len(rd.Interfaces)
@@ -392,6 +392,13 @@ func applyRadioReadOutcome(
 			report.Items = append(report.Items, fmt.Sprintf("cliente%02d", i+1))
 		}
 	}
+}
+
+func inspectRadioSourceStage(source equipment.CPESource) string {
+	if source == equipment.CPESourceWeb {
+		return "web_status"
+	}
+	return "ssh_command"
 }
 
 func extractRadioFailureReason(rv *equipment.RadioView, j equipment.Job) (string, int) {

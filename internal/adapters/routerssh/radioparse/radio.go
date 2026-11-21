@@ -18,7 +18,7 @@ const RadioAPCommand = (":put \"L07-CPU-BEFORE\"; /system resource print; :put \
 	"S\"; /interface wireless registration-table print stats detail without-paging;" +
 	" :put \"L07-CPU-AFTER\"; :put (\"cpu-load=\" . [/system resource get cpu-load]" +
 	"); :put \"L07-HEALTH\"; :do {/system health print} on-error={}; :put \"\"; :put \"L07-DONE\"")
-const RadioAirOSCommand = `mca-status; cat /proc/uptime`
+const RadioAirOSCommand = `mca-status; printf '\n'; ` + radioAirOSNetworkMode + `; cat /proc/uptime`
 const RadioWOMCommand = `iw dev; iw dev wlan0 link; iw dev wlan0 station dump; cat /proc/uptime`
 
 var radioAssignment = regexp.MustCompile(`([A-Za-z0-9_-]+)=("(?:\\.|[^"\\])*"|[^\s]+)`)

@@ -121,7 +121,9 @@ func (s *Service) readEnlaceRonda(ctx context.Context, profile string, work enla
 		// ignored: an invalid timestamp makes the CPE due immediately.
 		last, _ = time.Parse(time.RFC3339Nano, d.LastAttempt.At)
 	}
-	if enlaceContactDue(*d, cr.Metadata.Revision, last, s.Now()) {
+	if needsCPEIdentityReview(*d, *link, session.Row, s.Now()) {
+		code = s.recoverCPEIdentity(ctx, cpeIdentityAttempt{profile, *d, *link, session, active})
+	} else if enlaceContactDue(*d, cr.Metadata.Revision, last, s.Now()) {
 		guard := func() bool { return active() && s.enlaceSessionOnline(ctx, profile, session, *d) }
 		v.Stage = 4
 		s.setEnlaceView(key, *v)
@@ -146,6 +148,9 @@ func enlaceContactDue(d Device, credential uint64, last, now time.Time) bool {
 		return false
 	}
 	if d.LastAttempt == nil || d.LastAttempt.CredentialRevision != credential || d.LastAttempt.DeviceRevision != d.Revision {
+		return true
+	}
+	if inventory.CPEContactHasTimedRetry(d, d.LastAttempt.Code) {
 		return true
 	}
 	return RondaDue(d.ID, last, now)

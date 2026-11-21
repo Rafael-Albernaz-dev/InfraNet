@@ -6,6 +6,9 @@ import (
 	"strings"
 )
 
+const radioAirOSNetworkMode = `if [ -r /tmp/system.cfg ]; then ` +
+	`awk -F= '$1=="netmode" {print "cpeNetmode=" $2; exit}' /tmp/system.cfg; fi`
+
 func ParseRadioAirOS(text string) (*equipment.RadioReading, equipment.Code) {
 	if len(text) > equipment.PPWireBytes {
 		return nil, equipment.Limit
@@ -25,6 +28,7 @@ func ParseRadioAirOS(text string) (*equipment.RadioReading, equipment.Code) {
 		return r, code
 	}
 	r.Counters = radioAirCounters(fields)
+	r.NetworkMode = airOSNetworkMode(fields["cpeNetmode"])
 	if !addRadioAirOSMetrics(r, fields) {
 		return PartialReading("cpe-parse", len(text))
 	}
@@ -36,6 +40,17 @@ func ParseRadioAirOS(text string) (*equipment.RadioReading, equipment.Code) {
 		return PartialReading("cpe-parse", len(text))
 	}
 	return r, equipment.OK
+}
+
+func airOSNetworkMode(raw string) equipment.CPENetworkMode {
+	switch raw {
+	case "router", "soho":
+		return equipment.CPENetworkRouter
+	case "bridge":
+		return equipment.CPENetworkBridge
+	default:
+		return ""
+	}
 }
 func radioAirOSFields(text string) (map[string]string, bool) {
 	fields := map[string]string{}

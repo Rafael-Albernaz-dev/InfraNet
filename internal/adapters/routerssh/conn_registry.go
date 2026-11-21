@@ -44,6 +44,7 @@ type Registry struct {
 type deviceConnEntry struct {
 	dialSem      chan struct{}
 	mu           sync.Mutex
+	webMu        sync.Mutex
 	conn         *managedConn
 	everOpened   bool
 	openedAt     time.Time

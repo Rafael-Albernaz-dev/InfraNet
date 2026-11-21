@@ -77,16 +77,19 @@ type TrustAcceptance struct {
 	Port        int    `json:"port"`
 	Revision    uint64 `json:"revision"`
 	Fingerprint string `json:"fingerprint"`
+	Proof       string `json:"proof,omitempty"`
 }
 
 type Attempt struct {
-	DeviceRevision     uint64 `json:"device_revision,omitempty"`
-	CredentialRevision uint64 `json:"credential_revision,omitempty"`
-	AuthPolicy         uint64 `json:"auth_policy,omitempty"`
-	JobID              string `json:"job_id"`
-	State              string `json:"state"`
-	Code               Code   `json:"code"`
-	At                 string `json:"at"`
+	IdentityObservation string `json:"identity_observation,omitempty"`
+	IdentityMismatch    string `json:"identity_mismatch,omitempty"`
+	DeviceRevision      uint64 `json:"device_revision,omitempty"`
+	CredentialRevision  uint64 `json:"credential_revision,omitempty"`
+	AuthPolicy          uint64 `json:"auth_policy,omitempty"`
+	JobID               string `json:"job_id"`
+	State               string `json:"state"`
+	Code                Code   `json:"code"`
+	At                  string `json:"at"`
 }
 type Observation struct {
 	UptimeNS      *int64             `json:"uptime_ns,omitempty"`
@@ -127,11 +130,18 @@ type ConfigSummary struct {
 	Unchanged bool   `json:"unchanged"`
 }
 
-const DeviceStateNoAccess = "SEM ACESSO"
+const (
+	DeviceStateNoAccess     = "SEM ACESSO"
+	DeviceStateSearching    = "PROCURANDO"
+	CPEIdentityMismatchKey  = "key"
+	CPEIdentityMismatchMAC  = "mac"
+	CPEIdentityMismatchLink = "link"
+)
 
 type AccessFailure struct {
-	Code Code   `json:"code"`
-	At   string `json:"at,omitempty"`
+	Code             Code   `json:"code"`
+	At               string `json:"at,omitempty"`
+	IdentityMismatch string `json:"identity_mismatch,omitempty"`
 }
 
 type Device struct {
@@ -178,6 +188,7 @@ type State struct {
 	Credentials           []SealedCredential
 	Devices               []Device
 	Operations            []Operation
+	PendingEvents         []EventRow `json:"-"`
 }
 
 type Store interface {

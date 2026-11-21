@@ -51,6 +51,9 @@ func (s *Service) readStandaloneRadio(ctx context.Context, j *runningJob, creden
 	if code != OK {
 		return nil, code
 	}
+	if d.Role == RoleCPE {
+		return s.readStandaloneCPE(ctx, j, d, credential)
+	}
 	return s.readRadioSide(ctx, j, d, credential, j.RadioInput.Family)
 }
 func standaloneRadioCode(view RadioView, r *RadioReading) Code {

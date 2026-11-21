@@ -3,6 +3,7 @@ package radio
 import (
 	"context"
 	"infradesktop/internal/modules/access"
+	"infradesktop/internal/modules/equipment"
 )
 
 func (s *Service) handleRadioLink(ctx context.Context, q Command, in RadioInput, store RadioStore, v *RadioView) Code {
@@ -204,6 +205,19 @@ func (s *Service) validateRadioLinkEndpoints(ctx context.Context, q Command, lin
 	}
 	if !ap.Device.Active || !cpe.Device.Active || cpe.Device.Address != row.Address {
 		return RadioCodeCPEUnreachable
+	}
+	return s.validateKnownCPEIdentity(ctx, q.Scope.Profile, link, *row)
+}
+
+func (s *Service) validateKnownCPEIdentity(ctx context.Context, profile string, link *RadioLink, row PPRow) Code {
+	store, ok := s.Store.(RadioStore)
+	if !ok || link.NewCPE != nil {
+		return OK
+	}
+	// ignored: only the most recent compatible reading can disprove an identity.
+	reading, _, code := store.RadioCurrent(ctx, profile, link.CPE)
+	if code == OK && reading != nil && reading.Compatible && mismatchingCPESession(equipment.ProjectRadioSummary(*reading), link.MAC, row) {
+		return equipment.RadioCodeCPELinkMismatch
 	}
 	return OK
 }

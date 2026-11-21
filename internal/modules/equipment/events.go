@@ -14,6 +14,8 @@ const (
 	EventSourceCollector = "collector"
 	EventSourceRouterLog = "router_log"
 	EventSourceInferred  = "inferred"
+	EventCPEIPChanged    = "CPE_IP_CHANGED"
+	EventCPEKeyAccepted  = "CPE_KEY_ACCEPTED"
 
 	LogMaxLimit  = 500
 	LogPeriod1h  = "1h"
@@ -47,17 +49,24 @@ type EventQuery struct {
 }
 
 type EventRow struct {
-	DeviceID string `json:"device_id"`
-	Device   string `json:"device"`
-	Kind     string `json:"kind"`
-	Subject  string `json:"subject"`
-	Started  string `json:"started_at"`
-	Ended    string `json:"ended_at"`
-	Before   string `json:"before"`
-	After    string `json:"after"`
-	Reason   string `json:"reason"`
-	Source   string `json:"source"`
-	Count    int    `json:"count,omitempty"`
+	CPEProof *CPEEventProof `json:"-"`
+	DeviceID string         `json:"device_id"`
+	Device   string         `json:"device"`
+	Kind     string         `json:"kind"`
+	Subject  string         `json:"subject"`
+	Started  string         `json:"started_at"`
+	Ended    string         `json:"ended_at"`
+	Before   string         `json:"before"`
+	After    string         `json:"after"`
+	Reason   string         `json:"reason"`
+	Source   string         `json:"source"`
+	Count    int            `json:"count,omitempty"`
+}
+
+// CPEEventProof identifies the stored evidence that must still be current when
+// the event and the new key are committed together.
+type CPEEventProof struct {
+	Concentrator, Observation, LinkScope, Login, WLAN, AP string
 }
 
 type LogRow struct {

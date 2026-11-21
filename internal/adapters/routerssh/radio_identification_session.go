@@ -57,7 +57,7 @@ func (r *radioSession) identifyRouterOS() (*equipment.RadioReading, equipment.Co
 }
 
 func (r *radioSession) identifyAirOS() (*equipment.RadioReading, bool, equipment.Code) {
-	const cmd = `if command -v mca-status >/dev/null 2>&1; then mca-status; cat /proc/uptime; else printf "L07-DRIVER-ABSENT\n"; fi`
+	const cmd = `if command -v mca-status >/dev/null 2>&1; then ` + radioparse.RadioAirOSCommand + `; else printf "L07-DRIVER-ABSENT\n"; fi`
 	text, seconds, c := r.run(cmd)
 	if c != equipment.OK {
 		return &equipment.RadioReading{CommandSeconds: seconds, Failure: r.failure}, false, c

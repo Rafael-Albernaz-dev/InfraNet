@@ -158,6 +158,7 @@ func TestReconnectedLoginMovesTheCPEAndRefusesAChangedKey(t *testing.T) {
 	if c = f.service.FollowEnlaceSessions(context.Background(), companyX, sessions); c != equipment.OK {
 		t.Fatal(c)
 	}
+	assertCPEAddressEvent(t, f, before, rows[0].Address)
 	for _, d := range f.devices(t) {
 		if d.ID == before.ID && (d.Address != rows[0].Address || d.Fingerprint != before.Fingerprint || d.Revision <= before.Revision) {
 			t.Fatal("reconnection lost IP/pin/revision", d.Address, d.Fingerprint, d.Revision)
@@ -171,6 +172,20 @@ func TestReconnectedLoginMovesTheCPEAndRefusesAChangedKey(t *testing.T) {
 	f.round()
 	if f.remote.calls.Load() != calls {
 		t.Fatal("changed key was retried automatically")
+	}
+}
+
+func assertCPEAddressEvent(t *testing.T, f *enlaceFixture, before equipment.Device, newAddress string) {
+	t.Helper()
+	events, total, code := f.j.st.ListEvents(context.Background(), companyX, equipment.EventQuery{
+		DeviceID: before.ID, Kind: equipment.EventCPEIPChanged,
+	})
+	if code != equipment.OK || total != 1 || len(events) != 1 {
+		t.Fatalf("address change events: code=%s total=%d", code, total)
+	}
+	want := fmt.Sprintf("IP mudou de %s para %s", before.Address, newAddress)
+	if events[0].Subject != want || events[0].Before != before.Address || events[0].After != newAddress {
+		t.Fatalf("unexpected address change event: %+v", events[0])
 	}
 }
 

@@ -113,22 +113,21 @@ func (s *Service) enlaceWork(ctx context.Context, profile string, sessions []equ
 	if code != OK {
 		return nil
 	}
-	devices := map[string]Device{}
-	for _, d := range state.Devices {
-		devices[d.ID] = d
-	}
-	revisions := map[string]uint64{}
-	for _, cr := range state.Credentials {
-		revisions[cr.Metadata.ID] = cr.Metadata.Revision
-	}
+	devices, revisions := enlaceDeviceDirectories(state)
 	cache := map[string]APSeen{}
 	work := []enlaceWork{}
 	for _, session := range sessions {
+		key := enlaceKey(profile, session.Concentrator, session.Row.Login)
+		link, exists := links[key]
+		if exists && needsCPEIdentityReview(devices[link.CPE], link, session.Row, s.Now()) {
+			saved := link
+			work = append(work, enlaceWork{session: session, link: &saved})
+			continue
+		}
 		if session.Row.State != "ONLINE" || session.Row.Duplicates > 1 {
 			continue
 		}
 		aps := by[session.Concentrator+"|"+enlaceInterface(session.Row)]
-		link, exists := links[enlaceKey(profile, session.Concentrator, session.Row.Login)]
 		if exists && currentEnlaceAssociation(link, session.Row, aps) {
 			if s.enlaceRondaDeferred(profile, session, link, devices[link.CPE], revisions) {
 				continue
@@ -148,6 +147,18 @@ func (s *Service) enlaceWork(ctx context.Context, profile string, sessions []equ
 		work = append(work, w)
 	}
 	return work
+}
+
+func enlaceDeviceDirectories(state State) (map[string]Device, map[string]uint64) {
+	devices := map[string]Device{}
+	for _, d := range state.Devices {
+		devices[d.ID] = d
+	}
+	revisions := map[string]uint64{}
+	for _, cr := range state.Credentials {
+		revisions[cr.Metadata.ID] = cr.Metadata.Revision
+	}
+	return devices, revisions
 }
 
 func (s *Service) enlaceRondaDeferred(profile string, session equipment.EnlaceSession, link RadioLink,
