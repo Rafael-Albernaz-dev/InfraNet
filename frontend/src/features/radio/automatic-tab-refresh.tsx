@@ -3,6 +3,7 @@ import type { RefreshOpeningRef } from '../equipment/use-refresh-on-open';
 import type { RadioEquipmentState } from './radio-equipment-state';
 import { useRefreshOnOpen } from '../equipment/use-refresh-on-open';
 import { useRefreshAttempt } from '../equipment/use-refresh-attempt';
+import { isWebRadioReading } from './radio-reading-source';
 
 export function useRadioTabRefresh(
   state: RadioEquipmentState,
@@ -37,7 +38,7 @@ export function useRadioTabRefresh(
       !state.blocked &&
       !state.radio.busy &&
       !state.radio.error &&
-      state.reading?.source === 'web',
+      isWebRadioReading(state.reading),
     refresh,
   );
 }

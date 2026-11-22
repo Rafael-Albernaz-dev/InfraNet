@@ -39,12 +39,13 @@ func parseAirOS(body []byte) (*equipment.RadioReading, equipment.Code) {
 	if err := json.Unmarshal(body, &status); err != nil {
 		return nil, equipment.Partial
 	}
-	if !strings.HasPrefix(status.Host.Firmware, "v6.") || !equipment.ValidText(status.Host.Model, 128) ||
-		status.Host.Model == "" || !equipment.ValidText(status.Host.Firmware, 160) {
+	model := strings.TrimSpace(status.Host.Model)
+	if !strings.HasPrefix(status.Host.Firmware, "v6.") || !equipment.ValidText(model, 128) ||
+		!equipment.ValidText(status.Host.Firmware, 160) {
 		return nil, equipment.RadioCodeUnsupported
 	}
 	reading := newReading(equipment.RadioAirOSV6, "Ubiquiti")
-	reading.Model, reading.Version = status.Host.Model, status.Host.Firmware
+	reading.Model, reading.Version = model, status.Host.Firmware
 	reading.NetworkMode = networkMode(status.Host.Mode)
 	reading.Mode = status.Wireless.Mode
 	reading.APBSSID, _ = equipment.RadioMAC(status.Wireless.APMAC) // ignored: invalid optional MAC stays empty.

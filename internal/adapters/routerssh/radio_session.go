@@ -339,25 +339,44 @@ func (a Adapter) ReadRadio(ctx context.Context,
 	family equipment.RadioFamily,
 	check func() equipment.Code) (*equipment.RadioReading,
 	equipment.Code) {
-	session, c := a.openRadioTarget(ctx, radioOpenTarget{
-		device: d, user: user, secret: secret, family: family, check: check, probe: true,
-	})
+	target := radioOpenTarget{device: d, user: user, secret: secret, family: family, check: check, probe: true}
+	return a.readRadioInitial(ctx, target)
+}
+
+func (a Adapter) readRadioInitial(ctx context.Context, target radioOpenTarget) (*equipment.RadioReading, equipment.Code) {
+	session, c := a.openRadioTarget(ctx, target)
 	if c != equipment.OK {
-		return a.readRadioWeb(ctx, d, webRadioCredential{user, secret}, c, check)
+		return a.readRadioWeb(ctx, target, c, "")
 	}
-	secret = ""
 	defer session.Close()
 	r, c := session.Initial()
+	if c == equipment.RadioCodeSSHConnectionLost && target.device.Role == equipment.RoleCPE && ctx.Err() == nil {
+		return a.retryRadioInitial(ctx, target, session)
+	}
 	if c != equipment.OK {
 		return r, c
 	}
-	if d.Role == equipment.RoleAP {
+	if target.device.Role == equipment.RoleAP {
 		load, probe := session.Probe()
 		if probe == equipment.OK && len(load.PingRTT) > 0 {
 			r.PingRTT = &load.PingRTT[len(load.PingRTT)-1]
 		}
 	}
 	return r, c
+}
+
+func (a Adapter) retryRadioInitial(ctx context.Context, target radioOpenTarget,
+	failed *radioSession) (*equipment.RadioReading, equipment.Code) {
+	failed.Close()
+	if failed.reg != nil {
+		failed.reg.closeConn(registryDeviceKey(target.device), failed.mc, "read_failed")
+	}
+	session, code := a.openRadioTarget(ctx, target)
+	if code != equipment.OK {
+		return a.readRadioWeb(ctx, target, code, equipment.RadioCodeSSHConnectionLost)
+	}
+	defer session.Close()
+	return session.Initial()
 }
 
 func (a Adapter) ReadRadioIndex(ctx context.Context,

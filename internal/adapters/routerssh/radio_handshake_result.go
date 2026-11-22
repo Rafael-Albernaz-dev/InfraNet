@@ -59,6 +59,14 @@ func (r *radioSession) runPooled(command string) (string, float64, equipment.Cod
 		r.Close()
 		return "", seconds, openCode
 	}
+	if r.d.Role == equipment.RoleCPE && r.ctx.Err() == nil && isTransportDropError(r.mc, e) {
+		if code := r.check(); code != equipment.OK {
+			r.Close()
+			return "", seconds, code
+		}
+		r.Close()
+		return "", seconds, equipment.RadioCodeSSHConnectionLost
+	}
 	return r.classifyRadioOutput(outText, errText, e, budget.overflowed(), seconds)
 }
 

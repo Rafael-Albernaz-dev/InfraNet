@@ -2,8 +2,8 @@ package cpeweb
 
 import (
 	"context"
+	"crypto/tls"
 	"io"
-	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/netip"
@@ -23,8 +23,9 @@ const (
 )
 
 type client struct {
-	base *url.URL
-	http *http.Client
+	base  *url.URL
+	http  *http.Client
+	trace *Attempt
 }
 
 var (
@@ -33,7 +34,16 @@ var (
 	womFormField  = regexp.MustCompile(`(?i)\bname\s*=\s*["']?formNumber["'\s>]`)
 )
 
-func Read(ctx context.Context, address, user, password string, guard func() equipment.Code) (*equipment.RadioReading, equipment.Code) {
+// Attempt contains only codes and counters suitable for the service journal.
+type Attempt struct {
+	Port              int
+	HTTPSProbe, Form  string
+	Login, Parse      equipment.Code
+	HTTPStatus, Bytes int
+}
+
+func Read(ctx context.Context, address, user, password string, guard func() equipment.Code,
+	attempt *Attempt) (*equipment.RadioReading, equipment.Code) {
 	ip, err := netip.ParseAddr(address)
 	if err != nil || ip.Zone() != "" || ip.IsUnspecified() || ip.IsMulticast() {
 		return nil, equipment.Invalid
@@ -44,23 +54,23 @@ func Read(ctx context.Context, address, user, password string, guard func() equi
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	transport := &http.Transport{DialContext: (&net.Dialer{}).DialContext}
-	defer transport.CloseIdleConnections()
-	host := ip.String()
-	if ip.Is6() {
-		host = "[" + host + "]"
-	}
-	c := client{
-		base: &url.URL{Scheme: "http", Host: host},
-		http: &http.Client{Transport: transport, Jar: jar, CheckRedirect: stopRedirect},
-	}
 	started := time.Now()
+	// A CPE presents a self-signed certificate. This probe uses no credentials.
+	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}
+	base, probe := webOrigin(ctx, ip, tlsConfig, attempt)
+	if base == nil {
+		return nil, webReadCode(ctx, equipment.Unavailable)
+	}
+	if probe != nil {
+		defer probe.Close()
+	}
+	transport := webTransport(tlsConfig, probe)
+	defer transport.CloseIdleConnections()
+	c := client{base: base, trace: attempt,
+		http: &http.Client{Transport: transport, Jar: jar, CheckRedirect: stopRedirect}}
 	loginPath := c.discoverLogin(ctx)
 	if loginPath == "" {
 		return nil, webReadCode(ctx, equipment.RadioCodeUnsupported)
-	}
-	if code := guard(); code != equipment.OK {
-		return nil, code
 	}
 	reading, code := c.readStatus(ctx, loginPath, user, password, guard)
 	if code != equipment.OK {
@@ -70,6 +80,9 @@ func Read(ctx context.Context, address, user, password string, guard func() equi
 		return nil, code
 	}
 	reading.Source = equipment.CPESourceWeb
+	if base.Scheme == "https" {
+		reading.Source = equipment.CPESourceWebHTTPS
+	}
 	reading.CommandSeconds = time.Since(started).Seconds()
 	return reading, equipment.OK
 }
@@ -87,11 +100,13 @@ func (c client) discoverLogin(ctx context.Context) string {
 	// ignored: a redirect isn't a login form. Only a response body is used here.
 	_, body, ok := c.request(ctx, airLogin, nil)
 	if ok && airUserField.Match(body) && passwordField.Match(body) {
+		c.trace.Form = "airos"
 		return airLogin
 	}
 	// ignored: only the returned login form identifies this firmware.
 	_, body, ok = c.request(ctx, womPage+"?formNumber=200", nil)
 	if ok && womFormField.Match(body) && passwordField.Match(body) {
+		c.trace.Form = "wom"
 		return womPage
 	}
 	return ""
@@ -106,50 +121,53 @@ func httpPort(endpoint *url.URL) string {
 	if port := endpoint.Port(); port != "" {
 		return port
 	}
+	if endpoint.Scheme == "https" {
+		return "443"
+	}
 	return "80"
 }
 
 func (c client) readStatus(ctx context.Context, loginPath, user, password string,
 	guard func() equipment.Code) (*equipment.RadioReading, equipment.Code) {
-	if loginPath == womPage {
-		form := url.Values{"formNumber": {"201"}, "user": {user}, "password": {password},
-			"langInterface": {"0"}, "btnSubmit": {"Enviar"}}
-		if code := guard(); code != equipment.OK {
-			return nil, code
-		}
-		// ignored: login is verified by the authenticated status GET.
-		if _, _, ok := c.request(ctx, womPage, form); !ok {
-			return nil, equipment.Unavailable
-		}
-		// ignored: redirected status has no body and fails parsing.
-		_, body, ok := c.request(ctx, womPage, nil)
-		if !ok {
-			return nil, equipment.Unavailable
-		}
-		return parseWOM(body)
-	}
 	if code := guard(); code != equipment.OK {
 		return nil, code
 	}
+	statusPath, parse := airStatus, parseAirOS
 	form := url.Values{"username": {user}, "password": {password}, "uri": {"/index.cgi"}}
-	// ignored: the login result is signaled by a same-origin redirect.
-	location, _, ok := c.request(ctx, airLogin, form)
-	if !ok || !c.sameOrigin(location) {
-		return nil, equipment.Unavailable
+	if loginPath == womPage {
+		statusPath, parse = womPage, parseWOM
+		form = url.Values{"formNumber": {"201"}, "user": {user}, "password": {password},
+			"langInterface": {"0"}, "btnSubmit": {"Enviar"}}
 	}
-	if location.Path != "/index.cgi" {
-		return nil, equipment.RadioCodeRemoteAuthFailed
+	c.trace.Login = c.login(ctx, loginPath, form)
+	if c.trace.Login != equipment.OK {
+		return nil, c.trace.Login
 	}
-	// ignored: only successful session activation is required here.
-	if next, _, ok := c.request(ctx, "/index.cgi", nil); !ok || next != nil {
-		return nil, equipment.Unavailable
+	// ignored: parsing is allowed only for a direct status response.
+	next, body, ok := c.request(ctx, statusPath, nil)
+	c.trace.Bytes = len(body)
+	if !ok || next != nil {
+		c.trace.Parse = equipment.Unavailable
+		return nil, c.trace.Parse
 	}
-	// ignored: redirected status has no body and fails parsing.
-	_, body, ok := c.request(ctx, airStatus, nil)
-	if !ok {
-		return nil, equipment.Unavailable
+	reading, code := parse(body)
+	c.trace.Parse = code
+	return reading, code
+}
+
+func (c client) login(ctx context.Context, path string, form url.Values) equipment.Code {
+	// ignored: the login response body is not needed to authorize the status GET.
+	location, _, ok := c.request(ctx, path, form)
+	if c.trace.HTTPStatus == http.StatusUnauthorized || c.trace.HTTPStatus == http.StatusForbidden {
+		return equipment.RadioCodeRemoteAuthFailed
 	}
-	return parseAirOS(body)
+	if !ok || (location != nil && !c.sameOrigin(location)) {
+		return equipment.Unavailable
+	}
+	if path == airLogin && (location == nil || location.Path != "/index.cgi") {
+		return equipment.RadioCodeRemoteAuthFailed
+	}
+	return equipment.OK
 }
 
 func (c client) request(ctx context.Context, path string, form url.Values) (*url.URL, []byte, bool) {
@@ -171,11 +189,13 @@ func (c client) request(ctx context.Context, path string, form url.Values) (*url
 		req.Header.Set("Origin", c.base.String())
 		req.Header.Set("Referer", endpoint.String())
 	}
+	c.trace.HTTPStatus = 0
 	res, err := c.http.Do(req)
 	if err != nil {
 		return nil, nil, false
 	}
 	defer res.Body.Close()
+	c.trace.HTTPStatus = res.StatusCode
 	if res.StatusCode >= 300 && res.StatusCode < 400 {
 		location, err := res.Location()
 		return location, nil, err == nil

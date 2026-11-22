@@ -3,6 +3,7 @@ package routerssh
 import (
 	"context"
 	"errors"
+	"log"
 	"net"
 	"net/netip"
 	"os/exec"
@@ -13,10 +14,22 @@ import (
 	"infradesktop/internal/modules/equipment"
 )
 
-type webRadioCredential struct{ user, password string }
+type webFallbackAttempt struct {
+	cpeweb.Attempt
+	initial       equipment.Code
+	ping, sshPort string
+}
 
-func (a Adapter) readRadioWeb(ctx context.Context, d equipment.Device, credential webRadioCredential,
-	sshCode equipment.Code, guard func() equipment.Code) (*equipment.RadioReading, equipment.Code) {
+func (a *webFallbackAttempt) record(open equipment.Code, started time.Time) {
+	log.Printf("routerssh radio event=cpe_web open=%s initial=%s ping=%q port22=%q https=%q port=%d "+
+		"form=%q login=%q parse=%q http_status=%d ms=%d bytes=%d",
+		open, a.initial, a.ping, a.sshPort, a.HTTPSProbe, a.Port, a.Form, a.Login, a.Parse,
+		a.HTTPStatus, time.Since(started).Milliseconds(), a.Bytes)
+}
+
+func (a Adapter) readRadioWeb(ctx context.Context, target radioOpenTarget,
+	sshCode, initial equipment.Code) (*equipment.RadioReading, equipment.Code) {
+	d, guard := target.device, target.check
 	if a.Registry == nil || !allowsCPEWeb(d, sshCode) {
 		return nil, sshCode
 	}
@@ -32,10 +45,12 @@ func (a Adapter) readRadioWeb(ctx context.Context, d equipment.Device, credentia
 	if code := guard(); code != equipment.OK {
 		return nil, code
 	}
-	if !cpeIsReachableWithoutSSH(ctx, ip) {
+	attempt := webFallbackAttempt{initial: initial}
+	defer attempt.record(sshCode, time.Now())
+	if !attempt.reachableWithoutSSH(ctx, ip) {
 		return nil, sshCode
 	}
-	reading, code := cpeweb.Read(ctx, ip.String(), credential.user, credential.password, guard)
+	reading, code := cpeweb.Read(ctx, ip.String(), target.user, target.secret, guard, &attempt.Attempt)
 	if code == equipment.Unavailable || code == equipment.RadioCodeUnsupported {
 		return nil, sshCode
 	}
@@ -52,18 +67,33 @@ func allowsCPEWeb(d equipment.Device, failure equipment.Code) bool {
 	return failure == equipment.RadioCodeConnectFailed || failure == equipment.RadioCodeDeadlineExceeded
 }
 
-func cpeIsReachableWithoutSSH(ctx context.Context, ip netip.Addr) bool {
+func (a *webFallbackAttempt) reachableWithoutSSH(ctx context.Context, ip netip.Addr) bool {
 	probeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	pinger := exec.CommandContext(probeCtx, "/usr/bin/ping", "-n", "-c", "1", "-W", "1", "--", ip.String())
 	if pinger.Run() != nil {
+		a.ping = "failed"
 		return false
 	}
+	a.ping = "ok"
 	conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "tcp", netip.AddrPortFrom(ip, 22).String())
 	if err == nil {
+		a.sshPort = "open"
 		conn.Close()
 		return false
 	}
 	var timeout net.Error
-	return ctx.Err() == nil && (errors.Is(err, syscall.ECONNREFUSED) || errors.As(err, &timeout) && timeout.Timeout())
+	switch {
+	case ctx.Err() != nil:
+		a.sshPort = "cancelled"
+	case errors.Is(err, syscall.ECONNREFUSED):
+		a.sshPort = "refused"
+		return true
+	case errors.As(err, &timeout) && timeout.Timeout():
+		a.sshPort = "timeout"
+		return true
+	default:
+		a.sshPort = "failed"
+	}
+	return false
 }

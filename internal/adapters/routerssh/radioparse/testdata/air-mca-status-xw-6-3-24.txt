@@ -1,0 +1,24 @@
+deviceId=02:00:5E:00:00:01
+firmwareVersion=XW.ar934x.v6.3.24.33508.251204.1816
+platform=LiteBeam M5
+apMac=02:00:5E:00:00:02
+wlanOpmode=sta
+wlanUptime=198421
+freq=5215
+chanbw=40
+signal=-57
+chain0Signal=-57
+chain1Signal=-96
+noise=-100
+ccq=990
+uptime=198513
+cpuUsage=3.0
+distance=2400
+wlanTxRate=45.0
+wlanRxRate=60.0
+lanRxBytes=2941786127
+lanTxBytes=1241704388
+wlanRxBytes=1912219817
+wlanTxBytes=3429378394
+cpeNetmode=router
+198512.87 191420.71

@@ -97,9 +97,10 @@ type CPENetworkMode string
 type CPESource string
 
 const (
-	CPENetworkRouter CPENetworkMode = "router"
-	CPENetworkBridge CPENetworkMode = "bridge"
-	CPESourceWeb     CPESource      = "web"
+	CPENetworkRouter  CPENetworkMode = "router"
+	CPENetworkBridge  CPENetworkMode = "bridge"
+	CPESourceWeb      CPESource      = "web"
+	CPESourceWebHTTPS CPESource      = "web-https"
 )
 
 type RadioReading struct {

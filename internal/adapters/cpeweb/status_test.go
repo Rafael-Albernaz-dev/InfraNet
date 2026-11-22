@@ -5,6 +5,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"reflect"
 	"testing"
 
@@ -41,7 +42,7 @@ func TestAirOSAuthenticatesOnceAndReadsStatusOnTheSameHost(t *testing.T) {
 		len(reading.Metrics) != 4 || reading.Metrics[0].Value != 5805 || reading.Metrics[1].Value != 87.5 {
 		t.Fatalf("reading=%+v code=%s", reading, code)
 	}
-	want := []string{"POST /login.cgi", "GET /index.cgi", "GET /status.cgi"}
+	want := []string{"POST /login.cgi", "GET /status.cgi"}
 	if !reflect.DeepEqual(calls, want) {
 		t.Fatalf("requests=%v, want %v", calls, want)
 	}
@@ -97,7 +98,36 @@ func testClient(t *testing.T, base string) client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return client{base: endpoint, http: &http.Client{Jar: jar, CheckRedirect: stopRedirect}}
+	return client{base: endpoint, trace: &Attempt{}, http: &http.Client{Jar: jar, CheckRedirect: stopRedirect}}
 }
 
 func allowRead() equipment.Code { return equipment.OK }
+
+func TestAirOSStatusParsesCapturedFirmwareFormats(t *testing.T) {
+	for _, fixture := range []struct {
+		file           string
+		frequency, ccq float64
+	}{
+		{"air-status-xw-6-0-4.json", 5120, 100},
+		{"air-status-xw-6-3-24.json", 5215, 98.6},
+	} {
+		t.Run(fixture.file, func(t *testing.T) {
+			body, err := os.ReadFile("testdata/" + fixture.file)
+			if err != nil {
+				t.Fatal(err)
+			}
+			reading, code := parseAirOS(body)
+			if code != equipment.OK || reading == nil || reading.Model != "LiteBeam M5" || reading.NetworkMode != equipment.CPENetworkRouter {
+				t.Fatalf("reading=%+v code=%s", reading, code)
+			}
+			metrics := map[string]float64{}
+			for _, metric := range reading.Metrics {
+				metrics[metric.Name] = metric.Value
+			}
+			if metrics["frequency"] != fixture.frequency || metrics["ccq"] != fixture.ccq ||
+				metrics["rate_tx"] != 45 || reading.WirelessMAC != "02:00:5E:00:00:04" {
+				t.Fatalf("captured metrics or interface were lost: %+v", reading)
+			}
+		})
+	}
+}

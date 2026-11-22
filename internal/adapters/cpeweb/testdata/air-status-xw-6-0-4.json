@@ -1,0 +1,32 @@
+{
+  "host": {
+    "devmodel": "LiteBeam M5 ",
+    "fwversion": "v6.0.4-licensed.30805.170505.1635",
+    "netrole": "router",
+    "uptime": 163603
+  },
+  "wireless": {
+    "apmac": "02:00:5E:00:00:02",
+    "ccq": 1000,
+    "frequency": "5120 MHz",
+    "mode": "sta",
+    "noisef": -99,
+    "rxrate": "90",
+    "signal": -63,
+    "txrate": "45"
+  },
+  "interfaces": [
+    {
+      "ifname": "eth0",
+      "hwaddr": "02:00:5E:00:00:03"
+    },
+    {
+      "ifname": "ath0",
+      "hwaddr": "02:00:5E:00:00:04"
+    },
+    {
+      "ifname": "ppp0",
+      "hwaddr": "02:00:5E:00:00:05"
+    }
+  ]
+}

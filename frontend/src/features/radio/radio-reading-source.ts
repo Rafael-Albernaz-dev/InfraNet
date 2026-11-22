@@ -2,7 +2,13 @@ import type { RadioReading } from '../equipment/radio-api';
 import { RadioFamilies } from '../equipment/radio-contract';
 
 export function radioReadingSource(reading: RadioReading) {
-  return reading.source === 'web' ? 'web (SSH desligado)' : 'SSH';
+  if (reading.source === 'web-https') return 'web (SSH desligado)';
+  if (reading.source === 'web') return 'web, sem criptografia (SSH desligado)';
+  return 'SSH';
+}
+
+export function isWebRadioReading(reading: RadioReading | undefined) {
+  return reading?.source === 'web' || reading?.source === 'web-https';
 }
 
 export function radioWebGuide(reading: RadioReading) {

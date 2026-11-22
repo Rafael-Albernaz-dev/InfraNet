@@ -10,7 +10,7 @@ import type { RefreshOpeningRef } from '../equipment/use-refresh-on-open';
 import { useRadioTabRefresh } from './automatic-tab-refresh';
 import { equipmentRadioError } from './radio-equipment-status';
 import { StateNotice } from '../../shared/ui/StateNotice';
-import { radioWebGuide } from './radio-reading-source';
+import { isWebRadioReading, radioWebGuide } from './radio-reading-source';
 import { EquipmentChain } from '../equipment/equipment-chain';
 import type { Device } from '../equipment/equipment-api';
 import {
@@ -66,7 +66,7 @@ function RadioEquipmentMessages({
   if (tab === 'Cliente') return null;
   return (
     <>
-      {reading?.source === 'web' && (
+      {reading && isWebRadioReading(reading) && (
         <StateNotice>
           <span className="st-aviso">SSH desligado.</span> O app está lendo pela
           web, só leitura. Para ligar o SSH, abra {radioWebGuide(reading)}.

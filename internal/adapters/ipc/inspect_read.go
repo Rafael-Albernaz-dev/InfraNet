@@ -395,6 +395,9 @@ func applyRadioReadOutcome(
 }
 
 func inspectRadioSourceStage(source equipment.CPESource) string {
+	if source == equipment.CPESourceWebHTTPS {
+		return "web_status_https"
+	}
 	if source == equipment.CPESourceWeb {
 		return "web_status"
 	}
