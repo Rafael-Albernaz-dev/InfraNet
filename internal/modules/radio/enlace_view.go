@@ -18,6 +18,9 @@ func (s *Service) handleEnlace(ctx context.Context, q Command, in RadioInput, v 
 		return code
 	}
 	if q.Op == "radio.set-interface-aps" {
+		if in.MapMove != nil {
+			return s.correctAPMap(ctx, q, *in.MapMove)
+		}
 		return s.setInterfaceAPs(ctx, q, in, v)
 	}
 	row, code := s.enlaceSessionRow(ctx, q, in)
@@ -41,7 +44,9 @@ func (s *Service) handleEnlace(ctx context.Context, q Command, in RadioInput, v 
 		return code
 	}
 	view := currentEnlaceView(row, in.DeviceID, bindings, saved)
-	s.nameEnlaceChoices(ctx, q.Scope.Profile, &view)
+	if code = s.enrichEnlaceView(ctx, q.Scope.Profile, in.DeviceID, row, &view); code != OK {
+		return code
+	}
 	v.Enlace, v.InterfaceAPs, v.Link = &view, bindings, view.Link
 	return OK
 }
@@ -80,21 +85,37 @@ func (s *Service) enlaceSessionRow(ctx context.Context, q Command, in RadioInput
 	if code != OK {
 		return PPRow{}, code
 	}
-	if current.Current == nil || current.Current.ID != in.ObservationID {
-		return PPRow{}, ObservationMissing
-	}
-	detail, code := pp.PPSession(ctx, q.Scope.Profile, PPInput{DeviceID: in.DeviceID, ObservationID: in.ObservationID, RowID: in.RowID})
+	row, code := s.readEnlaceSessionRow(ctx, q, in, pp, current)
 	if code != OK {
 		return PPRow{}, code
 	}
-	if len(detail.Rows) != 1 {
-		return PPRow{}, ObservationMissing
-	}
-	sessions := []equipment.EnlaceSession{{Concentrator: in.DeviceID, Row: detail.Rows[0]}}
+	sessions := []equipment.EnlaceSession{{Concentrator: in.DeviceID, Row: row}}
 	if code := s.resolveEnlaceSessions(ctx, q.Scope.Profile, sessions); code != OK {
 		return PPRow{}, code
 	}
 	return sessions[0].Row, OK
+}
+
+func (s *Service) readEnlaceSessionRow(ctx context.Context, q Command, in RadioInput, pp PPStore, current PPView) (PPRow, Code) {
+	if current.Current != nil && current.Current.ID == in.ObservationID {
+		source := PPInput{DeviceID: in.DeviceID, ObservationID: in.ObservationID, RowID: in.RowID}
+		detail, code := pp.PPSession(ctx, q.Scope.Profile, source)
+		if code != OK && code != ObservationMissing {
+			return PPRow{}, code
+		}
+		if code == OK && len(detail.Rows) == 1 {
+			row := detail.Rows[0]
+			if in.Session == nil || row.Login == in.Session.Login && strings.EqualFold(row.Caller, in.Session.Caller) {
+				return row, OK
+			}
+			return PPRow{}, equipment.CodePingSessionChanged
+		}
+	}
+	if in.Session == nil {
+		return PPRow{}, ObservationMissing
+	}
+	session, code := s.currentBindSession(ctx, q.Scope.Profile, in.DeviceID, 0, *in.Session)
+	return session.Row, code
 }
 func validEnlaceChoice(view equipment.EnlaceView, ap string) bool {
 	if view.State != "two" {
@@ -123,22 +144,12 @@ func currentEnlaceView(row PPRow, concentrator string, bindings []equipment.Inte
 	}
 	if row.State == "OFFLINE" {
 		view.State = "offline"
+	} else if row.Duplicates > 1 {
+		view.State = "duplicate"
+		view.Link = nil
 	}
 	return view
 }
-func (s *Service) nameEnlaceChoices(ctx context.Context, profile string, v *equipment.EnlaceView) {
-	state, code := s.Store.ReadEquipment(ctx, profile)
-	if code != OK {
-		return
-	}
-	v.Choices = append([]equipment.EnlaceChoice{}, v.Choices...)
-	for i := range v.Choices {
-		if d := device(&state, v.Choices[i].AP); d != nil {
-			v.Choices[i].Name = d.Name
-		}
-	}
-}
-
 func validEnlaceConfirmation(row PPRow, view equipment.EnlaceView, ap string) bool {
 	return validEnlaceChoice(view, ap) && strings.EqualFold(view.MAC, row.Caller) && view.Address == row.Address &&
 		view.Interface == enlaceInterface(row)

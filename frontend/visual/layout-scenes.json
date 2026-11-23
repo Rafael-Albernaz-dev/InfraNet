@@ -26,5 +26,84 @@
     "id": "vitrine",
     "reference": "vitrine",
     "route": "vitrine"
+  },
+  {
+    "referenceDir": "docs/contracts/wireframe/capturas-rev11_1",
+    "route": "ficha",
+    "device": "AP-NORTE",
+    "tab": "Clientes",
+    "id": "ficha-ap-norte-clientes-rev11",
+    "reference": "01-ap-clientes"
+  },
+  {
+    "referenceDir": "docs/contracts/wireframe/capturas-rev11_1",
+    "id": "ficha-ap-norte-filtro-rev11",
+    "reference": "16-ap-filtro-sem-vinculo",
+    "route": "ficha",
+    "themes": ["claro"],
+    "device": "AP-NORTE",
+    "tab": "Clientes",
+    "actions": [
+      {
+        "role": "combobox",
+        "name": "Vínculo",
+        "value": "unlinked"
+      }
+    ]
+  },
+  {
+    "referenceDir": "docs/contracts/wireframe/capturas-rev11_1",
+    "route": "ficha",
+    "device": "AP-NORTE",
+    "tab": "Clientes",
+    "id": "ficha-ap-norte-cliente-rev11",
+    "reference": "02-cliente-sem-vinculo",
+    "actions": [
+      {
+        "role": "button",
+        "name": "cliente-0015 · Cliente 0015"
+      }
+    ],
+    "ready": "Visto pelo AP"
+  },
+  {
+    "referenceDir": "docs/contracts/wireframe/capturas-rev11_1",
+    "route": "ficha",
+    "device": "AP-NORTE",
+    "tab": "Clientes",
+    "id": "ficha-ap-norte-vincular-rev11",
+    "reference": "03-dlg-vincular",
+    "fullPage": false,
+    "actions": [
+      {
+        "role": "button",
+        "name": "cliente-0015 · Cliente 0015"
+      },
+      {
+        "role": "button",
+        "name": "Vincular a CPE"
+      }
+    ],
+    "ready": "IP da CPE"
+  },
+  {
+    "referenceDir": "docs/contracts/wireframe/capturas-rev11_1",
+    "id": "sessao-enlace-rev11",
+    "reference": "11-sessao-enlace-sem-vinculo",
+    "route": "ficha",
+    "themes": ["claro"],
+    "device": "CCR-CENTRO",
+    "tab": "PPP",
+    "actions": [
+      {
+        "role": "button",
+        "name": "Detalhar cliente-0015 *14"
+      },
+      {
+        "role": "tab",
+        "name": "Enlace"
+      }
+    ],
+    "ready": "Vincular a CPE"
   }
 ]

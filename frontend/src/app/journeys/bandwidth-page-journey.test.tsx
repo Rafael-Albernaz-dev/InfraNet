@@ -195,7 +195,9 @@ it('a sessão inicia tráfego só para sua linha e mostra o instante no cabeçal
       1,
     ),
   );
-  expect(await panel.findByText(/Ao vivo ↓ 2 Mbps/)).toBeVisible();
+  const badge = panel.getByRole('group', { name: 'Tráfego ao vivo da sessão' });
+  expect(await within(badge).findByText('2 Mbps')).toBeVisible();
+  expect(badge).toHaveTextContent(/Ao vivo\s*↓\s*2 Mbps/);
   expect(
     panel.queryByRole('button', { name: 'Medir banda' }),
   ).not.toBeInTheDocument();

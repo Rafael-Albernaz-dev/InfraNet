@@ -48,6 +48,7 @@ func radioDiagnosticCommands() map[string]string {
 		"RadioStationCommand": radioparse.RadioStationCommand, "RadioAirOSCommand": radioparse.RadioAirOSCommand,
 		"RadioWOMCommand": radioparse.RadioWOMCommand, "RadioWOMTickCommand": radioparse.RadioWOMTickCommand,
 		"RadioWOMIdentificationCommand": radioparse.RadioWOMIdentificationCommand,
+		"RadioRegistrationCommand":      radioparse.RadioRegistrationCommand,
 	}
 }
 

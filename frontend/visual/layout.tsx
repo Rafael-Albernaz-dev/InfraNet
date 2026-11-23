@@ -187,6 +187,22 @@ export function Vitrine() {
     </>
   );
 }
+function sceneEquipmentId(scene: string) {
+  const base = scene.startsWith('ficha-') ? scene.slice(6) : '';
+  if (
+    base.startsWith('ccr-centro') ||
+    scene === 'curva-sessoes' ||
+    scene.startsWith('sessao-')
+  )
+    return 'CCR-CENTRO';
+  if (base.startsWith('ap-norte') || scene === 'ap-modo-estacao')
+    return 'AP-NORTE';
+  if (base.startsWith('ap-sul')) return 'AP-SUL';
+  if (base.startsWith('cpe-0001')) return 'CPE-0001';
+  if (base.startsWith('ptp-0001')) return 'PTP-0001';
+  return base.startsWith('eqp-0001') ? 'EQP-0001' : '';
+}
+
 export function Scene() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -216,23 +232,7 @@ export function Scene() {
               ? 'credentials'
               : 'equipment',
   );
-  const base = scene.startsWith('ficha-') ? scene.slice(6) : '';
-  const equipmentId =
-    base.startsWith('ccr-centro') ||
-    scene === 'curva-sessoes' ||
-    scene.startsWith('sessao-')
-      ? 'CCR-CENTRO'
-      : base.startsWith('ap-norte')
-        ? 'AP-NORTE'
-        : base.startsWith('ap-sul')
-          ? 'AP-SUL'
-          : base.startsWith('cpe-0001')
-            ? 'CPE-0001'
-            : base.startsWith('ptp-0001')
-              ? 'PTP-0001'
-              : base.startsWith('eqp-0001')
-                ? 'EQP-0001'
-                : '';
+  const equipmentId = sceneEquipmentId(scene);
   return (
     <div data-layout-ready={ready || undefined}>
       {['login', 'criar', 'recuperar', 'redefinir', 'codigo'].includes(

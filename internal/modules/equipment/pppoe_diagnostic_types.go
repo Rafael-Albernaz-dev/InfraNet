@@ -90,6 +90,7 @@ type PDDiagnostic struct {
 }
 
 type PPPingTarget struct {
+	FromAP      bool
 	Observation PPObservation
 	Row         PPRow
 	Age         PPInterval

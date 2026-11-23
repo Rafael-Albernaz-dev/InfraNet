@@ -46,6 +46,11 @@ func (s *Service) EnlaceRound(ctx context.Context, profile string, active func()
 	if !ok || !active() {
 		return
 	}
+	var revision uint64
+	if maps, ok := s.Store.(equipment.APMapStore); ok {
+		// ignored: failure to read the optional map revision must not stop Enlace.
+		revision, _ = maps.InterfaceAPRevision(ctx, profile)
+	}
 	bindings, code := store.InterfaceAPs(ctx, profile)
 	if code != OK {
 		return
@@ -61,6 +66,7 @@ func (s *Service) EnlaceRound(ctx context.Context, profile string, active func()
 	if code = s.resolveEnlaceSessions(ctx, profile, sessions); code != OK {
 		return
 	}
+	s.recordAPMapDivergences(ctx, profile, revision, bindings, sessions)
 	work := s.enlaceWork(ctx, profile, sessions, bindings, active)
 	var mu sync.Mutex
 	var workers sync.WaitGroup
@@ -114,7 +120,12 @@ func (s *Service) enlaceWork(ctx context.Context, profile string, sessions []equ
 		return nil
 	}
 	devices, revisions := enlaceDeviceDirectories(state)
+	blocks, code := s.enlaceLinkBlocks(ctx, profile)
+	if code != OK {
+		return nil
+	}
 	cache := map[string]APSeen{}
+	suggestions := newEnlaceSuggestions(bindings)
 	work := []enlaceWork{}
 	for _, session := range sessions {
 		key := enlaceKey(profile, session.Concentrator, session.Row.Login)
@@ -136,7 +147,8 @@ func (s *Service) enlaceWork(ctx context.Context, profile string, sessions []equ
 			work = append(work, enlaceWork{session: session, link: &saved})
 			continue
 		}
-		if len(aps) == 0 {
+		if !s.canPrepareEnlace(key, session, aps, blockedEnlaceTarget(blocks, session, state.Devices)) {
+			s.suggestSessionAP(ctx, profile, session, suggestions, active)
 			continue
 		}
 		w, ready := s.prepareEnlaceWork(ctx, profile, session, aps, cache, active)
@@ -147,6 +159,35 @@ func (s *Service) enlaceWork(ctx context.Context, profile string, sessions []equ
 		work = append(work, w)
 	}
 	return work
+}
+
+func (s *Service) canPrepareEnlace(key string, session equipment.EnlaceSession, aps []string, blocked bool) bool {
+	if blocked {
+		s.setEnlaceView(key, equipment.EnlaceView{State: "failed", Reason: string(RadioCodeLinkUnconfirmed),
+			Login: session.Row.Login, Address: session.Row.Address, MAC: session.Row.Caller,
+			Interface: enlaceInterface(session.Row), APs: aps})
+	}
+	return !blocked && len(aps) > 0
+}
+
+func (s *Service) enlaceLinkBlocks(ctx context.Context, profile string) ([]equipment.LinkBlock, Code) {
+	if store, ok := s.Store.(equipment.CPELinkStore); ok {
+		return store.CPELinkBlocks(ctx, profile)
+	}
+	return nil, OK
+}
+
+func blockedEnlaceTarget(blocks []equipment.LinkBlock, session equipment.EnlaceSession, devices []Device) bool {
+	if len(blocks) == 0 {
+		return false
+	}
+	for _, d := range devices {
+		if d.Role == RoleCPE && d.Address == session.Row.Address &&
+			equipment.LinkBlocked(blocks, session.Concentrator, session.Row.Login, d.ID) {
+			return true
+		}
+	}
+	return false
 }
 
 func enlaceDeviceDirectories(state State) (map[string]Device, map[string]uint64) {

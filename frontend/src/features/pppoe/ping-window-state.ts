@@ -1,3 +1,4 @@
+import type { SessionIdentity } from '../../shared/session-identity';
 import { useEffect, useRef, useState } from 'react';
 import { pppoeReadAPI } from '../../platform/wails/presentation';
 import type { PPReadResult, PPResult } from '../../platform/wails/presentation';
@@ -10,16 +11,67 @@ export type PingWindowTarget = {
   revision: number;
   observation: string;
   row: string;
+  pingAP?: string;
+  identity?: SessionIdentity;
 };
+
+function startPing(p: PingWindowTarget, operation: string) {
+  const { profile, activation, deviceId, revision, observation, row, pingAP } =
+    p;
+  if (pingAP)
+    return pppoeReadAPI.startAP(profile, activation, {
+      device_id: deviceId,
+      revision,
+      operation_id: operation,
+      observation_id: observation,
+      row_ids: [row],
+      ping_ap_id: pingAP,
+      session_identity: p.identity,
+    });
+  return pppoeReadAPI.start(
+    profile,
+    activation,
+    deviceId,
+    operation,
+    'ping-window',
+    observation,
+    [row],
+    revision,
+  );
+}
+type PingWindowState = {
+  result?: PPReadResult;
+  error?: string;
+  expired?: boolean;
+};
+
+function pingPollState(response: PPResult, fromAP: boolean) {
+  const status = response.data?.job;
+  const expired = status?.code === 'DEADLINE_EXCEEDED';
+  return {
+    result: response.data?.read,
+    expired,
+    error:
+      status?.state === 'FAILED' && !expired
+        ? diagnosticMessage(status.code, fromAP)
+        : undefined,
+  };
+}
+
 export function usePingWindow(p: PingWindowTarget) {
   const [generation, setGeneration] = useState(0);
   const stopRequest = useRef<(() => Promise<PPResult>) | undefined>(undefined);
-  const [state, setState] = useState<{
-    result?: PPReadResult;
-    error?: string;
-    expired?: boolean;
-  }>({});
-  const { profile, activation, deviceId, revision, observation, row } = p;
+  const [state, setState] = useState<PingWindowState>({});
+  const {
+    profile,
+    activation,
+    deviceId,
+    revision,
+    observation,
+    row,
+    pingAP,
+    identity,
+  } = p;
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -40,16 +92,9 @@ export function usePingWindow(p: PingWindowTarget) {
         const response = await pppoeReadAPI.status(profile, activation, job);
         if (cancelled) return;
         if (response.code !== 'OK')
-          throw new Error(diagnosticMessage(response.code));
+          throw new Error(diagnosticMessage(response.code, Boolean(pingAP)));
         const status = response.data?.job;
-        setState({
-          result: response.data?.read,
-          expired: status?.code === 'DEADLINE_EXCEEDED',
-          error:
-            status?.state === 'FAILED' && status.code !== 'DEADLINE_EXCEEDED'
-              ? diagnosticMessage(status.code)
-              : undefined,
-        });
+        setState(pingPollState(response, Boolean(pingAP)));
         if (status?.state === 'RUNNING')
           timer = setTimeout(() => void poll(), 500);
       } catch (error) {
@@ -59,15 +104,18 @@ export function usePingWindow(p: PingWindowTarget) {
     }
     async function start() {
       try {
-        const response = await pppoeReadAPI.start(
-          profile,
-          activation,
-          deviceId,
+        const response = await startPing(
+          {
+            profile,
+            activation,
+            deviceId,
+            revision,
+            observation,
+            row,
+            pingAP,
+            identity,
+          },
           operation,
-          'ping-window',
-          observation,
-          [row],
-          revision,
         );
         job = response.data?.job?.id || '';
         if (cancelled) {
@@ -75,7 +123,7 @@ export function usePingWindow(p: PingWindowTarget) {
           return;
         }
         if (response.code !== 'OK' || !job)
-          throw new Error(diagnosticMessage(response.code));
+          throw new Error(diagnosticMessage(response.code, Boolean(pingAP)));
         await poll();
       } catch (error) {
         if (!cancelled) setState({ error: String(error) });
@@ -88,7 +136,17 @@ export function usePingWindow(p: PingWindowTarget) {
       clearTimeout(timer);
       void stop().catch(() => undefined);
     };
-  }, [profile, activation, deviceId, revision, observation, row, generation]);
+  }, [
+    profile,
+    activation,
+    deviceId,
+    revision,
+    observation,
+    row,
+    generation,
+    pingAP,
+    identity,
+  ]);
   return {
     ...state,
     stop: () => stopRequest.current?.(),

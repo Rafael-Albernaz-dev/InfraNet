@@ -12,6 +12,13 @@ func (s *Service) createEnlaceCPE(ctx context.Context, profile string,
 	if code != OK {
 		return nil, code
 	}
+	blocks, code := s.enlaceLinkBlocks(ctx, profile)
+	if code != OK {
+		return nil, code
+	}
+	if blockedEnlaceTarget(blocks, session, state.Devices) {
+		return nil, RadioCodeLinkUnconfirmed
+	}
 	row := session.Row
 	link := &RadioLink{Concentrator: session.Concentrator, Scope: PPScope, Login: row.Login, AP: choice.AP, PPPInterface: enlaceInterface(row),
 		MAC: choice.MAC, Interface: choice.Interface, BSSID: choice.BSSID, Origin: "enlace", At: PPTime(s.Now()),

@@ -1,7 +1,7 @@
 import { radioAndPPPFixtureOperations } from './ppp-layout-fixture';
 import {
   base5Scenes,
-  sessions,
+  sessions as fixtureSessions,
   curve,
   liveSessionRows,
   layoutWave as wave,
@@ -13,6 +13,7 @@ import {
 } from './layout-credential';
 export { credentialSceneReady };
 import { sessionLinkFixture } from './session-link-fixture';
+import { createRadioLayoutReading } from './radio-layout-reading';
 import { importFixtureOperations } from './inventory-import-layout-fixture';
 import {
   prepareBase5Devices,
@@ -22,12 +23,28 @@ import {
 import savedReadings from './layout-readings.json';
 import {
   RadioRoles,
+  RadioCodes,
   RadioModes,
   RadioTransports,
   RadioFamilies,
 } from '../src/features/equipment/radio-contract';
 import type { Device } from '../src/features/equipment/equipment-api'; // Fixtures use documentation addresses, not production data.
 const visualScene = new URLSearchParams(location.search).get('scene') || '';
+const apScene = visualScene.startsWith('ficha-ap-norte');
+const stationScene = visualScene === 'ap-modo-estacao';
+const sessions = visualScene.includes('rev11')
+  ? fixtureSessions.map((row, index) =>
+      index === 14
+        ? {
+            ...row,
+            client: 'Cliente 0015',
+            address: '198.51.100.24',
+            download: { min: 21.4e6, max: 21.4e6 },
+            upload: { min: 2.3e6, max: 2.3e6 },
+          }
+        : row,
+    )
+  : fixtureSessions;
 const isBase5Scene = base5Scenes.has(visualScene);
 const time = Date.parse(
   visualScene === 'sessao-trafego-ao-vivo'
@@ -92,6 +109,32 @@ const devices = entries.map(
   }),
 ) as Device[];
 if (isBase5Scene) prepareBase5Devices(devices, visualScene, time);
+if (apScene) {
+  const ap = devices.find((d) => d.id === 'AP-NORTE');
+  if (ap?.result) {
+    ap.group_path = 'Região Norte › Torre Norte › Painel 04';
+    ap.result.observed_at = new Date(time - 48000).toISOString();
+    ap.pulse = {
+      state: 'ONLINE',
+      checked_at: new Date(time - 48000).toISOString(),
+    } as Device['pulse'];
+  }
+}
+if (apScene) {
+  const cpe = devices.find((d) => d.id === 'CPE-0001');
+  if (cpe)
+    devices.push({
+      ...cpe,
+      id: 'CPE-0004',
+      name: 'CPE-0004',
+      address: '192.0.2.104',
+      last_attempt: {
+        code: RadioCodes.REMOTE_AUTH_FAILED,
+        at: new Date(time).toISOString(),
+        device_revision: cpe.revision,
+      } as Device['last_attempt'],
+    });
+}
 const credentials = visualCredentials(visualScene);
 const current = {
   observation_id: 'observation',
@@ -101,92 +144,33 @@ const current = {
   provenance: { ended_at: new Date(time - 12000).toISOString() },
   quality: { status: 'complete' },
 };
-const metric = (name: string, value: number, unit: string) => ({
-  name,
-  value,
-  unit,
-  direction: 'local',
-  perspective: 'AP',
-  device_id: 'visual',
-  interface: 'wlan1',
-  observed_at: new Date(time - 240000).toISOString(),
-  quality: 'complete',
-});
-function radioReading(deviceId: string) {
-  const device = devices.find((d) => d.id === deviceId)!;
-  return {
-    id: 'radio-' + deviceId,
-    device_id: deviceId,
-    device_name: 'id-genérico',
-    family: RadioFamilies.routerOSWirelessV6,
-    revision: 1,
-    credential_revision: 1,
-    perspective: device.role === RadioRoles.cpe ? 'CPE' : 'AP',
-    mode: 'ap-bridge',
-    version: device.result?.version,
-    model: 'Modelo-X',
-    observed_at:
-      device.role === RadioRoles.ap
-        ? new Date(time - 240000).toISOString()
-        : device.result?.observed_at,
-    compatible: true,
-    connection: RadioTransports.ssh,
-    seconds: 1,
-    device_uptime: device.result?.uptime,
-    had_clients: false,
-    metrics: [
-      metric(
-        'cpu',
-        Number(
-          device.result?.cpu_percent ??
-            (device.role === RadioRoles.ap ? 14 : undefined),
-        ),
-        '%',
-      ),
-      metric('voltage', 24, 'V'),
-      ...(device.role === RadioRoles.cpe
-        ? [metric('temperature', 41, '°C')]
-        : []),
-      metric('signal', -58, 'dBm'),
-      metric('snr', 42, 'dB'),
-      metric('noise', -100, 'dBm'),
-      metric('ccq', 92, '%'),
-      ...(device.role === RadioRoles.cpe
-        ? [metric('rate_tx', 117, 'Mbps'), metric('rate_rx', 130, 'Mbps')]
-        : []),
-    ],
-    interfaces: [
-      {
-        name: 'wlan1',
-        bssid: '02:00:5E:00:00:01',
-        band: '5GHz',
-        configured_width: '20 MHz',
-        channel: '5800 MHz',
-        clients: 2,
-        metrics: [metric('noise', -100, 'dBm')],
-      },
-    ],
-    clients: [0, 1].map((i) => ({
-      cpe_id: i === 0 ? 'CPE-0001' : undefined,
-      name: `CPE-000${i + 1}`,
-      mac: `02:00:5E:00:00:0${i + 1}`,
-      interface: 'wlan1',
-      bssid: '02:00:5E:00:00:01',
-      metrics: [
-        metric('signal', i ? -66 : -58, 'dBm'),
-        metric('ccq', i ? 80 : 92, '%'),
-        metric('occupancy', i ? 9 : 18, '%'),
-        metric('rate_tx', i ? 65 : 130, 'Mbps'),
-        metric('rate_rx', i ? 58 : 117, 'Mbps'),
-      ],
-    })),
-  };
+const radioReading = createRadioLayoutReading(
+  devices,
+  time,
+  apScene,
+  stationScene,
+);
+function visualLiveSessionRows() {
+  const rows = liveSessionRows();
+  if (visualScene !== 'sessao-enlace-rev11') return rows;
+  return rows
+    .filter((row) => row.row_id === 'row-14')
+    .map((row) =>
+      row.row_id === 'row-14'
+        ? {
+            ...row,
+            download: { min: 9.2e6, max: 9.2e6 },
+            upload: { min: 6.1e6, max: 6.1e6 },
+          }
+        : row,
+    );
 }
+
 function read(scope: string) {
   const at = new Date(time - 360000).toISOString();
   const extra = savedReadings as Record<string, object[]>;
   const rows =
-    (scope === RadioModes.live ? liveSessionRows() : extra[scope]) ||
+    (scope === RadioModes.live ? visualLiveSessionRows() : extra[scope]) ||
     (scope === 'traffic'
       ? [
           {
@@ -361,7 +345,11 @@ export function installFixture() {
             q: { search: string },
             cursor: string,
           ) => {
-            const filtered = sessions.filter(
+            const rows =
+              visualScene === 'sessao-enlace-rev11'
+                ? [sessions[14], ...sessions.filter((_, i) => i !== 14)]
+                : sessions;
+            const filtered = rows.filter(
               (row) => !q.search || row.login.includes(q.search),
             );
             const start = Number(cursor) || 0;
@@ -448,23 +436,18 @@ export function installFixture() {
           GetRadio: async (_p: string, _a: string, d: string) =>
             result({
               reading: radioReading(d),
-              link:
-                d === 'CPE-0001'
-                  ? {
-                      concentrator_id: 'CCR-CENTRO',
-                      ap_id: 'AP-NORTE',
-                      cpe_id: d,
-                      login: 'cliente-0001',
-                      mac: '02:00:5E:00:00:01',
-                      interface: 'wlan1',
-                      bssid: '02:00:5E:00:00:01',
-                      confirmed_at: new Date(time - 120000).toISOString(),
-                      confirmed_now: true,
-                      origin: 'confirmed',
-                      scope: 'fixture',
-                    }
+              link: d === 'CPE-0001' ? sessionLinkFixture(time) : undefined,
+              interface_aps:
+                apScene && d === 'AP-NORTE'
+                  ? [
+                      {
+                        concentrator_id: 'CCR-CENTRO',
+                        interface: 'vlan1004',
+                        ap_ids: ['AP-NORTE'],
+                      },
+                    ]
                   : undefined,
-              total: 2,
+              total: apScene ? 9 : 2,
               more: false,
               next_offset: 0,
               profile: {

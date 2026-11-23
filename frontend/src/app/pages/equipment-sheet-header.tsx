@@ -1,3 +1,4 @@
+import { RadioRoles } from '../../features/equipment/radio-contract';
 import { equipmentAPI as api } from '../../features/equipment/equipment-api';
 import { equipmentType } from '../../features/equipment/equipment-layout';
 import { latestSavedReading } from '../../features/equipment/equipment-reading-format';
@@ -76,9 +77,12 @@ export function EquipmentSheetHeader(props: HeaderProps) {
       title={device.name}
       meta={
         <>
-          {device.name} · {equipmentType(role)}
+          {role !== RadioRoles.ap && device.name + ' · '}
+          {equipmentType(role)}
           {device.group_path && ` · ${device.group_path}`} ·{' '}
-          {(state === noAccessState || state === searchingState) && (
+          {(role === RadioRoles.ap ||
+            state === noAccessState ||
+            state === searchingState) && (
             <>
               <EquipmentStateLabel device={device} now={p.displayNow} /> ·{' '}
             </>

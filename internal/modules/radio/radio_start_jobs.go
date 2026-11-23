@@ -3,6 +3,7 @@ package radio
 import (
 	"context"
 	"infradesktop/internal/modules/access"
+	"infradesktop/internal/modules/equipment"
 	"time"
 )
 
@@ -17,7 +18,7 @@ func (s *Service) existingRadioJobLocked(q Command, plan radioStartPlan) (*Job, 
 		if job.Released {
 			continue
 		}
-		if plan.input.Mode != RadioOnce && job.Command.Op == "radio.start" && job.RadioInput.Mode != RadioOnce {
+		if persistentRadioMode(plan.input.Mode) && job.Command.Op == "radio.start" && persistentRadioMode(job.RadioInput.Mode) {
 			return nil, access.Busy
 		}
 		for _, device := range plan.devices {
@@ -29,12 +30,20 @@ func (s *Service) existingRadioJobLocked(q Command, plan radioStartPlan) (*Job, 
 	return nil, OK
 }
 
+func persistentRadioMode(mode RadioMode) bool {
+	return mode != RadioOnce && mode != equipment.RadioModeRegistration
+}
+
 func sameRadioStartRequest(q Command, in RadioInput, job *runningJob) bool {
 	if job.Command.Op != q.Op || job.RadioInput.DeviceID != in.DeviceID || job.RadioInput.Mode != in.Mode {
 		return false
 	}
-	if job.RadioInput.RowID != in.RowID || job.RadioInput.ObservationID != in.ObservationID {
+	if job.RadioInput.RowID != in.RowID || job.RadioInput.ObservationID != in.ObservationID ||
+		!equipment.SameSessionIdentity(job.RadioInput.Session, in.Session) {
 		return false
+	}
+	if in.Bind != nil || job.RadioInput.Bind != nil {
+		return in.Bind != nil && job.RadioInput.Bind != nil && *in.Bind == *job.RadioInput.Bind
 	}
 	return job.RadioInput.Family == in.Family
 }

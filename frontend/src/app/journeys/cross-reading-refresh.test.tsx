@@ -239,7 +239,33 @@ it('CCQ do cliente do AP usa a métrica real do parser', () => {
       </tbody>
     </table>,
   );
-  expect(screen.getByText('92%')).toBeVisible();
+  expect(screen.getByText('92 %')).toBeVisible();
+});
+
+it('opens the AP client without inventing a CPE when no link exists', () => {
+  const openCPE = vi.fn();
+  const openClient = vi.fn();
+  render(
+    <table>
+      <tbody>
+        <RadioClientRow
+          name="Login não achado"
+          open={openCPE}
+          openClient={openClient}
+          client={{
+            name: '',
+            mac: '02:00:5E:00:00:01',
+            bssid: '02:00:5E:00:00:02',
+            interface: 'wlan1',
+            metrics: [],
+          }}
+        />
+      </tbody>
+    </table>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Login não achado' }));
+  expect(openClient).toHaveBeenCalledOnce();
+  expect(openCPE).not.toHaveBeenCalled();
 });
 
 it('data de falha inválida nunca libera nova tentativa', () => {

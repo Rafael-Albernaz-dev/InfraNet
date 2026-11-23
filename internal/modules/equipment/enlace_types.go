@@ -26,6 +26,7 @@ type EnlaceChoice struct {
 	Signal string `json:"signal"`
 }
 type EnlaceView struct {
+	Station   *RadioClient   `json:"station,omitempty"`
 	MAC       string         `json:"mac,omitempty"`
 	State     string         `json:"state"`
 	Stage     int            `json:"stage"`

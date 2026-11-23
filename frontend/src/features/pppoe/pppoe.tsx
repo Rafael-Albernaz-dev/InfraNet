@@ -30,28 +30,41 @@ export function PPPoE(p: PPPoEProps) {
     refs,
     p.initialTab || (section === 'services' ? 'catalog' : 'sessions'),
   );
-  const { navigation, active, selectedMatches, openSession, rememberFocus } =
-    usePPPoESessionNavigation(s, refs, p);
+  const {
+    navigation,
+    active,
+    view,
+    waitingForObservation,
+    openSession,
+    rememberFocus,
+  } = usePPPoESessionNavigation(s, refs, p);
   const disabled = s.busy || Boolean(s.job);
-  if (active && !selectedMatches) {
+  if (active && !view) {
     return (
       <SessionLoading
         tab={s.detailTab}
         onTab={s.setDetailTab}
         login={navigation?.target?.login}
         device={device.name}
-        error={s.error}
+        error={
+          waitingForObservation
+            ? 'A observação solicitada ainda não está disponível.'
+            : s.error
+        }
         back={navigation.back}
       />
     );
   }
-  if (active && s.selected && s.current) {
+  if (active && view) {
     return (
       <PPPoESessionDetail
         {...s}
-        selected={s.selected}
-        current={s.current}
-        disabled={disabled}
+        selected={view.selected}
+        current={view.current}
+        reconnectNotice={view.notice}
+        disabled={
+          disabled || view.current.observation_id !== s.current?.observation_id
+        }
         openEquipment={(id) => {
           navigation?.leave();
           openEquipment?.(id);

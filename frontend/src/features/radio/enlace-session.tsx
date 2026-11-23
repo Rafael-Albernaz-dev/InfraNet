@@ -9,51 +9,45 @@ import type { RadioLinkPanelProps } from './radio-link-props';
 import { useEnlaceSession } from './enlace-session-state';
 import { StoredRadioLinkPanel } from './stored-radio-link-panel';
 import { EnlaceSessionContent } from './enlace-session-content';
+import { BindCPE } from './cpe-bind-dialog';
+import { EnlaceObservedStation } from './enlace-observed-station';
+import type { EnlaceView } from '../equipment/radio-api';
 export function SessionEnlace(p: RadioLinkPanelProps) {
   const state = useEnlaceSession(p);
   const [modal, setModal] = useState(false);
   const [manual, setManual] = useState(false);
   const v = state.view;
+  if (p.compact) return <SessionEnlaceSummary panel={p} state={state} />;
+  const shown = v && (v.link || v.state === 'suggested');
   const content = (
-    <>
-      {v && (
-        <EnlaceSessionContent
-          state={state}
-          panel={p}
-          link={() => setModal(true)}
-        />
-      )}
-      {Boolean(v?.failed?.length) && (
-        <p role="status">
-          APs que não responderam: {v?.failed?.join(', ')}. Os outros continuam.
-        </p>
-      )}
-    </>
+    <EnlaceSessionBody
+      panel={p}
+      state={state}
+      openInterface={() => setModal(true)}
+    />
   );
   const local = v?.state === 'unlinked' || v?.state === 'offline';
   return (
     <section aria-label="Enlace rádio">
-      <DataBlock
-        title="Enlace"
-        source={local ? 'local' : 'SSH'}
-        data={enlaceData(state, content)}
-      />
-      <PPPCatalogPanel
-        profile={p.profile}
-        activation={p.activation}
-        device={p.device.id}
-        screen="servers"
-        openEquipment={p.onOpenEquipment}
-        concentratorName={p.device.name}
-        highlightInterface={v?.interface}
-        linkageOnly
-      />
+      {shown ? (
+        <EnlaceObservedStation panel={p} view={v} refresh={state.refresh}>
+          <SessionBindCPE panel={p} view={v} />
+        </EnlaceObservedStation>
+      ) : (
+        <DataBlock
+          title="Enlace"
+          source={local ? 'local' : 'SSH'}
+          data={enlaceData(state, content)}
+        />
+      )}
       <details
-        className="det"
+        className="det enlace-special-cases"
         onToggle={(e) => setManual(e.currentTarget.open)}
       >
-        <summary>Vínculo manual (casos especiais)</summary>
-        {manual && <StoredRadioLinkPanel {...p} manual session={false} />}
+        <summary>
+          VLANs do concentrador e vínculo manual (casos especiais)
+        </summary>
+        {manual && <EnlaceManual panel={p} interfaceName={v?.interface} />}
       </details>
       {modal && v && (
         <InterfaceAPDialog
@@ -70,6 +64,145 @@ export function SessionEnlace(p: RadioLinkPanelProps) {
         />
       )}
     </section>
+  );
+}
+
+function EnlaceSessionBody({
+  panel,
+  state,
+  openInterface,
+}: {
+  panel: RadioLinkPanelProps;
+  state: ReturnType<typeof useEnlaceSession>;
+  openInterface: () => void;
+}) {
+  const view = state.view;
+  return (
+    <>
+      {view && (
+        <EnlaceSessionContent
+          state={state}
+          view={view}
+          panel={panel}
+          link={openInterface}
+        />
+      )}
+      <EnlaceUnavailableAPs view={view} />
+    </>
+  );
+}
+
+function EnlaceManual({
+  panel: p,
+  interfaceName,
+}: {
+  panel: RadioLinkPanelProps;
+  interfaceName?: string;
+}) {
+  return (
+    <>
+      <PPPCatalogPanel
+        profile={p.profile}
+        activation={p.activation}
+        device={p.device.id}
+        screen="servers"
+        openEquipment={p.onOpenEquipment}
+        concentratorName={p.device.name}
+        highlightInterface={interfaceName}
+        linkageOnly
+      />
+      <StoredRadioLinkPanel {...p} manual session={false} />
+    </>
+  );
+}
+
+function EnlaceUnavailableAPs({ view }: { view?: EnlaceView }) {
+  if (!view?.failed?.length) return null;
+  return (
+    <p role="status">
+      APs que não responderam: {view.failed.join(', ')}. Os outros continuam.
+    </p>
+  );
+}
+
+function SessionEnlaceSummary({
+  panel,
+  state,
+}: {
+  panel: RadioLinkPanelProps;
+  state: ReturnType<typeof useEnlaceSession>;
+}) {
+  const view = state.view;
+  const [modal, setModal] = useState(false);
+  if (view?.state !== 'suggested' && view?.state !== 'unlinked') return null;
+  return (
+    <>
+      <DataBlock
+        title="Enlace"
+        source="Cadastro local"
+        data={{
+          state: 'ready',
+          content: (
+            <>
+              <EnlaceSessionContent
+                state={state}
+                view={view}
+                panel={panel}
+                link={() => setModal(true)}
+              />
+              <SessionBindCPE panel={panel} view={view} />
+            </>
+          ),
+        }}
+      />
+      {modal && (
+        <InterfaceAPDialog
+          profile={panel.profile}
+          activation={panel.activation}
+          concentrator={panel.device.id}
+          name={panel.device.name}
+          iface={view.interface}
+          close={() => setModal(false)}
+          saved={() => {
+            setModal(false);
+            state.refresh();
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+function SessionBindCPE({
+  panel,
+  view,
+}: {
+  panel: RadioLinkPanelProps;
+  view?: EnlaceView;
+}) {
+  if (!view || view.link || ['offline', 'duplicate'].includes(view.state))
+    return null;
+  const choice = view.choices?.length === 1 ? view.choices[0] : undefined;
+  const ap = choice?.ap_id || (view.ap_ids.length === 1 ? view.ap_ids[0] : '');
+  if (!ap) return null;
+  return (
+    <BindCPE
+      profile={panel.profile}
+      activation={panel.activation}
+      blocked={panel.blocked}
+      openEquipment={panel.onOpenEquipment}
+      label="Vincular a CPE"
+      target={{
+        ap,
+        apName: choice?.name || 'AP da sessão',
+        login: view.login,
+        mac: view.mac || panel.identity?.caller_id,
+        address: view.address,
+        concentrator: panel.device.id,
+        observation: panel.observation,
+        row: panel.row,
+      }}
+    />
   );
 }
 function enlaceData(

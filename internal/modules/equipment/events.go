@@ -6,16 +6,18 @@ import (
 )
 
 const (
-	EventMaxLimit        = 500
-	EventPeriod24h       = "24h"
-	EventPeriod7d        = "7d"
-	EventPeriod30d       = "30d"
-	EventPeriod1y        = "1y"
-	EventSourceCollector = "collector"
-	EventSourceRouterLog = "router_log"
-	EventSourceInferred  = "inferred"
-	EventCPEIPChanged    = "CPE_IP_CHANGED"
-	EventCPEKeyAccepted  = "CPE_KEY_ACCEPTED"
+	EventMaxLimit         = 500
+	EventPeriod24h        = "24h"
+	EventPeriod7d         = "7d"
+	EventPeriod30d        = "30d"
+	EventPeriod1y         = "1y"
+	EventSourceCollector  = "collector"
+	EventSourceRouterLog  = "router_log"
+	EventSourceInferred   = "inferred"
+	EventCPEIPChanged     = "CPE_IP_CHANGED"
+	EventCPELinkCorrected = "CPE_LINK_CORRECTED"
+	EventCPEKeyAccepted   = "CPE_KEY_ACCEPTED"
+	EventCPEAuthRefused   = "CPE_AUTH_REFUSED"
 
 	LogMaxLimit  = 500
 	LogPeriod1h  = "1h"

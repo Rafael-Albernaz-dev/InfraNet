@@ -71,7 +71,11 @@ function renderLink(open = vi.fn()) {
       openEquipment={open}
     />,
   );
-  fireEvent.click(screen.getByText('Vínculo manual (casos especiais)'));
+  fireEvent.click(
+    screen.getByText(
+      'VLANs do concentrador e vínculo manual (casos especiais)',
+    ),
+  );
   return open;
 }
 beforeEach(() => {

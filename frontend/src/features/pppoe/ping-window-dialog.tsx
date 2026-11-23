@@ -49,15 +49,20 @@ export function PingWindowDialog(
       showClose={false}
     >
       <p className="muted">
-        Roda no concentrador até você fechar. Se a sessão cair, aparece timeout,
-        como no terminal.
+        {p.pingAP
+          ? 'O AP envia três sondas. Fechar cancela a leitura em andamento.'
+          : 'Roda no concentrador até você fechar. Se a sessão cair, aparece timeout, como no terminal.'}
       </p>
       <pre className="term" aria-live="polite" ref={terminal}>
         {text}
       </pre>
       {cancelError && <p role="alert">{cancelError}</p>}
       {state.error && <p role="alert">{state.error}</p>}
-      {state.expired && <p role="status">Ping parado após 15 min</p>}
+      {state.expired && (
+        <p role="status">
+          {p.pingAP ? 'A sonda pelo AP expirou' : 'Ping parado após 15 min'}
+        </p>
+      )}
       <div className="actions">
         {state.expired && <Button onClick={state.resume}>Continuar</Button>}
         <Button kind="primary" onClick={() => void close()}>

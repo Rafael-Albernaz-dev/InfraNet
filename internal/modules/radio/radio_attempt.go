@@ -5,11 +5,11 @@ import "context"
 func (s *Service) runRadioRecorded(ctx context.Context, j *runningJob, link *RadioLink, revisions []uint64, key string) {
 	s.WG.Add(1)
 	defer s.WG.Done()
-	defer s.recordRadioAttempts(ctx, j)
+	defer s.recordRadioAttempts(ctx, j, revisions)
 	s.runRadio(ctx, j, link, revisions, key)
 }
 
-func (s *Service) recordRadioAttempts(ctx context.Context, j *runningJob) {
+func (s *Service) recordRadioAttempts(ctx context.Context, j *runningJob, revisions []uint64) {
 	s.Mu.Lock()
 	overall, id := j.View.Code, j.View.ID
 	sides := []Code{OK, OK}
@@ -23,8 +23,8 @@ func (s *Service) recordRadioAttempts(ctx context.Context, j *runningJob) {
 	}
 	for i, device := range devices {
 		code, known := radioAttemptOutcome(overall, sides[min(i, 1)], len(devices) == 1)
-		if known {
-			s.RecordAttempt(ctx, j.Command.Scope.Profile, device, id, code)
+		if known && i < len(revisions) {
+			s.RecordAttempt(ctx, j.Command.Scope.Profile, device, revisions[i], id, code)
 		}
 	}
 }

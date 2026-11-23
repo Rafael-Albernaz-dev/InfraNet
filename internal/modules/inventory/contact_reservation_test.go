@@ -35,7 +35,7 @@ func TestScheduledContactReservationReleasesAbortAndRetainsCurrentRefusal(t *tes
 	}
 }
 
-func TestLinkedCPECanRetrySameCredentialAfterTenMinutes(t *testing.T) {
+func TestLinkedCPECanRetryAnUnreachableDeviceAfterTenMinutes(t *testing.T) {
 	now := time.Now()
 	s := &Service{Now: func() time.Time { return now }, ContactAttempts: map[string]contactAttempt{}}
 	d := Device{ID: "cpe", Role: equipment.RoleCPE, CPELogin: &equipment.CPELogin{},
@@ -44,8 +44,8 @@ func TestLinkedCPECanRetrySameCredentialAfterTenMinutes(t *testing.T) {
 	if !ok {
 		t.Fatal("initial attempt unavailable")
 	}
-	finish(equipment.RadioCodeRemoteAuthFailed, true)
-	d.LastAttempt = &Attempt{At: PPTime(now), Code: equipment.RadioCodeRemoteAuthFailed,
+	finish(equipment.RadioCodeCPEUnreachable, true)
+	d.LastAttempt = &Attempt{At: PPTime(now), Code: equipment.RadioCodeCPEUnreachable,
 		DeviceRevision: d.Revision, CredentialRevision: 3, AuthPolicy: SSHAuthPolicy}
 	now = now.Add(10*time.Minute - time.Nanosecond)
 	if BasicContactDue(d, 3, now) {

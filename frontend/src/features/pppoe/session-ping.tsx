@@ -1,3 +1,4 @@
+import type { SessionIdentity } from '../../shared/session-identity';
 import { StoredSessionPing } from './stored-session-ping';
 import { useEffect, useState } from 'react';
 import type { Device } from '../equipment/equipment-api';
@@ -10,6 +11,10 @@ type SessionPingProps = {
   address: string;
   blocked: boolean;
   offline?: boolean;
+  triggerLabel?: string;
+  compact?: boolean;
+  pingAP?: Device;
+  identity?: SessionIdentity;
   beforeOpen?: () => Promise<void>;
   afterClose?: () => void;
 };
@@ -38,26 +43,13 @@ export function SessionPing(p: SessionPingProps) {
   return (
     <>
       {!p.offline && (
-        <>
-          <p>
-            Abre uma janela de terminal; o ping roda no {p.device.name} até você
-            fechar.
-          </p>
-          <div className="actions">
-            <Button
-              kind="primary"
-              disabled={p.blocked || !p.device.active || !p.device.fingerprint}
-              onClick={async () => {
-                await p.beforeOpen?.();
-                setTarget(p);
-              }}
-            >
-              Ping
-            </Button>
-            <StoredSessionPing {...p} />
-          </div>
-          <p className="muted">Não responder não significa estar offline.</p>
-        </>
+        <PingTrigger
+          p={p}
+          open={async () => {
+            await p.beforeOpen?.();
+            setTarget(p);
+          }}
+        />
       )}
       {target && (
         <PingWindowDialog
@@ -67,10 +59,45 @@ export function SessionPing(p: SessionPingProps) {
           revision={target.device.revision}
           observation={target.observation}
           row={target.row}
-          name={target.device.name}
+          name={target.pingAP?.name || target.device.name}
+          pingAP={target.pingAP?.id}
+          identity={target.identity}
           address={target.address}
           close={close}
         />
+      )}
+    </>
+  );
+}
+
+function PingTrigger({
+  p,
+  open,
+}: {
+  p: SessionPingProps;
+  open: () => Promise<void>;
+}) {
+  const details = !p.pingAP && !p.compact;
+  return (
+    <>
+      {details && (
+        <p>
+          Abre uma janela de terminal; o ping roda no {p.device.name} até você
+          fechar.
+        </p>
+      )}
+      <div className={p.compact ? undefined : 'actions'}>
+        <Button
+          kind={p.compact ? undefined : 'primary'}
+          disabled={p.blocked || !p.device.active || !p.device.fingerprint}
+          onClick={open}
+        >
+          {p.triggerLabel || 'Ping'}
+        </Button>
+        {details && <StoredSessionPing {...p} />}
+      </div>
+      {details && (
+        <p className="muted">Não responder não significa estar offline.</p>
       )}
     </>
   );

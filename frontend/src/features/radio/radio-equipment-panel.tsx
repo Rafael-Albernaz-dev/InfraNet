@@ -7,11 +7,14 @@ import {
 import { RadioCPEAccessSummary } from './radio-cpe-access-summary';
 import { RadioCPEClient } from './radio-cpe-client';
 import type { RefreshOpeningRef } from '../equipment/use-refresh-on-open';
-import { useRadioTabRefresh } from './automatic-tab-refresh';
+import {
+  useAPRegistrationRefresh,
+  useRadioTabRefresh,
+} from './automatic-tab-refresh';
 import { equipmentRadioError } from './radio-equipment-status';
 import { StateNotice } from '../../shared/ui/StateNotice';
 import { isWebRadioReading, radioWebGuide } from './radio-reading-source';
-import { EquipmentChain } from '../equipment/equipment-chain';
+import { EquipmentRadioChain } from './equipment-radio-chain';
 import type { Device } from '../equipment/equipment-api';
 import {
   RadioEquipmentLimits,
@@ -22,10 +25,12 @@ import { Button } from '../../shared/ui/Button';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { RadioEquipmentView } from './radio-equipment-views';
 import {
+  RadioCodes,
   RadioFamilies,
   RadioModes,
   RadioRoles,
 } from '../equipment/radio-contract';
+import { radioMessage } from './radio-messages';
 import type { RadioReading } from '../equipment/radio-api';
 import { RadioCredentialRecovery } from './radio-credential-recovery';
 import {
@@ -81,7 +86,7 @@ function RadioEquipmentMessages({
           Reabrir rádio armazenado
         </Button>
       )}
-      {!reading && !radio.busy && !radio.error && (
+      {!reading && !radio.busy && !radio.error && !storedUnsupported(state) && (
         <p>Nenhuma leitura de rádio salva. Consulte o destino cadastrado.</p>
       )}
     </>
@@ -146,7 +151,6 @@ function RadioOperationalFeedback({
   );
 }
 function RadioEquipmentBody({ state, start, tab }: RadioBodyProps) {
-  const { radio } = state;
   const accessState = equipmentDisplayState(state.device);
   if (
     tab === 'Resumo' &&
@@ -162,7 +166,7 @@ function RadioEquipmentBody({ state, start, tab }: RadioBodyProps) {
       <div hidden={hidden}>
         {tab === 'Cliente' ? (
           <RadioCPEClient state={state} />
-        ) : state.loading ? (
+        ) : state.loading && !state.reading ? (
           <DataBlock title="Rádio" source="SSH" data={{ state: 'loading' }} />
         ) : state.reading ? (
           <RadioEquipmentReading
@@ -170,24 +174,41 @@ function RadioEquipmentBody({ state, start, tab }: RadioBodyProps) {
             tab={tab}
           />
         ) : (
-          <DataBlock
-            title="Identidade e sistema"
-            source="SSH"
-            data={
-              radio.error
-                ? {
-                    state: 'failed',
-                    reason: radio.error,
-                    technical: radio.view?.job?.code || 'Falha da leitura',
-                    retry: start,
-                    disabled: state.blocked,
-                  }
-                : { state: 'unread', action: start, disabled: state.blocked }
-            }
-          />
+          <UnstoredRadioIdentity state={state} start={start} />
         )}
       </div>
     </>
+  );
+}
+
+function storedUnsupported(state: RadioEquipmentState) {
+  const { last_attempt: attempt, revision } = state.currentDevice;
+  return (
+    attempt?.code === RadioCodes.UNSUPPORTED &&
+    attempt.device_revision === revision
+  );
+}
+
+function UnstoredRadioIdentity({ state, start }: Omit<RadioBodyProps, 'tab'>) {
+  const { radio, blocked } = state;
+  const code = storedUnsupported(state) ? RadioCodes.UNSUPPORTED : '';
+  const reason = radio.error || (code && radioMessage(code));
+  return (
+    <DataBlock
+      title="Identidade e sistema"
+      source="SSH"
+      data={
+        reason
+          ? {
+              state: 'failed',
+              reason,
+              technical: radio.view?.job?.code || code || 'Falha da leitura',
+              retry: start,
+              disabled: blocked,
+            }
+          : { state: 'unread', action: start, disabled: blocked }
+      }
+    />
   );
 }
 type RadioEquipmentViewProps = RadioEquipmentProps & {
@@ -196,6 +217,7 @@ type RadioEquipmentViewProps = RadioEquipmentProps & {
   refreshDecision?: RefreshOpeningRef;
   actionHost?: HTMLElement | null;
   chainHost?: HTMLElement | null;
+  linkHost?: HTMLElement | null;
   devices?: Device[];
   openEquipment?: (id: string) => void;
 };
@@ -222,14 +244,31 @@ export function RadioEquipment(props: RadioEquipmentViewProps) {
   useCompletedEquipmentRefresh(state);
   useAPClientLinksRefresh(
     state,
-    props.tab === 'Clientes' && props.device.role === RadioRoles.ap,
+    (props.tab === 'Clientes' || props.tab === 'Resumo') &&
+      props.device.role === RadioRoles.ap,
     rootRef,
   );
   const { radio } = state;
   const start = () => {
     state.setOffset(0);
-    void radio.start(RadioModes.once, RadioFamilies.standalone);
+    const registration =
+      props.tab === 'Clientes' &&
+      props.device.role === RadioRoles.ap &&
+      state.reading?.perspective === 'AP' &&
+      state.currentDevice.fingerprint;
+    void radio.start(
+      registration ? RadioModes.registration : RadioModes.once,
+      RadioFamilies.standalone,
+    );
   };
+  useAPRegistrationRefresh(
+    state,
+    props.tab === 'Clientes' &&
+      props.device.role === RadioRoles.ap &&
+      props.refreshAvailable === true,
+    rootRef,
+    start,
+  );
   useRadioTabRefresh(
     state,
     props.tab || 'Rádio',
@@ -248,20 +287,35 @@ export function RadioEquipment(props: RadioEquipmentViewProps) {
     >
       {props.chainHost &&
         createPortal(
-          <EquipmentChain
-            device={props.device}
-            devices={props.devices || []}
-            link={radio.view?.link}
-            open={props.openEquipment || (() => {})}
-          />,
+          <EquipmentRadioChain state={state} linkHost={props.linkHost} />,
           props.chainHost,
         )}
-      {props.actionHost ? createPortal(primary, props.actionHost) : primary}
-      <RadioEquipmentBody
+      <RadioTabContent
         state={state}
         start={start}
         tab={props.tab || 'Rádio'}
+        primary={primary}
+        actionHost={props.actionHost}
       />
     </section>
+  );
+}
+
+function RadioTabContent({
+  state,
+  start,
+  tab,
+  primary,
+  actionHost,
+}: RadioBodyProps & {
+  primary: React.ReactNode;
+  actionHost?: HTMLElement | null;
+}) {
+  if (tab === 'Configuração' || tab === 'Log') return null;
+  return (
+    <>
+      {actionHost ? createPortal(primary, actionHost) : primary}
+      <RadioEquipmentBody state={state} start={start} tab={tab} />
+    </>
   );
 }

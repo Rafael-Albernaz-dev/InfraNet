@@ -2,6 +2,7 @@ package composition
 
 import (
 	"context"
+	"log"
 	"time"
 
 	"infradesktop/internal/adapters/ipc"
@@ -140,6 +141,7 @@ func composeLiveReaderWithRegistry(server *ipc.Server,
 		dialer.clock = clock[0]
 	}
 	collector := pulse.NewReadCollector(inv, dialer, reachable, 4)
+	collector.SetReporter(log.Printf)
 	server.StartBackground(collector.Run)
 	return collector
 }

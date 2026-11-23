@@ -13,15 +13,24 @@ export type RadioMetric = {
   worst?: number;
 };
 export type RadioClient = {
+  counters?: Record<string, string>;
   login?: string;
   origin?: string;
   creating?: boolean;
   cpe_id?: string;
+  session?: {
+    concentrator_id: string;
+    observation_id: string;
+    row_id: string;
+    client?: string;
+    address?: string;
+  };
   mac: string;
   name: string;
   interface: string;
   bssid: string;
   wireless_uptime?: string;
+  last_ip?: string;
   last_activity?: string;
   metrics: RadioMetric[];
 };

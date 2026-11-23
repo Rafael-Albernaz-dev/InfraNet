@@ -73,6 +73,7 @@ type readEntry struct {
 }
 type refusalKey struct{ profile, id, stamp string }
 type ReadCollector struct {
+	report    func(string, ...any)
 	mu        sync.Mutex
 	inventory ReadInventory
 	dialer    ReadDialer
@@ -190,7 +191,7 @@ func (c *ReadCollector) readOne(ctx context.Context, profile string, round int, 
 		reading, fault = session.Read(ctx, e.target)
 	}
 	c.recordRead(ctx, readResult{profile: profile, round: round, at: at, entry: e, session: session, reading: reading, fault: fault})
-	logReadDone(e.target.ID, time.Since(started), session, fault)
+	c.logReadDone(e.target.ID, time.Since(started), session, fault)
 }
 func (c *ReadCollector) currentEntry(profile string, e *readEntry) bool {
 	return !c.closed && c.profile == profile && c.entries[e.target.ID] == e

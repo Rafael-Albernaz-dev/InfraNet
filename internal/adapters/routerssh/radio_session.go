@@ -383,23 +383,24 @@ func (a Adapter) ReadRadioIndex(ctx context.Context,
 	d equipment.Device,
 	user,
 	secret string,
-	check func() equipment.Code) ([]equipment.RadioIndexEntry,
-	equipment.Code) {
+	check func() equipment.Code) (result []equipment.RadioIndexEntry, code equipment.Code) {
+	var text string
+	var seconds float64
+	defer func() { logRegistrationRead(d.ID, seconds, len(text), code) }()
 	if d.Role != equipment.RoleAP {
 		return nil, equipment.Invalid
 	}
-	session, c := a.openRadioTarget(ctx, radioOpenTarget{
+	session, code := a.openRadioTarget(ctx, radioOpenTarget{
 		device: d, user: user, secret: secret, family: equipment.RadioRouterOSWirelessV6, check: check, probe: false,
 	})
 	secret = ""
-	if c != equipment.OK {
-		return nil, c
+	if code != equipment.OK {
+		return nil, code
 	}
 	defer session.Close()
-	// ignored: index parser uses stdout; execution code already includes stderr diagnostics
-	text, _, c := session.run(radioparse.RadioIndexCommand)
-	if c != equipment.OK {
-		return nil, c
+	text, seconds, code = session.run(radioparse.RadioIndexCommand)
+	if code != equipment.OK {
+		return nil, code
 	}
 	return radioparse.ParseRadioIndex(text)
 }

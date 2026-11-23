@@ -1,4 +1,4 @@
-import { PPPMenu } from '../../features/pppoe/ppp-menu';
+import { PPPMenu } from './pppoe-with-link';
 import { EquipmentGroups } from '../../features/equipment/equipment-groups';
 import {
   EquipmentBanners,
@@ -16,11 +16,9 @@ import { AddEquipment } from '../../features/equipment/add-equipment';
 import { useState } from 'react';
 import { SessionRoute } from '../../features/equipment/session-navigation';
 import type { SessionRouteTarget } from '../../features/equipment/session-navigation';
+import { APClientWorkspace } from './ap-client-workspace';
 
-function EquipmentCapabilityBody({
-  setSurface,
-  ...p
-}: {
+type EquipmentCapabilityProps = {
   s: ReturnType<typeof useEquipmentState>;
   profile: string;
   activation: string;
@@ -36,75 +34,95 @@ function EquipmentCapabilityBody({
   trustOpen: boolean;
   onBackReady?: (back?: () => void) => void;
   setSurface: (surface: HTMLDivElement | null) => void;
-}) {
+};
+
+function EquipmentCapabilityBody({
+  setSurface,
+  ...p
+}: EquipmentCapabilityProps) {
   const { s, profile, activation, connected, primaryInHeader, locked } = p;
   const adding = p.addPage;
   const session = useContext(SessionRoute);
   const ppp = p.pppPage || session?.target?.originPPP;
-  if (ppp) return <EquipmentPPPBody {...p} setSurface={setSurface} />;
+
   return (
-    <div className="equipment-capability" ref={setSurface}>
-      <EquipmentBanners s={s} locked={locked} trustOpen={p.trustOpen} />
-      <div>
-        {adding ? (
-          <AddEquipment
-            key={[profile, activation].join('|')}
-            s={s}
-            profile={profile}
-            activation={activation}
-            locked={locked}
-            back={() => p.onAddBack?.()}
-          />
-        ) : p.credentialsPage ? (
-          <EquipmentCredentials
-            s={s}
-            profile={profile}
-            activation={activation}
-            locked={locked}
-          />
-        ) : (
-          <>
-            {p.groupsPage && !s.detailOpen && (
-              <EquipmentGroups
+    <APClientWorkspace
+      profile={profile}
+      activation={activation}
+      openSession={s.openSession}
+      openEquipment={s.openById}
+    >
+      {ppp ? (
+        <EquipmentPPPBody {...p} setSurface={setSurface} />
+      ) : (
+        <div className="equipment-capability" ref={setSurface}>
+          <EquipmentBanners s={s} locked={locked} trustOpen={p.trustOpen} />
+          <div>
+            {adding ? (
+              <AddEquipment
+                key={[profile, activation].join('|')}
+                s={s}
+                profile={profile}
+                activation={activation}
+                locked={locked}
+                back={() => p.onAddBack?.()}
+              />
+            ) : p.credentialsPage ? (
+              <EquipmentCredentials
                 s={s}
                 profile={profile}
                 activation={activation}
                 locked={locked}
               />
+            ) : (
+              <>
+                {p.groupsPage && !s.detailOpen && (
+                  <EquipmentGroups
+                    s={s}
+                    profile={profile}
+                    activation={activation}
+                    locked={locked}
+                  />
+                )}
+                <div hidden={p.groupsPage}>
+                  <EquipmentInventoryPane
+                    key={[profile, activation].join('|')}
+                    {...s}
+                    profile={profile}
+                    activation={activation}
+                    connected={connected}
+                    primaryInHeader={primaryInHeader}
+                    locked={locked}
+                    onAdd={p.onAdd}
+                  />
+                </div>
+                {s.selected && s.detailOpen && (
+                  <EquipmentDetailPane
+                    {...s}
+                    key={s.selected.id}
+                    selected={s.selected}
+                    connected={connected}
+                    locked={locked}
+                    profile={profile}
+                    activation={activation}
+                    onBackReady={p.onBackReady}
+                  />
+                )}
+              </>
             )}
-            <div hidden={p.groupsPage}>
-              <EquipmentInventoryPane
-                key={[profile, activation].join('|')}
-                {...s}
-                profile={profile}
-                activation={activation}
-                connected={connected}
-                primaryInHeader={primaryInHeader}
-                locked={locked}
-                onAdd={p.onAdd}
-              />
-            </div>
-            {s.selected && s.detailOpen && (
-              <EquipmentDetailPane
-                {...s}
-                key={s.selected.id}
-                selected={s.selected}
-                connected={connected}
-                locked={locked}
-                profile={profile}
-                activation={activation}
-                onBackReady={p.onBackReady}
-              />
-            )}
-          </>
-        )}
-      </div>
-      {s.detailOpen && !s.selected && (
-        <p role="status">Carregando equipamento…</p>
+          </div>
+          {s.detailOpen && !s.selected && (
+            <p role="status">Carregando equipamento…</p>
+          )}
+          <EquipmentJobProgress
+            s={s}
+            profile={profile}
+            activation={activation}
+          />
+          <EquipmentDialogs {...p} />
+        </div>
       )}
-      <EquipmentJobProgress s={s} profile={profile} activation={activation} />
-      <EquipmentDialogs {...p} />
-    </div>
+    </APClientWorkspace>
   );
 }
 

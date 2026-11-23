@@ -1,9 +1,8 @@
 package pulse
 
 import (
-	"bytes"
 	"context"
-	"log"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -58,10 +57,8 @@ func runReasonCycle(c *Collector, base int) {
 }
 
 func TestCollectorClassifiesVPNDownAndEdgeSilentByEdgeInterface(t *testing.T) {
-	var buf bytes.Buffer
-	prev := log.Writer()
-	log.SetOutput(&buf)
-	defer log.SetOutput(prev)
+	var buf strings.Builder
+	report := func(format string, args ...any) { buf.WriteString(fmt.Sprintf(format, args...) + "\n") }
 
 	targets := aceiteEvTargets(true, "a", "f")
 	prober := &mapProber{outcomes: map[string]Outcome{
@@ -76,6 +73,7 @@ func TestCollectorClassifiesVPNDownAndEdgeSilentByEdgeInterface(t *testing.T) {
 	}
 	store := &capturePresence{}
 	c := NewCollector(&fakeInventory{profile: "p1", targets: targets, ok: true}, prober, 4)
+	c.SetReporter(report)
 	c.SetLocalNetwork(local)
 	c.SetPresenceStore(store)
 

@@ -18,7 +18,7 @@ func (a Adapter) readPingWindow(ctx context.Context, req equipment.PPReadRequest
 	}
 	target := req.Target.Ping
 	// ignored: validate the command before opening SSH; rebuild after the prelude.
-	if _, ok := pppoeparse.BuildPingWindowCommand(target); !ok {
+	if _, ok := windowCommand(target); !ok {
 		return nil, equipment.ObservationIncompatible
 	}
 	connection, code := a.openPPConnection(ctx, req.Device, req.User, req.Secret, req.Check, equipment.PingWindowBudget)
@@ -27,18 +27,24 @@ func (a Adapter) readPingWindow(ctx context.Context, req equipment.PPReadRequest
 		return nil, code
 	}
 	defer connection.close()
-	if code = checkPingWindowContext(connection, target); code != equipment.OK {
-		return nil, code
+	if !target.FromAP {
+		if code = checkPingWindowContext(connection, target); code != equipment.OK {
+			return nil, code
+		}
 	}
 	if code = req.Check(); code != equipment.OK {
 		return nil, code
 	}
-	command, ok := pppoeparse.BuildPingWindowCommand(target)
+	command, ok := windowCommand(target)
 	if !ok {
 		return nil, equipment.ObservationIncompatible
 	}
 	window := &pppoe.PingWindow{Started: time.Now()}
 	code = connection.stream(command, func(line string) equipment.Code { return publishPingWindowLine(req, window, line) })
+	if target.FromAP {
+		log.Printf("routerssh ap_ping event=complete elapsed_ms=%d probes=%d code=%s",
+			time.Since(window.Started).Milliseconds(), len(window.Rows), code)
+	}
 	result, measured := ppMeasureRead(window.Result(time.Now()))
 	if code == equipment.OK {
 		code = measured
@@ -47,6 +53,17 @@ func (a Adapter) readPingWindow(ctx context.Context, req equipment.PPReadRequest
 		code = equipment.Partial
 	}
 	return result, code
+}
+
+func windowCommand(target *equipment.PPPingTarget) (string, bool) {
+	if !target.FromAP {
+		return pppoeparse.BuildPingWindowCommand(target)
+	}
+	address, ok := equipment.PPPingAddress(target.Row)
+	if !ok {
+		return "", false
+	}
+	return "/ping address=" + address + " count=3 interval=1s", true
 }
 func checkPingWindowContext(connection *ppConnection, target *equipment.PPPingTarget) equipment.Code {
 	prelude := pppoeparse.PDPingContextV7
@@ -87,10 +104,21 @@ func publishPingWindowLine(req equipment.PPReadRequest, window *pppoe.PingWindow
 	if code != equipment.OK {
 		return code
 	}
+	if req.Target.Ping.FromAP {
+		logAPPingProbe(probe)
+	}
 	if req.Publish == nil {
 		return equipment.OK
 	}
 	return req.Publish(result)
+}
+
+func logAPPingProbe(probe equipment.PDPingProbe) {
+	if probe.RTT != nil {
+		log.Printf("routerssh ap_ping event=probe seq=%d rtt_ms=%.3f", probe.Sequence, float64(*probe.RTT)/float64(time.Millisecond))
+		return
+	}
+	log.Printf("routerssh ap_ping event=probe seq=%d rtt_ms=unavailable", probe.Sequence)
 }
 
 var pingShapeIPv4 = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}\b`)

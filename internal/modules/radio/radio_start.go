@@ -3,6 +3,7 @@ package radio
 import (
 	"context"
 	"infradesktop/internal/modules/access"
+	"infradesktop/internal/modules/equipment"
 )
 
 type radioStartPlan struct {
@@ -16,6 +17,12 @@ type radioStartPlan struct {
 }
 
 func (s *Service) startRadio(ctx context.Context, q Command, in RadioInput) (*Job, Code) {
+	if in.Bind != nil {
+		return s.startCPEBind(ctx, q, in)
+	}
+	if in.Mode == equipment.RadioModeRegistration {
+		return s.startAPRegistration(ctx, q, in)
+	}
 	if in.Mode == RadioModeIndex {
 		return s.startRadioIndex(ctx, q, in)
 	}

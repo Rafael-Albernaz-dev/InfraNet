@@ -1,3 +1,4 @@
+import { APMapNotice, APStationNotice } from './ap-operating-notices';
 import { RadioSummary } from './radio-summary';
 import type { ReactNode } from 'react';
 import { Fragment } from 'react';
@@ -109,6 +110,7 @@ function RadioReopen({ state }: { state: Ready }) {
   );
 }
 function RadioEquipmentBody({ state, tab, pagination }: ViewProps) {
+  const now = useDisplayNow();
   if (
     state.reading.family === RadioFamilies.unsupported &&
     state.device.role !== RadioRoles.ap
@@ -134,10 +136,21 @@ function RadioEquipmentBody({ state, tab, pagination }: ViewProps) {
       <>
         <RadioClients state={state} />
         {pagination}
-        <RadioReadingDetails state={state} />
-        <div className="actions">
-          <RadioReopen state={state} />
-        </div>
+        {state.reading.perspective !== 'CPE' &&
+          (state.reading.perspective !== 'AP' ||
+            state.radio.view?.more ||
+            now -
+              Date.parse(
+                state.reading.registration_at || state.reading.observed_at,
+              ) >
+              300_000) && (
+            <>
+              <RadioReadingDetails state={state} />
+              <div className="actions">
+                <RadioReopen state={state} />
+              </div>
+            </>
+          )}
       </>
     );
   if (tab === 'Interfaces')
@@ -187,7 +200,8 @@ export function RadioEquipmentView({
   pagination,
 }: ViewProps) {
   const now = useDisplayNow();
-  if (tab === 'Resumo') return <RadioSummary state={state} />;
+  if (tab === 'Resumo') return <APAwareSummary state={state} />;
+  const header = radioBlockHeader(state, tab, now);
   const content = (
     <RadioEquipmentBody
       state={state}
@@ -199,23 +213,8 @@ export function RadioEquipmentView({
   );
   return (
     <div className={['Resumo', 'Rádio', 'Enlace'].includes(tab) ? 'grid' : ''}>
-      <DataBlock
-        title={
-          tab === 'Resumo'
-            ? 'Identidade e sistema'
-            : tab === 'Clientes'
-              ? 'Clientes conectados'
-              : state.device.role === RadioRoles.ptp && tab === 'Enlace'
-                ? 'Lado A'
-                : tab
-        }
-        source="SSH"
-        age={
-          'há ' +
-          formatDuration((now - Date.parse(state.reading.observed_at)) / 1000)
-        }
-        data={readingBlockState(state, content)}
-      />
+      {tab === 'Clientes' && <APMapNotice state={state} />}
+      <DataBlock {...header} data={readingBlockState(state, content)} />
       {tab === 'Rádio' && (
         <>
           {interfaces}
@@ -235,4 +234,45 @@ export function RadioEquipmentView({
       )}
     </div>
   );
+}
+
+function APAwareSummary({ state }: { state: Ready }) {
+  return (
+    <>
+      {state.device.role === RadioRoles.ap &&
+        state.reading.perspective === 'CPE' && (
+          <APStationNotice reading={state.reading} />
+        )}
+      <APMapNotice state={state} />
+      <RadioSummary state={state} />
+    </>
+  );
+}
+
+function radioBlockHeader(state: Ready, tab: string, now: number) {
+  if (tab === 'Clientes' && state.reading.perspective === 'AP') {
+    const at = state.reading.registration_at ?? state.reading.observed_at;
+    const live =
+      state.device.fingerprint && !state.radio.error && !state.blocked;
+    return {
+      title: 'Clientes conectados',
+      source: live ? 'SSH · ao vivo' : 'SSH',
+      age: live
+        ? 'a cada 5 s'
+        : 'há ' + formatDuration((now - Date.parse(at)) / 1000),
+    };
+  }
+  const title =
+    tab === 'Clientes'
+      ? 'Clientes conectados'
+      : state.device.role === RadioRoles.ptp && tab === 'Enlace'
+        ? 'Lado A'
+        : tab;
+  return {
+    title,
+    source: 'SSH',
+    age:
+      'há ' +
+      formatDuration((now - Date.parse(state.reading.observed_at)) / 1000),
+  };
 }

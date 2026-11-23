@@ -23,6 +23,7 @@ const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome'
 try {
   for (const scene of selected) {
     for (const [theme, suffix] of [['light', 'claro'], ['dark', 'escuro']]) {
+      if (scene.themes && !scene.themes.includes(suffix)) continue;
       const id = `${scene.id}-${suffix}`;
       const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
       const errors = [];
@@ -38,14 +39,21 @@ try {
           await page.getByRole('button', { name: step.button, exact: true }).click();
           await page.getByRole('cell', { name: step.ready, exact: true }).waitFor();
         }
+        for (const step of scene.actions || []) {
+          const region = step.dialog ? page.getByRole('dialog') : page;
+          const control = region.getByRole(step.role, { name: step.name, exact: true }).first();
+          if (step.value === undefined) await control.click();
+          else await control.selectOption(step.value);
+        }
+        if (scene.ready) await page.getByText(scene.ready, { exact: true }).first().waitFor();
       }
       await page.mouse.move(0, 0);
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}' });
       const capture = path.join(out, id + '.png');
-      await page.screenshot({ path: capture, fullPage: true });
-      const compared = spawnSync('python3', ['scripts/visual/compare-layout.py', `${reference}/${scene.reference}-${suffix}.png`, capture, path.join(out, id)], { encoding: 'utf8' });
+      await page.screenshot({ path: capture, fullPage: scene.fullPage ?? true });
+      const compared = spawnSync('python3', ['scripts/visual/compare-layout.py', `${scene.referenceDir || reference}/${scene.reference}-${suffix}.png`, capture, path.join(out, id)], { encoding: 'utf8' });
       const metric = compared.stdout.trim() ? JSON.parse(compared.stdout) : { pass: false, reason: compared.stderr };
       results.push({ id, ...metric, errors, pass: metric.pass && errors.length === 0 });
       console.log(id, JSON.stringify(results.at(-1)));

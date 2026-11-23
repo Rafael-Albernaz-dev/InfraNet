@@ -36,6 +36,7 @@ import { RadioRoles } from '../../features/equipment/radio-contract';
 import { SessionRoute } from '../../features/equipment/session-navigation';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { HeaderActionHost } from '../../shared/ui/HeaderAction';
+import { WorkspaceTitle } from '../../shared/ui/WorkspaceTitle';
 import { Tabs } from '../../shared/ui/Tabs';
 import type { RefreshOpening } from '../../features/equipment/use-refresh-on-open';
 
@@ -281,6 +282,7 @@ export function EquipmentDetailPane(p: Props) {
   const radioRefreshDecision = useRef<RefreshOpening | undefined>(undefined);
   const [radioActions, setRadioActions] = useState<HTMLDivElement | null>(null);
   const [chainHost, setChainHost] = useState<HTMLDivElement | null>(null);
+  const [linkHost, setLinkHost] = useState<HTMLDivElement | null>(null);
   const device = p.selected,
     role = device.role || 'other';
   const isRadio = [RadioRoles.ap, RadioRoles.cpe, RadioRoles.ptp].some(
@@ -301,6 +303,7 @@ export function EquipmentDetailPane(p: Props) {
         aria-label="Ficha do equipamento"
       >
         <div hidden={sessionRoute?.active}>
+          {role === RadioRoles.ap && <WorkspaceTitle title={device.name} />}
           <EquipmentSheetHeader
             p={p}
             tab={tab}
@@ -318,6 +321,7 @@ export function EquipmentDetailPane(p: Props) {
               />
             )}
           </div>
+          {role === RadioRoles.cpe && <div ref={setLinkHost} />}
           <EquipmentQueryFailure state={p} tab={tab} isRadio={isRadio} />
           <Tabs
             label="Ficha do equipamento"
@@ -327,11 +331,9 @@ export function EquipmentDetailPane(p: Props) {
           />
         </div>
         <HeaderActionHost value={radioActions}>
-          {showsRadio(isRadio, tab) && (
+          {(showsRadio(isRadio, tab) || role === RadioRoles.cpe) && (
             <RadioEquipment
-              key={[p.profile, p.activation, device.id, device.revision].join(
-                '|',
-              )}
+              key={`${p.profile}|${p.activation}|${device.id}|${device.revision}`}
               profile={p.profile}
               activation={p.activation}
               device={device}
@@ -341,6 +343,7 @@ export function EquipmentDetailPane(p: Props) {
               tab={tab}
               actionHost={radioActions}
               chainHost={chainHost}
+              linkHost={linkHost}
               devices={p.devices}
               onAccess={() => setTab('Acesso')}
               openEquipment={p.openById}

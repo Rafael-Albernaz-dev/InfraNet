@@ -51,7 +51,14 @@ it('orders displayed inventory voltage and uptime by numeric values while preser
 it('searches AP client names through their rendered link and sorts signal/CCQ numerically', () => {
   const clients = [10, 2].map((n) => ({
     ...reading.clients[0],
-    name: `Cliente ${n}`,
+    login: `login-${n}`,
+    name: `Rádio ${n}`,
+    session: {
+      concentrator_id: 'concentrator-fixture',
+      observation_id: 'fixture',
+      row_id: 'row-' + n,
+      client: `Cliente ${n}`,
+    },
     mac: `02:00:00:00:00:${n}`,
     metrics: [
       ...reading.clients[0].metrics.map((m) => ({ ...m, value: n })),
@@ -67,9 +74,11 @@ it('searches AP client names through their rendered link and sorts signal/CCQ nu
     screen.getByRole('textbox', { name: 'Buscar em todas as colunas' }),
     { target: { value: 'Cliente 2' } },
   );
-  expect(screen.getByRole('cell', { name: 'Cliente 2' })).toBeVisible();
   expect(
-    screen.queryByRole('cell', { name: 'Cliente 10' }),
+    screen.getByRole('cell', { name: 'login-2 · Cliente 2' }),
+  ).toBeVisible();
+  expect(
+    screen.queryByRole('cell', { name: 'login-10 · Cliente 10' }),
   ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
   fireEvent.click(screen.getByRole('button', { name: 'CCQ' }));

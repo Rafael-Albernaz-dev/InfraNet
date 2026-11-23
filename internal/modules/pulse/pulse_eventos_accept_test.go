@@ -1,7 +1,7 @@
 package pulse
 
 import (
-	"slices"
+	"sort"
 	"strconv"
 	"testing"
 	"time"
@@ -118,9 +118,9 @@ func TestAceiteEventosRajadaComBordaRespondendo(t *testing.T) {
 	if len(snap.Bursts) != 1 {
 		t.Fatalf("rajadas %v, esperado 1", snap.Bursts)
 	}
-	members := slices.Clone(snap.Bursts[0].Members)
-	slices.Sort(members)
-	if !slices.Equal(members, []string{"a", "b", "c"}) {
+	members := append([]string(nil), snap.Bursts[0].Members...)
+	sort.Strings(members)
+	if len(members) != 3 || members[0] != "a" || members[1] != "b" || members[2] != "c" {
 		t.Fatalf("membros %v, esperado [a b c]: d caiu mais de 2 min depois", members)
 	}
 	if !snap.Bursts[0].Start.Equal(aceiteEvAt(10)) {

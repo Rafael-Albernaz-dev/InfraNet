@@ -52,11 +52,12 @@ export function useStoredEquipmentRadio(state: RadioEquipmentState) {
   const latestRef = useLatestRef(state);
   useEffect(() => {
     const { radio, setWarning, setCritical, setLoading } = latestRef.current;
+    const owner = radio.owner();
     let alive = true;
     void (async () => {
       try {
         const result = await api.current(profile, activation, device.id);
-        if (!alive) return;
+        if (!alive || owner !== radio.owner()) return;
         if (result.code !== 'OK') {
           radio.setError(radioMessage(result.code));
           return;
@@ -67,7 +68,8 @@ export function useStoredEquipmentRadio(state: RadioEquipmentState) {
           setCritical(result.data.profile.critical);
         }
       } catch {
-        if (alive) radio.setError('Não foi possível abrir a leitura salva.');
+        if (alive && owner === radio.owner())
+          radio.setError('Não foi possível abrir a leitura salva.');
       } finally {
         if (alive) setLoading(false);
       }

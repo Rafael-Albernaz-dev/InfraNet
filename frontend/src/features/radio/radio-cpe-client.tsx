@@ -8,7 +8,10 @@ import {
 import { equipmentMessage } from '../equipment/equipment-api';
 import { readingAge } from '../equipment/equipment-reading-format';
 import type { LinkedSessionTarget } from '../pppoe/linked-session-navigation';
-import { FRESH_QUERY } from '../pppoe/pppoe-context-actions';
+import {
+  sessionReconnectNotice,
+  sessionsForLogin,
+} from '../pppoe/session-by-login';
 
 import { equipmentAPI, pppoeAPI } from '../../platform/wails/presentation';
 import type { RadioEquipmentState } from './radio-equipment-state';
@@ -29,6 +32,7 @@ type LinkedSessionView = {
   at?: string;
   name?: string;
   error?: string;
+  notice?: string;
 };
 type LinkedSessionContext = {
   key: string;
@@ -50,92 +54,85 @@ function acceptLocalReply(
 }
 async function loadLinkedSession(
   context: LinkedSessionContext,
-): Promise<LinkedSessionView> {
+  previous?: LinkedSessionView,
+): Promise<LinkedSessionView | undefined> {
   const { key, profile, activation, concentrator } = context;
-  const [current, equipment] = await Promise.all([
-    pppoeAPI.current(profile, activation, concentrator),
-    equipmentAPI.get(profile, activation, concentrator),
-  ]);
+  const current = await pppoeAPI.current(profile, activation, concentrator);
   acceptLocalReply(current, context);
+  const observation = current.data?.current;
+  if (
+    previous?.observation &&
+    previous.observation === observation?.observation_id
+  )
+    return;
+  const equipment = await equipmentAPI.get(profile, activation, concentrator);
   acceptLocalReply(equipment, context);
   if (!equipment.data?.device) throw Error('OBSERVATION_UNAVAILABLE');
-  const name = equipment.data.device.name,
-    observation = current.data?.current;
-  if (!observation) return { key, name };
+  const name = equipment.data.device.name;
+  if (!observation) return previous || { key, name };
   const matches = await sessionsForLogin(context, observation.observation_id);
-
+  if (!matches.length && previous) return;
+  const at = observation.provenance.ended_at;
   return {
     key,
     row: matches[0],
     observation: observation.observation_id,
-    at: observation.provenance.ended_at,
+    at,
     name,
+    notice:
+      sessionReconnectNotice(previous?.row, matches[0], at) || previous?.notice,
   };
 }
-async function sessionsForLogin(
+
+function watchLinkedSession(
   context: LinkedSessionContext,
-  observation: string,
+  show: (view: LinkedSessionView) => void,
 ) {
-  const { profile, activation, concentrator, login } = context;
-  const matches: PPRow[] = [],
-    seen = new Set<string>();
-  let cursor = '';
-  do {
-    if (seen.has(cursor)) throw Error('CURSOR_INVALID');
-    seen.add(cursor);
-    const result = await pppoeAPI.list(
-      profile,
-      activation,
-      concentrator,
-      observation,
-      { ...FRESH_QUERY(), search: login },
-      cursor,
-    );
-    acceptLocalReply(result, context);
-    matches.push(
-      ...(result.data?.rows || []).filter((row) => row.login === login),
-    );
-    if (matches.length > 1)
-      throw Error('Vínculo ambíguo; confira as Sessões do concentrador.');
-    cursor = result.data?.next_cursor || '';
-  } while (cursor);
-  return matches;
+  let alive = true;
+  let pending = false;
+  let previous: LinkedSessionView | undefined;
+  const read = async () => {
+    if (pending) return;
+    pending = true;
+    try {
+      const next = await loadLinkedSession(context, previous);
+      if (!alive || !next) return;
+      previous = next;
+      show(next);
+    } catch (error) {
+      if (alive && !previous)
+        show({
+          key: context.key,
+          error: error instanceof Error ? error.message : 'SERVICE_UNAVAILABLE',
+        });
+    } finally {
+      pending = false;
+    }
+  };
+  void read();
+  const timer = setInterval(() => void read(), 5000);
+  return () => {
+    alive = false;
+    clearInterval(timer);
+  };
 }
+
 function useLinkedSession(state: RadioEquipmentState) {
   const link = state.radio.view?.link;
   const [refresh, retry] = useState(0);
-  const profile = state.profile,
-    activation = state.activation,
-    concentrator = link?.concentrator_id,
-    login = link?.login;
-  const key = [
-    profile,
-    activation,
-    state.device.id,
-    concentrator,
-    login,
-    refresh,
-  ].join('|');
+  const { profile, activation, device } = state;
+  const concentrator = link?.concentrator_id;
+  const login = link?.login;
+  const key = [profile, activation, device.id, concentrator, login].join('|');
   const [view, setView] = useState<LinkedSessionView>();
   useEffect(() => {
-    if (!concentrator || !login) return;
-    let alive = true;
-    void loadLinkedSession({ key, profile, activation, concentrator, login })
-      .then((next) => {
-        if (alive) setView(next);
-      })
-      .catch((error: unknown) => {
-        if (alive)
-          setView({
-            key,
-            error:
-              error instanceof Error ? error.message : 'SERVICE_UNAVAILABLE',
-          });
-      });
-    return () => {
-      alive = false;
-    };
-  }, [key, profile, activation, concentrator, login]);
+    if (concentrator && login) {
+      return watchLinkedSession(
+        { key, profile, activation, concentrator, login },
+        setView,
+      );
+    }
+  }, [key, profile, activation, concentrator, login, refresh]);
   return {
     link,
     view: view?.key === key ? view : undefined,
@@ -253,6 +250,7 @@ function localSessionData(
     deviceID: link.concentrator_id,
     observation: view.observation,
     row: view.row.row_id,
+    login: link.login,
   };
   return {
     state: 'ready',
@@ -276,7 +274,30 @@ export function RadioCPEClient({
 }) {
   const projection = useLinkedSession(state);
   const view = projection.view;
-  let data = localSessionData(state, projection, summary);
+  const data = radioCPEClientData(state, projection, summary);
+  return (
+    <>
+      {view?.notice && (
+        <p className="note" role="status">
+          {view.notice}
+        </p>
+      )}
+      <DataBlock
+        title={summary ? 'Cliente' : 'Sessão PPPoE vinculada'}
+        source={view?.name ? `SSH (${view.name})` : 'cadastro local'}
+        age={readingAge(view?.at)}
+        data={data}
+      />
+    </>
+  );
+}
+
+function radioCPEClientData(
+  state: RadioEquipmentState,
+  projection: ReturnType<typeof useLinkedSession>,
+  summary: boolean,
+) {
+  const data = localSessionData(state, projection, summary);
   if (
     state.radio.error &&
     !(
@@ -284,19 +305,12 @@ export function RadioCPEClient({
     ) &&
     (!summary || equipmentDisplayState(state.device) !== noAccessState)
   )
-    data = {
+    return {
       state: 'failed',
       reason: state.radio.error,
       technical: state.radio.view?.job?.code || 'Falha ao abrir vínculo local',
       previous: data.state === 'ready' ? data.content : undefined,
       retry: () => void createEquipmentPage(state)(0, true),
-    };
-  return (
-    <DataBlock
-      title={summary ? 'Cliente' : 'Sessão PPPoE vinculada'}
-      source={view?.name ? `SSH (${view.name})` : 'cadastro local'}
-      age={readingAge(view?.at)}
-      data={data}
-    />
-  );
+    } satisfies DataState;
+  return data;
 }

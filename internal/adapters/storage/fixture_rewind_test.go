@@ -3,16 +3,12 @@ package storage
 import "testing"
 
 // latestCompanySchema is the newest company migration the synthetic fixtures know.
-const latestCompanySchema = 26
+const latestCompanySchema = 28
 
 func dropRadioFixtureSchema(t *testing.T, j *journey) {
-	dropPulseFixtureSchema(t, j)
 	t.Helper()
+	dropPulseFixtureSchema(t, j)
 	dropInventoryBlockFixtureSchema(t, j)
-	var latest int
-	if e := j.st.unit.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&latest); e != nil || latest > latestCompanySchema {
-		t.Fatal("company migration newer than the fixture rewind; extend the rewind chain", latest, e)
-	}
 	for _, table := range []string{"radio_credential_defaults", "radio_links", "radio_current", "radio_profiles", "device_radio_roles"} {
 		if _, err := j.st.unit.Exec("DROP TABLE " + table); err != nil {
 			t.Fatal(err)
@@ -53,11 +49,17 @@ func dropPPDiagnosticFixtureSchema(t *testing.T, j *journey) {
 }
 func dropPulseFixtureSchema(t *testing.T, j *journey) {
 	t.Helper()
+	var latest int
+	if e := j.st.unit.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&latest); e != nil || latest > latestCompanySchema {
+		t.Fatal("company migration newer than the fixture rewind; extend the rewind chain", latest, e)
+	}
 	// ignored: Only the SQL error is consumed; the result carries no required domain value.
 	if _, err := j.st.unit.Exec("DROP VIEW IF EXISTS events; DROP VIEW IF EXISTS pppoe_row_values"); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"device_log_lines", "device_log_mark",
+	for _, table := range []string{"ap_map_divergences", "ap_map_revision", "device_log_lines", "device_log_mark",
+		"cpe_link_blocks",
+		"cpe_auth_refusals",
 		"ppp_log_reasons", "device_events", "ap_client_samples",
 		"config_versions", "config_backup_status", "cpe_logins", "ppp_interface_aps",
 		"ppp_secret_removals", "ppp_catalog", "device_presence",

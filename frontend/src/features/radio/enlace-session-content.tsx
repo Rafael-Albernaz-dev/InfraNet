@@ -7,11 +7,11 @@ import type { useEnlaceSession } from './enlace-session-state';
 import { StoredRadioLinkPanel } from './stored-radio-link-panel';
 export function EnlaceSessionContent(p: {
   state: ReturnType<typeof useEnlaceSession>;
+  view: EnlaceView;
   panel: RadioLinkPanelProps;
   link: () => void;
 }) {
-  const v = p.state.view;
-  if (!v) return null;
+  const v = p.view;
   switch (v.state) {
     case 'offline':
       return (
@@ -24,6 +24,10 @@ export function EnlaceSessionContent(p: {
       return (
         <EnlaceUnlinked view={v} blocked={p.panel.blocked} link={p.link} />
       );
+    case 'suggested':
+      return (
+        <p>Visto no AP {v.choices?.[0]?.name || 'cadastrado'} pelo MAC.</p>
+      );
     case 'two':
       return (
         <EnlaceChoices
@@ -31,6 +35,10 @@ export function EnlaceSessionContent(p: {
           confirm={p.state.confirm}
           blocked={p.panel.blocked}
         />
+      );
+    case 'duplicate':
+      return (
+        <p role="status">Sessão duplicada. Confira o login no concentrador.</p>
       );
     case 'ready':
       return (

@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { RadioEquipment } from '../../features/radio/radio';
 import { radioAPI as api } from '../../features/equipment/radio-api';
@@ -50,13 +56,18 @@ function clientReading(id: string, name: string): RadioReading {
   return {
     ...reading,
     id,
-    clients: reading.clients.map((client) => ({ ...client, name })),
+    clients: reading.clients.map((client) => ({ ...client, login: name })),
   };
 }
 function configurePageRace(pending: ReturnType<typeof deferredPage>) {
   vi.mocked(api.current)
     .mockResolvedValueOnce(
-      response({ reading, total: 16, more: true, next_offset: 8 }),
+      response({
+        reading: clientReading(reading.id, 'CPE-I1'),
+        total: 16,
+        more: true,
+        next_offset: 8,
+      }),
     )
     .mockImplementationOnce(() => pending.promise);
   vi.mocked(api.start).mockResolvedValue(
@@ -118,7 +129,12 @@ it.each(['success', 'error', 'rejection'])(
 it('accepts a legitimate stored reopen when no newer query owns the view', async () => {
   vi.mocked(api.current)
     .mockResolvedValueOnce(
-      response({ reading, total: 16, more: true, next_offset: 8 }),
+      response({
+        reading: clientReading(reading.id, 'CPE-I1'),
+        total: 16,
+        more: true,
+        next_offset: 8,
+      }),
     )
     .mockResolvedValueOnce(
       response({
@@ -146,3 +162,64 @@ it('accepts a legitimate stored reopen when no newer query owns the view', async
   expect(api.current).toHaveBeenCalledTimes(2);
   expect(api.start).not.toHaveBeenCalled();
 });
+
+it('keeps the new AP reading when initial stored data arrives late', async () => {
+  const pending = deferredPage();
+  vi.mocked(api.current).mockImplementationOnce(() => pending.promise);
+  vi.mocked(api.start).mockResolvedValue(
+    response({ job: { id: 'job-B', state: 'RUNNING', code: 'OK' } }),
+  );
+  vi.mocked(api.status).mockResolvedValue(
+    response({
+      reading: clientReading('reading-B', 'Leitura atual'),
+      job: { id: 'job-B', state: 'SUCCEEDED', code: 'OK' },
+    }),
+  );
+  render(
+    <RadioEquipment
+      tab="Clientes"
+      profile="company"
+      activation="active"
+      device={device}
+      blocked={false}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }));
+  await waitFor(() => expect(api.status).toHaveBeenCalled());
+  await finishOldPage(pending, 'success');
+  expect(screen.getByText('Leitura atual')).toBeInTheDocument();
+});
+
+it.each(['Clientes', 'Resumo'])(
+  'describes an AP inventory record operating in station mode in %s',
+  async (tab) => {
+    vi.mocked(api.current).mockResolvedValue(
+      response({
+        reading: {
+          ...reading,
+          perspective: 'CPE',
+          ap_bssid: '02:00:00:00:10:05',
+        },
+      }),
+    );
+    render(
+      <RadioEquipment
+        tab={tab}
+        profile="company"
+        activation="active"
+        device={device}
+        blocked={false}
+      />,
+    );
+    expect(
+      await screen.findByText(
+        /Este rádio está em modo estação, conectado a 02:00:00:00:10:05/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('CPE-I1')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Vincular' }),
+    ).not.toBeInTheDocument();
+    expect(api.start).not.toHaveBeenCalled();
+  },
+);

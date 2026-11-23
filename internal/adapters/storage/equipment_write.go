@@ -176,6 +176,9 @@ func persistEquipmentDevices(ctx context.Context, tx *sql.Tx, old, current []equ
 		if code := persistEquipmentDevice(ctx, tx, d); code != equipment.OK {
 			return code
 		}
+		if err := recordCPEAuthRefusal(ctx, tx, d); err != nil {
+			return equipment.Unavailable
+		}
 	}
 	return equipment.OK
 }

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from 'react';
+import { useEffect, useEffectEvent, type RefObject } from 'react';
 import type { RefreshOpeningRef } from '../equipment/use-refresh-on-open';
 import type { RadioEquipmentState } from './radio-equipment-state';
 import { useRefreshOnOpen } from '../equipment/use-refresh-on-open';
@@ -41,6 +41,38 @@ export function useRadioTabRefresh(
       isWebRadioReading(state.reading),
     refresh,
   );
+}
+
+export function useAPRegistrationRefresh(
+  state: RadioEquipmentState,
+  enabled: boolean,
+  root: RefObject<HTMLElement | null>,
+  refresh: () => void,
+) {
+  const attempt = useEffectEvent(() => {
+    const panel = root.current;
+    if (
+      !panel ||
+      panel.closest('[hidden]') ||
+      panel.ownerDocument.visibilityState === 'hidden'
+    )
+      return;
+    if (
+      state.blocked ||
+      state.loading ||
+      state.radio.busy ||
+      state.radio.error ||
+      state.credentialRefused ||
+      state.reading?.perspective === 'CPE'
+    )
+      return;
+    if (state.currentDevice.fingerprint) refresh();
+  });
+  useEffect(() => {
+    if (!enabled) return;
+    const timer = setInterval(() => attempt(), 5_000);
+    return () => clearInterval(timer);
+  }, [enabled, state.device.id, state.profile, state.activation]);
 }
 
 function useWebRadioRefresh(enabled: boolean, refresh: () => void) {

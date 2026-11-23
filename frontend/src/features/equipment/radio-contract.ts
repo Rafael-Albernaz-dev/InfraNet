@@ -14,6 +14,7 @@ export const RadioModes = {
   measure: 'measure',
   live: 'live',
   index: 'index',
+  registration: 'registration',
 } as const;
 export const RadioTransports = { ssh: 'ssh' } as const;
 export const RadioCodes = {

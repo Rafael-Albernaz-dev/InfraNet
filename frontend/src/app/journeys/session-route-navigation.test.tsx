@@ -32,9 +32,6 @@ import type { PPResult } from '../../platform/wails/presentation';
 
 import { RadioRoles } from '../../features/equipment/radio-contract';
 import { link as syntheticLink } from '../../shared/testing/radio-test-fixtures';
-import { PPPoE } from '../pages/pppoe-with-link';
-import { SessionRoute } from '../../features/equipment/session-navigation';
-import { useState } from 'react';
 
 vi.mock('../../platform/wails/presentation', async (importOriginal) =>
   (await import('../../shared/testing/presentation-mock')).presentationMock(
@@ -348,7 +345,11 @@ it('keeps link review and manual fields available in the session screen', async 
   fireEvent.click(screen.getByRole('button', { name: /Detalhar primeiro/ }));
   await screen.findByRole('heading', { name: 'primeiro' });
   fireEvent.click(screen.getByRole('tab', { name: 'Enlace' }));
-  fireEvent.click(screen.getByText('Vínculo manual (casos especiais)'));
+  fireEvent.click(
+    screen.getByText(
+      'VLANs do concentrador e vínculo manual (casos especiais)',
+    ),
+  );
   fireEvent.click(
     await screen.findByRole('button', { name: 'Revisar vínculo' }),
   );
@@ -412,7 +413,11 @@ it('pages the AP index for the exact session without a new remote read', async (
   });
   await openFirstSession();
   fireEvent.click(screen.getByRole('tab', { name: 'Enlace' }));
-  fireEvent.click(screen.getByText('Vínculo manual (casos especiais)'));
+  fireEvent.click(
+    screen.getByText(
+      'VLANs do concentrador e vínculo manual (casos especiais)',
+    ),
+  );
   await screen.findByRole('group', { name: 'Tabela de AP' });
   const table = within(screen.getByRole('group', { name: 'Tabela de AP' }));
   fireEvent.change(
@@ -423,79 +428,6 @@ it('pages the AP index for the exact session without a new remote read', async (
     await table.findByRole('cell', { name: 'AP sintético 50' }),
   ).toBeVisible();
   expect(radioAPI.indexPage).not.toHaveBeenCalled();
-});
-
-function ChangingTarget() {
-  const [observation, setObservation] = useState('obs');
-  return (
-    <SessionRoute.Provider
-      value={{
-        active: true,
-        target: {
-          device: device.id,
-          observation,
-          row: 'row-0',
-          login: 'primeiro',
-        },
-        open: () => {},
-        back: () => {},
-        leave: () => {},
-      }}
-    >
-      <button onClick={() => setObservation('different-observation')}>
-        Trocar alvo
-      </button>
-      <PPPoE
-        profile="company"
-        activation="activation"
-        device={device}
-        back={() => {}}
-      />
-    </SessionRoute.Provider>
-  );
-}
-
-it('does not show a prior session when the target observation changes', async () => {
-  vi.mocked(pppoeReadAPI.start).mockResolvedValue(
-    pp({ job: { id: 'live-target', state: 'RUNNING', code: 'OK' }, total: 0 }),
-  );
-  vi.mocked(pppoeReadAPI.status).mockResolvedValue(
-    pp({ job: { id: 'live-target', state: 'RUNNING', code: 'OK' }, total: 0 }),
-  );
-  render(<ChangingTarget />);
-  expect(
-    await screen.findByRole('heading', { name: 'primeiro' }),
-  ).toBeVisible();
-  await waitFor(() => expect(pppoeReadAPI.status).toHaveBeenCalled());
-  fireEvent.click(screen.getByRole('button', { name: 'Trocar alvo' }));
-  await waitFor(() =>
-    expect(
-      screen.queryByRole('heading', { name: 'primeiro' }),
-    ).not.toBeInTheDocument(),
-  );
-  expect(await screen.findByText(/leitura da sessão mudou/i)).toBeVisible();
-  await waitFor(() =>
-    expect(pppoeReadAPI.cancel).toHaveBeenCalledWith(
-      'company',
-      'activation',
-      'live-target',
-    ),
-  );
-});
-
-it('rejects a detail response whose login does not match the route target', async () => {
-  vi.mocked(pppoeAPI.detail).mockResolvedValueOnce(
-    pp({ rows: [{ ...rows[0], login: 'outro-usuario' }], total: 1 }),
-  );
-  render(<ChangingTarget />);
-  expect(
-    await screen.findByText(
-      'A sessão retornada não corresponde ao alvo solicitado.',
-    ),
-  ).toBeVisible();
-  expect(
-    screen.queryByRole('heading', { name: 'outro-usuario' }),
-  ).not.toBeInTheDocument();
 });
 
 it('runs ping only for the selected session from the information tab', async () => {

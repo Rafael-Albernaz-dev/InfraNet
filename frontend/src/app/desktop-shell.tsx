@@ -6,24 +6,28 @@ import type { DesktopProps, RouteName } from '../features/access/desktop-model';
 import { DesktopProfileMenu } from './desktop-profile-menu';
 import { Button } from '../shared/ui/Button';
 import { ProductBrand } from '../shared/ui/ProductBrand';
+import type { DetailTrail } from '../shared/ui/DetailTitle';
 import { ShellIcon } from '../shared/ui/ShellIcon';
 type SidebarProps = {
   p: DesktopProps;
   route: RouteName;
   expandRequest: number;
   detailTitle: string;
+  trail?: DetailTrail;
 };
 export function Sidebar({
   p,
   route,
   expandRequest,
   detailTitle,
+  trail,
 }: SidebarProps) {
   const [closedAt, setClosedAt] = useState<{
     request: number;
     title: string;
   }>();
   const expanded =
+    !trail &&
     ['equipment', 'credentials', 'grupos', 'adicionar'].includes(route) &&
     (!closedAt ||
       closedAt.request !== expandRequest ||
@@ -53,10 +57,11 @@ export function Sidebar({
       </a>
       <a
         href="#equipamentos"
-        className={`grp ${expanded ? 'open' : ''}`}
+        className={equipmentGroupClasses(expanded, Boolean(trail))}
         aria-expanded={expanded}
         onClick={(e) => {
           e.preventDefault();
+          if (trail) return trail.back();
           if (!expanded) {
             setClosedAt(undefined);
             if (route !== 'equipment' && route !== 'credentials')
@@ -109,12 +114,18 @@ export function Sidebar({
     </nav>
   );
 }
+function equipmentGroupClasses(expanded: boolean, current: boolean) {
+  if (expanded) return 'grp open';
+  return current ? 'grp on' : 'grp';
+}
+
 type TopbarProps = {
   p: DesktopProps;
   route: RouteName;
   detailTitle?: string;
+  trail?: DetailTrail;
 };
-export function Topbar({ p, route, detailTitle }: TopbarProps) {
+export function Topbar({ p, route, detailTitle, trail }: TopbarProps) {
   const [menu, setMenu] = useState('');
   const profileTrigger = useRef<HTMLButtonElement>(null);
   const profileMenu = useRef<HTMLDivElement>(null);
@@ -144,7 +155,12 @@ export function Topbar({ p, route, detailTitle }: TopbarProps) {
         }
       }}
     >
-      <DesktopBreadcrumbs p={p} route={route} detailTitle={detailTitle} />
+      <DesktopBreadcrumbs
+        p={p}
+        route={route}
+        detailTitle={detailTitle}
+        trail={trail}
+      />
       <div className="wrap">
         <Button
           className="ib"

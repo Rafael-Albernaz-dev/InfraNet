@@ -214,16 +214,26 @@ type Remote interface {
 }
 type IDs interface{ ID() (string, Code) }
 
+type CPEBindStage string
+
+const (
+	CPEBindAP   CPEBindStage = "ap_registration"
+	CPEBindRead CPEBindStage = "cpe_read"
+	CPEBindWLAN CPEBindStage = "wlan_check"
+	CPEBindSave CPEBindStage = "save_link"
+)
+
 type Job struct {
-	Failure     *RadioFailure `json:"failure,omitempty"`
-	PPPoE       *PPAttempt    `json:"pppoe,omitempty"`
-	ID          string        `json:"id"`
-	DeviceID    string        `json:"device_id"`
-	Kind        string        `json:"kind"`
-	State       string        `json:"state"`
-	Code        Code          `json:"code"`
-	Fingerprint string        `json:"fingerprint,omitempty"`
-	Result      *Observation  `json:"result,omitempty"`
+	CPEBindStage CPEBindStage  `json:"cpe_bind_stage,omitempty"`
+	Failure      *RadioFailure `json:"failure,omitempty"`
+	PPPoE        *PPAttempt    `json:"pppoe,omitempty"`
+	ID           string        `json:"id"`
+	DeviceID     string        `json:"device_id"`
+	Kind         string        `json:"kind"`
+	State        string        `json:"state"`
+	Code         Code          `json:"code"`
+	Fingerprint  string        `json:"fingerprint,omitempty"`
+	Result       *Observation  `json:"result,omitempty"`
 }
 
 type View struct {

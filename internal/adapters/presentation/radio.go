@@ -44,6 +44,12 @@ func (a *App) ConfirmRadioFamily(p, act, device, family string, revision uint64,
 func (a *App) GetRadioLink(p, act, device, observation, row string) RadioResult {
 	return a.radioCall("radio.link-current", p, act, equipment.RadioInput{DeviceID: device, ObservationID: observation, RowID: row})
 }
+func (a *App) DropRadioLink(p, act string, in equipment.CPEUnlink) RadioResult {
+	return a.radioCall("radio.link-drop", p, act, equipment.RadioInput{Unlink: &in})
+}
+func (a *App) SwitchRadioLogin(p, act string, in equipment.RadioInput) RadioResult {
+	return a.radioCall("radio.link-switch", p, act, in)
+}
 func (a *App) ConfirmRadioLink(p, act, device, observation, row, operation string, link equipment.RadioLinkChoice) RadioResult {
 	return a.radioCall("radio.link-confirm", p, act, equipment.RadioInput{
 		DeviceID: device, ObservationID: observation, RowID: row, Operation: operation, Link: &link,

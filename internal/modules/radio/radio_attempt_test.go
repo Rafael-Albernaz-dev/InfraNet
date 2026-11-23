@@ -12,7 +12,10 @@ func TestRefusedRadioJobPersistsDeviceAttempt(t *testing.T) {
 	s, q, _, base := radioHarness(t, baseRemote)
 	d := base.devices[base.link.CPE]
 	d.CredentialID = radioLiveUUID()
-	store := &avulsoStore{radioLiveStore: base, state: State{Devices: []Device{d}}}
+	store := &avulsoStore{radioLiveStore: base, state: State{
+		Devices:     []Device{d},
+		Credentials: []SealedCredential{{Metadata: Credential{ID: d.CredentialID, Revision: 1}}},
+	}}
 	s.Store = store
 	s.Remote = &avulsoFailureRemote{radioLiveRemote: baseRemote, code: RadioCodeRemoteAuthFailed}
 	in := RadioInput{DeviceID: d.ID, Revision: d.Revision, Operation: radioLiveUUID(), Mode: RadioOnce, Family: RadioAirOSV6}
@@ -24,6 +27,9 @@ func TestRefusedRadioJobPersistsDeviceAttempt(t *testing.T) {
 	got := store.state.Devices[0].LastAttempt
 	if got == nil || got.JobID != v.Job.ID || got.Code != RadioCodeRemoteAuthFailed || got.State != "FAILED" || got.At == "" {
 		t.Fatalf("attempt not durable: %+v", got)
+	}
+	if got.CredentialRevision != 1 || got.DeviceRevision != d.Revision {
+		t.Fatalf("attempt lost the revisions used by the job: %+v", got)
 	}
 }
 

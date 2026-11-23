@@ -26,17 +26,23 @@ func preserveBlockReadings(ctx context.Context, tx *sql.Tx, before, after equipm
 	if !onlyBlockChanged(before, after) {
 		return nil
 	}
+	return preserveDeviceReadings(ctx, tx, after.ID, before.Revision, after.Revision)
+}
+
+func preserveDeviceReadings(ctx context.Context, tx *sql.Tx, id string, before, after uint64) error {
 	query := "UPDATE device_equipment_snapshot SET revision=? WHERE device_id=? AND revision=?"
-	if _, err := tx.ExecContext(ctx, query, after.Revision, after.ID, before.Revision); err != nil {
+	// ignored: a device may not have a saved snapshot yet.
+	if _, err := tx.ExecContext(ctx, query, after, id, before); err != nil {
 		return err
 	}
 	const radio = `UPDATE radio_current SET body=json_set(body,'$.revision',?),
         payload_bytes=length(CAST(json_set(body,'$.revision',?) AS BLOB))
         WHERE device_id=? AND json_extract(body,'$.revision')=?`
-	if _, err := tx.ExecContext(ctx, radio, after.Revision, after.Revision, after.ID, before.Revision); err != nil {
+	// ignored: the device may not have a matching saved radio reading.
+	if _, err := tx.ExecContext(ctx, radio, after, after, id, before); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE radio_profiles SET body=json_set(body,'$.revision',?)
-        WHERE device_id=? AND json_extract(body,'$.revision')=?`, after.Revision, after.ID, before.Revision)
+        WHERE device_id=? AND json_extract(body,'$.revision')=?`, after, id, before)
 	return err
 }

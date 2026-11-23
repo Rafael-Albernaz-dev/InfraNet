@@ -91,10 +91,14 @@ func (s *Store) EnlaceSessions(ctx context.Context, company string) ([]equipment
 	if s.checkActive() != nil {
 		return nil, equipment.Unavailable
 	}
+	return queryEnlaceSessions(ctx, s.unit)
+}
+
+func queryEnlaceSessions(ctx context.Context, db queryer) ([]equipment.EnlaceSession, equipment.Code) {
 	const query = `SELECT c.device_id,c.observation_id,r.row_json FROM pppoe_current c
  JOIN pppoe_row_values r ON r.observation_id=c.observation_id
  JOIN devices d ON d.id=c.device_id WHERE d.active=1 AND c.scope=?`
-	rows, err := s.unit.QueryContext(ctx, query, equipment.PPScope)
+	rows, err := db.QueryContext(ctx, query, equipment.PPScope)
 	if err != nil {
 		return nil, equipment.Unavailable
 	}
@@ -140,13 +144,6 @@ func validateEnlaceSource(ctx context.Context, tx *sql.Tx, link equipment.RadioL
 		return equipment.Unavailable
 	}
 	if count == 0 {
-		return equipment.Revision
-	}
-	const owner = `SELECT count(*) FROM radio_links WHERE json_extract(body,'$.cpe_id')=? AND (concentrator_id!=? OR login!=?)`
-	if tx.QueryRowContext(ctx, owner, link.CPE, link.Concentrator, link.Login).Scan(&count) != nil {
-		return equipment.Unavailable
-	}
-	if count != 0 {
 		return equipment.Revision
 	}
 	return equipment.OK

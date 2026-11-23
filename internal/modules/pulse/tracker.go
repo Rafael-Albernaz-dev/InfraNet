@@ -1,7 +1,6 @@
 package pulse
 
 import (
-	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -273,7 +272,7 @@ func (t *Tracker) reconcileBursts(offline []offlineMember) []Burst {
 		for id := range b.members {
 			members = append(members, id)
 		}
-		slices.Sort(members)
+		sort.Strings(members)
 		out = append(out, Burst{Start: b.start, Members: members})
 	}
 	return out

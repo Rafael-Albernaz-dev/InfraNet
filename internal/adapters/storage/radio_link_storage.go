@@ -102,7 +102,7 @@ func writeRadioLinkEffect(ctx context.Context, tx *sql.Tx, link equipment.RadioL
 	}
 	const insert = "INSERT INTO radio_links VALUES(?,?,?,?) ON CONFLICT(concentrator_id,scope,login) DO UPDATE SET body=excluded.body"
 	// ignored: Only the SQL error is needed; no result value is consumed.
-	if _, err := tx.ExecContext(ctx, insert, link.Concentrator, link.Scope, link.Login, string(body)); err != nil {
+	if _, err := tx.ExecContext(ctx, insert, link.Concentrator, link.Scope, storedRadioLinkKey(link), string(body)); err != nil {
 		return equipment.Unavailable
 	}
 	// ignored: Only the SQL error is needed; no result value is consumed.
@@ -110,6 +110,13 @@ func writeRadioLinkEffect(ctx context.Context, tx *sql.Tx, link equipment.RadioL
 		return equipment.Unavailable
 	}
 	return equipment.OK
+}
+
+func storedRadioLinkKey(link equipment.RadioLink) string {
+	if link.Scope == equipment.APClientLinkScope {
+		return link.MAC
+	}
+	return link.Login
 }
 
 func recordAPChangedEvent(ctx context.Context, tx *sql.Tx, link equipment.RadioLink, stamp string) error {

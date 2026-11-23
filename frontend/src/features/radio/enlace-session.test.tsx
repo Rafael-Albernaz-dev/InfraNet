@@ -88,6 +88,8 @@ it('waits for the operator to choose the AP with its signal before mounting', as
     screen.queryByRole('button', { name: 'Confirmar AP' }),
   ).not.toBeInTheDocument();
   expect(
-    screen.getByText('Vínculo manual (casos especiais)').closest('details'),
+    screen
+      .getByText('VLANs do concentrador e vínculo manual (casos especiais)')
+      .closest('details'),
   ).not.toHaveAttribute('open');
 });

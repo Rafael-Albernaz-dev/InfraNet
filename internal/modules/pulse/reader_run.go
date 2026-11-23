@@ -2,12 +2,20 @@ package pulse
 
 import (
 	"context"
-	"log"
 	"sync"
 	"time"
 )
 
+// SetReporter wires the process journal before collection starts.
+func (c *Collector) SetReporter(report func(string, ...any)) { c.report = report }
+
+// SetReporter wires the process journal before collection starts.
+func (c *ReadCollector) SetReporter(report func(string, ...any)) { c.report = report }
+
 func (c *Collector) logSnapshotTransitions(tracker *Tracker, snap Snapshot) {
+	if c.report == nil {
+		return
+	}
 	c.mu.Lock()
 	if c.tracker != tracker {
 		c.mu.Unlock()
@@ -24,23 +32,23 @@ func (c *Collector) logSnapshotTransitions(tracker *Tracker, snap Snapshot) {
 	c.loggedBursts = currBursts
 	c.mu.Unlock()
 	if prevKind != "" && prevKind != currKind {
-		log.Printf("pulse network event=end kind=%s", prevKind)
+		c.report("pulse network event=end kind=%s", prevKind)
 	}
 	if currKind != "" && currKind != prevKind {
 		iface := snap.ReasonInterface
 		if iface == "" {
 			iface = "-"
 		}
-		log.Printf("pulse network event=start kind=%s reason=%s iface=%s", currKind, snap.Reason, iface)
+		c.report("pulse network event=start kind=%s reason=%s iface=%s", currKind, snap.Reason, iface)
 	}
 	for start, n := range prevBursts {
 		if currBursts[start] == 0 {
-			log.Printf("pulse burst event=close devices=%d", n)
+			c.report("pulse burst event=close devices=%d", n)
 		}
 	}
 	for start, n := range currBursts {
 		if prevBursts[start] == 0 {
-			log.Printf("pulse burst event=open devices=%d", n)
+			c.report("pulse burst event=open devices=%d", n)
 		}
 	}
 }
@@ -55,8 +63,11 @@ func readResultCode(session ReadSession, fault ReadFault) string {
 	return string(fault)
 }
 
-func logReadDone(deviceID string, duration time.Duration, session ReadSession, fault ReadFault) {
-	log.Printf("pulse read event=done device=%s duration=%d result=%s",
+func (c *ReadCollector) logReadDone(deviceID string, duration time.Duration, session ReadSession, fault ReadFault) {
+	if c.report == nil {
+		return
+	}
+	c.report("pulse read event=done device=%s duration=%d result=%s",
 		deviceID, max(int64(0), duration.Milliseconds()), readResultCode(session, fault))
 }
 

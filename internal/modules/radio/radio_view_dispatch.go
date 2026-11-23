@@ -12,6 +12,10 @@ func (s *Service) dispatchRadioView(ctx context.Context, q Command, in RadioInpu
 		return s.handleRadioCurrent(ctx, q, in, store, v)
 	case "radio.link-current", "radio.index-current", "radio.link-confirm":
 		return s.handleRadioLink(ctx, q, in, store, v)
+	case "radio.link-drop":
+		return s.handleDropCPELink(ctx, q.Scope.Profile, in.Unlink)
+	case "radio.link-switch":
+		return s.switchCPELogin(ctx, q, in, v)
 	case "radio.start":
 		var c Code
 		v.Job, c = s.startRadio(ctx, q, in)

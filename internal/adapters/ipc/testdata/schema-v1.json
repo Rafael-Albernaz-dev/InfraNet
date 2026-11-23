@@ -601,7 +601,9 @@
       "operation_id",
       "scope",
       "observation_id",
-      "row_ids"
+      "row_ids",
+      "ping_ap_id",
+      "session_identity"
     ],
     "pppoe.read-status": [
       "job_id"
@@ -744,7 +746,9 @@
       "observation_id",
       "row_id",
       "family",
-      "mode"
+      "mode",
+      "bind",
+      "session_identity"
     ],
     "radio.status": [
       "job_id",
@@ -773,6 +777,15 @@
       "operation_id",
       "link"
     ],
+    "radio.link-drop": [
+      "unlink"
+    ],
+    "radio.link-switch": [
+      "device_id",
+      "observation_id",
+      "row_id",
+      "unlink"
+    ],
     "radio.index-current": [
       "device_id",
       "observation_id",
@@ -783,18 +796,21 @@
     "radio.set-interface-aps": [
       "device_id",
       "interface",
-      "ap_ids"
+      "ap_ids",
+      "map_move"
     ],
     "radio.enlace": [
       "device_id",
       "observation_id",
-      "row_id"
+      "row_id",
+      "session_identity"
     ],
     "radio.enlace-confirm": [
       "device_id",
       "observation_id",
       "row_id",
-      "confirm_ap"
+      "confirm_ap",
+      "session_identity"
     ]
   },
   "radio_limits": {

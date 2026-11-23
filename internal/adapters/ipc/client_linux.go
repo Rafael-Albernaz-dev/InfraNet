@@ -103,7 +103,9 @@ func (c *Client) exchange(parent context.Context, q Request) Response {
 		return r
 	}
 	switch r.Code {
-	case foundation.Code("CREDENTIAL_IN_USE"), foundation.Code(equipment.RadioCodeSSHAuthMethodUnsupported):
+	case foundation.Code("CREDENTIAL_IN_USE"), foundation.Code(equipment.RadioCodeSSHAuthMethodUnsupported),
+		foundation.Code(equipment.APRegistrationTimeout), foundation.Code(equipment.APRegistrationUnreachable),
+		foundation.Code(equipment.APRegistrationAuthFailed), foundation.Code(equipment.APRegistrationFailed):
 		r.Data = nil
 	case foundation.OK:
 		if r.Data == nil {

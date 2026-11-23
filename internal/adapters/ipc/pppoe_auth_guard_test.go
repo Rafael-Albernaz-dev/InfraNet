@@ -85,6 +85,8 @@ func ppGuardValue(op, field string, fields []string, device, observation string)
 		return ppGuardScope(op, fields)
 	case "row_ids":
 		return []string{uuid.NewString()}
+	case "session_identity":
+		return equipment.SessionIdentity{Login: "cliente-teste", Caller: "02:00:00:AA:00:01", Address: "198.51.100.10"}
 	case "cursor":
 		return ""
 	case "device_id":
@@ -106,6 +108,11 @@ func ppGuardScope(op string, fields []string) string {
 		if len(fields) == 4 {
 			return "operations"
 		}
+		for _, field := range fields {
+			if field == "ping_ap_id" {
+				return equipment.PingWindowScope
+			}
+		}
 		return "bandwidth"
 	default:
 		return equipment.PDCatalog
@@ -120,7 +127,10 @@ func ppFieldShapes(op string, fields []string) [][]string {
 	case "pppoe.read-cancel":
 		return [][]string{{"job_id"}, {"device_id", "operation_id"}}
 	case "pppoe.read-start":
-		return [][]string{{"device_id", "revision", "operation_id", "scope"}, fields}
+		device := []string{"device_id", "revision", "operation_id", "scope"}
+		row := append(append([]string{}, device...), "observation_id", "row_ids")
+		ap := append(append([]string{}, row...), "ping_ap_id")
+		return [][]string{device, row, ap, fields}
 	default:
 		return [][]string{fields}
 	}

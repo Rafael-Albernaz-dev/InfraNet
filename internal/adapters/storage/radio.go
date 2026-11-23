@@ -169,6 +169,9 @@ func (s *Store) SaveRadioLink(ctx context.Context, company string,
 		if code != equipment.OK {
 			return code
 		}
+		if code = enforceCPELinkBlock(ctx, tx, link); code != equipment.OK {
+			return code
+		}
 		if link.Origin == "enlace" {
 			if code = validateEnlaceSource(ctx, tx, link, row); code != equipment.OK {
 				return code
@@ -180,10 +183,11 @@ func (s *Store) SaveRadioLink(ctx context.Context, company string,
 		if code = validateStoredRadioLinkEndpoints(ctx, tx, link, row); code != equipment.OK {
 			return code
 		}
-		if link.Origin == "enlace" {
-			if code := writeCPELogin(ctx, tx, link); code != equipment.OK {
-				return code
-			}
+		if code = validateCPELinkOwner(ctx, tx, link); code != equipment.OK {
+			return code
+		}
+		if code = writeCPELogin(ctx, tx, link); code != equipment.OK {
+			return code
 		}
 		return writeRadioLinkEffect(ctx, tx, link, operation, stamp, body)
 	})

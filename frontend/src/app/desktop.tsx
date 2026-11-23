@@ -11,7 +11,7 @@ import { CompanyList, Settings } from './desktop-pages';
 import { Sidebar, Topbar } from './desktop-shell';
 import { SessionRoute } from '../features/equipment/session-navigation';
 import { Button } from '../shared/ui/Button';
-import { DetailTitle } from '../shared/ui/DetailTitle';
+import { DetailTitle, type DetailTitleValue } from '../shared/ui/DetailTitle';
 import { DialogHost } from '../shared/ui/dialog-host';
 export { Logo } from './desktop-controls';
 export type {
@@ -66,7 +66,9 @@ export function Desktop(
     [onRoot],
   );
   const route = session.active ? 'sessao' : normalizeRoute(p.page);
-  const [detailTitle, setDetailTitle] = useState('');
+  const [detail, setDetailTitle] = useState<DetailTitleValue>('');
+  const trail = typeof detail === 'string' ? undefined : detail;
+  const detailTitle = typeof detail === 'string' ? detail : detail.title;
   const [expandRequest, setExpandRequest] = useState(0);
   const navigationProps = {
     ...p,
@@ -116,12 +118,14 @@ export function Desktop(
                     route={route}
                     expandRequest={expandRequest}
                     detailTitle={detailTitle}
+                    trail={trail}
                   />
                   <div className="col">
                     <Topbar
                       p={navigationProps}
                       route={route}
                       detailTitle={detailTitle}
+                      trail={trail}
                     />
                     <main>
                       <DesktopMain route={route} p={p} />

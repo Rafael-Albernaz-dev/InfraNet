@@ -3,6 +3,7 @@ package radio
 import (
 	"context"
 	"fmt"
+	"infradesktop/internal/modules/equipment"
 	"time"
 )
 
@@ -51,32 +52,38 @@ func (s *Service) prepareEnlaceAP(ctx context.Context, profile string, d Device,
 	return current, OK
 }
 func (s *Service) cachedEnlaceAP(ctx context.Context, profile, id, stamp string) (APSeen, bool) {
-	s.enlaceMu.Lock()
-	cached, exists := s.enlaceCache[profile+"|"+id]
-	s.enlaceMu.Unlock()
-	if exists && cached.stamp == stamp && freshEnlaceAP(cached.at, s.Now()) {
-		return cached.seen, true
-	}
 	store, ok := s.Store.(RadioStore)
 	if !ok {
-		return APSeen{}, false
+		return s.memoryEnlaceAP(profile, id, stamp)
 	}
 	// ignored: only the compatible reading is needed, not its saved profile.
 	reading, _, code := store.RadioCurrent(ctx, profile, id)
 	if code != OK || reading == nil || !reading.Compatible {
-		return APSeen{}, false
+		return s.memoryEnlaceAP(profile, id, stamp)
 	}
-	at, err := time.Parse(time.RFC3339Nano, reading.At)
+	if reading.Perspective == "CPE" {
+		return APSeen{AP: id, Failed: true}, true
+	}
+	at, err := time.Parse(time.RFC3339Nano, equipment.APRegistrationAt(reading))
 	if err != nil || !freshEnlaceAP(at, s.Now()) {
-		return APSeen{}, false
+		return s.memoryEnlaceAP(profile, id, stamp)
 	}
 	seen := seenRadioAP(id, reading)
 	s.cacheEnlaceAP(profile, id, stamp, seen, at)
 	return seen, true
 }
-func freshEnlaceAP(at, now time.Time) bool { return !now.Before(at) && now.Sub(at) < 5*time.Minute }
+func (s *Service) memoryEnlaceAP(profile, ap, stamp string) (APSeen, bool) {
+	s.enlaceMu.Lock()
+	defer s.enlaceMu.Unlock()
+	cached, exists := s.enlaceCache[profile+"|"+ap]
+	return cached.seen, exists && cached.stamp == stamp && freshEnlaceAP(cached.at, s.Now())
+}
+
 func seenRadioAP(id string, r *RadioReading) APSeen {
-	seen := APSeen{AP: id}
+	seen := APSeen{AP: id, Failed: r.Perspective == "CPE"}
+	if seen.Failed {
+		return seen
+	}
 	for _, c := range r.Clients {
 		signal := ""
 		for _, m := range c.Metrics {

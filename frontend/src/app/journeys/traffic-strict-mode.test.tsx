@@ -50,16 +50,16 @@ it('restarts automatic traffic after StrictMode cleans up the first mount', asyn
     </StrictMode>,
   );
   try {
-    await waitFor(() =>
+    await waitFor(() => {
       expect(screen.getByLabelText('Janela ativa')).toHaveTextContent(
         'synthetic-2',
-      ),
-    );
-    expect(pppoeReadAPI.status).toHaveBeenCalledWith(
-      'company',
-      'active',
-      'synthetic-2',
-    );
+      );
+      expect(pppoeReadAPI.status).toHaveBeenCalledWith(
+        'company',
+        'active',
+        'synthetic-2',
+      );
+    });
     expect(pppoeReadAPI.cancelOperation).toHaveBeenCalledTimes(1);
     expect(pppoeReadAPI.cancel).toHaveBeenCalledWith(
       'company',

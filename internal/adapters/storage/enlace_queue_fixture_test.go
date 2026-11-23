@@ -137,7 +137,9 @@ func (f *enlaceFixture) publish(t *testing.T, rows []equipment.PPRow) {
 	o := &equipment.PPObservation{ID: uuid.NewString(), DeviceID: f.target.Device.ID, Scope: equipment.PPScope, Rows: rows,
 		Quality: equipment.PPQuality{Status: "complete", Terminated: true, MembershipChecked: true},
 		Provenance: equipment.PPProvenance{Company: companyX, Installation: f.target.Installation, Projection: "synthetic", Codec: "synthetic",
-			Capabilities: "synthetic", Ended: equipment.PPTime(time.Now())}}
+			Capabilities: "synthetic", Ended: equipment.PPTime(time.Now()),
+			Revision: f.target.Device.Revision, CredentialRevision: f.target.Credential.Metadata.Revision,
+			Connection: equipment.PPConnection(f.target.Device)}}
 	a := equipment.PPAttempt{JobID: job, Code: equipment.OK, State: "SUCCEEDED", ObservationID: o.ID}
 	if c := f.j.st.FinishPPCollection(context.Background(), companyX, f.target, job, a, o); c != equipment.OK {
 		t.Fatal(c)

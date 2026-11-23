@@ -2,6 +2,7 @@ package radio
 
 import (
 	"fmt"
+	"infradesktop/internal/modules/equipment"
 	"math"
 	"sort"
 	"strings"
@@ -58,15 +59,7 @@ func RadioMAC(s string) (string, bool) {
 	return s, true
 }
 func RadioLinkPresent(link RadioLink, reading *RadioReading) bool {
-	if reading == nil || !reading.Compatible || reading.DeviceID != link.AP {
-		return false
-	}
-	for _, c := range reading.Clients {
-		if c.MAC == link.MAC && c.Interface == link.Interface && c.BSSID == link.BSSID {
-			return true
-		}
-	}
-	return false
+	return equipment.RadioLinkPresent(link, reading)
 }
 func RadioCostGate(samples []float64, cpu [][]int) RadioCost {
 	c := RadioCost{Samples: append([]float64{}, samples...), Interval: 5, Reason: "Custo ainda não medido no caminho completo."}

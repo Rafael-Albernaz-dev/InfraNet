@@ -1,3 +1,4 @@
+import type { SessionIdentity } from '../../shared/session-identity';
 import { completePPTable } from './stored-table-pages';
 import {
   CancelPPPoECollection,
@@ -29,6 +30,7 @@ import {
   StartPPPoEPing,
   StartPPPoERadius,
   StartPPPoERead,
+  StartAPPingWindow,
   StopPPPoETraffic,
 } from '../../../wailsjs/go/presentation/App';
 import type { equipment } from '../../../wailsjs/go/models';
@@ -138,6 +140,19 @@ export const pppoeAPI: {
 };
 const readBindings = {
   start: StartPPPoERead,
+  startAP: (
+    profile: string,
+    activation: string,
+    input: {
+      device_id: string;
+      revision: number;
+      operation_id: string;
+      observation_id: string;
+      row_ids: string[];
+      ping_ap_id: string;
+      session_identity?: SessionIdentity;
+    },
+  ) => StartAPPingWindow(profile, activation, input as equipment.PPInput),
   stop: StopPPPoETraffic,
   status: async (...args: Parameters<typeof PPPoEReadStatus>) => {
     const first = await PPPoEReadStatus(...args);

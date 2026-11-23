@@ -48,5 +48,7 @@ func composeEquipment(
 			rad.RunEnlace(ctx, func() (string, bool) { return service.ActiveProfile(ctx) })
 		})
 	}
-	return &equipment.Service{Handler: radio.NewComposite(inv, pppoe.New(inv, mon), rad, mon)}
+	ppp := pppoe.New(inv, mon)
+	ppp.APRegistration = rad.EnsureAPRegistration
+	return &equipment.Service{Handler: radio.NewComposite(inv, ppp, rad, mon)}
 }

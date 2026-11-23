@@ -17,7 +17,7 @@ func ContactDue(device Device, credentialRevision uint64, now time.Time) bool {
 		return true
 	}
 	if attempt.Code == equipment.RadioCodeRemoteAuthFailed {
-		return attempt.AuthPolicy < SSHAuthPolicy
+		return device.Role != equipment.RoleCPE && attempt.AuthPolicy < SSHAuthPolicy
 	}
 	at, err := time.Parse(time.RFC3339Nano, attempt.At)
 	return err == nil && now.Sub(at) >= 10*time.Minute
@@ -123,7 +123,7 @@ func (a contactAttempt) due(d Device, credential uint64, now time.Time) bool {
 	if a.revision != d.Revision || a.credential != credential {
 		return true
 	}
-	if a.outcome == equipment.RadioCodeRemoteAuthFailed && !CPEContactHasTimedRetry(d, a.outcome) {
+	if a.outcome == equipment.RadioCodeRemoteAuthFailed {
 		return false
 	}
 	return !a.inFlight && now.Sub(a.at) >= 10*time.Minute

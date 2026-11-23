@@ -38,7 +38,7 @@ func (s *Service) cancelPPReadByOperation(q Command, in PPInput, v *PPView) Code
 	for _, j := range s.inv.Jobs {
 		if j.Command.Op == "pppoe.read-start" &&
 			inventory.SameScope(q, j.Command) &&
-			j.Device.ID == in.DeviceID &&
+			ppReadSourceDevice(j) == in.DeviceID &&
 			j.Command.Operation == in.Operation {
 			j.Read = nil
 			if j.Finished.IsZero() {
@@ -131,10 +131,14 @@ func (s *Service) preparePPRead(
 			return nil, Invalid
 		}
 		in.RowID = in.RowIDs[0]
+		if code := s.resolveAPPingSelection(ctx, q.Scope.Profile, &in); code != OK {
+			return nil, code
+		}
 		ping, code := s.preparePPPing(ctx, q, in, t)
 		if code != OK {
 			return nil, code
 		}
+		ping.FromAP = in.PingAP != ""
 		return &PPReadTarget{Ping: ping, Prepared: time.Now()}, OK
 	}
 	if in.Scope == "top" || in.Scope == "health" || in.Scope == "operations" || in.Scope == equipment.PPPCatalogScope {
@@ -242,7 +246,11 @@ func compatibleReadRow(scope string, row PPRow) bool {
 }
 
 func (s *Service) startPPRead(ctx context.Context, q Command, in PPInput) (*Job, Code) {
-	target, c := s.admitStartPPRead(ctx, q, in)
+	source, c := s.admitStartPPRead(ctx, q, in)
+	if c != OK {
+		return nil, c
+	}
+	target, c := s.pingExecutionTarget(ctx, q, in, source)
 	if c != OK {
 		return nil, c
 	}
@@ -257,7 +265,7 @@ func (s *Service) startPPRead(ctx context.Context, q Command, in PPInput) (*Job,
 	if existing, code := s.findOrAdmitPPReadJobLocked(q, in, d); existing != nil || code != OK {
 		return existing, code
 	}
-	reading, c := s.preparePPRead(ctx, q, in, target)
+	reading, c := s.preparePPRead(ctx, q, in, source)
 	if c != OK {
 		return nil, c
 	}
@@ -343,8 +351,17 @@ func matchingPPReadIdempotency(j *RunningJob, q Command, in PPInput, d Device) b
 		j.Device.ID == d.ID &&
 		j.Device.Revision == d.Revision &&
 		j.PPInput.Scope == in.Scope &&
+		ppReadSourceDevice(j) == in.DeviceID &&
+		j.PPInput.PingAP == in.PingAP && equipment.SameSessionIdentity(j.PPInput.Session, in.Session) &&
 		j.PPInput.ObservationID == in.ObservationID &&
 		strings.Join(j.PPInput.RowIDs, ",") == strings.Join(in.RowIDs, ",")
+}
+
+func ppReadSourceDevice(j *RunningJob) string {
+	if j.PPInput.PingAP != "" {
+		return j.PPInput.DeviceID
+	}
+	return j.Device.ID
 }
 
 func (s *Service) publishPPRead(ctx context.Context, j *RunningJob, result *PPReadResult) Code {
@@ -397,13 +414,14 @@ func (s *Service) runPPRead(ctx context.Context, j *RunningJob) {
 	var result *PPReadResult
 	if c == OK {
 		pubFn := func(v *PPReadResult) Code { return s.publishPPRead(ctx, j, v) }
-		chkFn := func() Code { _, _, code := s.inv.Check(ctx, j, false); return code }
-		req := PPReadRequest{
-			Device: j.Device, User: user, Secret: secret, Scope: j.PPInput.Scope,
-			Target: j.ReadTarget, Publish: pubFn, Check: chkFn,
+		chkFn := func() Code {
+			// ignored: this gate checks authority without opening credential material.
+			if _, _, code := s.inv.Check(ctx, j, false); code != OK {
+				return code
+			}
+			return s.checkAPPingSession(ctx, j)
 		}
-		result, c = s.inv.Remote.(PPReadRemote).ReadPP(ctx, req)
-		req.Secret = ""
+		result, c = s.executePPRead(ctx, j, user, secret, pubFn, chkFn)
 	}
 	secret = ""
 	if c == OK && result == nil {
@@ -467,4 +485,15 @@ func retainTrafficOnError(j *RunningJob, c Code) bool {
 	default:
 		return false
 	}
+}
+
+func (s *Service) executePPRead(ctx context.Context, j *RunningJob, user, secret string,
+	publish func(*PPReadResult) Code, check func() Code,
+) (*PPReadResult, Code) {
+	if code := s.verifyAPPingRegistration(ctx, j, check); code != OK {
+		return nil, code
+	}
+	req := PPReadRequest{Device: j.Device, User: user, Secret: secret, Scope: j.PPInput.Scope,
+		Target: j.ReadTarget, Publish: publish, Check: check}
+	return s.inv.Remote.(PPReadRemote).ReadPP(ctx, req)
 }

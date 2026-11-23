@@ -11,6 +11,6 @@ func (s *Service) runPPRecorded(ctx context.Context, j *RunningJob) {
 	code := j.View.Code
 	s.inv.Mu.Unlock()
 	if code != Cancelled {
-		s.inv.RecordAttempt(ctx, j.Command.Scope.Profile, j.Device, j.View.ID, code)
+		s.inv.RecordAttempt(ctx, j.Command.Scope.Profile, j.Device, j.CredentialRevision, j.View.ID, code)
 	}
 }

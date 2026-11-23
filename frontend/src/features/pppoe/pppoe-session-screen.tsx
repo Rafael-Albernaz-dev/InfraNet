@@ -1,3 +1,4 @@
+import { WorkspaceTitle } from '../../shared/ui/WorkspaceTitle';
 import { RadioModes } from '../equipment/radio-contract';
 import { usePPReadState, type ReadState } from './pppoe-read-state';
 import { ReadPanelBody } from './pppoe-read-panel-body';
@@ -57,6 +58,18 @@ function SessionInformationTab(p: SessionInformationTabProps) {
           openEquipment={p.openEquipment}
         />
       </div>
+      <SessionLinkPanel
+        compact
+        profile={profile}
+        activation={activation}
+        device={device}
+        observation={current.observation_id}
+        row={selected.row_id}
+        pppoeUptime={formatPPUptime(selected.uptime)}
+        identity={{ login: selected.login, caller_id: selected.caller_id }}
+        blocked={disabled || isOffline}
+        onOpenEquipment={p.openEquipment}
+      />
       <div className="session-grid">
         {(['log', 'secret'] as const).map((evidence) => (
           <PPPoEReadPanel
@@ -159,6 +172,7 @@ function SessionDetailContent(
         observation={current.observation_id}
         row={selected.row_id}
         pppoeUptime={formatPPUptime(selected.uptime)}
+        identity={{ login: selected.login, caller_id: selected.caller_id }}
         blocked={disabled || selected.state === 'OFFLINE'}
         onOpenEquipment={openEquipment}
       />
@@ -216,6 +230,7 @@ function SessionDetailLive(p: PPPoESessionDetailProps) {
       className="session-screen"
       aria-label="Detalhes da sessão"
     >
+      <WorkspaceTitle title={selected.login} />
       <SessionHeader
         {...p}
         sample={
@@ -224,12 +239,19 @@ function SessionDetailLive(p: PPPoESessionDetailProps) {
             : undefined
         }
       />
+      {p.reconnectNotice && (
+        <p className="note" role="status">
+          {p.reconnectNotice}
+        </p>
+      )}
       <SessionChain
         profile={profile}
         activation={activation}
         device={device}
         observation={current.observation_id}
         row={selected.row_id}
+        login={selected.login}
+        caller={selected.caller_id}
         open={openEquipment}
       />
       <SessionDetailNav detailTab={detailTab} setDetailTab={setDetailTab} />

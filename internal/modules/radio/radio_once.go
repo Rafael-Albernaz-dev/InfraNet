@@ -100,10 +100,14 @@ func (s *Service) watchRadioOnce(ctx context.Context, j *runningJob) func() {
 func (s *Service) finishOnceRadioJob(ctx context.Context, j *runningJob, code Code, failure *RadioFailure) {
 	s.Mu.Lock()
 	defer s.Mu.Unlock()
-	if ctx.Err() != nil {
+	isCPEBind := j.View.CPEBindStage != ""
+	if ctx.Err() != nil && (!isCPEBind || code != OK) {
 		code = Cancelled
 		if ctx.Err() == context.DeadlineExceeded {
 			code = RadioCodeWindowEnded
+			if isCPEBind {
+				code = RadioCodeDeadlineExceeded
+			}
 		}
 	}
 	if j.View.State == "CANCELLED" {

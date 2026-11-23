@@ -18,7 +18,7 @@ func ppStamp(kind string, in PPInput) string {
 }
 func (s *Service) HandlePP(ctx context.Context, q Command, in PPInput) (PPView, Code) {
 	v := PPView{}
-	if q.Op == "pppoe.read-start" && in.Scope == equipment.PingWindowScope {
+	if q.Op == "pppoe.read-start" && in.Scope == equipment.PingWindowScope && in.PingAP == "" {
 		if code := s.releaseLiveForPing(ctx, q, in); code != OK {
 			return v, code
 		}

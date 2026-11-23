@@ -13,22 +13,23 @@ export function SessionHeader(
       <div className="grow">
         <h1 tabIndex={-1} ref={detailHeadingRef}>
           {selected.login}
-          {selected.client ? ` · ${selected.client}` : ''}
+          {selected.client && (
+            <span className="detail-client-name"> · {selected.client}</span>
+          )}
         </h1>
         <div className="meta">
-          Sessão PPPoE · {device.name} · {selected.state || 'ONLINE'} · IP{' '}
-          {selected.address || 'Não informado nesta leitura'}
+          Sessão PPPoE · {device.name} ·{' '}
+          <span className={selected.state === 'OFFLINE' ? undefined : 'st-on'}>
+            {selected.state || 'ONLINE'}
+          </span>{' '}
+          · IP {selected.address || 'Não informado nesta leitura'}
           {selected.context?.profile && ` · ${selected.context.profile}`}
           {selected.state !== 'OFFLINE' &&
-            ` · conectado há ${formatPPUptime(selected.uptime)}`}
+            ` · conectado há ${formatSessionUptime(selected.uptime)}`}
           {selected.state === 'OFFLINE' ? (
             ` · desconectou em ${formatDate(selected.absent_end || '')}`
           ) : (
-            <span className="st-on">
-              {' '}
-              · Ao vivo ↓ {formatInstantRate(p.sample?.download)} ↑{' '}
-              {formatInstantRate(p.sample?.upload)}
-            </span>
+            <SessionLiveBadge sample={p.sample} />
           )}
         </div>
       </div>
@@ -42,5 +43,29 @@ export function SessionHeader(
         Voltar
       </Button>
     </div>
+  );
+}
+
+function formatSessionUptime(
+  value: PPPoESessionDetailProps['selected']['uptime'],
+) {
+  const label = formatPPUptime(value);
+  return /^\d+ d$/.test(label) ? label + ' 0 h' : label;
+}
+
+function SessionLiveBadge({ sample }: { sample?: PPReadRow }) {
+  return (
+    <span
+      className="session-live-badge"
+      role="group"
+      aria-label="Tráfego ao vivo da sessão"
+    >
+      <span className="session-live-label">
+        <i className={sample ? 'session-live-active' : undefined} />
+        Ao vivo
+      </span>
+      ↓ <b>{formatInstantRate(sample?.download)}</b>↑{' '}
+      <b>{formatInstantRate(sample?.upload)}</b>
+    </span>
   );
 }

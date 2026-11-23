@@ -13,13 +13,22 @@ const cpeEvidenceAge = 15 * time.Second
 func needsCPEIdentityReview(d Device, link RadioLink, row PPRow, now time.Time) bool {
 	// ignored: only a verified-format MAC makes a recovery candidate.
 	_, validMAC := RadioMAC(link.MAC)
-	return validMAC && d.Active && d.Role == RoleCPE && d.Fingerprint != "" && d.CPELogin != nil &&
-		d.CPELogin.Login == link.Login && (inventory.CPEIdentityDue(d, now) || mismatchingCPESession(d.RadioSummary, link.MAC, row))
+	if !validMAC || !d.Active || d.Role != RoleCPE || d.Fingerprint == "" {
+		return false
+	}
+	if mismatchingCPESession(d.RadioSummary, link.MAC, row) {
+		return d.CPELogin == nil || d.CPELogin.Login == link.Login
+	}
+	return d.CPELogin != nil && d.CPELogin.Login == link.Login && inventory.CPEIdentityDue(d, now)
 }
 
 func (s *Service) recoverCPEIdentity(ctx context.Context, attempt cpeIdentityAttempt) Code {
 	d, link, session := attempt.device, attempt.link, attempt.session
 	if mismatchingCPESession(d.RadioSummary, link.MAC, session.Row) {
+		if fixed, code := s.correctIncompatibleCPE(ctx, attempt); fixed || (code != OK && code != Revision &&
+			code != RadioCodeLinkUnconfirmed && code != ObservationIncompatible) {
+			return code
+		}
 		return s.markIncompatibleCPEBinding(ctx, attempt)
 	}
 	if session.Row.State == "OFFLINE" || (session.Row.State == "ONLINE" && session.Row.Address != d.Address) {
@@ -69,13 +78,22 @@ func (s *Service) markIncompatibleCPEBinding(ctx context.Context, attempt cpeIde
 	}
 	return s.Store.UpdateEquipment(ctx, attempt.profile, func(state *State) Code {
 		d := device(state, attempt.device.ID)
-		if !sameRadioTarget(d, attempt.device) || d.CPELogin == nil || d.CPELogin.Login != attempt.link.Login {
+		if !sameRadioTarget(d, attempt.device) || (d.CPELogin != nil && d.CPELogin.Login != attempt.link.Login) {
 			return Revision
+		}
+		if refusedCPERevision(d, credential(state, d.CredentialID)) {
+			return equipment.RadioCodeRemoteAuthFailed
 		}
 		d.LastAttempt = &Attempt{Code: equipment.RadioCodeCPESearching, At: PPTime(s.Now()),
 			IdentityMismatch: equipment.CPEIdentityMismatchLink, DeviceRevision: d.Revision}
 		return OK
 	})
+}
+
+func refusedCPERevision(d *Device, cr *SealedCredential) bool {
+	a := d.LastAttempt
+	return a != nil && cr != nil && a.Code == equipment.RadioCodeRemoteAuthFailed &&
+		a.DeviceRevision == d.Revision && a.CredentialRevision == cr.Metadata.Revision
 }
 
 func mismatchingCPESession(summary *equipment.RadioSummary, linkedMAC string, row PPRow) bool {

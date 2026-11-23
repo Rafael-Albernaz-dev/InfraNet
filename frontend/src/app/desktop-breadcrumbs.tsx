@@ -1,12 +1,20 @@
 import { useContext } from 'react';
 import type { DesktopProps, RouteName } from '../features/access/desktop-model';
 import { SessionRoute } from '../features/equipment/session-navigation';
+import type { DetailTrail } from '../shared/ui/DetailTitle';
+
 type BreadcrumbProps = {
   p: DesktopProps;
   route: RouteName;
   detailTitle?: string;
+  trail?: DetailTrail;
 };
-export function DesktopBreadcrumbs({ p, route, detailTitle }: BreadcrumbProps) {
+export function DesktopBreadcrumbs({
+  p,
+  route,
+  detailTitle,
+  trail,
+}: BreadcrumbProps) {
   const session = useContext(SessionRoute);
   return (
     <nav className="bc" aria-label="Caminho">
@@ -38,6 +46,20 @@ export function DesktopBreadcrumbs({ p, route, detailTitle }: BreadcrumbProps) {
             }}
           >
             {detailTitle}
+          </a>
+          <span aria-hidden="true">›</span>
+        </>
+      )}
+      {route === 'equipment' && trail && (
+        <>
+          <a
+            href="#equipamentos"
+            onClick={(event) => {
+              event.preventDefault();
+              trail.back();
+            }}
+          >
+            {trail.parent}
           </a>
           <span aria-hidden="true">›</span>
         </>

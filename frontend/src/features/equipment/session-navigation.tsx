@@ -25,5 +25,6 @@ export type LinkedSessionTarget = {
   deviceID: string;
   observation: string;
   row: string;
+  login?: string;
   originDevice?: string;
 };

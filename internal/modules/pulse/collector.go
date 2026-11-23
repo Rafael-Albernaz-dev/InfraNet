@@ -20,6 +20,7 @@ func slotHash(id string, slots int) int {
 }
 
 type Collector struct {
+	report        func(string, ...any)
 	mu            sync.Mutex
 	inventory     Inventory
 	prober        Prober

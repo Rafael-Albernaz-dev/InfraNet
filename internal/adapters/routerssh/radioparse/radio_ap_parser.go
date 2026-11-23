@@ -3,6 +3,7 @@ package radioparse
 import (
 	"infradesktop/internal/adapters/routerssh/internal/routeros"
 	"infradesktop/internal/modules/equipment"
+	"net/netip"
 	"regexp"
 	"strconv"
 	"strings"
@@ -125,7 +126,7 @@ func parseRadioAPInterfaces(reading *equipment.RadioReading, text string) (map[s
 			return nil, nil, "interface-identity"
 		}
 		iface := equipment.RadioInterface{Name: name, Master: fields["master-interface"], BSSID: mac,
-			Band: fields["band"], ConfiguredWidth: fields["channel-width"], Metrics: []equipment.RadioMetric{}}
+			SSID: fields["ssid"], Band: fields["band"], ConfiguredWidth: fields["channel-width"], Metrics: []equipment.RadioMetric{}}
 		if !addRadioMetric(&iface.Metrics, fields, radioMetricSpec{"frequency", "frequency", "MHz", "configuration", 1}) {
 			return nil, nil, "interface-metric"
 		}
@@ -247,6 +248,9 @@ func parseRadioAPClients(
 			BSSID: reading.Interfaces[i].BSSID, Uptime: fields["uptime"], LastActivity: fields["last-activity"],
 			Metrics: []equipment.RadioMetric{}}
 		client.Counters = radioPairCounters(fields)
+		if ip, err := netip.ParseAddr(fields["last-ip"]); err == nil && ip.IsGlobalUnicast() {
+			client.LastIP = ip.String()
+		}
 		ignored = append(ignored, addRadioAPClientMetrics(&client.Metrics, fields)...)
 		reading.Clients = append(reading.Clients, client)
 	}

@@ -8,11 +8,13 @@ import {
   CancelRadioOperation,
   ConfirmRadioFamily,
   ConfirmRadioLink,
+  DropRadioLink,
   GetRadio,
   GetRadioIndexPage,
   GetRadioLink,
   RadioStatus,
   StartRadio,
+  SwitchRadioLogin,
 } from '../../../wailsjs/go/presentation/App';
 import type { equipment } from '../../../wailsjs/go/models';
 import type {
@@ -30,6 +32,13 @@ type LinkChoiceArgs = [
   operation: string,
   choice: RadioLinkChoice,
 ];
+export type RadioLinkChange = {
+  scope?: string;
+  deactivate?: boolean;
+  operation_id: string;
+  revision: number;
+  pair: equipment.LinkBlock;
+};
 export const radioAPI = {
   interfaceAPs: (p: string, a: string): Promise<RadioResult> =>
     GetInterfaceAPs(p, a),
@@ -120,4 +129,16 @@ export const radioAPI = {
       operation,
       choice as equipment.RadioLinkChoice,
     ),
+  dropLink: (
+    p: string,
+    a: string,
+    input: RadioLinkChange,
+  ): Promise<RadioResult> => DropRadioLink(p, a, input as equipment.CPEUnlink),
+  switchLogin: (
+    p: string,
+    a: string,
+    source: { device_id: string; observation_id: string; row_id: string },
+    unlink: RadioLinkChange,
+  ): Promise<RadioResult> =>
+    SwitchRadioLogin(p, a, { ...source, unlink } as equipment.RadioInput),
 };

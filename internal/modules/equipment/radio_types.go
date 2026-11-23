@@ -64,6 +64,7 @@ type RadioInterface struct {
 	HadClients      bool          `json:"had_clients"`
 	Name            string        `json:"name"`
 	Master          string        `json:"master,omitempty"`
+	SSID            string        `json:"ssid,omitempty"`
 	BSSID           string        `json:"bssid"`
 	Band            string        `json:"band,omitempty"`
 	ConfiguredWidth string        `json:"configured_width,omitempty"`
@@ -75,18 +76,28 @@ type RadioInterface struct {
 }
 
 type RadioClient struct {
-	Login        string            `json:"login,omitempty"`
-	Origin       string            `json:"origin,omitempty"`
-	Creating     bool              `json:"creating,omitempty"`
-	CPE          string            `json:"cpe_id,omitempty"`
-	Counters     map[string]string `json:"counters,omitempty"`
-	MAC          string            `json:"mac"`
-	Name         string            `json:"name"`
-	Interface    string            `json:"interface"`
-	BSSID        string            `json:"bssid"`
-	Uptime       string            `json:"wireless_uptime,omitempty"`
-	LastActivity string            `json:"last_activity,omitempty"`
-	Metrics      []RadioMetric     `json:"metrics"`
+	Session      *RadioClientSession `json:"session,omitempty"`
+	Login        string              `json:"login,omitempty"`
+	Origin       string              `json:"origin,omitempty"`
+	Creating     bool                `json:"creating,omitempty"`
+	CPE          string              `json:"cpe_id,omitempty"`
+	Counters     map[string]string   `json:"counters,omitempty"`
+	MAC          string              `json:"mac"`
+	Name         string              `json:"name"`
+	Interface    string              `json:"interface"`
+	BSSID        string              `json:"bssid"`
+	Uptime       string              `json:"wireless_uptime,omitempty"`
+	LastIP       string              `json:"last_ip,omitempty"`
+	LastActivity string              `json:"last_activity,omitempty"`
+	Metrics      []RadioMetric       `json:"metrics"`
+}
+
+type RadioClientSession struct {
+	Concentrator string `json:"concentrator_id"`
+	Observation  string `json:"observation_id"`
+	Row          string `json:"row_id"`
+	Client       string `json:"client,omitempty"`
+	Address      string `json:"address,omitempty"`
 }
 type RadioFailure struct {
 	Reason string `json:"reason"`
@@ -104,6 +115,7 @@ const (
 )
 
 type RadioReading struct {
+	RegistrationAt     string            `json:"registration_at,omitempty"`
 	Identity           string            `json:"identity,omitempty"`
 	Failure            *RadioFailure     `json:"failure,omitempty"`
 	Model              string            `json:"model,omitempty"`
@@ -171,7 +183,13 @@ type RadioLink struct {
 	ConfirmedNow bool    `json:"confirmed_now"`
 }
 
+const RadioModeRegistration RadioMode = "registration"
+
 type RadioInput struct {
+	Session       *SessionIdentity `json:"session_identity,omitempty"`
+	MapMove       *InterfaceAPMove `json:"map_move,omitempty"`
+	Bind          *CPEBindInput    `json:"bind,omitempty"`
+	Unlink        *CPEUnlink       `json:"unlink,omitempty"`
 	Interface     string           `json:"interface,omitempty"`
 	APs           []string         `json:"ap_ids,omitempty"`
 	ConfirmAP     string           `json:"confirm_ap,omitempty"`
@@ -285,24 +303,25 @@ type RadioProposal struct {
 }
 
 type RadioView struct {
-	Enlace       *EnlaceView    `json:"enlace,omitempty"`
-	InterfaceAPs []InterfaceAPs `json:"interface_aps,omitempty"`
-	Index        *RadioIndex    `json:"index,omitempty"`
-	Proposal     *RadioProposal `json:"proposal,omitempty"`
-	MatchReason  string         `json:"match_reason,omitempty"`
-	CPENote      string         `json:"cpe_note,omitempty"`
-	Reading      *RadioReading  `json:"reading,omitempty"`
-	CPEReading   *RadioReading  `json:"cpe_reading,omitempty"`
-	Profile      *RadioProfile  `json:"profile,omitempty"`
-	Link         *RadioLink     `json:"link,omitempty"`
-	Suggestions  []RadioLink    `json:"suggestions,omitempty"`
-	Job          *Job           `json:"job,omitempty"`
-	APCode       Code           `json:"ap_code,omitempty"`
-	CPECode      Code           `json:"cpe_code,omitempty"`
-	Cost         *RadioCost     `json:"cost,omitempty"`
-	Total        int            `json:"total"`
-	More         bool           `json:"more"`
-	NextOffset   int            `json:"next_offset"`
+	Enlace       *EnlaceView      `json:"enlace,omitempty"`
+	InterfaceAPs []InterfaceAPs   `json:"interface_aps,omitempty"`
+	APMap        *APMapDivergence `json:"ap_map_divergence,omitempty"`
+	Index        *RadioIndex      `json:"index,omitempty"`
+	Proposal     *RadioProposal   `json:"proposal,omitempty"`
+	MatchReason  string           `json:"match_reason,omitempty"`
+	CPENote      string           `json:"cpe_note,omitempty"`
+	Reading      *RadioReading    `json:"reading,omitempty"`
+	CPEReading   *RadioReading    `json:"cpe_reading,omitempty"`
+	Profile      *RadioProfile    `json:"profile,omitempty"`
+	Link         *RadioLink       `json:"link,omitempty"`
+	Suggestions  []RadioLink      `json:"suggestions,omitempty"`
+	Job          *Job             `json:"job,omitempty"`
+	APCode       Code             `json:"ap_code,omitempty"`
+	CPECode      Code             `json:"cpe_code,omitempty"`
+	Cost         *RadioCost       `json:"cost,omitempty"`
+	Total        int              `json:"total"`
+	More         bool             `json:"more"`
+	NextOffset   int              `json:"next_offset"`
 }
 
 type RadioStore interface {

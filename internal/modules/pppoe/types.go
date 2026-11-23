@@ -2,6 +2,7 @@
 package pppoe
 
 import (
+	"context"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/inventory"
 	"infradesktop/internal/modules/monitoring"
@@ -111,10 +112,11 @@ const (
 
 // Service executes authorized PPPoE collection, comparison, read, and diagnostic operations.
 type Service struct {
-	inv         *inventory.Service
-	mon         *monitoring.Service
-	pingHistory map[string][]int64
-	pingOrder   []string
+	APRegistration func(context.Context, string, string, func() Code) (*equipment.RadioReading, Code)
+	inv            *inventory.Service
+	mon            *monitoring.Service
+	pingHistory    map[string][]int64
+	pingOrder      []string
 }
 
 func New(inv *inventory.Service, mon *monitoring.Service) *Service {

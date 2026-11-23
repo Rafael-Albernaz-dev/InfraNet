@@ -11,8 +11,8 @@ export function validateSceneCoverage(scenes, referenceDir) {
     throw Error('Cenas ou referências duplicadas');
   }
   for (const scene of scenes) {
-    for (const suffix of ['claro', 'escuro']) {
-      const target = path.join(referenceDir, `${scene.reference}-${suffix}.png`);
+    for (const suffix of scene.themes || ['claro', 'escuro']) {
+      const target = path.join(scene.referenceDir || referenceDir, `${scene.reference}-${suffix}.png`);
       if (!fs.existsSync(target)) throw Error(`Referência ausente: ${target}`);
     }
   }

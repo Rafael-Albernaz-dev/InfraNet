@@ -1229,10 +1229,6 @@ body.com-painel .col {
 .grid > .pppoe-read-panel > .block {
   height: 100%;
 }
-.radio-clients-table th:first-child {
-  width: 38%;
-}
-
 .add-form-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1409,4 +1405,75 @@ p.import-status-error {
   color: var(--erro);
   font-weight: 600;
   margin: 0 0 8px;
+}
+
+.cpe-link-banner {
+  padding: 5px 9px;
+  margin-bottom: 8px;
+  background: var(--gee);
+  border: 1px solid var(--gdd);
+  border-radius: 3px;
+}
+.ap-client-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+}
+.equipment-sheet:focus {
+  outline: none;
+}
+
+.workspace-title {
+  display: flex;
+  align-items: flex-end;
+  border-bottom: 1px solid var(--gaa);
+  margin: -6px 0 14px;
+  overflow-x: auto;
+}
+.workspace-title > span {
+  display: inline-flex;
+  max-width: 230px;
+  padding: 6px 10px 7px;
+  margin-bottom: -1px;
+  border: 1px solid var(--gaa);
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: var(--gff);
+  color: var(--g22);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.detail-client-name {
+  color: var(--g55);
+  font-weight: 400;
+}
+.bind-dialog-actions {
+  justify-content: flex-end;
+  margin: 12px 0 0;
+}
+
+.session-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
+}
+.session-live-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--g22);
+  font-size: 12px;
+  font-weight: 600;
+}
+.session-live-label i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--g88);
+}
+.session-live-label i.session-live-active {
+  background: var(--chart-down);
+}
+.det.enlace-special-cases {
+  margin-top: 18px;
 }

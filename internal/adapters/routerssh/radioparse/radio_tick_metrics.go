@@ -8,6 +8,7 @@ var radioAPClientMetricFields = []struct{ k, n, u, d string }{
 	{"signal-strength-ch1", "chain1", "dBm", "CPE → AP"},
 	{"signal-to-noise", "snr", "dB", "CPE → AP"},
 	{"tx-signal-strength", "remote_signal", "dBm", "AP → CPE"},
+	{"distance", "distance", "km", "link"},
 	{"tx-ccq", "ccq_tx", "%", "AP → CPE"}, {"rx-ccq", "ccq_rx", "%", "CPE → AP"},
 	{"tx-rate", "rate_tx", "Mbps", "AP → CPE"}, {"rx-rate", "rate_rx", "Mbps", "CPE → AP"},
 }

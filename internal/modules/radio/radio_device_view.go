@@ -7,11 +7,11 @@ import (
 )
 
 func (s *Service) enrichRadioDeviceView(ctx context.Context, q Command, in RadioInput, v *RadioView) Code {
-	device := in.DeviceID
+	deviceID := in.DeviceID
 	if v.Reading != nil {
-		device = v.Reading.DeviceID
+		deviceID = v.Reading.DeviceID
 	}
-	if device == "" || (v.Reading == nil && q.Op != "radio.current") {
+	if deviceID == "" || (v.Reading == nil && q.Op != "radio.current") {
 		return OK
 	}
 	lookup, ok := s.Store.(equipment.RadioDeviceLinkStore)
@@ -19,7 +19,7 @@ func (s *Service) enrichRadioDeviceView(ctx context.Context, q Command, in Radio
 		v.Reading = readingWithRadioLinks(v.Reading, nil, nil)
 		return OK
 	}
-	links, c := lookup.RadioDeviceLinks(ctx, q.Scope.Profile, device)
+	links, c := lookup.RadioDeviceLinks(ctx, q.Scope.Profile, deviceID)
 	if c != OK {
 		return c
 	}
@@ -27,10 +27,69 @@ func (s *Service) enrichRadioDeviceView(ctx context.Context, q Command, in Radio
 	if c != OK {
 		return c
 	}
+	if c = s.enrichAPInventoryView(ctx, q, deviceID, &state, v); c != OK {
+		return c
+	}
 	v.Reading = readingWithRadioLinks(v.Reading, links, state.Devices)
 	s.markMountingCPEs(v.Reading, q.Scope.Profile)
+	if c = s.attachRadioClientSessions(ctx, q.Scope.Profile, v.Reading); c != OK {
+		return c
+	}
 	if v.Link == nil {
-		v.Link = uniqueCPELink(device, links, state.Devices)
+		v.Link = uniqueCPELink(deviceID, links, state.Devices)
+	}
+	return OK
+}
+
+func (s *Service) enrichAPInventoryView(ctx context.Context, q Command, id string, state *State, v *RadioView) Code {
+	d := device(state, id)
+	if q.Op != "radio.current" || d == nil || d.Role != RoleAP {
+		return OK
+	}
+	bindings, code := s.apInterfaceBindings(ctx, q.Scope.Profile, id)
+	if code != OK {
+		return code
+	}
+	v.InterfaceAPs = bindings
+	store, ok := s.Store.(equipment.APMapStore)
+	if ok && equipment.FreshAPRegistration(v.Reading, s.Now()) {
+		v.APMap, code = store.APMapDivergence(ctx, q.Scope.Profile, id)
+	}
+	return code
+}
+
+func (s *Service) attachRadioClientSessions(ctx context.Context, profile string, reading *RadioReading) Code {
+	store, ok := s.Store.(equipment.EnlaceStore)
+	if !ok || reading == nil || reading.Scope == "link-tick" || reading.Perspective == "CPE" || len(reading.Clients) == 0 {
+		return OK
+	}
+	sessions, code := store.EnlaceSessions(ctx, profile)
+	if code != OK {
+		return code
+	}
+	byMAC := make(map[string][]equipment.EnlaceSession)
+	for _, session := range sessions {
+		if mac, valid := RadioMAC(session.Row.Caller); valid {
+			byMAC[mac] = append(byMAC[mac], session)
+		}
+	}
+	for i := range reading.Clients {
+		client := &reading.Clients[i]
+		mac, valid := RadioMAC(client.MAC)
+		if !valid {
+			continue
+		}
+		client.Session = nil
+		if client.CPE == "" {
+			client.Login = ""
+		}
+		if session, found := equipment.LoginByCaller(mac, byMAC[mac]); found {
+			client.Login = session.Row.Login
+			client.Session = &equipment.RadioClientSession{
+				Concentrator: session.Concentrator, Observation: session.Observation,
+				Row: session.Row.ID, Client: session.Row.Client, Address: session.Row.Address,
+			}
+		}
 	}
 	return OK
 }
@@ -135,4 +194,23 @@ func (s *Service) markMountingCPEs(reading *RadioReading, profile string) {
 			}
 		}
 	}
+}
+
+func (s *Service) apInterfaceBindings(ctx context.Context, profile, ap string) ([]equipment.InterfaceAPs, Code) {
+	store, ok := s.Store.(equipment.EnlaceStore)
+	if !ok {
+		return nil, OK
+	}
+	bindings, code := store.InterfaceAPs(ctx, profile)
+	selected := make([]equipment.InterfaceAPs, 0)
+	for _, b := range bindings {
+		for _, id := range b.APs {
+			if id == ap {
+				b.APs = []string{ap}
+				selected = append(selected, b)
+				break
+			}
+		}
+	}
+	return selected, code
 }

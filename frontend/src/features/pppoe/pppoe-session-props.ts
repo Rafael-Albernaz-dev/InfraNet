@@ -4,6 +4,7 @@ import type { PPObservation } from '../../platform/wails/pppoe-types';
 export type PPPoESessionDetailProps = {
   selected: PPRow;
   current: PPObservation;
+  reconnectNotice?: string;
   detailHeadingRef: React.RefObject<HTMLHeadingElement | null>;
   detailTab: 'traffic' | 'information' | 'link' | 'history';
   setDetailTab: (t: 'traffic' | 'information' | 'link' | 'history') => void;

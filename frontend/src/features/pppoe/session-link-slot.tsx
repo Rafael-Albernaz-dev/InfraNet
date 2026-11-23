@@ -1,3 +1,4 @@
+import type { SessionIdentity } from '../../shared/session-identity';
 import { createContext, useContext } from 'react';
 import type { ReactNode } from 'react';
 import type { Device } from '../equipment/equipment-api';
@@ -10,8 +11,10 @@ export type SessionLinkPanelProps = {
   device: Device;
   observation: string;
   row: string;
+  identity?: SessionIdentity;
   pppoeUptime: string;
   blocked: boolean;
+  compact?: boolean;
   onOpenEquipment?: (deviceID: string) => void;
 };
 type RenderLink = (props: SessionLinkPanelProps) => ReactNode;

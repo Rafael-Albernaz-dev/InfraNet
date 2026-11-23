@@ -11,6 +11,12 @@ func (a *App) StartPPPoERadius(p, act, device, operation string, revision uint64
 func (a *App) StartPPPoEPing(p, act, device, observation, row, operation string, revision uint64) PPPoEResult {
 	return a.ppCall("pppoe.diagnostic-start", p, act, equipment.PPInput{DeviceID: device, Operation: operation, Revision: revision, Scope: equipment.PDPing, ObservationID: observation, RowID: row})
 }
+func (a *App) StartAPPingWindow(p, act string, in equipment.PPInput) PPPoEResult {
+	return a.ppCall("pppoe.read-start", p, act, equipment.PPInput{
+		DeviceID: in.DeviceID, Revision: in.Revision, Operation: in.Operation,
+		ObservationID: in.ObservationID, RowIDs: in.RowIDs, PingAP: in.PingAP, Session: in.Session, Scope: equipment.PingWindowScope,
+	})
+}
 func (a *App) PPPoEDiagnosticStatus(p, act, job string) PPPoEResult {
 	return a.ppCall("pppoe.diagnostic-status", p, act, equipment.PPInput{JobID: job})
 }

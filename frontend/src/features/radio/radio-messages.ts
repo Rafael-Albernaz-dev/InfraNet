@@ -1,7 +1,11 @@
+import { apRegistrationMessages } from '../../shared/ap-registration-messages';
 import { equipmentMessage } from '../equipment/equipment-api';
 
 export const radioMessage = (code: string) =>
   ({
+    ...apRegistrationMessages,
+    PING_SESSION_CHANGED:
+      'A sessão mudou no concentrador (login, MAC ou estado). Abra o cliente de novo.',
     RADIO_SESSION_OFFLINE: 'Enlace indisponível: sessão OFFLINE.',
     RADIO_CPE_UNREACHABLE:
       'A CPE cadastrada não corresponde ao IP desta sessão. Confira o vínculo e o caminho de gestão.',

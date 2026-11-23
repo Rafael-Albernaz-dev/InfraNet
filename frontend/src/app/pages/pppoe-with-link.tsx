@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
+import { PPPMenu as SessionsMenu } from '../../features/pppoe/ppp-menu';
 import { PPPoE as SessionsPPPoE } from '../../features/pppoe/pppoe';
 import type { PPPoEProps } from '../../features/pppoe/pppoe';
 import { PPPoESessionDetail as SessionDetail } from '../../features/pppoe/pppoe-session-screen';
@@ -21,6 +22,14 @@ export function PPPoE(p: PPPoEProps) {
   return (
     <WithRadioLink>
       <SessionsPPPoE {...p} />
+    </WithRadioLink>
+  );
+}
+
+export function PPPMenu(p: ComponentProps<typeof SessionsMenu>) {
+  return (
+    <WithRadioLink>
+      <SessionsMenu {...p} />
     </WithRadioLink>
   );
 }

@@ -1,3 +1,4 @@
+import type { SessionIdentity } from '../../shared/session-identity';
 import type { RadioClient, RadioMetric } from './radio-client-types';
 export { radioAPI } from '../../platform/wails/presentation';
 export type { RadioClient, RadioMetric } from './radio-client-types';
@@ -6,6 +7,7 @@ export type RadioInterface = {
   power_metrics?: RadioMetric[];
   name: string;
   master?: string;
+  ssid?: string;
   bssid: string;
   band?: string;
   configured_width?: string;
@@ -15,6 +17,7 @@ export type RadioInterface = {
   metrics: RadioMetric[];
 };
 export type RadioReading = {
+  registration_at?: string;
   failure?: { reason: string; bytes: number };
   model?: string;
   manufacturer?: string;
@@ -104,6 +107,8 @@ export type InterfaceAPs = {
   ap_ids: string[];
 };
 export type EnlaceView = {
+  station?: RadioClient;
+  mac?: string;
   state: string;
   stage: number;
   interface: string;
@@ -115,7 +120,22 @@ export type EnlaceView = {
   reason?: string;
   link?: RadioLink;
 };
+export type APMapMove = {
+  ap_id: string;
+  concentrator_id: string;
+  from_interface: string;
+  to_interface: string;
+  revision: number;
+  operation_id?: string;
+};
+
+export type APMapDivergence = APMapMove & { matching: number; total: number };
+
+export type CPEBindStage =
+  'ap_registration' | 'cpe_read' | 'wlan_check' | 'save_link';
+
 export type RadioView = {
+  ap_map_divergence?: APMapDivergence;
   enlace?: EnlaceView;
   interface_aps?: InterfaceAPs[];
   index?: {
@@ -147,7 +167,12 @@ export type RadioView = {
   cost?: RadioCost;
   ap_code?: string;
   cpe_code?: string;
-  job?: { id: string; state: string; code: string };
+  job?: {
+    id: string;
+    state: string;
+    code: string;
+    cpe_bind_stage?: string;
+  };
   total: number;
   more: boolean;
   next_offset: number;
@@ -159,6 +184,16 @@ export type RadioResult = {
   data?: RadioView;
 };
 export type RadioInput = {
+  session_identity?: SessionIdentity;
+  map_move?: APMapMove;
+  bind?: {
+    ap_id: string;
+    mac?: string;
+    interface?: string;
+    address: string;
+    credential_id: string;
+    refused_job_id?: string;
+  };
   interface?: string;
   ap_ids?: string[];
   confirm_ap?: string;

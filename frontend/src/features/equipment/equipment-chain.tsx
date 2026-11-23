@@ -3,16 +3,23 @@ import type { Device } from './equipment-api';
 import type { RadioLink } from './radio-api';
 import { RadioRoles } from './radio-contract';
 import { equipmentType } from './equipment-layout';
+import { Button } from '../../shared/ui/Button';
 export function EquipmentChain({
   device,
   devices,
   link,
   open,
+  login,
+  onSession,
+  apConcentrator,
 }: {
   device: Device;
   devices: Device[];
   link?: RadioLink;
   open: (id: string) => void;
+  login?: { name: string; open?: () => void };
+  onSession?: boolean;
+  apConcentrator?: string;
 }) {
   const own = (
     <span className="elo cur" aria-current="page">
@@ -40,11 +47,16 @@ export function EquipmentChain({
       ? [
           peer('Concentrador', link?.concentrator_id),
           peer('AP', link?.ap_id),
-          own,
+          <LoginChainItem
+            name={login?.name || link?.login}
+            open={login?.open}
+            current={onSession}
+          />,
+          onSession ? peer('CPE', device.id) : own,
           <span className="elo off">Roteador: Ainda não existe (L-ROT)</span>,
         ]
       : device.role === RadioRoles.ap
-        ? [peer('Concentrador', link?.concentrator_id), own]
+        ? [peer('Concentrador', apConcentrator || link?.concentrator_id), own]
         : [own];
   return (
     <>
@@ -56,5 +68,30 @@ export function EquipmentChain({
         </Fragment>
       ))}
     </>
+  );
+}
+
+function LoginChainItem({
+  name,
+  open,
+  current,
+}: {
+  name?: string;
+  open?: () => void;
+  current?: boolean;
+}) {
+  if (!name) return <span className="elo off">Login: Sem vínculo</span>;
+  if (current)
+    return (
+      <span className="elo cur" aria-current="page">
+        Login: {name}
+      </span>
+    );
+  return open ? (
+    <Button className="elo link-control" onClick={open}>
+      Login: {name}
+    </Button>
+  ) : (
+    <span className="elo">Login: {name}</span>
   );
 }

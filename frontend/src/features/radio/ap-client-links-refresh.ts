@@ -43,7 +43,9 @@ export function useAPClientLinksRefresh(
           return;
         const reading = r.data.reading;
         latest.current.radio.setView((old) =>
-          old ? { ...old, reading } : r.data,
+          old
+            ? { ...old, reading, ap_map_divergence: r.data?.ap_map_divergence }
+            : r.data,
         );
       } catch {
         // The last reading stays visible; the existing explicit refresh reports failures.

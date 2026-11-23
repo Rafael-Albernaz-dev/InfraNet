@@ -155,10 +155,14 @@ it('Cliente sem vínculo é Vazio e não busca sessões por aproximação de nom
   ).toHaveAttribute('data-state', 'empty');
   expect(bindings.ListPPPoESessions).not.toHaveBeenCalled();
 });
-it('cliente AP confirmado abre ficha pelo nome, linha e teclado; sem cpe_id não navega', async () => {
+it('abre a CPE pelo nome, linha e teclado e abre Cliente no AP quando não há vínculo', async () => {
   const { result, bindings } = fixtures();
   const clients = [
-    { ...reading.clients[0], cpe_id: 'verified-cpe' },
+    {
+      ...reading.clients[0],
+      cpe_id: 'verified-cpe',
+      login: 'cliente-vinculado',
+    },
     {
       ...reading.clients[0],
       mac: '02:00:00:00:00:99',
@@ -189,10 +193,13 @@ it('cliente AP confirmado abre ficha pelo nome, linha e teclado; sem cpe_id não
   expect(open).toHaveBeenCalledTimes(3);
   expect(open).toHaveBeenLastCalledWith('verified-cpe');
   const unbound = screen
-    .getByRole('cell', { name: 'Nome observado sem vínculo' })
+    .getByRole('cell', { name: 'Login não achado' })
     .closest('tr')!;
   expect(within(unbound).queryByRole('link')).not.toBeInTheDocument();
   fireEvent.click(unbound);
+  expect(
+    await screen.findByRole('region', { name: 'Cliente no AP' }),
+  ).toBeVisible();
   await waitFor(() => expect(open).toHaveBeenCalledTimes(3));
 });
 

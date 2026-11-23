@@ -1,9 +1,8 @@
 package pulse
 
 import (
-	"bytes"
 	"context"
-	"log"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -103,10 +102,8 @@ func (i journalReadInventory) ReadTargets(context.Context) (string, []ReadTarget
 }
 
 func TestCollectorAndReaderEmitJournalLogsWithoutSecrets(t *testing.T) {
-	var buf bytes.Buffer
-	prev := log.Writer()
-	log.SetOutput(&buf)
-	defer log.SetOutput(prev)
+	var buf strings.Builder
+	report := func(format string, args ...any) { buf.WriteString(fmt.Sprintf(format, args...) + "\n") }
 
 	targets := aceiteEvTargets(true, "a", "b", "c", "f")
 	prober := &mapProber{outcomes: map[string]Outcome{}}
@@ -115,6 +112,7 @@ func TestCollectorAndReaderEmitJournalLogsWithoutSecrets(t *testing.T) {
 	}
 	inv := &fakeInventory{profile: "p1", targets: targets, ok: true}
 	c := NewCollector(inv, prober, 4)
+	c.SetReporter(report)
 	runCycleAt := func(base int) {
 		for s := 0; s < Slots; s++ {
 			c.Step(context.Background(), s, at(base+s))
@@ -144,6 +142,7 @@ func TestCollectorAndReaderEmitJournalLogsWithoutSecrets(t *testing.T) {
 		func(string, string, time.Time) bool { return true },
 		1,
 	)
+	reader.SetReporter(report)
 	defer reader.Close()
 	reader.Step(context.Background(), 0, at(100))
 	reader.Step(context.Background(), ReadSlot("dev-journal-1"), at(101))

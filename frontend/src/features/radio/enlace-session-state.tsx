@@ -10,6 +10,8 @@ export function useEnlaceSession(p: RadioLinkPanelProps) {
   }>();
   const [revision, refresh] = useState(0);
   const { profile, activation, device, observation, row } = p;
+  const login = p.identity?.login;
+  const caller = p.identity?.caller_id;
   const key = [profile, activation, device.id, observation, row, revision].join(
     '|',
   );
@@ -22,6 +24,8 @@ export function useEnlaceSession(p: RadioLinkPanelProps) {
           device_id: device.id,
           observation_id: observation,
           row_id: row,
+          session_identity:
+            login && caller ? { login, caller_id: caller } : undefined,
         });
         if (!alive) return;
         if (
@@ -41,7 +45,7 @@ export function useEnlaceSession(p: RadioLinkPanelProps) {
       alive = false;
       clearTimeout(timer);
     };
-  }, [profile, activation, device.id, observation, row, key]);
+  }, [profile, activation, device.id, observation, row, key, login, caller]);
   async function confirm(ap: string) {
     try {
       const r = await radioAPI.confirmEnlace(profile, activation, {
@@ -49,6 +53,7 @@ export function useEnlaceSession(p: RadioLinkPanelProps) {
         observation_id: observation,
         row_id: row,
         confirm_ap: ap,
+        session_identity: p.identity,
       });
       if (
         r.code === 'OK' &&

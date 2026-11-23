@@ -1,42 +1,143 @@
-import { cloneElement } from 'react';
+import { APStationNotice } from './ap-operating-notices';
+import { cloneElement, useContext, useState } from 'react';
 import { formatMetric } from '../equipment/network-format';
-import type { RadioReading } from '../equipment/radio-api';
+import type { RadioClient, RadioReading } from '../equipment/radio-api';
 import { RadioClientRow } from './radio-client-row';
 import type { RadioEquipmentState } from './radio-equipment-state';
-import { radioMetric } from './radio-table-format';
+import { radioClientName, radioMetric } from './radio-table-format';
+import { RadioAPClient } from './radio-ap-client';
 import { DataTable } from '../../shared/ui/DataTable';
+import type { TableFilter } from '../../shared/ui/table-model';
+import { APClientRoute } from './ap-client-route';
+import { cpeBindTarget } from './cpe-bind-target';
+import { BindCPE } from './cpe-bind-dialog';
+import { RadioCodes } from '../equipment/radio-contract';
 type Ready = RadioEquipmentState & { reading: RadioReading };
 export function RadioClients({ state }: { state: Ready }) {
+  const [selected, setSelected] = useState<RadioClient>();
+  const openClient = useContext(APClientRoute);
+  if (state.reading.perspective === 'CPE')
+    return <APStationNotice reading={state.reading} />;
+  if (selected) {
+    const latest = state.reading.clients.find(
+      (client) =>
+        client.mac === selected.mac && client.interface === selected.interface,
+    );
+    return (
+      <RadioAPClient
+        client={latest || selected}
+        state={state}
+        back={() => setSelected(undefined)}
+      />
+    );
+  }
   if (!state.reading.clients.length) return <p>Nenhum cliente encontrado</p>;
+  const clients = state.reading.clients;
+  const select = (client: RadioClient) => {
+    if (openClient) {
+      openClient({
+        ap: state.device.id,
+        mac: client.mac,
+        interface: client.interface,
+        observed: client,
+      });
+    } else setSelected(client);
+  };
+  const linked = clients.filter((client) => client.cpe_id).length;
   return (
-    <DataTable tableId="radio-tables" className="radio-clients-table">
+    <>
+      <p>
+        {clients.length} clientes · <b>{linked}</b> com CPE vinculada ·{' '}
+        <b>{clients.length - linked}</b> sem vínculo. Clique no cliente: com CPE
+        abre a CPE; sem vínculo abre o cliente visto pelo AP.
+      </p>
+      <RadioClientTable clients={clients} state={state} select={select} />
+      <p className="muted">
+        Com a aba aberta, a cada 5 s, como a Registration do WinBox. Em fundo, a
+        cada 60 s. "Login não achado": o MAC não aparece como caller-id em
+        nenhum concentrador (CPE em bridge ou sem PPPoE).
+      </p>
+    </>
+  );
+}
+
+const linkFilter: TableFilter = {
+  id: 'vinculo',
+  label: 'Vínculo',
+  options: [
+    { value: 'linked', label: 'Com CPE' },
+    { value: 'unlinked', label: 'Sem vínculo' },
+  ],
+  matches: (row, value) => row.props['data-link'] === value,
+};
+const clientColumns = Array.from({ length: 7 }, (_, i) => 'column-' + (i + 1));
+
+function RadioClientTable({
+  clients,
+  state,
+  select,
+}: {
+  clients: RadioClient[];
+  state: Ready;
+  select: (client: RadioClient) => void;
+}) {
+  return (
+    <DataTable
+      tableId="radio-tables"
+      className="radio-clients-table"
+      defaultColumns={clientColumns}
+      filters={[linkFilter]}
+    >
       <thead>
         <tr>
+          <th>Cliente</th>
           <th>CPE</th>
-          <th>Login do cliente</th>
           <th>Sinal</th>
           <th>CCQ</th>
           <th>Taxas (TX/RX)</th>
-          <th>Ocupação</th>
+          <th>Conectado há</th>
+          <th>Último IP</th>
           <th>MAC</th>
+          <th>Nome do rádio</th>
         </tr>
       </thead>
       <tbody>
-        {state.reading.clients.map((client) =>
-          cloneElement(
+        {clients.map((client) => {
+          const cpe = state.devices?.find(
+            (device) => device.id === client.cpe_id,
+          );
+          return cloneElement(
             RadioClientRow({
-              client: client,
-              name:
-                state.devices?.find((d) => d.id === client.cpe_id)?.name ||
-                client.name ||
-                client.mac,
+              client,
+              name: radioClientName(client),
               open: state.openEquipment,
+              cpeName: cpe?.name,
+              cpeRefused:
+                cpe?.last_attempt?.code === RadioCodes.REMOTE_AUTH_FAILED,
+              openClient: () => select(client),
+              bind: client.cpe_id ? undefined : clientBindButton(client, state),
             }),
             { key: client.interface + '|' + client.mac },
-          ),
-        )}
+          );
+        })}
       </tbody>
     </DataTable>
+  );
+}
+
+function clientBindButton(client: RadioClient, state: Ready) {
+  if (!state.openEquipment) return;
+  const target = cpeBindTarget(client, state.device.id, state.device.name);
+  if (!target) return;
+  return (
+    <BindCPE
+      target={target}
+      compact
+      profile={state.profile}
+      activation={state.activation}
+      openEquipment={state.openEquipment}
+      blocked={state.blocked}
+    />
   );
 }
 export function RadioInterfaces({ state }: { state: Ready }) {

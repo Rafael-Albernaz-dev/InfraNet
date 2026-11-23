@@ -161,6 +161,12 @@ func validatePPReadStart(
 	if !equipment.PPReadScope(input.Scope) || input.Revision == 0 {
 		return nil, false
 	}
+	if input.Session != nil && input.PingAP == "" {
+		return nil, false
+	}
+	if input.PingAP != "" && input.Scope != equipment.PingWindowScope {
+		return nil, false
+	}
 	if input.Scope == "top" || input.Scope == "health" || input.Scope == "operations" || input.Scope == equipment.PPPCatalogScope {
 		// ignored: Only the SQL error is consumed; the result carries no required domain value.
 		_, hasRows := raw["row_ids"]
