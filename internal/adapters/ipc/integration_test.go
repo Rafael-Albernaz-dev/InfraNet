@@ -186,7 +186,6 @@ func (s blockingSource) Read(ctx context.Context, _ string) (int, foundation.Cod
 	}
 }
 func TestIntegrationConcurrencyAndDeadline(t *testing.T) {
-	t.Parallel()
 	source := blockingSource{make(chan struct{}, 4), make(chan struct{})}
 	r := start(t, source, time.Now, "", "slow")
 	q := handshake(t, r)
@@ -207,7 +206,6 @@ func TestIntegrationConcurrencyAndDeadline(t *testing.T) {
 	}
 }
 func TestIntegrationSaturationShutdownAndUnsafePaths(t *testing.T) {
-	t.Parallel()
 	r := start(t, synthetic.Source{}, time.Now, "", "limits")
 	_ = handshake(t, r)
 	if _, e := Listen(r.dir, uint32(os.Getuid()), r.s.service, r.s.identity); e == nil {
@@ -277,7 +275,6 @@ func TestFrameReaderBoundaries(t *testing.T) {
 }
 
 func TestIntegrationObservationDeadlineAndClientCancel(t *testing.T) {
-	t.Parallel()
 	source := blockingSource{make(chan struct{}, 4), make(chan struct{})}
 	r := start(t, source, time.Now, "", "deadline")
 	client := NewClient(r.dir, uint32(os.Getuid()))
