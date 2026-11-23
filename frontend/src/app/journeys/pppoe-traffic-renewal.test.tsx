@@ -1,6 +1,8 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PPPoEReadPanel } from '../../features/pppoe/pppoe-diagnostics';
+import { ReadPanelBody } from '../../features/pppoe/pppoe-read-panel-body';
+import { usePPReadState } from '../../features/pppoe/pppoe-read-state';
 import { pppoeReadAPI } from '../../platform/wails/presentation';
 import type { Device } from '../../features/equipment/equipment-api';
 import type { ChartProps } from '../../shared/ui/Chart';
@@ -49,6 +51,23 @@ function reading(started: string, ended: string, value: number) {
       },
     ],
   };
+}
+function OpenTraffic({ observation }: { observation: string }) {
+  const props = {
+    profile: 'company',
+    activation: 'active',
+    device,
+    observation,
+    rows: ['row'],
+    traffic: true,
+    panel: true,
+  };
+  const { setRoot, ...state } = usePPReadState(props);
+  return (
+    <section ref={setRoot}>
+      <ReadPanelBody s={state} props={props} />
+    </section>
+  );
 }
 afterEach(() => {
   vi.useRealTimers();
@@ -138,6 +157,49 @@ it('stops after the three bounded BUSY retries', async () => {
     expect(pppoeReadAPI.start).toHaveBeenCalledTimes(4);
     expect(screen.getByRole('alert')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Ver ao vivo' })).toBeEnabled();
+  } finally {
+    view.unmount();
+  }
+});
+
+it('resumes the open graph on a fresh observation after a renewal loses its target', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-11-06T10:00:00Z'));
+  const start = vi.mocked(pppoeReadAPI.start);
+  start
+    .mockResolvedValueOnce(
+      result({ job: { id: 'first', state: 'RUNNING', code: 'OK' } }),
+    )
+    .mockResolvedValueOnce({ ...result(), code: 'OBSERVATION_UNAVAILABLE' })
+    .mockResolvedValue(
+      result({ job: { id: 'resumed', state: 'RUNNING', code: 'OK' } }),
+    );
+  vi.mocked(pppoeReadAPI.status).mockImplementation(async (_p, _a, id) =>
+    result({
+      job: { id, state: id === 'first' ? 'SUCCEEDED' : 'RUNNING', code: 'OK' },
+      read:
+        id === 'first'
+          ? reading('2026-11-06T10:00:00Z', '2026-11-06T10:00:02Z', 100)
+          : reading('2026-11-06T10:01:10Z', '2026-11-06T10:01:12Z', 200),
+    }),
+  );
+  vi.mocked(pppoeReadAPI.cancel).mockResolvedValue(result());
+  const values = () =>
+    JSON.parse(screen.getByLabelText('pontos').textContent || '{}').values;
+  const view = render(<OpenTraffic observation="old" />);
+  try {
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    await act(async () => vi.advanceTimersByTimeAsync(70000));
+    expect(start.mock.calls.map((call) => call[5])).toEqual(['old', 'old']);
+    expect(values()).toEqual([100]);
+    view.rerender(<OpenTraffic observation="new" />);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(start.mock.calls.map((call) => call[5])).toEqual([
+      'old',
+      'old',
+      'new',
+    ]);
+    expect(values()).toEqual([100, null, 200]);
   } finally {
     view.unmount();
   }

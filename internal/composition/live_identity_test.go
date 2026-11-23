@@ -3,8 +3,10 @@ package composition
 import (
 	"context"
 	"infradesktop/internal/modules/equipment"
+	"infradesktop/internal/modules/inventory"
 	"infradesktop/internal/modules/pulse"
 	"testing"
+	"time"
 )
 
 type identityFixtureStore struct {
@@ -67,5 +69,35 @@ func TestLiveIdentityPersistsOnlyChangesAndRejectsStaleCredential(t *testing.T) 
 	}
 	if store.commits != 2 || store.devices[0].Identity != "Nova" {
 		t.Fatal("stale credential published identity")
+	}
+}
+
+func TestLiveObservationMeasuresNumberedInterfaceAcrossTwoCycles(t *testing.T) {
+	origin := time.Now()
+	reading := func(at time.Time, uptime time.Duration, bytes uint64) pulse.Reading {
+		mtu := uint64(1492)
+		stamp := equipment.PPInterval{Known: true, Min: int64(uptime), Max: int64(uptime)}
+		return pulse.Reading{
+			At: at, Started: at,
+			Observation: &equipment.PPObservation{
+				Provenance: equipment.PPProvenance{RouterUptime: stamp},
+				Rows:       []equipment.PPRow{{RemoteID: "*1", SessionID: "0x11", Login: "fixture", State: "ONLINE", Uptime: stamp}},
+			},
+			Tunnels: []equipment.PPTunnel{{Name: "<pppoe-fixture-1>", MTU: &mtu, RX: &bytes, TX: &bytes}},
+		}
+	}
+	clock := &inventory.Service{Origin: origin}
+	s := identityReadSession{clock: clock}
+	first := reading(origin, time.Hour, 300)
+	s.prepareSessions(&first)
+	s.previous = first.Tunnels
+	next := reading(origin.Add(time.Minute), time.Hour+time.Minute, 420)
+	s.prepareSessions(&next)
+	row := next.Observation.Rows[0]
+	if row.MTU == nil || *row.MTU != 1492 || row.Download == nil || row.Upload == nil {
+		t.Fatalf("numbered interface lost public metrics: %+v", row)
+	}
+	if row.Download.Min > 16 || row.Download.Max < 16 || row.Upload.Min > 16 || row.Upload.Max < 16 {
+		t.Fatalf("unexpected rates from successive readings: %+v / %+v", row.Download, row.Upload)
 	}
 }

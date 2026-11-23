@@ -24,17 +24,25 @@ export function APStationNotice({ reading }: { reading: RadioReading }) {
 export function APMapNotice({ state }: { state: RadioEquipmentState }) {
   const [selected, setSelected] = useState<APMapDivergence>();
   const map = state.radio.view?.ap_map_divergence;
-  if (state.device.role !== RadioRoles.ap || map?.ap_id !== state.device.id)
-    return null;
+  if (state.device.role !== RadioRoles.ap) return null;
+  const receipt = state.mapReceipt;
   return (
     <>
-      <StateNotice>
-        {map.matching} de {map.total} clientes deste AP chegam pela{' '}
-        {map.to_interface}. O cadastro liga o AP à {map.from_interface}.{' '}
-        <Button disabled={state.blocked} onClick={() => setSelected(map)}>
-          Corrigir o mapa
-        </Button>
-      </StateNotice>
+      {receipt && (
+        <StateNotice>
+          Mapa salvo: {receipt.to_interface} → este AP (revisão{' '}
+          {receipt.revision + 1}). O Enlace vincula na próxima ronda.
+        </StateNotice>
+      )}
+      {map?.ap_id === state.device.id && map.revision !== receipt?.revision && (
+        <StateNotice>
+          {map.matching} de {map.total} clientes deste AP chegam pela{' '}
+          {map.to_interface}. O cadastro liga o AP à {map.from_interface}.{' '}
+          <Button disabled={state.blocked} onClick={() => setSelected(map)}>
+            Corrigir o mapa
+          </Button>
+        </StateNotice>
+      )}
       {selected && (
         <APMapCorrection
           state={state}
@@ -85,6 +93,7 @@ function APMapCorrection({
         setError(radioMessage(r.code));
         return;
       }
+      state.setMapReceipt(mapMove);
       state.radio.setView((old) =>
         old?.ap_map_divergence?.revision === selected.revision
           ? { ...old, ap_map_divergence: undefined }

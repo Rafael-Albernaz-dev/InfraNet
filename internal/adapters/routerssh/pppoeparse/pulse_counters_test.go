@@ -51,3 +51,14 @@ func assertCounterMTU(t *testing.T, mtu *uint64) {
 		t.Fatal("MTU missing from the counter loop", mtu)
 	}
 }
+
+func TestPulseCountersCarriesStaticInterfaceLoginAndMTU(t *testing.T) {
+	counters, code := ParsePulseCounters("C\tpppoe-in42\t100\t200\t1492\tfixture\nZ\t1\n")
+	if code != equipment.OK || len(counters) != 1 {
+		t.Fatalf("invalid static counter: %s %+v", code, counters)
+	}
+	row := counters[0]
+	if row.Login != "fixture" || row.Name != "pppoe-in42" || row.MTU == nil || *row.MTU != 1492 {
+		t.Fatalf("static interface identity or MTU lost: %+v", row)
+	}
+}

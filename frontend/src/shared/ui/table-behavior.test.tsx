@@ -151,3 +151,22 @@ it('preserves the manual order on renewal while removing deleted ids and appendi
     .map((row) => within(row).getAllByRole('cell')[1].textContent);
   expect(names).toEqual(['Equipamento 2', 'Equipamento 0', 'Equipamento novo']);
 });
+
+it('rejects component rows that hide their cells from DataTable', () => {
+  function WrappedRow() {
+    return (
+      <tr>
+        <td>Invisível ao modelo</td>
+      </tr>
+    );
+  }
+  expect(() =>
+    render(
+      <DataTable>
+        <tbody>
+          <WrappedRow />
+        </tbody>
+      </DataTable>,
+    ),
+  ).toThrow('DataTable: tbody deve receber linhas <tr>.');
+});

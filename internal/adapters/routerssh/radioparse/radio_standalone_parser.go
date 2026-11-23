@@ -18,7 +18,11 @@ const RadioStationCommand = (":put \"L07-AVULSO-RESOURCE\"; /system resource pri
 	"int; :put \"L07-AVULSO-HEALTH\"; /system health print; :put \"L07-AVULSO-WIREL" +
 	"ESS\"; /interface wireless print detail without-paging; :put \"L07-AVULSO-REGI" +
 	"STRATION\"; /interface wireless registration-table print stats detail without-" +
-	"paging; " + radioStationNetworkMode + "; :put \"L07-AVULSO-DONE\"")
+	"paging; " + radioStationNetworkMode + "; :put \"" + radioStationMonitorMarker + "\"; " +
+	radioStationMonitorCommand + "; :put \"L07-AVULSO-DONE\"")
+
+const radioStationMonitorCommand = `:do {:local ppWlan [/interface wireless find where mode="station" or mode="station-bridge"]; ` +
+	`:if ([:len $ppWlan]=1) do={/interface wireless monitor [:pick $ppWlan 0] once}} on-error={}`
 
 const radioStationModeMarker = "CPE-PPPOE-RUNNING"
 const radioStationNetworkMode = `:do { :foreach id in=[/interface pppoe-client find] do={ ` +
@@ -32,7 +36,7 @@ func ParseRadioStationV6(text string) (*equipment.RadioReading, equipment.Code) 
 	if routeros.CollectorSyntaxDiagnostic(text) {
 		return nil, equipment.CollectorDefect
 	}
-	parts, ok := radioMarkerSections(text, radioStationMarkers)
+	parts, ok := radioStationSections(text)
 	if !ok {
 		return PartialReading("markers", len(text))
 	}
@@ -55,8 +59,14 @@ func ParseRadioStationV6(text string) (*equipment.RadioReading, equipment.Code) 
 		return PartialReading("interface-identity", len(text))
 	}
 	reading := newRadioStationReading(resource, board, fields, local)
+	addRadioResources(reading, resource)
+	addRadioHealth(reading, radioColon(parts[3]))
 	if !appendRadioStationInterface(reading, fields, local) {
 		return PartialReading("interface-metric", len(text))
+	}
+	if len(parts) > 6 {
+		// ignored: a missing or invalid monitor noise value leaves the interface reading usable.
+		addRadioMetric(&reading.Interfaces[0].Metrics, radioColon(parts[6]), radioMetricSpec{"noise-floor", "noise", "dBm", "receive", 1})
 	}
 	// ignored: running PPPoE marker presence is sufficient, regardless of client count.
 	peers, _, running := strings.Cut(parts[5], "\n"+radioStationModeMarker)
@@ -128,7 +138,7 @@ func newRadioStationReading(resource, board, fields map[string]string, local str
 
 func appendRadioStationInterface(reading *equipment.RadioReading, fields map[string]string, local string) bool {
 	iface := equipment.RadioInterface{
-		Name: fields["name"], BSSID: local, Band: fields["band"], ConfiguredWidth: fields["channel-width"],
+		Name: fields["name"], SSID: fields["ssid"], BSSID: local, Band: fields["band"], ConfiguredWidth: fields["channel-width"],
 		Metrics: []equipment.RadioMetric{},
 	}
 	if !addRadioMetric(&iface.Metrics, fields, radioMetricSpec{"frequency", "frequency", "MHz", "configuration", 1}) {
@@ -186,7 +196,7 @@ func addRadioStationPeerMetrics(metrics *[]equipment.RadioMetric, peer map[strin
 }
 
 func RadioStandaloneAPMode(text string) bool {
-	parts, ok := radioMarkerSections(text, radioStationMarkers)
+	parts, ok := radioStationSections(text)
 	if !ok {
 		return false
 	}
@@ -206,7 +216,7 @@ func RadioStandaloneUnsupported(text string) *equipment.RadioReading {
 	if len(text) > equipment.PPWireBytes || routeros.CollectorSyntaxDiagnostic(text) {
 		return nil
 	}
-	parts, ok := radioMarkerSections(text, radioStationMarkers)
+	parts, ok := radioStationSections(text)
 	if !ok {
 		return nil
 	}
@@ -258,7 +268,7 @@ func ParseRadioIdentification(text string) (*equipment.RadioReading, bool, equip
 }
 
 func RadioStandaloneWireless(text string) map[string]string {
-	parts, ok := radioMarkerSections(text, radioStationMarkers)
+	parts, ok := radioStationSections(text)
 	if !ok {
 		return nil
 	}

@@ -15,8 +15,7 @@ export function PingWindowDialog(
   const [cancelError, setCancelError] = useState('');
   const close = async () => {
     try {
-      const result = await state.stop();
-      if (result?.code === 'OK') {
+      if (await state.stop()) {
         p.close();
         return;
       }
@@ -50,7 +49,7 @@ export function PingWindowDialog(
     >
       <p className="muted">
         {p.pingAP
-          ? 'O AP envia três sondas. Fechar cancela a leitura em andamento.'
+          ? 'Roda no AP até você fechar. Fechar cancela a leitura em andamento.'
           : 'Roda no concentrador até você fechar. Se a sessão cair, aparece timeout, como no terminal.'}
       </p>
       <pre className="term" aria-live="polite" ref={terminal}>

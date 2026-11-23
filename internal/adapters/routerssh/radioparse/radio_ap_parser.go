@@ -64,7 +64,7 @@ func ParseRadioAPWithIgnored(text string) (*equipment.RadioReading, IgnoredRadio
 		return r, ignored, c
 	}
 	if len(parts) > 6 {
-		addAPHealth(reading, radioColon(parts[6]))
+		addRadioHealth(reading, radioColon(parts[6]))
 	}
 	index, disabled, reason := parseRadioAPInterfaces(reading, parts[1])
 	if reason != "" {
@@ -96,7 +96,7 @@ func parseRadioAPCPU(reading *equipment.RadioReading, resource map[string]string
 		}
 		reading.CPU = append(reading.CPU, value)
 	}
-	addAPResources(reading, resource)
+	addRadioResources(reading, resource)
 	return true
 }
 

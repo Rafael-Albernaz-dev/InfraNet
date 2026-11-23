@@ -42,7 +42,7 @@ export function pppColumns(screen: PPPScreen, all: boolean): Column[] {
       column('absent_end', 'Desconectou em', true),
       column('interface', 'Interface', true),
       column('aps', 'AP', true),
-      column('caller_id', 'Caller ID', true),
+      column('caller_id', 'MAC', true),
       column('session_id', 'Session ID', true),
       column('duplicates', 'Duplicidade', true),
     ],

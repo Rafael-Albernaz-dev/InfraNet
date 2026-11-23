@@ -95,14 +95,17 @@ function RadioEquipmentMessages({
 function RadioEquipmentReading({
   state,
   tab,
+  start,
 }: {
   state: ReadyEquipment;
   tab: string;
+  start: () => void;
 }) {
   return (
     <RadioEquipmentView
       state={state}
       tab={tab}
+      retry={start}
       limits={<RadioEquipmentLimits state={state} />}
       interfaces={<RadioEquipmentInterfaces state={state} />}
     />
@@ -172,6 +175,7 @@ function RadioEquipmentBody({ state, start, tab }: RadioBodyProps) {
           <RadioEquipmentReading
             state={{ ...state, reading: state.reading }}
             tab={tab}
+            start={start}
           />
         ) : (
           <UnstoredRadioIdentity state={state} start={start} />
@@ -228,12 +232,13 @@ function RadioPrimaryAction({
   state: RadioEquipmentState;
   start: () => void;
 }) {
-  return state.radio.busy ? (
+  const { busy, background, error } = state.radio;
+  return busy && (!background || error) ? (
     <Button kind="primary" onClick={() => void state.radio.stop()}>
       Parar
     </Button>
   ) : (
-    <Button kind="primary" disabled={state.blocked} onClick={start}>
+    <Button kind="primary" disabled={state.blocked || busy} onClick={start}>
       {state.device.fingerprint ? 'Atualizar' : 'Conectar'}
     </Button>
   );
@@ -249,13 +254,13 @@ export function RadioEquipment(props: RadioEquipmentViewProps) {
     rootRef,
   );
   const { radio } = state;
+  const registration =
+    props.tab === 'Clientes' &&
+    props.device.role === RadioRoles.ap &&
+    state.reading?.perspective === 'AP' &&
+    state.currentDevice.fingerprint;
   const start = () => {
     state.setOffset(0);
-    const registration =
-      props.tab === 'Clientes' &&
-      props.device.role === RadioRoles.ap &&
-      state.reading?.perspective === 'AP' &&
-      state.currentDevice.fingerprint;
     void radio.start(
       registration ? RadioModes.registration : RadioModes.once,
       RadioFamilies.standalone,
@@ -267,7 +272,14 @@ export function RadioEquipment(props: RadioEquipmentViewProps) {
       props.device.role === RadioRoles.ap &&
       props.refreshAvailable === true,
     rootRef,
-    start,
+    registration
+      ? () =>
+          void radio.start(
+            RadioModes.registration,
+            RadioFamilies.standalone,
+            'background',
+          )
+      : start,
   );
   useRadioTabRefresh(
     state,

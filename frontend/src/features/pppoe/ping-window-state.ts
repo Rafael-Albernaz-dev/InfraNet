@@ -1,5 +1,6 @@
 import type { SessionIdentity } from '../../shared/session-identity';
 import { useEffect, useRef, useState } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import { pppoeReadAPI } from '../../platform/wails/presentation';
 import type { PPReadResult, PPResult } from '../../platform/wails/presentation';
 import { diagnosticMessage } from './pppoe-diagnostic-message';
@@ -58,9 +59,90 @@ function pingPollState(response: PPResult, fromAP: boolean) {
   };
 }
 
+type PingWindowUpdates = {
+  setState: Dispatch<SetStateAction<PingWindowState>>;
+  closing: () => boolean;
+  renew: () => void;
+};
+
+function runPingWindow(p: PingWindowTarget, updates: PingWindowUpdates) {
+  const { profile, activation, deviceId, pingAP } = p;
+  const { setState, renew, closing } = updates;
+  let cancelled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const operation = crypto.randomUUID();
+  let job = '';
+  let finished = false;
+  const cancelOperation = () =>
+    pppoeReadAPI.cancelOperation(profile, activation, deviceId, operation);
+  async function stop() {
+    if (finished) return true;
+    const result = job
+      ? await pppoeReadAPI
+          .cancel(profile, activation, job)
+          .catch(() => undefined)
+      : await cancelOperation();
+    if (result?.code === 'OK') {
+      finished = true;
+      return true;
+    }
+    if (!pingAP || !job) return false;
+    const stopped = await cancelOperation();
+    finished = stopped.code === 'OK';
+    return finished;
+  }
+  async function poll() {
+    const response = await pppoeReadAPI.status(profile, activation, job);
+    if (cancelled) return;
+    if (response.code !== 'OK')
+      throw new Error(diagnosticMessage(response.code, Boolean(pingAP)));
+    const status = response.data?.job;
+    if (status && status.state !== 'RUNNING') finished = true;
+    const next = pingPollState(response, Boolean(pingAP));
+    if (pingAP && next.expired && next.result?.rows.length && !closing()) {
+      setState({ result: next.result });
+      renew();
+      return;
+    }
+    setState((previous) => ({
+      ...next,
+      result: next.result ?? previous.result,
+    }));
+    if (status?.state === 'RUNNING')
+      timer = setTimeout(() => void poll().catch(fail), 500);
+  }
+  async function fail(error: unknown) {
+    if (!cancelled)
+      setState((previous) => ({ ...previous, error: String(error) }));
+    await stop().catch(() => undefined);
+  }
+  async function start() {
+    const response = await startPing(p, operation);
+    job = response.data?.job?.id || '';
+    if (cancelled) {
+      finished = false;
+      await stop().catch(() => undefined);
+      return;
+    }
+    if (response.code !== 'OK' || !job)
+      throw new Error(diagnosticMessage(response.code, Boolean(pingAP)));
+    await poll();
+  }
+  if (!closing()) void start().catch(fail);
+  return {
+    stop,
+    dispose: () => {
+      cancelled = true;
+      clearTimeout(timer);
+      void stop().catch(() => undefined);
+    },
+  };
+}
+
 export function usePingWindow(p: PingWindowTarget) {
   const [generation, setGeneration] = useState(0);
-  const stopRequest = useRef<(() => Promise<PPResult>) | undefined>(undefined);
+  const stopRequest = useRef<(() => Promise<boolean>) | undefined>(undefined);
+  const closing = useRef(false);
   const [state, setState] = useState<PingWindowState>({});
   const {
     profile,
@@ -73,69 +155,25 @@ export function usePingWindow(p: PingWindowTarget) {
     identity,
   } = p;
   useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const operation = crypto.randomUUID();
-    let job = '';
-    const stop = () =>
-      job
-        ? pppoeReadAPI.cancel(profile, activation, job)
-        : pppoeReadAPI.cancelOperation(
-            profile,
-            activation,
-            deviceId,
-            operation,
-          );
-    stopRequest.current = stop;
-    async function poll() {
-      try {
-        const response = await pppoeReadAPI.status(profile, activation, job);
-        if (cancelled) return;
-        if (response.code !== 'OK')
-          throw new Error(diagnosticMessage(response.code, Boolean(pingAP)));
-        const status = response.data?.job;
-        setState(pingPollState(response, Boolean(pingAP)));
-        if (status?.state === 'RUNNING')
-          timer = setTimeout(() => void poll(), 500);
-      } catch (error) {
-        if (!cancelled) setState({ error: String(error) });
-        await stop().catch(() => undefined);
-      }
-    }
-    async function start() {
-      try {
-        const response = await startPing(
-          {
-            profile,
-            activation,
-            deviceId,
-            revision,
-            observation,
-            row,
-            pingAP,
-            identity,
-          },
-          operation,
-        );
-        job = response.data?.job?.id || '';
-        if (cancelled) {
-          await stop().catch(() => undefined);
-          return;
-        }
-        if (response.code !== 'OK' || !job)
-          throw new Error(diagnosticMessage(response.code, Boolean(pingAP)));
-        await poll();
-      } catch (error) {
-        if (!cancelled) setState({ error: String(error) });
-        await stop().catch(() => undefined);
-      }
-    }
-    void start();
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      void stop().catch(() => undefined);
-    };
+    const current = runPingWindow(
+      {
+        profile,
+        activation,
+        deviceId,
+        revision,
+        observation,
+        row,
+        pingAP,
+        identity,
+      },
+      {
+        setState,
+        closing: () => closing.current,
+        renew: () => setGeneration((v) => v + 1),
+      },
+    );
+    stopRequest.current = current.stop;
+    return current.dispose;
   }, [
     profile,
     activation,
@@ -149,8 +187,12 @@ export function usePingWindow(p: PingWindowTarget) {
   ]);
   return {
     ...state,
-    stop: () => stopRequest.current?.(),
+    stop: () => {
+      closing.current = true;
+      return stopRequest.current?.();
+    },
     resume: () => {
+      closing.current = false;
       setState({});
       setGeneration((v) => v + 1);
     },

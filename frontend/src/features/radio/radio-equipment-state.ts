@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { equipmentAPI } from '../equipment/equipment-api';
+import type { APMapMove } from '../equipment/radio-api';
 import { radioAPI as api } from '../equipment/radio-api';
 import { RadioCodes, RadioFamilies } from '../equipment/radio-contract';
 import type { RadioEquipmentProps } from './radio-equipment-props';
@@ -8,6 +9,7 @@ import { useRadio } from './radio-observation';
 import { useLatestRef } from '../../shared/hooks/use-latest-ref';
 export type { RadioEquipmentProps } from './radio-equipment-props';
 export function useRadioEquipmentState(props: RadioEquipmentProps) {
+  const [mapReceipt, setMapReceipt] = useState<APMapMove>();
   const [currentDevice, setCurrentDevice] = useState(props.device);
   const { root: rootRef, ...radio } = useRadio(
     props.profile,
@@ -21,6 +23,8 @@ export function useRadioEquipmentState(props: RadioEquipmentProps) {
     [critical, setCritical] = useState(20);
   return {
     ...props,
+    mapReceipt,
+    setMapReceipt,
     currentDevice,
     setCurrentDevice,
     rootRef,

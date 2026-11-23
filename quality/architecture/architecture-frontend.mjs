@@ -5,6 +5,8 @@ const sourceRoot = path.resolve("frontend/src");
 // Only files directly inside platform/wails/ may import the generated Wails bindings.
 const wailsAdapter = path.join(sourceRoot, "platform/wails");
 const entrypoint = path.join(sourceRoot, "main.tsx");
+const errorBoundary = path.join(sourceRoot, "shared/ui/ErrorBoundary.tsx");
+const errorBridge = path.join(wailsAdapter, "ui-error.ts");
 const bridgeRoots = new Set([
   "window",
   "globalThis",
@@ -71,6 +73,54 @@ function regularFile(file) {
     return false;
   }
 }
+function approvedErrorBoundary(filename, source) {
+  if (filename !== errorBoundary) return undefined;
+  const classes = source.statements.filter(ts.isClassDeclaration);
+  const match = classes.find((node) => node.name?.text === "ErrorBoundary");
+  if (!match || classes.filter((node) => node.name?.text === "ErrorBoundary").length !== 1)
+    return undefined;
+  const base = match.heritageClauses?.find(
+    (clause) => clause.token === ts.SyntaxKind.ExtendsKeyword,
+  )?.types[0]?.expression;
+  if (!base || !ts.isIdentifier(base) || base.text !== "Component")
+    return undefined;
+  const importsComponent = source.statements.some((node) => {
+    if (!ts.isImportDeclaration(node) || node.moduleSpecifier.text !== "react")
+      return false;
+    const bindings = node.importClause?.namedBindings;
+    return bindings && ts.isNamedImports(bindings) && bindings.elements.some(
+      (item) => !item.propertyName && item.name.text === "Component",
+    );
+  });
+  const hasErrorHook = match.members.some(
+    (member) => ts.isMethodDeclaration(member) && ts.isIdentifier(member.name) &&
+      ["getDerivedStateFromError", "componentDidCatch"].includes(member.name.text),
+  );
+  return importsComponent && hasErrorHook ? match : undefined;
+}
+
+function insideErrorBoundary(node, boundary) {
+  if (!boundary) return false;
+  for (let parent = node.parent; parent; parent = parent.parent) {
+    if (ts.isClassLike(parent)) return parent === boundary;
+  }
+  return false;
+}
+
+function isWindowErrorListener(filename, node) {
+  if (filename !== entrypoint || node.text !== "window") return false;
+  const access = node.parent;
+  const call = access?.parent;
+  if (!ts.isPropertyAccessExpression(access) || access.expression !== node ||
+      access.questionDotToken || access.name.text !== "addEventListener" ||
+      !ts.isCallExpression(call) || call.expression !== access ||
+      call.questionDotToken || call.arguments.length !== 2) return false;
+  const [event, listener] = call.arguments;
+  return ts.isStringLiteral(event) &&
+    ["error", "unhandledrejection"].includes(event.text) &&
+    (ts.isArrowFunction(listener) || ts.isFunctionExpression(listener));
+}
+
 function inspect(name, code) {
   const filename = path.resolve(name);
   const source = ts.createSourceFile(
@@ -80,6 +130,7 @@ function inspect(name, code) {
     true,
     name.endsWith("tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
+  const boundary = approvedErrorBoundary(filename, source);
   const isTest = /\.test\.[^/]+$/.test(filename);
   const isTestSupport = filename.startsWith(
     path.join(sourceRoot, "shared/testing") + path.sep,
@@ -322,6 +373,7 @@ function inspect(name, code) {
           "SaveEquipment",
           "SetEquipmentActive",
           "StartQuery",
+          "ReportUIError",
         ]);
         const clause = n.importClause;
         if (
@@ -356,7 +408,8 @@ function inspect(name, code) {
         );
       else check(n.arguments[0].text);
     }
-    if (ts.isMetaProperty(n) || n.kind === ts.SyntaxKind.ThisKeyword)
+    if (ts.isMetaProperty(n) ||
+        (n.kind === ts.SyntaxKind.ThisKeyword && !insideErrorBoundary(n, boundary)))
       problems.push("uninspected global or module loader access");
     if (ts.isIdentifier(n)) {
       // A member/type/object key names data, not a global variable reference.
@@ -367,7 +420,7 @@ function inspect(name, code) {
         (ts.isPropertySignature(n.parent) && n.parent.name === n) ||
         (ts.isPropertyAssignment(n.parent) && n.parent.name === n);
       // This is an architectural subset, not a sandbox for arbitrary hostile JS.
-      if (bridgeRoots.has(n.text) && !memberName)
+      if (bridgeRoots.has(n.text) && !memberName && !isWindowErrorListener(filename, n))
         problems.push("direct or aliased runtime root");
       if (genericAPIs.has(n.text))
         problems.push("generic execution/network API");
@@ -389,6 +442,12 @@ function inspect(name, code) {
   visit(source);
   return problems;
 }
+const boundaryFixture = `import { Component } from "react";
+class ErrorBoundary extends Component {
+  componentDidCatch(error) { this.props.report(error); }
+}`;
+const errorListenerFixture = "window.addEventListener('error', (event) => report(event))";
+const errorBindingFixture = "import {ReportUIError} from '../../../wailsjs/go/presentation/App'";
 for (const [name, code, bad] of [
   ["x.ts", "import fs from 'node:fs'", true],
   ["helper.ts", "import {exec} from 'node:child_process'", true],
@@ -400,6 +459,22 @@ for (const [name, code, bad] of [
   ["view.ts", "window.go.presentation.App.Status()", true],
   ["view.ts", "import(target)", true],
   ["x.ts", "import React from 'react'", false],
+  [errorBoundary, boundaryFixture, false],
+  [path.join(sourceRoot, "shared/ui/AnotherBoundary.tsx"), boundaryFixture, true],
+  [errorBoundary, boundaryFixture.replace("class ErrorBoundary", "class OtherBoundary"), true],
+  [errorBoundary, boundaryFixture.replace("extends Component", "extends Base"), true],
+  [errorBoundary, boundaryFixture.replace("componentDidCatch", "render"), true],
+  [errorBoundary, boundaryFixture + "class Other extends Component { render() { return this.props; } }", true],
+  [entrypoint, errorListenerFixture, false],
+  [entrypoint, errorListenerFixture.replace("'error'", "'unhandledrejection'"), false],
+  [entrypoint, errorListenerFixture.replace("'error'", "'click'"), true],
+  [entrypoint, errorListenerFixture.replace("(event) => report(event)", "listener"), true],
+  [entrypoint, "window.onerror = (event) => report(event)", true],
+  [path.join(sourceRoot, "another.tsx"), errorListenerFixture, true],
+  [errorBridge, errorBindingFixture, false],
+  [errorBridge, errorBindingFixture.replace("ReportUIError", "ReportOtherError"), true],
+  [path.join(sourceRoot, "app/ui-error.ts"), errorBindingFixture, true],
+  [errorBoundary, "import.meta.env.MODE", true],
 ]) {
   const got = inspect(name, code);
   if (Boolean(got.length) !== bad)

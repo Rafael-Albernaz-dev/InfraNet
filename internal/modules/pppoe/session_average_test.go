@@ -168,3 +168,28 @@ func TestAverageSessionsUsesNewSessionMTUAfterReconnect(t *testing.T) {
 		t.Fatalf("expected no rate across reconnected sessions, got %+v", obs2.Rows[0])
 	}
 }
+
+func TestAverageSessionsUsesStaticCounterIdentityWithoutInventingVLAN(t *testing.T) {
+	mtu, rx, tx := uint64(1480), uint64(100), uint64(200)
+	before := PPTunnel{
+		ID: "pppoe-in42", Name: "pppoe-in42", Login: "fixture", MTU: &mtu, RX: &rx, TX: &tx,
+		Sample:       PPInterval{Known: true, Min: 0, Max: 0},
+		Uptime:       PPInterval{Known: true, Min: int64(time.Hour), Max: int64(time.Hour)},
+		RouterUptime: PPInterval{Known: true, Min: int64(time.Hour), Max: int64(time.Hour)},
+	}
+	newRx, newTx := uint64(160), uint64(320)
+	next := before
+	next.RX, next.TX = &newRx, &newTx
+	next.Sample = PPInterval{Known: true, Min: int64(time.Minute), Max: int64(time.Minute)}
+	next.Uptime.Min, next.Uptime.Max = int64(time.Hour+time.Minute), int64(time.Hour+time.Minute)
+	next.RouterUptime = next.Uptime
+	rows := []PPRow{{Login: "fixture", State: "ONLINE"}}
+	AverageSessions(rows, []PPTunnel{before}, []PPTunnel{next})
+	row := rows[0]
+	if row.MTU == nil || *row.MTU != 1480 || row.Download == nil || row.Upload == nil {
+		t.Fatalf("static sample did not produce a rate and MTU: %+v", row)
+	}
+	if row.Context == nil || row.Context.Interface != "" {
+		t.Fatalf("subscriber interface may not substitute a VLAN: %+v", row.Context)
+	}
+}

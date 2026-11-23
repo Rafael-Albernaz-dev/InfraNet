@@ -90,18 +90,12 @@ func buildSeededTunnelsFromPulse(
 	if o == nil || len(counters) == 0 || !o.Provenance.RouterFinalUptime.Known {
 		return nil
 	}
-	counts := map[string]int{}
-	byIface := map[string]equipment.PPRow{}
-	for _, r := range o.Rows {
-		if r.State != "OFFLINE" && r.Login != "" {
-			counts[r.Login]++
-			byIface["<pppoe-"+r.Login+">"] = r
-		}
-	}
+	counts := pppoe.CountOnlinePPPLogins(o.Rows)
+	byLogin := pppoe.IndexPPPInterfaceCounters(counters, counts)
 	out := make([]equipment.PPTunnel, 0, len(counters))
-	for _, t := range counters {
-		r, ok := byIface[t.Name]
-		if !ok || counts[r.Login] != 1 || t.RX == nil || t.TX == nil {
+	for _, r := range o.Rows {
+		t, ok := byLogin[r.Login]
+		if r.State == "OFFLINE" || !ok || counts[r.Login] != 1 || t.RX == nil || t.TX == nil {
 			continue
 		}
 		out = append(out, equipment.PPTunnel{

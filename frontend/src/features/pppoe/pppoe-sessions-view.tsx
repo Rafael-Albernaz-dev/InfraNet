@@ -323,7 +323,7 @@ function SessionsTable(p: SessionsTableProps) {
               ['mtu', 'MTU'],
               ['linked_ap', 'AP'],
               ['absent_end', 'Desconectou em'],
-              ['caller_id', 'Caller ID'],
+              ['caller_id', 'MAC'],
               ['vlan', 'VLAN'],
               ['service', 'Serviço'],
               ['interface', 'Interface'],

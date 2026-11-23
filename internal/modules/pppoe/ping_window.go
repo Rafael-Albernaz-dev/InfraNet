@@ -15,6 +15,14 @@ type PingWindow struct {
 	total, minimum, maximum int64
 }
 
+func preparePingStatusPage(j *RunningJob) int {
+	j.PingPage = j.Read
+	if j.PPInput.PingAP == "" || j.PingPage == nil {
+		return 0
+	}
+	return max(0, len(j.PingPage.Rows)-PageSize)
+}
+
 func (p *PingWindow) Expired(now time.Time) bool {
 	return now.Sub(p.Started) >= equipment.PingWindowBudget
 }

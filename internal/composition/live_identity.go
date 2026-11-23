@@ -135,20 +135,30 @@ func (s *identityReadSession) prepareSessions(reading *pulse.Reading) {
 	}
 	o.Provenance.Automatic = true
 	o.Provenance.Sample = sample
-	by := map[string]equipment.PPRow{}
 	for i := range o.Rows {
 		r := &o.Rows[i]
 		r.ID, r.Sample = uuid.NewSHA1(uuid.NameSpaceOID, []byte(o.DeviceID+"\x00"+pppoe.SessionKey(*r))).String(), sample
-		by["<pppoe-"+r.Login+">"] = *r
 	}
-	for i := range reading.Tunnels {
-		tunnel := &reading.Tunnels[i]
-		r := by[tunnel.Name]
-		tunnel.Login, tunnel.Caller, tunnel.Address = r.Login, r.Caller, r.Address
-		tunnel.Uptime, tunnel.RouterUptime, tunnel.Sample = r.Uptime, o.Provenance.RouterUptime, sample
-	}
+	reading.Tunnels = stampPulseTunnels(o, reading.Tunnels)
 	pppoe.CarryObservationContext(s.previousObservation, o)
 	pppoe.AverageSessions(o.Rows, s.previous, reading.Tunnels)
+}
+
+func stampPulseTunnels(o *equipment.PPObservation, counters []equipment.PPTunnel) []equipment.PPTunnel {
+	counts := pppoe.CountOnlinePPPLogins(o.Rows)
+	byLogin := pppoe.IndexPPPInterfaceCounters(counters, counts)
+	stamped := make([]equipment.PPTunnel, 0, len(byLogin))
+	for _, row := range o.Rows {
+		tunnel, ok := byLogin[row.Login]
+		if !ok || counts[row.Login] != 1 || row.State == "OFFLINE" {
+			continue
+		}
+		tunnel.ID = row.ID
+		tunnel.Login, tunnel.Caller, tunnel.Address = row.Login, row.Caller, row.Address
+		tunnel.Uptime, tunnel.RouterUptime, tunnel.Sample = row.Uptime, o.Provenance.RouterUptime, row.Sample
+		stamped = append(stamped, tunnel)
+	}
+	return stamped
 }
 
 func (s *identityReadSession) publishReading(ctx context.Context, profile string, reading pulse.Reading) equipment.Code {

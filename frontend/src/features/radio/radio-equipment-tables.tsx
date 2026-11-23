@@ -1,4 +1,5 @@
 import { APStationNotice } from './ap-operating-notices';
+import { AP_REGISTRATION_INTERVAL_SECONDS } from './automatic-tab-refresh';
 import { cloneElement, useContext, useState } from 'react';
 import { formatMetric } from '../equipment/network-format';
 import type { RadioClient, RadioReading } from '../equipment/radio-api';
@@ -53,9 +54,10 @@ export function RadioClients({ state }: { state: Ready }) {
       </p>
       <RadioClientTable clients={clients} state={state} select={select} />
       <p className="muted">
-        Com a aba aberta, a cada 5 s, como a Registration do WinBox. Em fundo, a
-        cada 60 s. "Login não achado": o MAC não aparece como caller-id em
-        nenhum concentrador (CPE em bridge ou sem PPPoE).
+        Com a aba aberta, a cada {AP_REGISTRATION_INTERVAL_SECONDS} s, como a
+        Registration do WinBox. Em fundo, a cada 60 s. "Login não achado": o MAC
+        não aparece como caller-id em nenhum concentrador (CPE em bridge ou sem
+        PPPoE).
       </p>
     </>
   );

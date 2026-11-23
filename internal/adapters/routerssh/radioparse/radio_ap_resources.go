@@ -6,16 +6,21 @@ import (
 	"strings"
 )
 
-func addAPResources(reading *equipment.RadioReading, resource map[string]string) {
-	appendAPResource(reading, "cpu", "%", float64(reading.CPU[0]))
+func addRadioResources(reading *equipment.RadioReading, resource map[string]string) {
+	if cpu, err := strconv.Atoi(strings.TrimSuffix(resource["cpu-load"], "%")); err == nil && cpu >= 0 && cpu <= 100 {
+		if len(reading.CPU) == 0 {
+			reading.CPU = []int{cpu}
+		}
+		appendRadioResource(reading, "cpu", "%", float64(cpu))
+	}
 	free, freeOK := resourceBytes(resource["free-memory"])
 	total, totalOK := resourceBytes(resource["total-memory"])
 	if freeOK && totalOK && total > 0 && free <= total {
-		appendAPResource(reading, "memory", "%", (total-free)*100/total)
+		appendRadioResource(reading, "memory", "%", (total-free)*100/total)
 	}
 }
 
-func appendAPResource(reading *equipment.RadioReading, name, unit string, value float64) {
+func appendRadioResource(reading *equipment.RadioReading, name, unit string, value float64) {
 	reading.Metrics = append(reading.Metrics, equipment.RadioMetric{
 		Name: name, Unit: unit, Value: value,
 	})
@@ -41,12 +46,12 @@ func radioAPSections(text string) ([]string, bool) {
 	return radioMarkerSections(text, radioAPMarkers)
 }
 
-func addAPHealth(reading *equipment.RadioReading, health map[string]string) {
+func addRadioHealth(reading *equipment.RadioReading, health map[string]string) {
 	if temperature, ok := healthValue(health["temperature"], "C"); ok && temperature >= -100 && temperature <= 200 {
-		appendAPResource(reading, "temperature", "°C", temperature)
+		appendRadioResource(reading, "temperature", "°C", temperature)
 	}
 	if voltage, ok := healthValue(health["voltage"], "V"); ok && voltage > 0 && voltage <= 200 {
-		appendAPResource(reading, "voltage", "V", voltage)
+		appendRadioResource(reading, "voltage", "V", voltage)
 	}
 }
 

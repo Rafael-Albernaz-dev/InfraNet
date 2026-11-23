@@ -28,6 +28,7 @@ type Result struct {
 	ProductVersion string        `json:"product_version"`
 }
 type App struct {
+	uiErrors                                                        uiErrorLog
 	resetAuthorize                                                  func(context.Context, string, string) string
 	resetUnixUser                                                   func() (string, error)
 	ppExportFS                                                      ppFileOps

@@ -4,7 +4,10 @@ import { EquipmentStateLabel } from '../equipment/equipment-state-label';
 import { RadioAPPPP } from './radio-ap-ppp';
 import { RadioCPEClient } from './radio-cpe-client';
 import { RadioCPEIdentification } from './radio-cpe-identification';
-import { equipmentRadioError } from './radio-equipment-status';
+import {
+  equipmentRadioError,
+  equipmentRadioTechnical,
+} from './radio-equipment-status';
 import { RadioModes, RadioFamilies } from '../equipment/radio-contract';
 import { RadioRoles } from '../equipment/radio-contract';
 import type { RadioEquipmentState } from './radio-equipment-state';
@@ -22,6 +25,7 @@ import {
   formatMetric,
 } from '../equipment/network-format';
 import { readingAge } from '../equipment/equipment-reading-format';
+import { APRadioSummary } from './ap-radio-summary';
 import { radioRatePair } from './radio-table-format';
 import { radioReadingSource } from './radio-reading-source';
 type Ready = RadioEquipmentState & { reading: RadioReading };
@@ -61,7 +65,11 @@ export function RadioSummary({ state }: { state: Ready }) {
           ['Latência / perda', collectorMetricText(d)],
         ]}
       />
-      <RadioSummaryWireless state={state} age={age} />
+      {d.role === RadioRoles.ap ? (
+        <APRadioSummary reading={r} />
+      ) : (
+        <RadioSummaryWireless state={state} age={age} />
+      )}
       {d.role === RadioRoles.ap && <RadioAPPPP state={state} />}
       {d.role === RadioRoles.cpe && <RadioCPEClient state={state} summary />}
       {d.role === RadioRoles.ptp && (
@@ -129,7 +137,7 @@ function radioSummaryStatus(state: Ready) {
   return {
     refreshing: state.radio.busy,
     error: state.radio.error ? equipmentRadioError(state) : undefined,
-    code: state.radio.view?.job?.code,
+    code: state.radio.error ? equipmentRadioTechnical(state) : undefined,
     retry: () =>
       void state.radio.start(RadioModes.once, RadioFamilies.standalone),
     disabled: state.blocked,
@@ -137,32 +145,20 @@ function radioSummaryStatus(state: Ready) {
 }
 
 function RadioSummaryWireless({ state, age }: { state: Ready; age: string }) {
-  const d = state.device,
-    r = state.reading;
+  const r = state.reading;
   const ap = state.devices?.find((d) => d.id === state.radio.view?.link?.ap_id);
   return (
     <SummaryValues
       title="Rádio"
       source={radioReadingSource(r)}
       age={age}
-      rows={
-        d.role === RadioRoles.ap
-          ? [
-              ['Clientes', metric(r, 'clients')],
-              ['Frequência', metric(r, 'frequency')],
-              ['SSID', metric(r, 'ssid')],
-              ['Sinal médio', metric(r, 'signal')],
-              ['CCQ médio', metric(r, 'ccq')],
-              ['Ruído', metric(r, 'noise')],
-            ]
-          : [
-              ['AP', ap?.name || 'Não informado nesta leitura'],
-              ['Sinal', metric(r, 'signal')],
-              ['SNR', metric(r, 'snr')],
-              ['CCQ', metric(r, 'ccq')],
-              ['Taxas (TX/RX)', radioRatePair(r.metrics)],
-            ]
-      }
+      rows={[
+        ['AP', ap?.name || 'Não informado nesta leitura'],
+        ['Sinal', metric(r, 'signal')],
+        ['SNR', metric(r, 'snr')],
+        ['CCQ', metric(r, 'ccq')],
+        ['Taxas (TX/RX)', radioRatePair(r.metrics)],
+      ]}
     />
   );
 }

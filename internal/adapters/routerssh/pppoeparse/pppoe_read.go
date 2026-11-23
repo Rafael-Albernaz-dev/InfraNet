@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"infradesktop/internal/adapters/routerssh/internal/routeros"
 	"infradesktop/internal/modules/equipment"
+	"infradesktop/internal/modules/pppoe"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -74,14 +76,19 @@ func BuildPPFastBandCommand(rows []equipment.PPRow) (string, bool) {
 	if !validPPBandRows(rows) {
 		return "", false
 	}
-	ifaceFind := `[/interface find where type="pppoe-in"]`
+	ifaceFind := `[/interface find where type="pppoe-in" and running=yes]`
 	activeFind := `[/ppp active print as-value where service=pppoe]`
+	coverage := "all"
 	if len(rows) > 0 && len(rows) <= 50 {
 		ifaceSel, activeSel := buildFastBandSelections(rows)
-		ifaceFind = `[/interface find where type="pppoe-in" and (` + ifaceSel + `)]`
-		activeFind = `[/ppp active print as-value where service=pppoe and (` + activeSel + `)]`
+		// Escaped filters for long logins can exceed RouterOS script limits.
+		if len(ifaceSel)+len(activeSel) <= 48*1024 {
+			coverage = "selected"
+			ifaceFind = `[/interface find where type="pppoe-in" and running=yes and (` + ifaceSel + ` or dynamic=no)]`
+			activeFind = `[/ppp active print as-value where service=pppoe and (` + activeSel + `)]`
+		}
 	}
-	return buildFastBandBody(ifaceFind, activeFind), true
+	return buildFastBandBody(ifaceFind, activeFind, coverage), true
 }
 
 func validPPBandRows(rows []equipment.PPRow) bool {
@@ -109,21 +116,24 @@ func buildFastBandSelections(rows []equipment.PPRow) (string, string) {
 			activeSel.WriteString(" or ")
 		}
 		ifaceSel.WriteString("name=" + routeros.Literal("<pppoe-"+row.Login+">"))
+		numbered := "^<pppoe-" + regexp.QuoteMeta(row.Login) + "[-_][0-9]+>$"
+		ifaceSel.WriteString(" or name~" + routeros.Literal(numbered))
 		activeSel.WriteString("name=" + routeros.Literal(row.Login))
 	}
 	return ifaceSel.String(), activeSel.String()
 }
 
-func buildFastBandBody(ifaceFind, activeFind string) string {
+func buildFastBandBody(ifaceFind, activeFind, coverage string) string {
 	return routeros.EscapeScript +
 		`; :local up [/system resource get uptime]; :local cpu "?"; ` +
 		`:do {:set cpu [/system resource get cpu-load]} on-error={}; ` +
-		`:put ("B\t1\t".[/system resource get version]."\t".$up."\t".$cpu); ` +
-		`:local ifs ` + ifaceFind + `; :local act ` + activeFind + `; ` +
+		`:put ("B\t1\t".[/system resource get version]."\t".$up."\t".$cpu."\t".` + routeros.Literal(coverage) + "); " +
+		pppInterfaceAliases + `:local ifs ` + ifaceFind + `; :local act ` + activeFind + `; ` +
 		`:local n 0; :local bytes 0; :local reason "complete"; ` +
 		`:if (([:len $ifs]>2048)||([:len $act]>2048)) do={:set reason "rows"} else={` +
 		`:foreach i in=$ifs do={:if ($reason="complete") do={:do {` +
-		`:local line ("C\t".[$esc [/interface get $i name]]."\t".[/interface get $i rx-byte]."\t".[/interface get $i tx-byte]); ` +
+		readPPPInterfaceAlias +
+		`:local line ("C\t".[$esc $ppName]."\t".[/interface get $i rx-byte]."\t".[/interface get $i tx-byte]."\t".[$esc $ppLogin]); ` +
 		`:if (($bytes+[:len $line]+2)>458752) do={:set reason "wire_bytes"} else={:put $line; :set bytes ($bytes+[:len $line]+2)}` +
 		`} on-error={}}}; ` +
 		`:foreach r in=$act do={:if ($reason="complete") do={:do {` +
@@ -145,9 +155,9 @@ func ParsePPBand(text string) ([]equipment.PPTunnel, string, equipment.Code) {
 	scanner := bufio.NewScanner(strings.NewReader(text))
 	scanner.Buffer(make([]byte, 4096), 8192)
 	st := &ppBandParseState{
-		seen:     map[string]bool{},
-		counters: map[string]ppBandCounter{},
-		out:      []equipment.PPTunnel{},
+		seen:         map[string]bool{},
+		counterNames: map[string]bool{},
+		out:          []equipment.PPTunnel{},
 	}
 	for scanner.Scan() {
 		f := strings.Split(strings.TrimSuffix(scanner.Text(), "\r"), "\t")
@@ -158,21 +168,21 @@ func ParsePPBand(text string) ([]equipment.PPTunnel, string, equipment.Code) {
 	if scanner.Err() != nil || !st.ended {
 		return nil, st.version, equipment.Partial
 	}
+	st.attachCounters()
 	return st.out, st.version, equipment.OK
 }
 
-type ppBandCounter struct {
-	rx, tx *uint64
-}
-
 type ppBandParseState struct {
-	version  string
-	up       equipment.PPInterval
-	cpu      *uint64
-	out      []equipment.PPTunnel
-	ended    bool
-	seen     map[string]bool
-	counters map[string]ppBandCounter
+	version      string
+	up           equipment.PPInterval
+	cpu          *uint64
+	out          []equipment.PPTunnel
+	ended        bool
+	seen         map[string]bool
+	counters     []equipment.PPTunnel
+	counterNames map[string]bool
+	sessionRows  []int
+	allActive    bool
 }
 
 func (st *ppBandParseState) consumeLine(f []string) equipment.Code {
@@ -195,7 +205,7 @@ func (st *ppBandParseState) consumeLine(f []string) equipment.Code {
 }
 
 func (st *ppBandParseState) parseHeader(f []string) equipment.Code {
-	if (len(f) != 4 && len(f) != 5) || f[0] != "B" || f[1] != "1" {
+	if (len(f) < 4 || len(f) > 6) || f[0] != "B" || f[1] != "1" {
 		return equipment.Partial
 	}
 	if !strings.HasPrefix(f[2], "6.") && !strings.HasPrefix(f[2], "7.") {
@@ -210,11 +220,17 @@ func (st *ppBandParseState) parseHeader(f []string) equipment.Code {
 		return equipment.Partial
 	}
 	st.up = ParsePPDuration(f[3])
-	if len(f) == 5 {
+	if len(f) >= 5 {
 		st.cpu = routeros.Counter(f[4])
 		if st.cpu != nil && *st.cpu > 100 {
 			st.cpu = nil
 		}
+	}
+	if len(f) == 6 {
+		if f[5] != "all" && f[5] != "selected" {
+			return equipment.Partial
+		}
+		st.allActive = f[5] == "all"
 	}
 	return equipment.OK
 }
@@ -233,18 +249,46 @@ func (st *ppBandParseState) parseFooter(f []string) equipment.Code {
 }
 
 func (st *ppBandParseState) parseCounterRow(f []string) equipment.Code {
-	if len(f) != 4 || len(st.counters) >= equipment.PPMaxRows {
+	if (len(f) != 4 && len(f) != 5) || len(st.counters) >= equipment.PPMaxRows {
 		return equipment.Partial
 	}
 	name, ok := routeros.Unescape(f[1])
-	if !ok || name == "" || len(name) > 256 {
+	if !ok || name == "" || len(name) > 256 || st.counterNames[name] {
 		return equipment.Partial
 	}
-	st.counters[name] = ppBandCounter{
-		rx: routeros.Counter(f[2]),
-		tx: routeros.Counter(f[3]),
+	counter := equipment.PPTunnel{Name: name, RX: routeros.Counter(f[2]), TX: routeros.Counter(f[3])}
+	if len(f) == 5 {
+		login, valid := routeros.Unescape(f[4])
+		if !valid || len(login) > 256 {
+			return equipment.Partial
+		}
+		counter.Login = login
 	}
+	st.counterNames[name] = true
+	st.counters = append(st.counters, counter)
 	return equipment.OK
+}
+
+func (st *ppBandParseState) attachCounters() {
+	if len(st.counters) == 0 {
+		return
+	}
+	counts := make(map[string]int, len(st.sessionRows))
+	for _, i := range st.sessionRows {
+		counts[st.out[i].Login]++
+	}
+	var complete map[string]int
+	if st.allActive {
+		complete = counts
+	}
+	index := pppoe.IndexPPPInterfaceCounters(st.counters, complete)
+	for _, i := range st.sessionRows {
+		session := &st.out[i]
+		counter, found := index[session.Login]
+		if found && counts[session.Login] == 1 {
+			session.Name, session.RX, session.TX = counter.Name, counter.RX, counter.TX
+		}
+	}
 }
 
 func (st *ppBandParseState) parseSessionRow(f []string) equipment.Code {
@@ -263,11 +307,10 @@ func (st *ppBandParseState) parseSessionRow(f []string) equipment.Code {
 	}
 	st.seen[f[1]] = true
 	iface := "<pppoe-" + f[2] + ">"
-	cnt := st.counters[iface]
+	st.sessionRows = append(st.sessionRows, len(st.out))
 	st.out = append(st.out, equipment.PPTunnel{
 		ID: f[1], Name: iface, Login: f[2], Caller: f[3], Address: f[4],
 		Uptime: ParsePPDuration(f[5]), RouterUptime: st.up, RouterCPU: st.cpu,
-		RX: cnt.rx, TX: cnt.tx,
 	})
 	return equipment.OK
 }

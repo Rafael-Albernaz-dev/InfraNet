@@ -160,6 +160,7 @@ export type RadioView = {
   match_reason?: string;
   cpe_note?: string;
   reading?: RadioReading;
+  failure?: RadioReading['failure'];
   cpe_reading?: RadioReading;
   profile?: RadioProfile;
   link?: RadioLink;

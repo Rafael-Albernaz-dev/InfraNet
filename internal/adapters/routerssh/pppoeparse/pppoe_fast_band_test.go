@@ -62,3 +62,57 @@ func TestFastBandParserParsesCountersAndMissing(t *testing.T) {
 		t.Fatalf("missing counter row must stay nil: %+v", tunnels[1])
 	}
 }
+
+func TestFastBandAssociatesRunningStaticInterfaceAndRejectsAmbiguity(t *testing.T) {
+	const header = "B\t1\t6.49.23\t2d1h1s\t12\n"
+	const alias = "C\tpppoe-in42\t123\t456\tfixture\n"
+	const dynamic = "C\t<pppoe-fixture>\t42\t52\n"
+	const session = "S\t*A\tfixture\t02:00:00:00:00:01\t192.0.2.1\t1h2m3s\n"
+	const footer = "Z\t1\tcomplete\t2d1h2s\n"
+
+	tunnels, version, code := ParsePPBand(header + alias + session + footer)
+	if code != equipment.OK || version != "6.49.23" || len(tunnels) != 1 {
+		t.Fatalf("invalid static sample: %s %s %d", code, version, len(tunnels))
+	}
+	reading := tunnels[0]
+	if reading.Name != "pppoe-in42" || reading.RX == nil || *reading.RX != 123 ||
+		reading.TX == nil || *reading.TX != 456 {
+		t.Fatalf("missing actual interface counters: %+v", reading)
+	}
+	tunnels, version, code = ParsePPBand(header + alias + dynamic + session + footer)
+	if code != equipment.OK || version != "6.49.23" || len(tunnels) != 1 || tunnels[0].RX != nil || tunnels[0].TX != nil {
+		t.Fatalf("ambiguous interface counters were used: %s %+v", code, tunnels)
+	}
+}
+
+func TestFastBandResolvesNumberedCountersOnlyWithCompleteEvidence(t *testing.T) {
+	const header = "B\t1\t6.49.13\t2d1h1s\t12\t"
+	const counter = "C\t<pppoe-fixture-1>\t123\t456\n"
+	const session = "S\t*A\tfixture\t02:00:00:00:00:01\t192.0.2.1\t1h2m3s\n"
+	const alternate = "S\t*B\tfixture-1\t02:00:00:00:00:02\t192.0.2.2\t1h2m3s\n"
+	for _, tc := range []struct {
+		name, coverage, sessions, footer string
+		hasRates                         bool
+	}{
+		{"all sessions unique", "all", session, "Z\t1\tcomplete\t2d1h2s\n", true},
+		{"filtered list", "selected", session, "Z\t1\tcomplete\t2d1h2s\n", false},
+		{"canonical and suffix collide", "all", session + alternate, "Z\t2\tcomplete\t2d1h2s\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows, version, code := ParsePPBand(header + tc.coverage + "\n" + counter + tc.sessions + tc.footer)
+			if code != equipment.OK || version == "" || len(rows) == 0 {
+				t.Fatalf("unexpected parse result: %s %s %d", code, version, len(rows))
+			}
+			if tc.hasRates && (rows[0].Name != "<pppoe-fixture-1>" || rows[0].RX == nil || *rows[0].RX != 123) {
+				t.Fatalf("unique numbered counters missing: %+v", rows[0])
+			}
+			if !tc.hasRates {
+				for _, row := range rows {
+					if row.RX != nil || row.TX != nil {
+						t.Fatalf("unproven association yielded counters: %+v", row)
+					}
+				}
+			}
+		})
+	}
+}

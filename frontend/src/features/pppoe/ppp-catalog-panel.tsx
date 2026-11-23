@@ -3,7 +3,7 @@ import { PPPExportActions } from './ppp-export-actions';
 import { usePPPPageSamples } from './ppp-page-samples';
 import type { Device } from '../equipment/equipment-api';
 import { PPPServerPolicy } from './ppp-server-policy';
-import { useContext, useState } from 'react';
+import { cloneElement, useContext, useState } from 'react';
 import { SessionRoute } from '../equipment/session-navigation';
 import { formatClock, readingAge } from '../equipment/equipment-reading-format';
 import { Button } from '../../shared/ui/Button';
@@ -117,7 +117,7 @@ export function PPPCatalogPanel(p: CatalogPanelInput) {
     />
   );
 }
-function PPPTableRow({
+function renderPPPTableRow({
   entry,
   p,
   table,
@@ -281,17 +281,19 @@ function PPPTable({
           </tr>
         </thead>
         <tbody>
-          {entries.map((e) => (
-            <PPPTableRow
-              key={e.device_id + e.id}
-              entry={e}
-              p={p}
-              table={table}
-              openingId={openingId}
-              policy={policy}
-              triggerOpen={triggerOpen}
-            />
-          ))}
+          {entries.map((e) =>
+            cloneElement(
+              renderPPPTableRow({
+                entry: e,
+                p,
+                table,
+                openingId,
+                policy,
+                triggerOpen,
+              }),
+              { key: e.device_id + e.id },
+            ),
+          )}
         </tbody>
       </DataTable>
       {p.screen === 'sessions' && (

@@ -68,10 +68,26 @@ export function cellValue(cell: TableCell | undefined): TableValue {
 export function rowID(row: TableRow, index: number): string {
   return String(row.props['data-row-id'] || row.key || index);
 }
+function bodyRows(children: ReactNode): TableRow[] {
+  return Children.toArray(children).flatMap((row) => {
+    if (isValidElement<{ children?: ReactNode }>(row)) {
+      if (row.type === Fragment) return bodyRows(row.props.children);
+      if (row.type === 'tr') return [row as TableRow];
+    }
+    if (typeof row === 'string' && !row.trim()) return [];
+    throw new Error('DataTable: tbody deve receber linhas <tr>.');
+  });
+}
+
+export function tableBodyRows(children: ReactNode): TableRow[] {
+  return elements(children)
+    .filter((section) => section.type === 'tbody')
+    .flatMap((section) => bodyRows(section.props.children as ReactNode));
+}
+
 export function tableModel(children: ReactNode) {
   const sections = elements(children);
   const head = sections.find((n) => n.type === 'thead');
-  const body = sections.find((n) => n.type === 'tbody');
   const headers = elements(
     elements(head?.props.children as ReactNode)[0]?.props.children as ReactNode,
   );
@@ -87,7 +103,7 @@ export function tableModel(children: ReactNode) {
     index,
     fixed: index === primary || !tableText(h.props.children as ReactNode),
   }));
-  const all = elements(body?.props.children as ReactNode) as TableRow[];
+  const all = tableBodyRows(children);
   const rows = all.filter(
     (r) => !rowCells(r).some((c) => (c.props.colSpan || 1) > 1),
   );

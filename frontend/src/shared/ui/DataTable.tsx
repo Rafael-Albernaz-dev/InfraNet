@@ -1,6 +1,12 @@
 import { cloneElement, useEffect, useMemo, useState } from 'react';
 import type { ComponentProps, ReactNode, SetStateAction } from 'react';
-import { tableModel, localTableRows, rowCells, rowID } from './table-model';
+import {
+  tableModel,
+  tableBodyRows,
+  localTableRows,
+  rowCells,
+  rowID,
+} from './table-model';
 import type { TablePreference, TableFilter, TableRow } from './table-model';
 import { useTablePreference } from './table-preferences';
 import { TableControls, TablePager } from './TableControls';
@@ -28,7 +34,10 @@ type Props = ComponentProps<'table'> & {
 };
 export function DataTable(p: Props) {
   const { plain, ...props } = p;
-  if (plain) return <table {...nativeTableProps(props)} />;
+  if (plain) {
+    tableBodyRows(p.children);
+    return <table {...nativeTableProps(props)} />;
+  }
   return <InteractiveTable {...p} />;
 }
 function useTableController(p: Props) {

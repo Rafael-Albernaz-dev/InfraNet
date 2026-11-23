@@ -26,3 +26,28 @@ func assertRadioSensors(t *testing.T, s *RadioSummary) {
 		t.Fatal("radio summary lost observed sensors", s)
 	}
 }
+
+func TestRadioSummaryCountsRegistrationOnlyInAPPerspective(t *testing.T) {
+	for _, tc := range []struct {
+		name, perspective string
+		rows              int
+	}{
+		{name: "station upstream", perspective: "CPE", rows: 1},
+		{name: "empty AP", perspective: "AP"},
+		{name: "connected AP", perspective: "AP", rows: 3},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, registrationAt := range []string{"", "2026-11-23T10:00:00Z"} {
+				summary := ProjectRadioSummary(RadioReading{
+					Perspective: tc.perspective, RegistrationAt: registrationAt, Clients: make([]RadioClient, tc.rows),
+				})
+				if tc.perspective == "CPE" && summary.Clients == nil {
+					continue
+				}
+				if tc.perspective != "AP" || summary.Clients == nil || *summary.Clients != tc.rows {
+					t.Fatalf("unexpected projection for %q: %+v", registrationAt, summary)
+				}
+			}
+		})
+	}
+}

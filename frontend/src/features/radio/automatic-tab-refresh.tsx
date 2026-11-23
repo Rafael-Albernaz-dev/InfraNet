@@ -5,6 +5,8 @@ import { useRefreshOnOpen } from '../equipment/use-refresh-on-open';
 import { useRefreshAttempt } from '../equipment/use-refresh-attempt';
 import { isWebRadioReading } from './radio-reading-source';
 
+export const AP_REGISTRATION_INTERVAL_SECONDS = 2;
+
 export function useRadioTabRefresh(
   state: RadioEquipmentState,
   tab: string,
@@ -70,7 +72,10 @@ export function useAPRegistrationRefresh(
   });
   useEffect(() => {
     if (!enabled) return;
-    const timer = setInterval(() => attempt(), 5_000);
+    const timer = setInterval(
+      () => attempt(),
+      AP_REGISTRATION_INTERVAL_SECONDS * 1000,
+    );
     return () => clearInterval(timer);
   }, [enabled, state.device.id, state.profile, state.activation]);
 }

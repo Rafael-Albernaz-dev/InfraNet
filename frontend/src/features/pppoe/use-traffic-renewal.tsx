@@ -3,13 +3,19 @@ import { useEffect } from 'react';
 import type { ReadContext } from './pppoe-read-lifecycle';
 import { canResumeTraffic } from './pppoe-read-lifecycle';
 import { releaseRead } from './pppoe-read-cancel';
+const replacedObservation = new Set([
+  'OBSERVATION_UNAVAILABLE',
+  'OBSERVATION_INCOMPATIBLE',
+]);
 const retryDelays = [5000, 15000, 30000];
 export function scheduleTraffic(c: ReadContext, delay: number) {
   const l = c.life.current;
   clearTimeout(l.renewalTimer);
+  l.renewalTimer = undefined;
   if (!canResumeTraffic(c)) return;
   c.send({ type: 'renovando' });
   l.renewalTimer = setTimeout(() => {
+    l.renewalTimer = undefined;
     if (!canResumeTraffic(c)) return;
     void c.start(
       c.latest.current.automaticLive ? RadioModes.live : 'traffic',
@@ -19,8 +25,11 @@ export function scheduleTraffic(c: ReadContext, delay: number) {
 }
 export async function trafficFailed(c: ReadContext, code: string) {
   const l = c.life.current,
-    g = l.generation;
-  if (
+    g = l.generation,
+    { traffic, automaticLive } = c.latest.current;
+  if ((traffic || automaticLive) && replacedObservation.has(code)) {
+    l.expiredObservation = l.targetObservation;
+  } else if (
     !['BUSY', 'DEADLINE_EXCEEDED', 'SERVICE_UNAVAILABLE'].includes(code) ||
     l.retries >= retryDelays.length
   )

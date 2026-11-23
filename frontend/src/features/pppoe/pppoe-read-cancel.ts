@@ -8,6 +8,7 @@ export async function releaseRead(c: ReadContext, operator = false) {
     id = l.activeJob,
     op = l.operation;
   clearTimeout(l.renewalTimer);
+  l.renewalTimer = undefined;
   clearTimeout(l.pollTimer);
   const g = ++l.generation;
   if (!id && !op) return true;

@@ -9,10 +9,12 @@ import (
 // One linear scan; no monitor and no name lookup inside the loop. A session that
 // disconnects during the scan removes its interface: that item is skipped, never
 // the whole scan, and its average waits for the next cycle.
-const PulseCountersCommand = routeros.EscapeScript + `; :local ids [/interface find where type="pppoe-in"]; ` +
+const PulseCountersCommand = routeros.EscapeScript + `; ` + pppInterfaceAliases +
+	`:local ids [/interface find where type="pppoe-in" and running=yes]; ` +
 	`:local n 0; :if ([:len $ids]>2048) do={:error "rows"}; :foreach i in=$ids do={:do {` +
-	`:local line ("C\t".[$esc [/interface get $i name]]."\t".[/interface get $i rx-byte]."\t".` +
-	`[/interface get $i tx-byte]."\t".[/interface get $i actual-mtu]); ` +
+	readPPPInterfaceAlias +
+	`:local line ("C\t".[$esc $ppName]."\t".[/interface get $i rx-byte]."\t".` +
+	`[/interface get $i tx-byte]."\t".[/interface get $i actual-mtu]."\t".[$esc $ppLogin]); ` +
 	`:put $line; :set n ($n+1)} on-error={}}; :put ("Z\t".$n)`
 
 func ParsePulseCounters(text string) ([]equipment.PPTunnel, equipment.Code) {
@@ -34,7 +36,7 @@ func ParsePulseCounters(text string) ([]equipment.PPTunnel, equipment.Code) {
 			}
 			return out, equipment.OK
 		}
-		if (len(f) != 4 && len(f) != 5) || f[0] != "C" {
+		if (len(f) < 4 || len(f) > 6) || f[0] != "C" {
 			return nil, equipment.Partial
 		}
 		row, ok := parsePulseCounter(f)
@@ -54,12 +56,19 @@ func parsePulseCounter(f []string) (equipment.PPTunnel, bool) {
 		return equipment.PPTunnel{}, false
 	}
 	row := equipment.PPTunnel{ID: name, Name: name, RX: rx, TX: tx}
-	if len(f) == 5 {
+	if len(f) >= 5 {
 		n, valid := pdNumber(f[4], 65535)
 		if !valid || n == 0 {
 			return equipment.PPTunnel{}, false
 		}
 		row.MTU = &n
+	}
+	if len(f) == 6 {
+		login, valid := routeros.Unescape(f[5])
+		if !valid || len(login) > 256 {
+			return equipment.PPTunnel{}, false
+		}
+		row.Login = login
 	}
 	return row, true
 }

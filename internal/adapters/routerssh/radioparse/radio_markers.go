@@ -7,6 +7,17 @@ var radioStationMarkers = []string{
 	"L07-AVULSO-HEALTH", "L07-AVULSO-WIRELESS", "L07-AVULSO-REGISTRATION", "L07-AVULSO-DONE",
 }
 
+const radioStationMonitorMarker = "L07-AVULSO-MONITOR"
+
+func radioStationSections(text string) ([]string, bool) {
+	if strings.Contains(text, "\n"+radioStationMonitorMarker+"\n") {
+		last := len(radioStationMarkers) - 1
+		markers := append(append([]string{}, radioStationMarkers[:last]...), radioStationMonitorMarker, radioStationMarkers[last])
+		return radioMarkerSections(text, markers)
+	}
+	return radioMarkerSections(text, radioStationMarkers)
+}
+
 // Complete marker lines delimit sections; a partial marker is never accepted as a boundary.
 func radioMarkerSections(text string, markers []string) ([]string, bool) {
 	if len(markers) < 2 {

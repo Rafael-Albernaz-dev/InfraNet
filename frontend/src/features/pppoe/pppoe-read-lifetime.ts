@@ -14,6 +14,7 @@ function readLifetime(
     l.disposed = true;
     l.automaticStarted = false;
     clearTimeout(l.renewalTimer);
+    l.renewalTimer = undefined;
     clearTimeout(l.pollTimer);
     l.generation++;
     const id = l.activeJob || l.privateJob,

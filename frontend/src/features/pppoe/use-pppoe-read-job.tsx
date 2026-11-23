@@ -59,7 +59,7 @@ function automaticTraffic(c: ReadContext, rowsKey: string) {
     }
     return;
   }
-  if (!canResumeTraffic(c)) return;
+  if (l.renewalTimer !== undefined || !canResumeTraffic(c)) return;
   l.automaticStarted = true;
   void c.start(p.automaticLive ? RadioModes.live : 'traffic', true);
 }
@@ -75,11 +75,12 @@ async function switchLiveRows(c: ReadContext, rowsKey: string) {
   void c.start(RadioModes.live, true);
 }
 function useAutomaticTraffic(c: ReadContext, p: PPReadPanelProps) {
-  const { traffic, automaticLive, blocked, rows } = p;
+  const { traffic, automaticLive, blocked, rows, observation } = p;
+  const liveObservation = traffic || automaticLive ? observation : undefined;
   const rowsKey = onlineRowsKey(rows);
   useEffect(
     () => automaticTraffic(c, rowsKey),
-    [c, traffic, automaticLive, blocked, rowsKey],
+    [c, traffic, automaticLive, blocked, rowsKey, liveObservation],
   );
 }
 export function usePPPoEReadJob(p: PPReadPanelProps) {

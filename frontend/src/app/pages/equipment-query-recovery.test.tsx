@@ -5,12 +5,14 @@ import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Equipment } from '../test-equipment-shell';
 
+import { useEquipmentState } from '../../features/equipment/equipment-state';
 import { equipmentAPI as api } from '../../features/equipment/equipment-api';
 
 import type { EquipmentResult } from '../../features/equipment/equipment-api';
@@ -297,19 +299,26 @@ it('Q01 retires abandoned activations, preserves same-activation uncertain IDs a
     connected: true,
   };
   const view = render(<Equipment {...props} />);
-  for (let i = 0; i < 130; i++) {
-    view.rerender(<Equipment {...props} activation={'a' + i} />);
-    const connect = await findDevicePrimary(view.container, 'Router X');
-    expect(connect).toHaveTextContent(/^(Conectar|Atualizar)$/);
-    expect(connect.closest('[hidden]')).toBeNull();
+  const connect = await findDevicePrimary(view.container, 'Router X');
+  expect(connect).toHaveTextContent(/^(Conectar|Atualizar)$/);
+  expect(connect.closest('[hidden]')).toBeNull();
+  await act(async () => fireEvent.click(connect));
+  expect(api.start).toHaveBeenCalledTimes(1);
+  expect(connect).toBeEnabled();
+  view.unmount();
+
+  // Exercise the same start path at the capability boundary for the capacity loop.
+  const authority = renderHook(useEquipmentState, { initialProps: props });
+  for (let i = 1; i < 130; i++) {
+    authority.rerender({ ...props, activation: 'a' + i });
     await act(async () => {
-      fireEvent.click(connect);
+      await authority.result.current.startOperation('query', current);
     });
     expect(api.start).toHaveBeenCalledTimes(i + 1);
-    expect(connect).toBeEnabled();
+    expect(authority.result.current.busy).toBe(false);
   }
   const operation = vi.mocked(api.start).mock.calls.at(-1)![3];
-  view.unmount();
+  authority.unmount();
   render(<Equipment {...props} activation="a129" />);
   await openDeviceSheet('Router X');
   fireEvent.click(

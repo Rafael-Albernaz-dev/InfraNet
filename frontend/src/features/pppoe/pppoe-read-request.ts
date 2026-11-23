@@ -16,6 +16,7 @@ export function prepareRead(c: ReadContext, mode: string, preserve: boolean) {
       .catch(() => {});
   l.privateJob = '';
   l.operation = crypto.randomUUID();
+  l.targetObservation = c.latest.current.observation;
   l.targetRowsKey = onlineRowsKey(c.latest.current.rows);
   l.generation++;
   l.requestedAt = performance.now();

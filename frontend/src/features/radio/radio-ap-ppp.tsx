@@ -14,7 +14,13 @@ export function RadioAPPPP({ state: s }: { state: RadioEquipmentState }) {
     bindings?: InterfaceAPs[];
     error?: string;
   }>();
-  const key = [s.profile, s.activation, s.device.id, refresh].join('|');
+  const key = [
+    s.profile,
+    s.activation,
+    s.device.id,
+    s.mapReceipt?.operation_id,
+    refresh,
+  ].join('|');
   const { profile, activation } = s;
   useEffect(() => {
     let alive = true;

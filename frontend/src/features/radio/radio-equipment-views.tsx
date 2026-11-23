@@ -1,23 +1,23 @@
 import { APMapNotice, APStationNotice } from './ap-operating-notices';
+import { AP_REGISTRATION_INTERVAL_SECONDS } from './automatic-tab-refresh';
 import { RadioSummary } from './radio-summary';
 import type { ReactNode } from 'react';
 import { Fragment } from 'react';
+import { readingAge } from '../equipment/equipment-reading-format';
 import { useDisplayNow } from '../equipment/equipment-snapshot';
 import {
-  formatDuration,
   formatMetric,
   formatRouterDuration,
 } from '../equipment/network-format';
 import type { RadioReading } from '../equipment/radio-api';
-import {
-  RadioFamilies,
-  RadioModes,
-  RadioRoles,
-} from '../equipment/radio-contract';
+import { RadioFamilies, RadioRoles } from '../equipment/radio-contract';
 import { RadioUnsupportedNotice } from './radio-equipment-parts';
 import type { RadioEquipmentState } from './radio-equipment-state';
 import { createEquipmentPage } from './radio-equipment-state';
-import { equipmentRadioError } from './radio-equipment-status';
+import {
+  equipmentRadioError,
+  equipmentRadioTechnical,
+} from './radio-equipment-status';
 import { RadioClients, RadioInterfaces } from './radio-equipment-tables';
 import { RadioReadingDetails } from './radio-reading-details';
 import { radioRatePair } from './radio-table-format';
@@ -30,6 +30,7 @@ type Ready = RadioEquipmentState & { reading: RadioReading };
 type ViewProps = {
   state: Ready;
   tab: string;
+  retry: () => void;
   limits: React.ReactNode;
   interfaces: React.ReactNode;
   pagination?: React.ReactNode;
@@ -109,7 +110,11 @@ function RadioReopen({ state }: { state: Ready }) {
     <Button onClick={() => void page(0, true)}>Reabrir rádio armazenado</Button>
   );
 }
-function RadioEquipmentBody({ state, tab, pagination }: ViewProps) {
+function RadioEquipmentBody({
+  state,
+  tab,
+  pagination,
+}: Omit<ViewProps, 'retry'>) {
   const now = useDisplayNow();
   if (
     state.reading.family === RadioFamilies.unsupported &&
@@ -174,27 +179,31 @@ function RadioEquipmentBody({ state, tab, pagination }: ViewProps) {
     </>
   );
 }
-function readingBlockState(state: Ready, content: ReactNode): DataState {
+function readingBlockState(
+  state: Ready,
+  content: ReactNode,
+  tab: string,
+  retry: () => void,
+): DataState {
   if (state.radio.error)
     return {
       state: 'failed',
-      reason: equipmentRadioError(state),
-      technical:
-        state.radio.view?.job?.code !== 'OK'
-          ? state.radio.view?.job?.code || 'Falha na atualização'
-          : 'Falha na atualização',
-      retry: () => {
-        state.setOffset(0);
-        void state.radio.start(RadioModes.once, RadioFamilies.standalone);
-      },
+      reason: equipmentRadioError(
+        state,
+        tab === 'Clientes' ? state.reading.registration_at : undefined,
+      ),
+      technical: equipmentRadioTechnical(state),
+      retry,
       disabled: state.blocked,
       previous: content,
     };
-  return { state: state.radio.busy ? 'refreshing' : 'ready', content };
+  const refreshing = state.radio.busy && !state.radio.background;
+  return { state: refreshing ? 'refreshing' : 'ready', content };
 }
 export function RadioEquipmentView({
   state,
   tab,
+  retry,
   limits,
   interfaces,
   pagination,
@@ -214,7 +223,10 @@ export function RadioEquipmentView({
   return (
     <div className={['Resumo', 'Rádio', 'Enlace'].includes(tab) ? 'grid' : ''}>
       {tab === 'Clientes' && <APMapNotice state={state} />}
-      <DataBlock {...header} data={readingBlockState(state, content)} />
+      <DataBlock
+        {...header}
+        data={readingBlockState(state, content, tab, retry)}
+      />
       {tab === 'Rádio' && (
         <>
           {interfaces}
@@ -258,8 +270,8 @@ function radioBlockHeader(state: Ready, tab: string, now: number) {
       title: 'Clientes conectados',
       source: live ? 'SSH · ao vivo' : 'SSH',
       age: live
-        ? 'a cada 5 s'
-        : 'há ' + formatDuration((now - Date.parse(at)) / 1000),
+        ? `a cada ${AP_REGISTRATION_INTERVAL_SECONDS} s`
+        : readingAge(at, now),
     };
   }
   const title =
@@ -271,8 +283,6 @@ function radioBlockHeader(state: Ready, tab: string, now: number) {
   return {
     title,
     source: 'SSH',
-    age:
-      'há ' +
-      formatDuration((now - Date.parse(state.reading.observed_at)) / 1000),
+    age: readingAge(state.reading.observed_at, now),
   };
 }

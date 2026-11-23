@@ -12,6 +12,7 @@ import { Sidebar, Topbar } from './desktop-shell';
 import { SessionRoute } from '../features/equipment/session-navigation';
 import { Button } from '../shared/ui/Button';
 import { DetailTitle, type DetailTitleValue } from '../shared/ui/DetailTitle';
+import { ErrorBoundary } from '../shared/ui/ErrorBoundary';
 import { DialogHost } from '../shared/ui/dialog-host';
 export { Logo } from './desktop-controls';
 export type {
@@ -93,7 +94,9 @@ export function Desktop(
               {route === 'companies' ? (
                 <div className="col">
                   <main>
-                    <CompanyList p={p} />
+                    <ErrorBoundary screen={route}>
+                      <CompanyList p={p} />
+                    </ErrorBoundary>
                   </main>
                   <div className="tema" role="group" aria-label="Tema">
                     <Button
@@ -128,14 +131,18 @@ export function Desktop(
                       trail={trail}
                     />
                     <main>
-                      <DesktopMain route={route} p={p} />
+                      <ErrorBoundary screen={route} resetKey={route}>
+                        <DesktopMain route={route} p={p} />
+                      </ErrorBoundary>
                       {p.error && <p role="alert">{p.error}</p>}
                       <Statusbar connected={p.connected} />
                     </main>
                   </div>
                 </>
               )}
-              {p.children}
+              <ErrorBoundary screen={route} resetKey={route}>
+                {p.children}
+              </ErrorBoundary>
             </div>
           </DetailTitle>
         </DialogHost>

@@ -15,6 +15,7 @@ function useRadioState(context: RadioObservationContext) {
   const [view, setView] = useState<RadioView>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [background, setBackground] = useState(false);
   const [jobID, setJobID] = useState('');
   const life = useRef({ generation: 0 });
   const operation = useRef('');
@@ -29,6 +30,8 @@ function useRadioState(context: RadioObservationContext) {
     setError,
     busy,
     setBusy,
+    background,
+    setBackground,
     jobID,
     setJobID,
     life,
@@ -265,12 +268,17 @@ function createRadioStart(state: RadioState) {
     stopping: stoppingRef,
     life: lifeRef,
   } = state;
-  return async function start(mode: string, family?: string) {
+  return async function start(
+    mode: string,
+    family?: string,
+    presentation: 'visible' | 'background' = 'visible',
+  ) {
     if (operationRef.current || stoppingRef.current) return;
     const generation = ++lifeRef.current.generation,
       operation = crypto.randomUUID();
     operationRef.current = operation;
     state.setError('');
+    state.setBackground(presentation === 'background');
     state.setBusy(true);
     if (mode === RadioModes.index)
       state.setView((old) => (old ? { ...old, proposal: undefined } : old));
@@ -340,6 +348,7 @@ export function useRadio(
     error: state.error,
     setError: state.setError,
     busy: state.busy,
+    background: state.background,
     start: createRadioStart(state),
     stop,
     root: state.root,

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ErrorBoundary } from './ErrorBoundary';
 import { Button } from './Button';
 
 export type DataState =
@@ -89,27 +90,29 @@ export function DataBlock({
     content = data.previous;
   }
   return (
-    <div
-      className={className ? `block ${className}` : 'block'}
-      data-state={data.state}
-    >
-      <div className="bh">
-        <b>{title}</b>
-        {data.state === 'refreshing' && (
-          <span className="spin" role="status">
-            atualizando…
+    <ErrorBoundary block={title}>
+      <div
+        className={className ? `block ${className}` : 'block'}
+        data-state={data.state}
+      >
+        <div className="bh">
+          <b>{title}</b>
+          {data.state === 'refreshing' && (
+            <span className="spin" role="status">
+              atualizando…
+            </span>
+          )}
+          {actions && <div className="block-actions">{actions}</div>}
+          <span>
+            {source}
+            {showAge ? ` · ${age}` : ''}
           </span>
-        )}
-        {actions && <div className="block-actions">{actions}</div>}
-        <span>
-          {source}
-          {showAge ? ` · ${age}` : ''}
-        </span>
+        </div>
+        <div className="bb">
+          <StateContent {...data} />
+          {content}
+        </div>
       </div>
-      <div className="bb">
-        <StateContent {...data} />
-        {content}
-      </div>
-    </div>
+    </ErrorBoundary>
   );
 }

@@ -12,6 +12,8 @@ export function createReadLifecycle() {
     privateJob: '',
     operation: '',
     targetRowsKey: '',
+    targetObservation: '',
+    expiredObservation: '',
     liveStarted: 0,
     requestedAt: 0,
     sampleClock: 0,
@@ -54,6 +56,7 @@ export function canResumeTraffic(c: ReadContext) {
     !l.hidden &&
     !l.operatorStopped &&
     !l.terminalStopped &&
+    (!l.expiredObservation || l.expiredObservation !== p.observation) &&
     !l.operation &&
     !l.activeJob,
   );

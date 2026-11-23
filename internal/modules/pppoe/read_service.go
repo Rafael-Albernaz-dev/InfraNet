@@ -93,7 +93,7 @@ func (s *Service) readJobPageOrCancel(ctx context.Context, q Command, in PPInput
 		return c
 	}
 	if j.PPInput.Scope == equipment.PingWindowScope && op == "pppoe.read-status" {
-		j.PingPage = j.Read
+		in.Offset = preparePingStatusPage(j)
 	}
 	return paginateReadResult(j, in.Offset, v)
 }

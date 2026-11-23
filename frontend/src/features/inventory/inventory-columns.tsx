@@ -1,5 +1,6 @@
 import { collectorMetric } from '../equipment/collector-metrics';
 import './inventory-pulse.css';
+import { RadioRoles } from '../equipment/radio-contract';
 import { EquipmentStateLabel } from '../equipment/equipment-state-label';
 import type { Device, Credential } from '../equipment/equipment-api';
 import { equipmentType } from '../equipment/equipment-layout';
@@ -43,6 +44,14 @@ function memory(d: Device) {
   return total && free !== undefined && free <= total
     ? metric(((total - free) / total) * 100, '%')
     : '—';
+}
+function onlineClients(device: Device, now = Date.now()) {
+  if (device.role === RadioRoles.ap) return device.radio_summary?.clients;
+  return (
+    liveReading(device, now)?.clients ??
+    device.pppoe?.online ??
+    device.radio_summary?.clients
+  );
 }
 export const columns: Column[] = [
   {
@@ -93,11 +102,7 @@ export const columns: Column[] = [
   {
     id: 'online',
     label: 'Clientes online',
-    cell: ({ device }) =>
-      liveReading(device)?.clients ??
-      device.pppoe?.online ??
-      device.radio_summary?.clients ??
-      '—',
+    cell: ({ device }) => onlineClients(device) ?? '—',
   },
   {
     id: 'offline',
@@ -226,11 +231,7 @@ const sortMetrics: Record<string, (c: Context) => number | string> = {
   last_reboot: ({ device }) =>
     device.last_reboot ? Date.parse(device.last_reboot) : '',
   cpu: (c) => latestSavedReading(c.device, c.now).cpu ?? '',
-  online: ({ device: d, now }) =>
-    liveReading(d, now)?.clients ??
-    d.pppoe?.online ??
-    d.radio_summary?.clients ??
-    '',
+  online: ({ device, now }) => onlineClients(device, now) ?? '',
   offline: ({ device }) => device.pppoe?.offline ?? '',
   uptime: (c) => durationSeconds(latestSavedReading(c.device, c.now).uptime),
   temperature: ({ device }) =>

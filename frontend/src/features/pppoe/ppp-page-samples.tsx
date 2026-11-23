@@ -1,6 +1,6 @@
 import { DevicePageSampler } from './ppp-device-sampler';
 import { useCallback, useState } from 'react';
-import type { PPPEntry, PPReadRow } from '../../platform/wails/presentation';
+import type { PPPEntry } from '../../platform/wails/presentation';
 import type { PageSample } from './pppoe-sessions-view';
 import { mergeLiveRates, type RateCache } from './live-rate-cache';
 export type Input = {
@@ -46,28 +46,22 @@ function withSample(
   sample: PageSample | undefined,
   lastRates: RateCache,
 ) {
-  if (!e.session || e.session.state === 'OFFLINE') return e;
-  const r =
-    sample && !sample.error
-      ? sample.result?.rows.find(
-          (row: PPReadRow) => row.row_id === e.session?.row_id,
-        )
-      : undefined;
-  if (r) {
-    return {
-      ...e,
-      session: { ...e.session, download: r.download, upload: r.upload },
-    };
-  }
-  const cached = lastRates[e.session.row_id];
-  return cached
-    ? {
-        ...e,
-        session: {
-          ...e.session,
-          download: cached.download,
-          upload: cached.upload,
-        },
-      }
-    : e;
+  const session = e.session;
+  if (!session || session.state === 'OFFLINE') return e;
+  const r = validSampleRow(sample, session.row_id);
+  const cached = lastRates[session.row_id];
+  if (!r && !cached) return e;
+  return {
+    ...e,
+    session: {
+      ...session,
+      download: r?.download ?? cached?.download ?? session.download,
+      upload: r?.upload ?? cached?.upload ?? session.upload,
+    },
+  };
+}
+
+function validSampleRow(sample: PageSample | undefined, rowID: string) {
+  if (sample?.error) return undefined;
+  return sample?.result?.rows.find((row) => row.row_id === rowID);
 }

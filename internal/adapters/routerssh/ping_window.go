@@ -63,7 +63,7 @@ func windowCommand(target *equipment.PPPingTarget) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return "/ping address=" + address + " count=3 interval=1s", true
+	return "/ping address=" + address + " interval=1s", true
 }
 func checkPingWindowContext(connection *ppConnection, target *equipment.PPPingTarget) equipment.Code {
 	prelude := pppoeparse.PDPingContextV7
@@ -97,6 +97,11 @@ func publishPingWindowLine(req equipment.PPReadRequest, window *pppoe.PingWindow
 			registryDeviceKey(req.Device), len(strings.Fields(clean)), sanitizePingLineShape(clean, req.Target.Ping.Row))
 		return equipment.OK
 	}
+	if req.Target.Ping.FromAP {
+		if code := req.Check(); code != equipment.OK {
+			return code
+		}
+	}
 	if code := window.Add(clean, probe); code != equipment.OK {
 		return code
 	}
@@ -104,7 +109,7 @@ func publishPingWindowLine(req equipment.PPReadRequest, window *pppoe.PingWindow
 	if code != equipment.OK {
 		return code
 	}
-	if req.Target.Ping.FromAP {
+	if req.Target.Ping.FromAP && probe.Sequence < 3 {
 		logAPPingProbe(probe)
 	}
 	if req.Publish == nil {

@@ -17,15 +17,15 @@ import (
 	"time"
 )
 
-func TestAPPingWindowUsesThreeProbesWithoutConcentratorPrelude(t *testing.T) {
-	const expected = "/ping address=198.51.100.1 count=3 interval=1s"
+func TestAPPingWindowStreamsWithoutFixedCountOrConcentratorPrelude(t *testing.T) {
+	const expected = "/ping address=198.51.100.1 interval=1s"
 	peer, err := sshfixture.Start(sshfixture.Config{Command: func(command string) (string, bool) {
 		if command != expected {
 			t.Errorf("unexpected AP command: %s", command)
 			return "", false
 		}
 		return "SEQ HOST SIZE TTL TIME STATUS\n0 198.51.100.1 56 64 3ms\n" +
-			"1 198.51.100.1 56 64 5ms\n2 198.51.100.1 56 64 7ms\n", true
+			"1 198.51.100.1 56 64 5ms\n2 198.51.100.1 56 64 7ms\n3 198.51.100.1 56 64 9ms\n", true
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -39,9 +39,9 @@ func TestAPPingWindowUsesThreeProbesWithoutConcentratorPrelude(t *testing.T) {
 		User: "reader", Secret: sshfixture.Password, Scope: equipment.PingWindowScope,
 		Target: &equipment.PPReadTarget{Ping: target}, Check: func() equipment.Code { return equipment.OK },
 	})
-	const summary = "sent=3 received=3 packet-loss=0.0% min-rtt=3ms avg-rtt=5ms max-rtt=7ms"
+	const summary = "sent=4 received=4 packet-loss=0.0% min-rtt=3ms avg-rtt=6ms max-rtt=9ms"
 	if code != equipment.OK || result == nil || result.PingSummary != summary {
-		t.Fatalf("unexpected bounded AP ping: %s %+v", code, result)
+		t.Fatalf("unexpected AP ping: %s %+v", code, result)
 	}
 	if peer.Auth.Load() != 1 || peer.Commands.Load() != 1 {
 		t.Fatal("expected one SSH authentication and one ping command", peer.Auth.Load(), peer.Commands.Load())
