@@ -1,4 +1,5 @@
 import { showSeparatePPPoEError } from './pppoe-observation-state';
+import { PPP_SCREENS } from './ppp-columns';
 import { Button } from '../../shared/ui/Button';
 import { HeaderAction } from '../../shared/ui/HeaderAction';
 import type { PPPoETab } from './pppoe-state';
@@ -20,15 +21,7 @@ export function PPPoEHeader({
           ['catalog', 'VLANs e serviços'],
           ['radius', 'RADIUS'],
         ]
-      : [
-          ['sessions', 'Sessões'],
-          ['servers', 'Servidores PPPoE'],
-          ['secrets', 'Cadastros'],
-          ['profiles', 'Planos'],
-          ['l2tp', 'L2TP Secrets'],
-          ['compare', 'Comparação'],
-          ['references', 'Referências'],
-        ];
+      : PPP_SCREENS;
   return (
     <>
       {section === 'sessions' && !s.initialFailed && (
@@ -68,9 +61,8 @@ export function PPPoEHeader({
   );
 }
 export function PPPoEStatusBanners({ s }: { s: State }) {
-  const isObsTab =
-    s.tab === 'sessions' || s.tab === 'compare' || s.tab === 'references';
-  const isListTab = s.tab === 'sessions' || s.tab === 'compare';
+  const isObsTab = s.tab === 'sessions';
+  const isListTab = s.tab === 'sessions';
   return (
     <>
       {s.statusFailed && s.job && (

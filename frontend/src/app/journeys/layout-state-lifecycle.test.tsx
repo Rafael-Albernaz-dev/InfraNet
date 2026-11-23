@@ -54,6 +54,8 @@ function localBindings(change: Partial<Device> = {}, vault = true) {
     GetPPPoECurrent: vi.fn(async () => pp()),
     ListPPPoEReferences: vi.fn(async () => pp({ references: [] })),
     ListPPPoESessions: vi.fn(async () => pp({ rows: [] })),
+    PPPoESessionHistory: vi.fn(async () => pp({ history: [] })),
+    GetPPPSummary: vi.fn(async () => pp()),
     GetPPPoEDiagnostic: vi.fn(async () => pp()),
     StartPPPoECollection: vi.fn(async () =>
       pp({ job: { id: 'collect', state: 'RUNNING', code: 'OK' } }),
@@ -97,21 +99,35 @@ async function showSheet(bindings = localBindings()) {
 it('troca diretamente Sessões → Serviços → Sessões com conteúdo e subaba da seção atual', async () => {
   await showSheet();
   fireEvent.click(screen.getByRole('tab', { name: 'PPP' }));
-  expect(await screen.findByRole('tab', { name: 'Sessões' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
+  for (const label of [
+    'Sessões PPPoE',
+    'Servidores PPPoE',
+    'Cadastros',
+    'Planos',
+    'L2TP Secrets',
+    'Histórico',
+  ]) {
+    expect(await screen.findByRole('tab', { name: label })).toBeVisible();
+  }
+  expect(
+    screen.queryByRole('tab', { name: 'Comparação' }),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('tab', { name: 'Referências' }),
+  ).not.toBeInTheDocument();
+  expect(
+    await screen.findByRole('tab', { name: 'Sessões PPPoE' }),
+  ).toHaveAttribute('aria-selected', 'true');
   fireEvent.click(screen.getByRole('tab', { name: 'Serviços' }));
   expect(
     await screen.findByRole('tab', { name: 'VLANs e serviços' }),
   ).toHaveAttribute('aria-selected', 'true');
   fireEvent.click(screen.getByRole('tab', { name: 'PPP' }));
-  expect(await screen.findByRole('tab', { name: 'Sessões' })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
+  expect(
+    await screen.findByRole('tab', { name: 'Sessões PPPoE' }),
+  ).toHaveAttribute('aria-selected', 'true');
 });
-it('mantém Parar disponível em Referências e cancela o mesmo job sem nova coleta', async () => {
+it('mantém Parar disponível em Histórico e cancela o mesmo job sem nova coleta', async () => {
   const bindings = await showSheet();
   fireEvent.click(screen.getByRole('tab', { name: 'PPP' }));
   await waitFor(() =>
@@ -119,7 +135,7 @@ it('mantém Parar disponível em Referências e cancela o mesmo job sem nova col
   );
   fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }));
   await screen.findByRole('button', { name: 'Parar' });
-  fireEvent.click(screen.getByRole('tab', { name: 'Referências' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Histórico' }));
   fireEvent.click(screen.getByRole('button', { name: 'Parar' }));
   await waitFor(() =>
     expect(bindings.CancelPPPoECollection).toHaveBeenCalledWith(

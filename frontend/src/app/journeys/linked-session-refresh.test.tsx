@@ -208,6 +208,46 @@ it('does not show a prior session when the target observation changes', async ()
   );
 });
 
+it('opens on Resumo tab and keeps last session data without skeleton while updating block age on re-read', async () => {
+  vi.useFakeTimers({
+    toFake: ['setInterval', 'clearInterval', 'Date'],
+  });
+  try {
+    vi.setSystemTime(new Date('2026-11-06T17:10:00Z'));
+    vi.mocked(pppoeAPI.current).mockResolvedValue(observation('obs'));
+    render(<OpenSession />);
+    const session = await waitForSessionReady();
+    expect(
+      within(session).getByRole('tab', { name: 'Resumo' }),
+    ).toHaveAttribute('aria-selected', 'true');
+    expect(within(session).getByText(/há 8 min/)).toBeVisible();
+
+    vi.mocked(pppoeAPI.current).mockResolvedValue(
+      sessionPP({
+        total: 1,
+        current: {
+          observation_id: 'obs-2',
+          count: 1,
+          context_omitted: true,
+          provenance: { ended_at: '2026-11-06T17:10:00Z' },
+          quality: { status: 'complete' },
+        },
+      }),
+    );
+    vi.mocked(pppoeAPI.list).mockResolvedValue(
+      sessionPP({ rows: [row], total: 1 }),
+    );
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
+    expect(screen.queryByText('Carregando sessão…')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'primeiro' })).toBeVisible();
+    await waitFor(() =>
+      expect(within(session).getByText(/· há 5 s/)).toBeVisible(),
+    );
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it('rejects a detail response whose login does not match the route target', async () => {
   vi.mocked(pppoeAPI.detail).mockResolvedValueOnce(
     sessionPP({ rows: [{ ...row, login: 'outro-usuario' }], total: 1 }),

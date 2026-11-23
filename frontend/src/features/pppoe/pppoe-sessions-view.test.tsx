@@ -1,27 +1,28 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { PPPoESessionsTable } from './pppoe-sessions-view';
 import { usePPPoEViewState } from './pppoe-view-state';
 import { pppColumns } from './ppp-columns';
+import type { PPRow } from '../../platform/wails/presentation';
 vi.mock('../../platform/wails/presentation', async () =>
   (await import('../../shared/testing/presentation-mock')).presentationMock(),
 );
-function SavedSessions() {
+function SavedSessions({ rows = [] }: { rows?: PPRow[] }) {
   const s = usePPPoEViewState('p', 'a', 'sessions');
   return (
     <PPPoESessionsTable
-      rows={[]}
+      rows={rows}
       onDetail={() => {}}
       control={{
         ...s,
-        change: () => {},
+        change: (q) => s.setQuery((old) => ({ ...old, ...q })),
       }}
     />
   );
 }
-it('shows Cliente after Usuário and the wireframe column order before any preference is saved', () => {
+it('shows Cliente after Login PPPoE and the wireframe column order before any preference is saved', () => {
   const expected = [
-    'Usuário',
+    'Login PPPoE',
     'Cliente',
     'IP',
     'Plano',
@@ -29,9 +30,6 @@ it('shows Cliente after Usuário and the wireframe column order before any prefe
     'Upload',
     'Conectado há',
     'Estado',
-    'VLAN',
-    'Serviço',
-    'MTU',
     'CPE',
   ];
   const direct = render(<PPPoESessionsTable rows={[]} onDetail={() => {}} />);
@@ -50,4 +48,47 @@ it('shows Cliente after Usuário and the wireframe column order before any prefe
       .filter((c) => !c.optional)
       .map((c) => c.label),
   ).toEqual(menu);
+});
+
+it('keeps headers and cells aligned when hiding Cliente and Plano and sorting by Download', () => {
+  const row: PPRow = {
+    row_id: 'r1',
+    remote_id: '*1',
+    session_id: 's1',
+    login: 'cliente-01',
+    client: 'Assinante Um',
+    address: '10.10.0.1',
+    caller_id: '02:00:00:00:00:01',
+    state: 'ONLINE',
+    uptime: { known: true, min: 60e9, max: 60e9 },
+    download: { min: 15_000_000, max: 15_000_000 },
+    upload: { min: 5_000_000, max: 5_000_000 },
+    duplicates: 1,
+    context: {
+      association: 'secret',
+      profile: '50M',
+      download_limit: '50000000',
+      upload_limit: '25000000',
+    },
+  };
+  render(<SavedSessions rows={[row]} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Cliente' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Plano' }));
+  const table = within(screen.getByRole('table', { name: 'Sessões PPPoE' }));
+  fireEvent.click(table.getByRole('button', { name: 'Download' }));
+  const headers = table.getAllByRole('columnheader').map((h) => h.textContent);
+  const cells = within(
+    table.getByRole('row', { name: /cliente-01/ }),
+  ).getAllByRole('cell');
+  expect(cells).toHaveLength(headers.length);
+  const byCol = Object.fromEntries(
+    headers.map((h, i) => [
+      h?.replace(/[▲▼]/g, '').trim(),
+      cells[i].textContent,
+    ]),
+  );
+  expect(byCol['IP']).toBe('10.10.0.1');
+  expect(byCol['Download']).toBe('15 Mbps');
+  expect(byCol['Upload']).toBe('5 Mbps');
 });

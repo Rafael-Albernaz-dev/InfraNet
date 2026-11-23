@@ -217,12 +217,15 @@ it('operational CSV uses the exact observation and returns focus after native ca
   const action = await screen.findByRole('button', {
     name: 'Exportar CSV operacional',
   });
-  expect(action).toHaveAttribute(
-    'title',
-    'O CSV contém dados identificáveis de assinantes.',
-  );
   action.focus();
   fireEvent.click(action);
+  const dialog = await screen.findByRole('dialog', { name: 'Exportar CSV?' });
+  expect(
+    within(dialog).getByText(
+      'O arquivo contém dados identificáveis de assinantes: login, nome, IP e Caller ID.',
+    ),
+  ).toBeVisible();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Exportar CSV' }));
   await waitFor(() =>
     expect(api.exportOperational).toHaveBeenCalledWith(
       'company',
@@ -358,7 +361,7 @@ it('VLAN peak uses raw counts, a configurable drop threshold and optional plan c
     target: { value: '75' },
   });
   expect(within(group).getByText('60%')).not.toHaveClass('st-off');
-  fireEvent.click(screen.getByRole('tab', { name: 'Sessões' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Sessões PPPoE' }));
   await screen.findByText('100 / 50 Mbps');
   expect(
     screen.queryByLabelText('Mostrar plano/limite'),

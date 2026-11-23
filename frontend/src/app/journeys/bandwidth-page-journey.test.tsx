@@ -182,7 +182,8 @@ it('a sessão inicia tráfego só para sua linha e mostra o instante no cabeçal
   fireEvent.click(
     await screen.findByRole('button', { name: 'Detalhar cliente-1 *1' }),
   );
-  const panel = within(await waitForSessionReady());
+  const initialPanel = within(await waitForSessionReady());
+  fireEvent.click(initialPanel.getByRole('tab', { name: 'Tráfego' }));
   await waitFor(() =>
     expect(bindings.StartPPPoERead).toHaveBeenCalledWith(
       'company',
@@ -194,6 +195,9 @@ it('a sessão inicia tráfego só para sua linha e mostra o instante no cabeçal
       ['row-1'],
       1,
     ),
+  );
+  const panel = within(
+    screen.getByRole('region', { name: 'Detalhes da sessão' }),
   );
   const badge = panel.getByRole('group', { name: 'Tráfego ao vivo da sessão' });
   expect(await within(badge).findByText('2 Mbps')).toBeVisible();

@@ -303,7 +303,7 @@ export function EquipmentDetailPane(p: Props) {
         aria-label="Ficha do equipamento"
       >
         <div hidden={sessionRoute?.active}>
-          {role === RadioRoles.ap && <WorkspaceTitle title={device.name} />}
+          <WorkspaceTitle title={device.name} />
           <EquipmentSheetHeader
             p={p}
             tab={tab}

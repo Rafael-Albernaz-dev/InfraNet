@@ -1,4 +1,3 @@
-import { sessionTable } from '../../shared/testing/session-ready';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Equipment } from '../pages/equipment';
@@ -191,26 +190,6 @@ it('coleta em curso: voltar ao Resumo não dispara consulta', async () => {
   await screen.findByText('Equipamento', { selector: '.bh > b' });
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(bindings.StartQuery).not.toHaveBeenCalled();
-});
-
-it('Comparação não herda o filtro Estado da Lista', async () => {
-  const { bindings } = concentrator(0);
-  fireEvent.click(await screen.findByRole('tab', { name: 'PPP' }));
-  await screen.findByText('cliente-sintético');
-  const filter = sessionTable().getByRole('combobox', { name: 'Estado' });
-  fireEvent.change(filter, { target: { value: 'OFFLINE' } });
-  await waitFor(() =>
-    expect(bindings.ListPPPoESessions.mock.lastCall).toEqual(
-      expect.arrayContaining([expect.objectContaining({ state: 'OFFLINE' })]),
-    ),
-  );
-  fireEvent.click(screen.getByRole('tab', { name: 'Comparação' }));
-  const ref = (await screen.findByLabelText(
-    'Referência para comparar',
-  )) as HTMLSelectElement;
-  fireEvent.change(ref, { target: { value: ref.options[1].value } });
-  await waitFor(() => expect(bindings.ComparePPPoE).toHaveBeenCalled());
-  expect(bindings.ComparePPPoE.mock.lastCall?.[5]).toMatchObject({ state: '' });
 });
 
 it('CCQ do cliente do AP usa a métrica real do parser', () => {

@@ -3,23 +3,16 @@ import { useTablePreference } from '../../shared/ui/table-preferences';
 import { useLayoutEffect, useState } from 'react';
 import { acceptEquipmentAuthority } from '../access/equipment-receipts';
 import { FRESH_QUERY } from './pppoe-context-actions';
-import type {
-  PPResult,
-  PPDelta,
-  PPRow,
-} from '../../platform/wails/presentation';
-import type {
-  PPObservation,
-  PPReference,
-} from '../../platform/wails/pppoe-types';
+import type { HistoryPeriod } from './ppp-history-panel';
+import type { PPResult, PPRow } from '../../platform/wails/presentation';
+import type { PPObservation } from '../../platform/wails/pppoe-types';
 export type PPPoETab =
   | 'servers'
   | 'secrets'
   | 'profiles'
   | 'l2tp'
   | 'sessions'
-  | 'compare'
-  | 'references'
+  | 'history'
   | 'catalog'
   | 'radius'
   | 'monitoring';
@@ -32,12 +25,10 @@ function usePPPoEPageStatus() {
   const [detailTab, setDetailTab] = useState<
     'traffic' | 'information' | 'link' | 'history'
   >('information');
-  const [pair, setPair] = useState<{ left?: PPRow; right?: PPRow }>();
-  const [referencesState, setReferencesState] = useState<
-    'loading' | 'ready' | 'error'
-  >('loading');
   const [initialFailed, setInitialFailed] = useState(false);
   const [current, setCurrent] = useState<PPObservation>();
+  const [blockedCount, setBlockedCount] = useState<number>();
+  const [historyPeriod, setHistoryPeriod] = useState<HistoryPeriod>('today');
   return {
     pageState,
     setPageState,
@@ -47,14 +38,14 @@ function usePPPoEPageStatus() {
     retryStatus,
     detailTab,
     setDetailTab,
-    pair,
-    setPair,
-    referencesState,
-    setReferencesState,
     initialFailed,
     setInitialFailed,
     current,
     setCurrent,
+    blockedCount,
+    setBlockedCount,
+    historyPeriod,
+    setHistoryPeriod,
   };
 }
 function usePPPoEListState() {
@@ -68,8 +59,6 @@ function usePPPoEListState() {
   });
   const [options, setOptions] = useState<Record<string, string[]>>({});
   const [rows, setRows] = useState<PPRow[]>([]);
-  const [savedReferences, setSavedReferences] = useState<PPReference[]>([]);
-  const [deltas, setDeltas] = useState<PPDelta[]>([]);
   const [query, setQuery] = useState(FRESH_QUERY);
   const [cursor, setCursor] = useState('');
   const [next, setNext] = useState('');
@@ -80,10 +69,6 @@ function usePPPoEListState() {
     setRows,
     options,
     setOptions,
-    savedReferences,
-    setSavedReferences,
-    deltas,
-    setDeltas,
     query,
     setQuery,
     cursor,
@@ -96,7 +81,6 @@ function usePPPoEListState() {
 }
 function usePPPoESelectionState(initialTab: PPPoETab) {
   const [selected, select] = useState<PPRow>();
-  const [base, setBase] = useState('');
   const [tab, setTab] = useState<PPPoETab>(initialTab);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -110,8 +94,6 @@ function usePPPoESelectionState(initialTab: PPPoETab) {
   return {
     selected,
     select,
-    base,
-    setBase,
     tab,
     setTab,
     error,

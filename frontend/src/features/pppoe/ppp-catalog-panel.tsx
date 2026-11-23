@@ -5,15 +5,20 @@ import type { Device } from '../equipment/equipment-api';
 import { PPPServerPolicy } from './ppp-server-policy';
 import { cloneElement, useContext, useState } from 'react';
 import { SessionRoute } from '../equipment/session-navigation';
-import { formatClock, readingAge } from '../equipment/equipment-reading-format';
 import { Button } from '../../shared/ui/Button';
 import type { DataState } from '../../shared/ui/DataBlock';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
-import { StateNotice } from '../../shared/ui/StateNotice';
 import type { PPPEntry } from '../../platform/wails/ppp-catalog';
-import type { PPPSource } from '../../platform/wails/pppoe-types';
 import { PPP_SCREENS, PPP_SESSIONS_FOOTER, pppValue } from './ppp-columns';
+import {
+  pppBlockAge,
+  pppReadingDates,
+  pppSessionFreshness,
+  type PPPSessionFreshness,
+} from './ppp-source-freshness';
+import { PPPSourceNotices } from './ppp-source-notices';
+import { SessionPlanSummary } from './pppoe-plan-cell';
 import { PPPSecretsHeader, PPPStateCell } from './ppp-wallet-ui';
 import { usePPPTable, type PPPTableInput } from './use-ppp-table';
 type CatalogPanelInput = PPPTableInput & {
@@ -58,6 +63,7 @@ function resolveCatalogTable(
 function pppBlockTitle(p: CatalogPanelInput) {
   if (p.linkageOnly)
     return 'VLANs e interfaces PPPoE do ' + (p.concentratorName || p.device);
+  if (p.screen === 'profiles') return 'Planos (perfis)';
   return PPP_SCREENS.find(([id]) => id === p.screen)?.[1] || 'PPP';
 }
 
@@ -215,6 +221,14 @@ function PPPTablePreamble({
   );
 }
 
+function pppEmptyMessage(screen: PPPTableInput['screen'], noneFresh: boolean) {
+  if (screen === 'sessions' && noneFresh)
+    return () => 'Sem sessões: aguardando leitura nova de um concentrador';
+  if (screen === 'l2tp')
+    return () => 'Nenhum L2TP secret encontrado neste concentrador';
+  return undefined;
+}
+
 function PPPTable({
   p,
   table,
@@ -236,16 +250,17 @@ function PPPTable({
   const [openingId, setOpeningId] = useState('');
   const data = table.result?.data || table.previous?.data;
   const filters = pppFilters(p.screen, p.linkageOnly);
-  if (!p.device) filters.push('concentrator');
+  if (!p.device) {
+    const dupAt = filters.indexOf('duplicates');
+    if (dupAt >= 0) filters.splice(dupAt, 0, 'concentrator');
+    else filters.push('concentrator');
+  }
   const triggerOpen = (e: PPPEntry) => {
     if (!canOpenPPPEntry(e)) return;
     setOpeningId(e.device_id + e.id);
     open(e);
   };
-  const emptyMessage =
-    p.screen === 'sessions' && freshness.noneFresh
-      ? () => 'Sem sessões: aguardando leitura nova de um concentrador'
-      : undefined;
+  const emptyMessage = pppEmptyMessage(p.screen, freshness.noneFresh);
   return (
     <>
       <PPPTablePreamble
@@ -264,7 +279,10 @@ function PPPTable({
         emptyMessage={emptyMessage}
         filters={filters.map((id) => ({
           id,
-          label: table.columns.find((c) => c.id === id)?.label || id,
+          label:
+            id === 'last_disconnect_reason'
+              ? 'Motivo'
+              : table.columns.find((c) => c.id === id)?.label || id,
           options: (data?.options?.[id] || []).map((value) => ({
             value,
             label: value,
@@ -340,6 +358,24 @@ function isAlertDrop(
     entry.peak >= policy.minimum
   );
 }
+function pppSpecialCell(
+  entry: PPPEntry,
+  column: string,
+  value: string | number,
+  policy: { threshold: number; minimum: number },
+) {
+  if (column === 'profile' && entry.kind === 'session' && entry.session)
+    return <SessionPlanSummary row={entry.session} />;
+  if (column === 'drop' && isAlertDrop(entry, policy))
+    return <span className="st-off">{value}</span>;
+  if (column !== 'state') return undefined;
+  return entry.kind === 'server' ? (
+    <span className={pppStateClass(value)}>{value}</span>
+  ) : (
+    <PPPStateCell entry={entry} value={value} />
+  );
+}
+
 function PPPTableCell({
   context,
   changed,
@@ -359,7 +395,7 @@ function PPPTableCell({
   policy: { threshold: number; minimum: number };
   open: (e: PPPEntry) => void;
 }) {
-  if (primary && canOpenPPPEntry(entry))
+  if (primary && canOpenPPPEntry(entry)) {
     return (
       <>
         <Button
@@ -374,6 +410,7 @@ function PPPTableCell({
         {opening && <span className="state"> Abrindo…</span>}
       </>
     );
+  }
   const value = pppValue(entry, column);
   if (column === 'interface' && context.highlightInterface === entry.interface)
     return (
@@ -383,107 +420,11 @@ function PPPTableCell({
     );
   if (column === 'aps' && entry.kind === 'server' && entry.invalid !== true)
     return <PPPServerAPs entry={entry} context={context} changed={changed} />;
-  if (column === 'drop' && isAlertDrop(entry, policy))
-    return <span className="st-off">{value}</span>;
-  if (column === 'state') {
-    if (entry.kind === 'server') {
-      return <span className={pppStateClass(value)}>{value}</span>;
-    }
-    return <PPPStateCell entry={entry} value={value} />;
-  }
-  return value;
+  return pppSpecialCell(entry, column, value, policy) ?? value;
 }
 
 function pppStateClass(value: string | number) {
   if (value === 'OFFLINE' || value === 'Inválido') return 'st-off';
   if (value === 'ONLINE' || value === 'Válido') return 'st-on';
   return undefined;
-}
-
-type PPPSessionFreshness = {
-  anyFresh: boolean;
-  noneFresh: boolean;
-  stale: PPPSource[];
-  latestClock: string;
-};
-
-function latestSourceClock(sources: PPPSource[]): string {
-  let latest = -Infinity;
-  let latestAt = '';
-  for (const source of sources) {
-    if (!source.read_at) continue;
-    const ms = Date.parse(source.read_at);
-    if (Number.isFinite(ms) && ms > latest) {
-      latest = ms;
-      latestAt = source.read_at;
-    }
-  }
-  return formatClock(latestAt);
-}
-
-function pppSessionFreshness(
-  screen: PPPTableInput['screen'],
-  sources: PPPSource[] | undefined,
-  counts: Record<string, number> | undefined,
-): PPPSessionFreshness {
-  if (screen !== 'sessions') {
-    return { anyFresh: false, noneFresh: false, stale: [], latestClock: '' };
-  }
-  if (!sources || sources.length === 0) {
-    return {
-      anyFresh: Boolean(counts),
-      noneFresh: false,
-      stale: [],
-      latestClock: '',
-    };
-  }
-  const anyFresh = sources.some((s) => s.fresh);
-  return {
-    anyFresh,
-    noneFresh: !anyFresh,
-    stale: sources.filter((s) => !s.fresh),
-    latestClock: latestSourceClock(sources),
-  };
-}
-
-function PPPSourceNotices({ freshness }: { freshness: PPPSessionFreshness }) {
-  if (freshness.noneFresh) {
-    return (
-      <StateNotice>
-        {freshness.latestClock
-          ? `Sem leitura: nenhum concentrador respondeu desde ${freshness.latestClock}.`
-          : 'Sem leitura: nenhum concentrador respondeu.'}
-      </StateNotice>
-    );
-  }
-  if (!freshness.stale.length) return null;
-  return (
-    <>
-      {freshness.stale.map((source) => {
-        const clock = formatClock(source.read_at);
-        return (
-          <StateNotice key={source.device_id}>
-            {clock
-              ? `Sem leitura de ${source.name} desde ${clock}. As sessões dele não aparecem até a próxima leitura.`
-              : `Sem leitura de ${source.name}. As sessões dele não aparecem até a próxima leitura.`}
-          </StateNotice>
-        );
-      })}
-    </>
-  );
-}
-
-function pppBlockAge(freshness: PPPSessionFreshness, dates: string[]): string {
-  if (!freshness.noneFresh) return readingAge(dates[0]);
-  return freshness.latestClock ? `última leitura ${freshness.latestClock}` : '';
-}
-
-function pppReadingDates(
-  screen: PPPTableInput['screen'],
-  entries: PPPEntry[],
-  catalog: Record<string, string> | undefined,
-) {
-  if (screen === 'sessions')
-    return entries.flatMap((e) => (e.at ? [e.at] : [])).sort();
-  return Object.values(catalog || {}).sort();
 }

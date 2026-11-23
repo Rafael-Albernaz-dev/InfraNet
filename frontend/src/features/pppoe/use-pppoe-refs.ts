@@ -3,28 +3,22 @@ import type { PPPoERefs } from './pppoe-state';
 function useDetailRefs() {
   const detailTriggerRef = useRef<HTMLElement | null>(null);
   const detailHeadingRef = useRef<HTMLHeadingElement>(null);
-  const pairHeadingRef = useRef<HTMLHeadingElement>(null);
   const focusedControlRef = useRef<HTMLElement | null>(null);
   const searchControlRef = useRef<HTMLInputElement>(null);
   return {
     detailTriggerRef,
     detailHeadingRef,
-    pairHeadingRef,
     focusedControlRef,
     searchControlRef,
   };
 }
 function useExportRefs() {
-  const referencesHeadingRef = useRef<HTMLHeadingElement>(null);
   const exportControlRef = useRef<HTMLButtonElement>(null);
   const csvExportControlRef = useRef<HTMLButtonElement>(null);
-  const removedFocusRef = useRef('');
   const exportFocusRef = useRef<'sanitized' | 'operational' | ''>('');
   return {
-    referencesHeadingRef,
     exportControlRef,
     csvExportControlRef,
-    removedFocusRef,
     exportFocusRef,
   };
 }

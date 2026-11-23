@@ -168,6 +168,7 @@ it('cancels a live observation on leaving and starts it again on return', async 
     pp({ job: { id: 'live-fixture', state: 'RUNNING', code: 'OK' }, total: 0 }),
   );
   await openFirstSession();
+  fireEvent.click(screen.getByRole('tab', { name: 'Tráfego' }));
   await waitFor(() =>
     expect(
       vi
@@ -188,6 +189,7 @@ it('cancels a live observation on leaving and starts it again on return', async 
     await screen.findByRole('button', { name: /Detalhar primeiro/ }),
   );
   await screen.findByRole('heading', { name: 'primeiro' });
+  fireEvent.click(screen.getByRole('tab', { name: 'Tráfego' }));
   await waitFor(() =>
     expect(
       vi
@@ -205,6 +207,7 @@ it('cancels live on a tab change and starts it on returning to traffic', async (
     pp({ job: { id: 'live-tab', state: 'RUNNING', code: 'OK' }, total: 0 }),
   );
   await openFirstSession();
+  fireEvent.click(screen.getByRole('tab', { name: 'Tráfego' }));
   await waitFor(() => expect(pppoeReadAPI.status).toHaveBeenCalled());
   fireEvent.click(screen.getByRole('tab', { name: 'Resumo' }));
   await waitFor(() =>

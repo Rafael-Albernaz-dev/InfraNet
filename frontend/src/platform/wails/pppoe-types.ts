@@ -324,5 +324,6 @@ export type PPSessionHistory = {
   connected_at: string;
   disconnected_at: string;
   reason: string;
+  outage_seconds?: number;
   row: PPRow;
 };

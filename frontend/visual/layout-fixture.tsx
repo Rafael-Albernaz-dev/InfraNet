@@ -1,11 +1,10 @@
-import { radioAndPPPFixtureOperations } from './ppp-layout-fixture';
 import {
-  base5Scenes,
-  sessions as fixtureSessions,
-  curve,
-  liveSessionRows,
-  layoutWave as wave,
-} from './layout-fixture-data';
+  isRev9aScene,
+  radioAndPPPFixtureOperations,
+  resolveVisualLiveRows,
+  resolveVisualSessions,
+} from './ppp-layout-fixture';
+import { base5Scenes, curve, layoutWave as wave } from './layout-fixture-data';
 import {
   prepareCredentialScene,
   credentialSceneReady,
@@ -32,27 +31,19 @@ import type { Device } from '../src/features/equipment/equipment-api'; // Fixtur
 const visualScene = new URLSearchParams(location.search).get('scene') || '';
 const apScene = visualScene.startsWith('ficha-ap-norte');
 const stationScene = visualScene === 'ap-modo-estacao';
-const sessions = visualScene.includes('rev11')
-  ? fixtureSessions.map((row, index) =>
-      index === 14
-        ? {
-            ...row,
-            client: 'Cliente 0015',
-            address: '198.51.100.24',
-            download: { min: 21.4e6, max: 21.4e6 },
-            upload: { min: 2.3e6, max: 2.3e6 },
-          }
-        : row,
-    )
-  : fixtureSessions;
 const isBase5Scene = base5Scenes.has(visualScene);
 const time = Date.parse(
   visualScene === 'sessao-trafego-ao-vivo'
     ? '2026-11-04T16:47:40Z'
     : '2026-11-04T12:00:00Z',
 );
+const isRev9aPPP = isRev9aScene(visualScene);
+const sessions = resolveVisualSessions(visualScene, time);
 const entries = [
   ['CCR-CENTRO', 'concentrator', '192.0.2.1', '6.49', '12d4h', 8, 12],
+  ...(visualScene.startsWith('ppp-')
+    ? [['CCR-NORTE', 'concentrator', '192.0.2.2', '6.49', '9d1h', 6, 12]]
+    : []),
   ['AP-NORTE', RadioRoles.ap, '192.0.2.20', '6.48', '30d1h', 14, 240],
   ['CPE-0001', RadioRoles.cpe, '192.0.2.101', '6.47', '3d7h', 5, 120],
   ['PTP-0001', RadioRoles.ptp, '192.0.2.50', '6.49', '45d2h', 3, 3600],
@@ -139,8 +130,8 @@ const credentials = visualCredentials(visualScene);
 const current = {
   observation_id: 'observation',
   count: sessions.length,
-  online: 22,
-  offline: 3,
+  online: isRev9aPPP ? 52 : 22,
+  offline: isRev9aPPP ? 8 : 3,
   provenance: { ended_at: new Date(time - 12000).toISOString() },
   quality: { status: 'complete' },
 };
@@ -151,19 +142,7 @@ const radioReading = createRadioLayoutReading(
   stationScene,
 );
 function visualLiveSessionRows() {
-  const rows = liveSessionRows();
-  if (visualScene !== 'sessao-enlace-rev11') return rows;
-  return rows
-    .filter((row) => row.row_id === 'row-14')
-    .map((row) =>
-      row.row_id === 'row-14'
-        ? {
-            ...row,
-            download: { min: 9.2e6, max: 9.2e6 },
-            upload: { min: 6.1e6, max: 6.1e6 },
-          }
-        : row,
-    );
+  return resolveVisualLiveRows(visualScene, sessions);
 }
 
 function read(scope: string) {
@@ -235,6 +214,43 @@ function read(scope: string) {
     duration_ns: 60e9,
   };
 }
+function pppoeSessionFixtureOps(result: (data: object) => unknown) {
+  return {
+    GetPPPoECurrent: async () => result({ current }),
+    ListPPPoESessions: async (
+      _p: string,
+      _a: string,
+      _d: string,
+      _o: string,
+      q: { search: string; page_size?: number },
+      cursor: string,
+    ) => {
+      const rows =
+        visualScene === 'sessao-enlace-rev11'
+          ? [sessions[14], ...sessions.filter((_, i) => i !== 14)]
+          : sessions;
+      const filtered = rows.filter(
+        (row) => !q.search || row.login.includes(q.search),
+      );
+      const limit = isRev9aPPP ? q.page_size || 50 : 10;
+      const start = Number(cursor) || 0;
+      return result({
+        rows: filtered.slice(start, start + limit),
+        total: filtered.length,
+        next_cursor:
+          start + limit < filtered.length ? String(start + limit) : '',
+      });
+    },
+    GetPPPoESession: async (
+      _p: string,
+      _a: string,
+      _d: string,
+      _o: string,
+      id: string,
+    ) => result({ rows: sessions.filter((row) => row.row_id === id) }),
+  };
+}
+
 export function installFixture() {
   Date.now = () => time;
   const result = (data = {}) => ({
@@ -272,7 +288,12 @@ export function installFixture() {
     go: {
       presentation: {
         App: {
-          ...radioAndPPPFixtureOperations(result, radioReading),
+          ...radioAndPPPFixtureOperations(
+            result,
+            radioReading,
+            visualScene,
+            time,
+          ),
           ...importFixtureOperations(visualScene, result),
           Status: async () => ({ code: 'OK', columns: savedColumns }),
           SetInventoryColumns: async (columns: string[]) => {
@@ -336,37 +357,7 @@ export function installFixture() {
                 [RadioRoles.ptp]: RadioRoles.ptp,
               },
             }),
-          GetPPPoECurrent: async () => result({ current }),
-          ListPPPoESessions: async (
-            _p: string,
-            _a: string,
-            _d: string,
-            _o: string,
-            q: { search: string },
-            cursor: string,
-          ) => {
-            const rows =
-              visualScene === 'sessao-enlace-rev11'
-                ? [sessions[14], ...sessions.filter((_, i) => i !== 14)]
-                : sessions;
-            const filtered = rows.filter(
-              (row) => !q.search || row.login.includes(q.search),
-            );
-            const start = Number(cursor) || 0;
-            return result({
-              rows: filtered.slice(start, start + 10),
-              total: filtered.length,
-              next_cursor:
-                start + 10 < filtered.length ? String(start + 10) : '',
-            });
-          },
-          GetPPPoESession: async (
-            _p: string,
-            _a: string,
-            _d: string,
-            _o: string,
-            id: string,
-          ) => result({ rows: sessions.filter((row) => row.row_id === id) }),
+          ...pppoeSessionFixtureOps(result),
           ListPPPoEReferences: async () =>
             result({
               references: [

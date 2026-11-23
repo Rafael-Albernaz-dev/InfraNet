@@ -222,7 +222,17 @@ it('returns from a session to the same PPP search filters and page', async () =>
       ),
   );
   render(<Harness />);
-  const table = await screen.findByRole('table', { name: 'Sessões' });
+  for (const label of [
+    'Sessões PPPoE',
+    'Servidores PPPoE',
+    'Cadastros',
+    'Planos',
+    'L2TP Secrets',
+    'Histórico',
+  ]) {
+    expect(screen.getByRole('link', { name: label })).toBeInTheDocument();
+  }
+  const table = await screen.findByRole('table', { name: 'Sessões PPPoE' });
   const region = table.closest('.block') || table.parentElement!.parentElement!;
   const search = within(region as HTMLElement).getByPlaceholderText(
     'Buscar em todas as colunas',

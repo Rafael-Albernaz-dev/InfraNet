@@ -4,7 +4,10 @@ import { equipmentMessage } from '../equipment/equipment-api';
 import { pppoeErrorMessage } from './pppoe-context-actions';
 import type { SharedCtx } from './pppoe-state';
 import type { PPResult } from '../../platform/wails/presentation';
-import { pppoeAPI as api } from '../../platform/wails/presentation';
+import {
+  pppCatalogAPI,
+  pppoeAPI as api,
+} from '../../platform/wails/presentation';
 function formatAttemptStatus(r: PPResult): string {
   const a = r.data?.attempt;
   if (
@@ -34,39 +37,33 @@ export function usePPPoEInitialLoad(p: SharedCtx) {
     let stopped = false;
     void (async () => {
       p.setLoading(true);
-      p.setReferencesState('loading');
       p.setInitialFailed(false);
       const r = await api.current(profile, activation, device.id);
       if (stopped || !valid(generation, r)) return;
       if (r.code !== 'OK' || !r.data) {
         p.setError(pppoeErrorMessage(r));
         p.setInitialFailed(true);
-        p.setReferencesState('error');
         p.setLoading(false);
         return;
       }
       p.setCurrent((old) =>
-        old?.observation_id === r.data?.current?.observation_id
+        !r.data?.current ||
+        old?.observation_id === r.data.current.observation_id
           ? old
-          : r.data?.current,
+          : r.data.current,
       );
       p.setLastAttempt(r.data.attempt);
       p.setAttempt(formatAttemptStatus(r));
       p.setLoading(false);
-      const rr = await api.references(profile, activation, device.id, '');
-      if (stopped || !valid(generation, rr)) return;
-      if (rr.code === 'OK') {
-        p.setSavedReferences(rr.data?.references || []);
-        p.setReferencesState('ready');
-      } else {
-        p.setError(pppoeErrorMessage(rr));
-        p.setReferencesState('error');
-      }
+      const sum = await Promise.resolve()
+        .then(() => pppCatalogAPI.summary(profile, activation, device.id))
+        .catch(() => undefined);
+      if (!stopped && sum?.code === 'OK')
+        p.setBlockedCount(sum.data?.summary?.blocked);
     })().catch(() => {
       if (!stopped) {
         p.setError('Serviço indisponível. Tente abrir novamente.');
         p.setInitialFailed(true);
-        p.setReferencesState('error');
         p.setLoading(false);
       }
     });

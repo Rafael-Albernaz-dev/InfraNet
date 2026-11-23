@@ -11,11 +11,24 @@
   },
   {
     "id": "ficha-ccr-centro-sesso-es",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev9a",
     "reference": "ficha-ccr-centro-sesso-es",
     "route": "ficha",
     "device": "CCR-CENTRO",
     "tab": "PPP",
     "sub": null
+  },
+  {
+    "id": "ppp-sessoes-rev9a",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev9a",
+    "reference": "ppp-sessoes",
+    "route": "pppoe"
+  },
+  {
+    "id": "ppp-historico-rev9a",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev9a",
+    "reference": "ppp-historico",
+    "route": "pppoe"
   },
   {
     "id": "login",

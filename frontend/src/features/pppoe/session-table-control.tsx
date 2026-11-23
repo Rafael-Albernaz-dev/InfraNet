@@ -24,9 +24,6 @@ export const SESSION_DEFAULT_COLUMNS = [
   'upload',
   'uptime',
   'state',
-  'vlan',
-  'service',
-  'mtu',
   'linked_device',
 ];
 function sessionQuery(p: TablePreference): Partial<PPQuery> {
@@ -106,6 +103,7 @@ function sessionFilterOptions(id: string, options: Record<string, string[]>) {
     return [
       { value: 'ONLINE', label: 'ONLINE' },
       { value: 'OFFLINE', label: 'OFFLINE' },
+      { value: 'BLOCKED', label: 'Bloqueado' },
     ];
   if (id === 'duplicity')
     return [
