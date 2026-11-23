@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"github.com/google/uuid"
 	"infradesktop/internal/adapters/routerssh"
-	"infradesktop/internal/adapters/security"
 	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/adapters/vault"
 	"infradesktop/internal/modules/access"
@@ -119,12 +118,9 @@ func newInspectFixture(t *testing.T) *inspectFixture {
 			t.Fatal(err)
 		}
 	}
-	store, err := storage.Open(dirs["state"])
-	if err != nil {
-		t.Fatal(err)
-	}
+	store := openInspectStateFromTemplate(t, dirs["state"])
 	uid := uint32(os.Getuid())
-	account := access.New(store, security.Crypto{}, time.Now, uid, "activation", store)
+	account := access.New(store, testCrypto, time.Now, uid, "activation", store)
 	peer, err := sshfixture.Start(sshfixture.Config{Family: "v6"})
 	if err != nil {
 		t.Fatal(err)
@@ -221,24 +217,13 @@ func attachInspectFixtureHooks(srv *Server, store *storage.Store, registry *rout
 func (f *inspectFixture) seedAccountAndDevices(t *testing.T) {
 	t.Helper()
 	ctx := context.Background()
-	if r := f.uiClient.Call(ctx, Request{
-		Op: "access.register", Name: "tech", Password: "isolated-inspect-password",
-	}); r.Code != foundation.OK {
-		t.Fatal(r.Code)
-	}
-	if r := f.uiClient.Call(ctx, Request{
+	loginResp := f.uiClient.Call(ctx, Request{
 		Op: "access.login", Name: "tech", Password: "isolated-inspect-password",
-	}); r.Code != foundation.OK {
-		t.Fatal(r.Code)
+	})
+	if loginResp.Code != foundation.OK || loginResp.Data == nil || loginResp.Data.Profile == "" {
+		t.Fatalf("login failed: %+v", loginResp)
 	}
-	cr := f.uiClient.Call(ctx, Request{Op: "company.create", Name: "ISP Test"})
-	if cr.Code != foundation.OK || len(cr.Data.Companies) == 0 {
-		t.Fatal(cr.Code)
-	}
-	f.companyID = cr.Data.Companies[0].ID
-	if r := f.uiClient.Call(ctx, Request{Op: "company.select", Name: f.companyID}); r.Code != foundation.OK {
-		t.Fatal(r.Code)
-	}
+	f.companyID = loginResp.Data.Profile
 	f.concID = f.enrollAndPinDevice(t, "Concentrador-Teste", "127.0.0.1", equipment.RoleConcentrator)
 	f.apID = f.enrollAndPinDevice(t, "AP-Teste", "192.0.2.6", equipment.RoleAP)
 }
@@ -287,9 +272,9 @@ func (f *inspectFixture) enrollAndPinDevice(t *testing.T, name, addr string, rol
 }
 
 func TestInspectorStatusAndAuthenticationLifecycle(t *testing.T) {
+	t.Parallel()
 	fx := newInspectFixture(t)
 	ctx := context.Background()
-
 	st, code := fx.inspector.Status(ctx)
 	if code != foundation.OK || st.Service != "ready" || st.CompanyID != fx.companyID || st.Authenticated {
 		t.Fatalf("unexpected initial status: %+v (%s)", st, code)
@@ -330,6 +315,7 @@ func (f *inspectFixture) verifySessionFileAndLogout(t *testing.T, ctx context.Co
 }
 
 func TestInspectorReadScopesConnsEventsAndPrivacy(t *testing.T) {
+	t.Parallel()
 	fx := newInspectFixture(t)
 	ctx := context.Background()
 	if code := fx.inspector.Login(ctx, "isolated-inspect-password"); code != foundation.OK {
@@ -423,12 +409,12 @@ func (f *inspectFixture) verifyConnsAndEvents(t *testing.T, ctx context.Context)
 }
 
 func TestInspectorRadioPartialAlwaysHasReasonAndGoldenAnonymizes(t *testing.T) {
+	t.Parallel()
 	fx := newInspectFixture(t)
 	ctx := context.Background()
 	if code := fx.inspector.Login(ctx, "isolated-inspect-password"); code != foundation.OK {
 		t.Fatal(code)
 	}
-
 	report := &InspectReadReport{Counts: map[string]int{}}
 	applyRadioReadOutcome(&equipment.RadioView{
 		APCode:  equipment.RadioCodeDeadlineExceeded,

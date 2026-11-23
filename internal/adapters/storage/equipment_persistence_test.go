@@ -17,10 +17,9 @@ import (
 )
 
 func TestEquipmentPersistenceIsolationConflictAndRollback(t *testing.T) {
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
+	t.Parallel()
+	j := newJourneyWithCompany(t)
 	j.create(companyY, "Y", access.OK)
-	j.selectCompany(companyX, access.OK)
 	s := newEquipment(t, j)
 	credential, d := setupEquipment(t, j, s, 2222)
 	d2 := verifySharedEquipmentCredential(t, j, s, credential, d)

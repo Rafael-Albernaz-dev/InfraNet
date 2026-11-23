@@ -10,6 +10,7 @@ import (
 )
 
 func TestSessionTableQueriesTheEntireObservationBeforePaging(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	o := largeSessionTableFixture(t, j, target)
 	seedSessionTableColumns(t, j, o)
@@ -42,6 +43,7 @@ func TestSessionTableQueriesTheEntireObservationBeforePaging(t *testing.T) {
 }
 
 func TestSessionTableOrdersNumbersAndKeepsMissingValuesLast(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	o := ppSynthetic(t, j, target, 4, "synthetic")
 	for i, vlan := range []any{nil, 100, 2, nil} {
@@ -100,29 +102,35 @@ func largeSessionTableFixture(t *testing.T, j *journey, target equipment.PPTarge
 
 func seedSessionTableColumns(t *testing.T, j *journey, o *equipment.PPObservation) {
 	t.Helper()
-	for i, row := range o.Rows {
-		plan := "Plano 20"
-		vlan := 20
-		service := "pppoe"
-		caller := "normal"
-		if i%2 == 0 {
-			plan = "Árvore"
-			vlan = 7
-			service = "Serviço"
-			caller = "RB oculto"
-		}
-		const update = `UPDATE pppoe_rows SET row_json=json_set(row_json,
+	tx, err := j.st.unit.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	const update = `UPDATE pppoe_rows SET row_json=json_set(row_json,
  '$.context.secret_state','active','$.context.profile',?,'$.context.vlan',?,
  '$.context.service',?,'$.caller_id',?),caller_id=? WHERE observation_id=? AND row_id=?`
-		_, err := j.st.unit.Exec(update, plan, vlan, service, caller, caller, o.ID, row.ID)
-
-		if err != nil {
+	stmt, err := tx.Prepare(update)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stmt.Close()
+	for i, row := range o.Rows {
+		plan, vlan, service, caller := "Plano 20", 20, "pppoe", "normal"
+		if i%2 == 0 {
+			plan, vlan, service, caller = "Árvore", 7, "Serviço", "RB oculto"
+		}
+		if _, err := stmt.Exec(plan, vlan, service, caller, caller, o.ID, row.ID); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
 	}
 }
 
 func TestCurrentTableRefusesAContinuationAfterAnotherObservationPublishes(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	before := ppSynthetic(t, j, target, 50, "synthetic")
 	svc := newEquipment(t, j)
@@ -149,6 +157,7 @@ func TestCurrentTableRefusesAContinuationAfterAnotherObservationPublishes(t *tes
 }
 
 func TestSessionTableSearchIncludesTheOnlineTextOfLegacyRows(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	o := ppSynthetic(t, j, target, 1, "synthetic")
 	// Recreate an observation written before the explicit state field existed.

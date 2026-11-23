@@ -11,6 +11,7 @@ import (
 )
 
 func TestCollectorFailureThroughRealClient(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, scope, output, code, reason string }{
 		{"operations syntax", "operations", "syntax error (line 1 column 1304)\r\n", "COLLECTOR_DEFECT", "O:syntax"},
 		{"auth syntax", "auth", "expected end of command (line 1 column 1470)\r\n", "COLLECTOR_DEFECT", "A:syntax"},
@@ -18,6 +19,7 @@ func TestCollectorFailureThroughRealClient(t *testing.T) {
 			"omplete\nZ\t1\tcomplete\t2d1h1s\n", "PARTIAL", "P:echo-mismatch"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			j := newPPJourney(t, sshfixture.Config{Family: "v7", PPRows: 1, RealTime: true, Command: collectorFailureFixture(tc.scope, tc.output)})
 			job := j.call("pppoe.read-start", equipment.PPInput{DeviceID: j.device, Revision: 2, Operation: uuid.NewString(),
 				Scope: "operations"}, foundation.OK).Data.PPPoE.Job

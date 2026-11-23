@@ -12,6 +12,7 @@ import (
 )
 
 func TestSavedPortsRestartReplayAndReopen(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	at := time.Now().UTC().Add(-time.Minute)
@@ -111,6 +112,7 @@ func TestMigrationTenAtomicPreservesAppliedNine(t *testing.T) {
 	}
 }
 func TestCatalogAbsenceSavedAndReopened(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	at := time.Now().UTC().Add(-time.Minute)

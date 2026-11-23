@@ -14,6 +14,7 @@ import (
 )
 
 func TestPPPoERealClientAuthorizationAndCursorBoundaries(t *testing.T) {
+	t.Parallel()
 	j := newPPJourney(t, sshfixture.Config{PPRows: 32})
 	a := j.collect(uuid.NewString())
 	q := equipment.PPInput{DeviceID: j.device, ObservationID: a.ID, Query: &equipment.PPQuery{Search: "synthetic"}}

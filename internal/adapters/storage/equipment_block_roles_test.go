@@ -12,9 +12,8 @@ import (
 )
 
 func TestNewRolesAreSavedWithoutStartingRemoteReads(t *testing.T) {
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
-	j.selectCompany(companyX, access.OK)
+	t.Parallel()
+	j := newJourneyWithCompany(t)
 	s := newEquipment(t, j)
 	peer, err := sshfixture.Start(sshfixture.Config{Family: "v6"})
 	if err != nil {
@@ -55,6 +54,7 @@ func TestNewRolesAreSavedWithoutStartingRemoteReads(t *testing.T) {
 	}
 }
 func TestDeviceGroupIsValidatedPersistedAndIsolated(t *testing.T) {
+	t.Parallel()
 	j := newJourney(t)
 	j.create(companyX, "X", access.OK)
 	j.create(companyY, "Y", access.OK)

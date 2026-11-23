@@ -40,6 +40,7 @@ func (r bindingSnapshotRemote) ReadRadioRegistration(_ context.Context, _ equipm
 }
 
 func TestCPEBindRefreshesExpiredAPRegistrationBeforeReadingCPE(t *testing.T) {
+	t.Parallel()
 	f := newEnlaceFixture(t, 1)
 	row, in := prepareRefreshedBind(t, f)
 	f.service.Now = func() time.Time { return time.Now().Add(6 * time.Minute) }
@@ -60,6 +61,7 @@ func TestCPEBindRefreshesExpiredAPRegistrationBeforeReadingCPE(t *testing.T) {
 }
 
 func TestCPEBindFollowsSessionIdentityThroughRefreshedObservations(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name    string
 		change  func(*equipment.PPRow)
@@ -73,6 +75,7 @@ func TestCPEBindFollowsSessionIdentityThroughRefreshedObservations(t *testing.T)
 			want: equipment.CodePingSessionChanged},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			f := newEnlaceFixture(t, 1)
 			before, in := prepareRefreshedBind(t, f)
 			publish := func(change func(*equipment.PPRow)) {
@@ -98,6 +101,7 @@ func TestCPEBindFollowsSessionIdentityThroughRefreshedObservations(t *testing.T)
 }
 
 func TestCPEBindReportsTimeoutAtCPEReadAndLeavesNoLink(t *testing.T) {
+	t.Parallel()
 	f := newEnlaceFixture(t, 1)
 	row, in := prepareRefreshedBind(t, f)
 	f.service.Remote = bindingSnapshotRemote{Remote: f.remote, before: func() {},

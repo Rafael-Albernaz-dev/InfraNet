@@ -13,6 +13,7 @@ import (
 // The inspector login is session-only: it must neither add a remembered grant
 // (32 logins would block the GUI with BUSY) nor forget the GUI's grant.
 func TestInspectorLoginKeepsGUIRememberedGrant(t *testing.T) {
+	t.Parallel()
 	fx := newInspectFixture(t)
 	ctx := context.Background()
 	clientDir := filepath.Join(filepath.Dir(fx.runtimeDir), "client")

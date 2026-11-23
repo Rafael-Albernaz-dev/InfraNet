@@ -6,6 +6,7 @@ import (
 )
 
 func TestStandaloneIPCTofuSemSessao(t *testing.T) {
+	t.Parallel()
 	j := standaloneStationJourney(t)
 	id, cred := createStandalonePTPTarget(t, j)
 	job := startStandaloneRadioOnce(t, j, id, 1)
@@ -17,6 +18,7 @@ func TestStandaloneIPCTofuSemSessao(t *testing.T) {
 	assertStandaloneTOFUReceipt(t, j, id, cred)
 }
 func TestStandaloneDesconhecidoPreservaLeituraPerfilEVinculo(t *testing.T) {
+	t.Parallel()
 	j, observation, row := unknownRadioSourceJourney(t)
 	peer := unknownRadioIdentityPeer(t)
 	defer peer.Close()

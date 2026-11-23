@@ -26,6 +26,7 @@ func stateComparisonFixture(t *testing.T) (*ppJourney, *equipment.PPObservation,
 }
 
 func TestPPPoEComparisonFiltersStateBeforePagination(t *testing.T) {
+	t.Parallel()
 	j, base, target := stateComparisonFixture(t)
 	for _, state := range []string{"ONLINE", "OFFLINE"} {
 		in := equipment.PPInput{DeviceID: j.device, BaseID: base.ID, TargetID: target.ID, Query: &equipment.PPQuery{State: state}}

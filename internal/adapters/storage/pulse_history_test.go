@@ -12,6 +12,7 @@ import (
 )
 
 func TestCollectionGapPreservesOpenSessionAndRecordsItsOwnInterval(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	at := time.Now().UTC().Add(-15 * time.Minute)
@@ -54,6 +55,7 @@ func TestCollectionGapPreservesOpenSessionAndRecordsItsOwnInterval(t *testing.T)
 }
 
 func TestSessionWithoutLogoutEvidenceUsesUnknownReason(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	at := time.Now().UTC().Add(-time.Minute)
 	elsewherePublish(t, j, target, at, "synthetic")
@@ -68,6 +70,7 @@ func TestSessionWithoutLogoutEvidenceUsesUnknownReason(t *testing.T) {
 }
 
 func TestPeerOnlineImmediatelyRemovesOfflineWithoutEditingSavedReference(t *testing.T) {
+	t.Parallel()
 	j, a := ppStoreSetup(t)
 	b := elsewherePeer(t, j, a)
 	at := time.Now().UTC().Add(-5 * time.Minute)
@@ -100,6 +103,7 @@ func TestPeerOnlineImmediatelyRemovesOfflineWithoutEditingSavedReference(t *test
 }
 
 func TestLastOnlineSurvivesStoreReopen(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	at := time.Now().UTC().Truncate(time.Second)
@@ -125,6 +129,7 @@ func TestLastOnlineSurvivesStoreReopen(t *testing.T) {
 }
 
 func TestBootCheckpointDeduplicatesLiveAndManualAfterDelayedRead(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	at := time.Now().UTC().Add(-time.Hour)
@@ -153,6 +158,7 @@ func TestBootCheckpointDeduplicatesLiveAndManualAfterDelayedRead(t *testing.T) {
 }
 
 func TestEquipmentChangesRecordBeforeAndAfterOnlyOnce(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	at := time.Now().UTC()
 	for i, r := range []pulse.Reading{{Firmware: "7.1",
@@ -177,6 +183,7 @@ func TestEquipmentChangesRecordBeforeAndAfterOnlyOnce(t *testing.T) {
 }
 
 func TestPulseHistoryRetentionRemovesOnlyExpiredClosedRecords(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -224,6 +231,7 @@ func TestPulseHistoryRetentionRemovesOnlyExpiredClosedRecords(t *testing.T) {
 }
 
 func TestPingOutageRecordsOneIntervalFromLastReply(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	tracker := pulse.NewTracker()
@@ -257,6 +265,7 @@ func TestPingOutageRecordsOneIntervalFromLastReply(t *testing.T) {
 }
 
 func TestOpenNetworkAndBurstEventsCloseAfterServiceRestart(t *testing.T) {
+	t.Parallel()
 	j, a := ppStoreSetup(t)
 	ctx := context.Background()
 	at := time.Now().UTC().Add(-10 * time.Minute).Truncate(time.Second)

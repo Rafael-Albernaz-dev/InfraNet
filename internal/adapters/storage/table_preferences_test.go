@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"fmt"
-	"infradesktop/internal/adapters/security"
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/inventory"
 	"reflect"
@@ -13,10 +12,9 @@ import (
 )
 
 func TestTableArrangementSurvivesCompanySwitchAndReopen(t *testing.T) {
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
+	t.Parallel()
+	j := newJourneyWithCompany(t)
 	j.create(companyY, "Y", access.OK)
-	j.selectCompany(companyX, access.OK)
 	ctx := context.Background()
 	x := inventory.TablePreference{Columns: []string{"state",
 		"cpu"},
@@ -48,7 +46,7 @@ func TestTableArrangementSurvivesCompanySwitchAndReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	j.st = store
-	j.svc = access.New(store, security.Crypto{}, time.Now, 1000, "reopened", store)
+	j.svc = access.New(store, testCrypto, time.Now, 1000, "reopened", store)
 	v, c := j.svc.Handle(ctx, 1000, access.Command{Op: "access.login", Owner: "owner", Name: "technical", Password: password})
 	if c != access.OK {
 		t.Fatal(c)
@@ -67,9 +65,8 @@ func TestTableArrangementSurvivesCompanySwitchAndReopen(t *testing.T) {
 }
 
 func TestTableArrangementRejectsOverflowWithoutChangingStoredValue(t *testing.T) {
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
-	j.selectCompany(companyX, access.OK)
+	t.Parallel()
+	j := newJourneyWithCompany(t)
 	ctx := context.Background()
 	p := inventory.TablePreference{Search: "keep", PageSize: 50}
 	if c := j.st.SetTablePreference(ctx, companyX, "equipment", p); c != inventory.OK {
@@ -106,10 +103,9 @@ func TestTableArrangementRejectsOverflowWithoutChangingStoredValue(t *testing.T)
 }
 
 func TestEquipmentArrangementSeedsLegacyColumnsOncePerCompany(t *testing.T) {
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
+	t.Parallel()
+	j := newJourneyWithCompany(t)
 	j.create(companyY, "Y", access.OK)
-	j.selectCompany(companyX, access.OK)
 	old := []string{"equipment", "block", "cpu"}
 	q := j.q
 	q.Op = "preferences.columns"

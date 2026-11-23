@@ -10,6 +10,7 @@ import (
 )
 
 func TestEventsListReadOnlyFiltersAndPagination(t *testing.T) {
+	t.Parallel()
 	fx := newInspectFixture(t)
 	ctx := context.Background()
 	target, code := fx.store.ReadPPTarget(ctx, fx.companyID, fx.concID, false)
@@ -59,6 +60,7 @@ func TestEventsListReadOnlyFiltersAndPagination(t *testing.T) {
 }
 
 func TestInspectorEventsShowsUnifiedNewKinds(t *testing.T) {
+	t.Parallel()
 	fx := newInspectFixture(t)
 	ctx := context.Background()
 	if code := fx.inspector.Login(ctx, "isolated-inspect-password"); code != foundation.OK {

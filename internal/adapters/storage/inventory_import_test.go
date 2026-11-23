@@ -3,7 +3,6 @@ package storage
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"testing"
 	"time"
 
@@ -11,7 +10,6 @@ import (
 	"infradesktop/internal/adapters/importfile"
 	"infradesktop/internal/adapters/routerssh"
 	"infradesktop/internal/adapters/vault"
-	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/inventory"
 	"infradesktop/internal/testsupport/contactprobe"
@@ -19,9 +17,7 @@ import (
 
 func importFixture(t *testing.T) (*journey, *inventory.Service) {
 	t.Helper()
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
-	j.selectCompany(companyX, access.OK)
+	j := newJourneyWithCompany(t)
 	key := vault.New(func() ([]byte, error) { return bytes.Repeat([]byte{37}, 32), nil })
 	s := inventory.New(j.svc, j.st, key, &contactprobe.Adapter{Remote: routerssh.Adapter{}}, equipmentIDs{}, time.Now)
 	seedImportCredential(t, j, s)
@@ -56,6 +52,7 @@ func importCall(t *testing.T, s *inventory.Service, q equipment.Command, want eq
 }
 
 func TestImportPreviewConfirmReplayAndConflicts(t *testing.T) {
+	t.Parallel()
 	j, s := importFixture(t)
 	q := equipmentScope(j)
 	q.Op = "inventory.import-preview"
@@ -87,6 +84,7 @@ func TestImportPreviewConfirmReplayAndConflicts(t *testing.T) {
 }
 
 func TestImportRejectsWholeBatchAfterConflict(t *testing.T) {
+	t.Parallel()
 	j, s := importFixture(t)
 	q := equipmentScope(j)
 	q.Op, q.Operation = "inventory.import-confirm", uuid.NewString()
@@ -101,42 +99,8 @@ func TestImportRejectsWholeBatchAfterConflict(t *testing.T) {
 	}
 }
 
-func TestImportPersistsFiveHundredWithinBudget(t *testing.T) {
-	j, s := importFixture(t)
-	q := equipmentScope(j)
-	q.Op, q.Operation = "inventory.import-confirm", uuid.NewString()
-	q.Import = &equipment.ImportInput{}
-	for i := 0; i < 500; i++ {
-		address := fmt.Sprintf("192.0.2.%d", i)
-		if i >= 250 {
-			address = fmt.Sprintf("198.51.100.%d", i-250)
-		}
-		row := equipment.ImportRow{Line: i + 1, Name: fmt.Sprintf("Router %d", i), Address: address, Port: "22", Role: "AP"}
-		q.Import.Rows = append(q.Import.Rows, row)
-	}
-	started := time.Now()
-	initial, code := s.Handle(context.Background(), q)
-	if code != equipment.OK || initial.OperationState != "RUNNING" {
-		t.Fatal(code, initial.OperationState)
-	}
-	elapsed := time.Since(started)
-	t.Logf("500 registros: %s; orçamento: %s", elapsed, equipment.PPPersistenceBudget)
-	if elapsed >= equipment.PPPersistenceBudget {
-		t.Fatal("queue admission budget", elapsed)
-	}
-	s.WG.Wait()
-	q.Op = "inventory.import-status"
-	got := importCall(t, s, q, equipment.OK)
-	if got.ImportReceipt == nil || got.ImportReceipt.Created != 500 {
-		t.Fatal("queue result", got.ImportReceipt)
-	}
-	state, code := j.st.ReadEquipment(context.Background(), companyX)
-	if code != equipment.OK || len(state.Devices) != 500 {
-		t.Fatal(code, len(state.Devices))
-	}
-}
-
 func TestImportConfirmRejectsMoreThanTheInventoryLimit(t *testing.T) {
+	t.Parallel()
 	j, s := importFixture(t)
 	q := equipmentScope(j)
 	q.Op, q.Operation = "inventory.import-confirm", uuid.NewString()

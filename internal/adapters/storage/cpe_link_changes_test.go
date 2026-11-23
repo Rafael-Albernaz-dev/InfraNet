@@ -9,6 +9,7 @@ import (
 )
 
 func TestUnlinkBlocksOnlyAutomaticReuseAndManualLinkClearsIt(t *testing.T) {
+	t.Parallel()
 	f := newEnlaceFixture(t, 1)
 	f.round()
 	ctx := context.Background()
@@ -70,6 +71,7 @@ func assertUnlinkedCPE(t *testing.T, f *enlaceFixture, pair equipment.LinkBlock,
 }
 
 func TestRoundMovesAnIncompatibleBindingToTheProvenLogin(t *testing.T) {
+	t.Parallel()
 	f := newEnlaceFixture(t, 2)
 	ctx := context.Background()
 	oldRow, intended := f.observation.Rows[0], f.observation.Rows[1]

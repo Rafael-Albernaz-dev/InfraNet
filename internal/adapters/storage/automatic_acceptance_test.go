@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"github.com/google/uuid"
-	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/testsupport/sshfixture"
 	"reflect"
@@ -11,9 +10,8 @@ import (
 )
 
 func TestOperationalAutomaticFirstAcceptanceRollsBackAndRecovers(t *testing.T) {
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
-	j.selectCompany(companyX, access.OK)
+	t.Parallel()
+	j := newJourneyWithCompany(t)
 	service := newEquipment(t, j)
 	peer, err := sshfixture.Start(sshfixture.Config{})
 	if err != nil {

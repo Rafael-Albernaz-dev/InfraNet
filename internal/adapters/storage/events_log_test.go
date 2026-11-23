@@ -10,6 +10,7 @@ import (
 )
 
 func TestAPClientsLostDebouncedTenMinutes(t *testing.T) {
+	t.Parallel()
 	j, base := ppStoreSetup(t)
 	ctx := context.Background()
 	apID := uuid.NewString()
@@ -46,6 +47,7 @@ func TestAPClientsLostDebouncedTenMinutes(t *testing.T) {
 }
 
 func TestRadioLinkAPChangeRecordsEventOnlyAfterFirstLink(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	obs := ppSynthetic(t, j, target, 1, "cliente-troca-ap")
@@ -85,6 +87,7 @@ func TestRadioLinkAPChangeRecordsEventOnlyAfterFirstLink(t *testing.T) {
 }
 
 func TestConfirmedWalletRemovalAppearsInEventsView(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -107,6 +110,7 @@ func TestConfirmedWalletRemovalAppearsInEventsView(t *testing.T) {
 }
 
 func TestListEventsExpandsPortKindAndPaginates(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	t0 := time.Now().UTC().Add(-10 * time.Minute).Truncate(time.Second)

@@ -129,6 +129,7 @@ func TestPPDiagnosticMigrationSixIsAdditiveAtomic(t *testing.T) {
 }
 
 func TestPPDiagnosticSharedCompanyBudgetBothPublicationDirections(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	good := seedSharedBudget(t, j, target)
 	verifySharedBudgetRefusals(t, j, target, good)

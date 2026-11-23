@@ -142,6 +142,7 @@ func contactCall(t *testing.T, s *inventory.Service, q equipment.Command, want e
 	return view
 }
 func TestRegistrationProbesBeforePersistingAndPinsReadIdentity(t *testing.T) {
+	t.Parallel()
 	remote := &contactRemote{entered: make(chan struct{}, 1), release: make(chan struct{})}
 	service, store, q := contactFixture(t, remote)
 	started := contactCall(t, service, q, equipment.OK)
@@ -165,6 +166,7 @@ func TestRegistrationProbesBeforePersistingAndPinsReadIdentity(t *testing.T) {
 	}
 }
 func TestFailedRegistrationConfirmationKeepsRefusalWithoutRetry(t *testing.T) {
+	t.Parallel()
 	remote := &contactRemote{fail: equipment.RadioCodeRemoteAuthFailed}
 	service, store, q := contactFixture(t, remote)
 	started := contactCall(t, service, q, equipment.OK)
@@ -190,6 +192,7 @@ func TestFailedRegistrationConfirmationKeepsRefusalWithoutRetry(t *testing.T) {
 	}
 }
 func TestCredentialRevisionChangedDuringContactCannotPublish(t *testing.T) {
+	t.Parallel()
 	remote := &contactRemote{entered: make(chan struct{}, 1), release: make(chan struct{})}
 	service, store, q := contactFixture(t, remote)
 	contactCall(t, service, q, equipment.OK)
@@ -208,6 +211,7 @@ func TestCredentialRevisionChangedDuringContactCannotPublish(t *testing.T) {
 	}
 }
 func TestImportCancellationKeepsStartedRowsAndCancelsRestOfThirty(t *testing.T) {
+	t.Parallel()
 	remote := &contactRemote{entered: make(chan struct{}, 2), release: make(chan struct{})}
 	service, store, q := contactFixture(t, remote)
 	q.Op = "inventory.import-confirm"
@@ -254,6 +258,7 @@ func TestImportCancellationKeepsStartedRowsAndCancelsRestOfThirty(t *testing.T) 
 	}
 }
 func TestRefusedAutomaticContactDoesNotRepeatWhenAttemptWriteFails(t *testing.T) {
+	t.Parallel()
 	remote := &contactRemote{fail: equipment.RadioCodeRemoteAuthFailed}
 	service, store, q := contactFixture(t, remote)
 	d := equipment.Device{ID: q.ID, Address: q.Address, Port: 22, Transport: equipment.TransportSSH,
@@ -277,6 +282,7 @@ func TestRefusedAutomaticContactDoesNotRepeatWhenAttemptWriteFails(t *testing.T)
 	}
 }
 func TestContactPublicationRevalidatesCredentialInsideFinalTransaction(t *testing.T) {
+	t.Parallel()
 	remote := &contactRemote{}
 	service, store, q := contactFixture(t, remote)
 	store.beforeWrite = func(state *equipment.State) { state.Credentials[0].Metadata.Revision++ }
@@ -312,6 +318,7 @@ func (contactVault) Open(string, string, string, uint64, []byte, []byte) (string
 }
 
 func TestAutomaticContactAbandonsOfflineOrChangedCompanyBeforeAuthentication(t *testing.T) {
+	t.Parallel()
 	remote := &contactRemote{}
 	service, store, q := contactFixture(t, remote)
 	d := equipment.Device{ID: q.ID, Address: q.Address, Port: 22, Transport: equipment.TransportSSH,
@@ -326,6 +333,7 @@ func TestAutomaticContactAbandonsOfflineOrChangedCompanyBeforeAuthentication(t *
 }
 
 func TestRegistrationReplayDoesNotAuthenticateAgainAndRejectsChangedInput(t *testing.T) {
+	t.Parallel()
 	remote := &contactRemote{}
 	service, _, q := contactFixture(t, remote)
 	first := contactCall(t, service, q, equipment.OK)

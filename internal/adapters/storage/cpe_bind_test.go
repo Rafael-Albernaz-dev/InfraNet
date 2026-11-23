@@ -9,6 +9,7 @@ import (
 )
 
 func TestCPEBindingRejectsOtherWLANAndPreservesRefusedAccess(t *testing.T) {
+	t.Parallel()
 	f := newEnlaceFixture(t, 1)
 	ctx := context.Background()
 	effect := savedCPEBindFixture(t, f)
@@ -69,6 +70,7 @@ func savedCPEBindFixtureForRow(t *testing.T, f *enlaceFixture, row equipment.PPR
 }
 
 func TestUnlinkDeactivatesInTheSameTransaction(t *testing.T) {
+	t.Parallel()
 	f := newEnlaceFixture(t, 1)
 	f.round()
 	ctx := context.Background()
@@ -99,6 +101,7 @@ func TestUnlinkDeactivatesInTheSameTransaction(t *testing.T) {
 }
 
 func TestCPEBindAndUnlinkWithoutPPPoESession(t *testing.T) {
+	t.Parallel()
 	f := newEnlaceFixture(t, 1)
 	ctx := context.Background()
 	effect := savedCPEBindFixture(t, f)

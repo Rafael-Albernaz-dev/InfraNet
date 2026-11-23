@@ -16,9 +16,8 @@ type approvedResetFixture struct{ nonce string }
 func (p *approvedResetFixture) Consume(nonce string) bool { return nonce != "" && nonce == p.nonce }
 
 func TestResetPreservesSyntheticCompanyInventoryAndVault(t *testing.T) {
-	j := newJourney(t)
-	j.create(companyX, "Synthetic", access.OK)
-	j.selectCompany(companyX, access.OK)
+	t.Parallel()
+	j := newJourneyWithCompany(t)
 	service := newEquipment(t, j)
 	credential, device := setupEquipment(t, j, service, 2222)
 	before, code := j.st.ReadEquipment(context.Background(), companyX)

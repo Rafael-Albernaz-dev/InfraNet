@@ -11,9 +11,8 @@ import (
 )
 
 func TestEquipmentDirectEnrollmentAtomicRetry(t *testing.T) {
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
-	j.selectCompany(companyX, access.OK)
+	t.Parallel()
+	j := newJourneyWithCompany(t)
 	s := newEquipment(t, j)
 	q := equipmentScope(j)
 	q.Op = "inventory.enroll"

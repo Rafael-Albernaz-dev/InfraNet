@@ -134,6 +134,7 @@ func verifyPPPoEReconnection(
 }
 
 func TestPPPoEOfflinePersistedAcrossReopenAndReference(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	if c := j.st.UpdateEquipment(ctx, companyX, func(st *equipment.State) equipment.Code {
@@ -191,6 +192,7 @@ func TestPPPoEOfflinePersistedAcrossReopenAndReference(t *testing.T) {
 }
 
 func TestPPPoEOfflineByteBudgetNeverDisplacesOnline(t *testing.T) {
+	t.Parallel()
 	o := &equipment.PPObservation{Online: 1, Offline: equipment.PPMaxRows - 1, Quality: equipment.PPQuality{Status: "complete", Terminated: true, MembershipChecked: true}, Rows: []equipment.PPRow{{ID: "live", State: "ONLINE", Login: "present"}}}
 	for i := 0; i < equipment.PPMaxRows-1; i++ {
 		o.Rows = append(o.Rows, equipment.PPRow{ID: fmt.Sprint(i), State: "OFFLINE", Login: strings.Repeat("x", 256), Caller: strings.Repeat("c", 128), RemoteID: strings.Repeat("1", 32), SessionID: strings.Repeat("s", 64), Address: "ffff:ffff:ffff:ffff:ffff:ffff:192.0.2.1", AbsentStart: "2026-10-26T00:00:00Z", AbsentEnd: "2026-10-26T00:01:00Z"})
@@ -201,6 +203,7 @@ func TestPPPoEOfflineByteBudgetNeverDisplacesOnline(t *testing.T) {
 }
 
 func TestPPPoEMeasurePublication2048(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	for _, kind := range []string{"sessions", "catalog"} {
 		for pass := 0; pass < 2; pass++ {

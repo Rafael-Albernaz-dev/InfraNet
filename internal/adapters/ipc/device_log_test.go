@@ -22,6 +22,7 @@ func (s *stubLogReader) ReadDeviceLog(_ context.Context, _, deviceID string) equ
 }
 
 func TestDeviceLogListReadAndMaskedInspector(t *testing.T) {
+	t.Parallel()
 	fx := newInspectFixture(t)
 	reader := &stubLogReader{code: equipment.OK}
 	AttachDeviceLog(fx.server, fx.store, reader)

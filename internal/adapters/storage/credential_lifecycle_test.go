@@ -7,14 +7,12 @@ import (
 
 	"github.com/google/uuid"
 	"infradesktop/internal/adapters/vault"
-	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 )
 
 func TestCredentialKeepSecretAndDeleteTransaction(t *testing.T) {
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
-	j.selectCompany(companyX, access.OK)
+	t.Parallel()
+	j := newJourneyWithCompany(t)
 	s := newEquipment(t, j)
 	q := equipmentScope(j)
 	q.Op, q.ID, q.Operation = "credential.put", uuid.NewString(), uuid.NewString()
@@ -82,11 +80,11 @@ func assertCredentialDeleteRollback(t *testing.T, j *journey, s *equipment.Servi
 }
 
 func TestCredentialDeleteRejectsLinksAndDefaults(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"active", "inactive", "default"} {
 		t.Run(mode, func(t *testing.T) {
-			j := newJourney(t)
-			j.create(companyX, "X", access.OK)
-			j.selectCompany(companyX, access.OK)
+			t.Parallel()
+			j := newJourneyWithCompany(t)
 			s := newEquipment(t, j)
 			q, device := setupEquipment(t, j, s, 22)
 			if mode == "inactive" {

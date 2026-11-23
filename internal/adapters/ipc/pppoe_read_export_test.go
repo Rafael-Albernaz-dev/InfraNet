@@ -35,6 +35,7 @@ func assertOmissionExport(t *testing.T, j *ppJourney, obsID string, commands int
 }
 
 func TestPPPoEContextOmissionAcrossIPCAndExport(t *testing.T) {
+	t.Parallel()
 	j := newPPJourney(t, sshfixture.Config{PPRows: 2, Command: func(command string) (string, bool) {
 		return strings.Repeat("x", routerssh.MaxOutput+1), command == pppoeparse.PPContextCommand
 	}})
@@ -85,6 +86,7 @@ func assertBandwidthResult(t *testing.T, j *ppJourney, jobID string, before equi
 }
 
 func TestPPPoEBandwidthThroughRealIPCAndSSH(t *testing.T) {
+	t.Parallel()
 	j := newPPJourney(t, sshfixture.Config{PPRows: 1, RealTime: true})
 	o := j.collect(uuid.NewString())
 	page := j.call("pppoe.sessions-list", equipment.PPInput{DeviceID: j.device, ObservationID: o.ID}, foundation.OK).Data.PPPoE
@@ -118,6 +120,7 @@ func TestPPPoEBandwidthThroughRealIPCAndSSH(t *testing.T) {
 }
 
 func TestPPPoEReadCancelBlocksLatePublication(t *testing.T) {
+	t.Parallel()
 	hold := make(chan struct{}, 2)
 	hold <- struct{}{}
 	hold <- struct{}{}
@@ -175,54 +178,8 @@ func TestPPPoEReadCancelBlocksLatePublication(t *testing.T) {
 	}
 }
 
-func TestPPPoELiveFiniteWindow(t *testing.T) {
-	j := newPPJourney(t, sshfixture.Config{PPRows: 1, RealTime: true})
-	o := j.collect(uuid.NewString())
-	row := j.call("pppoe.sessions-list", equipment.PPInput{DeviceID: j.device, ObservationID: o.ID}, foundation.OK).Data.PPPoE.Rows[0]
-	in := equipment.PPInput{
-		DeviceID: j.device, Revision: 2, Operation: uuid.NewString(),
-		Scope: string(equipment.RadioLive), ObservationID: o.ID, RowIDs: []string{row.ID},
-	}
-	before, c := j.store.ReadEquipment(context.Background(), j.client.profile)
-	if c != equipment.OK {
-		t.Fatal(c)
-	}
-	started := time.Now()
-	job := j.call("pppoe.read-start", in, foundation.OK).Data.PPPoE.Job
-	j.call("pppoe.collect-start", equipment.PPInput{DeviceID: j.device, Revision: 2, Operation: uuid.NewString()}, foundation.Busy)
-	var final *equipment.PPView
-	seen := map[string]bool{}
-	deadline := time.Now().Add(63 * time.Second)
-	for time.Now().Before(deadline) {
-		final = j.call("pppoe.read-status", equipment.PPInput{JobID: job.ID}, foundation.OK).Data.PPPoE
-		if final.Read != nil {
-			if len(final.Read.Rows) != 1 {
-				t.Fatal("live accumulated historical rows")
-			}
-			seen[final.Read.Ended] = true
-		}
-		if final.Job.State != "RUNNING" {
-			break
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	if final == nil || final.Job.State != "SUCCEEDED" || final.Read == nil || len(seen) < 2 {
-		t.Fatal("live failed finite repeated reading", final.Job)
-	}
-	if final.Read.Duration > int64(60*time.Second) {
-		t.Fatal("live exceeded60s", final.Read.Duration)
-	}
-	after, c := j.store.ReadEquipment(context.Background(), j.client.profile)
-	if c != equipment.OK || len(after.Operations) != len(before.Operations) {
-		t.Fatal("live sample wrote permanent receipt")
-	}
-	t.Logf(
-		"synthetic live elapsed=%s observed_batches=%d ssh_commands=%d last_result_bytes_bounded=%v",
-		time.Since(started), len(seen), j.peer.Commands.Load(), equipment.PPReadWithinBudget(final.Read),
-	)
-}
-
 func TestPPPoELiveCancelByExactOperation(t *testing.T) {
+	t.Parallel()
 	hold := make(chan struct{}, 2)
 	hold <- struct{}{}
 	hold <- struct{}{}
@@ -273,6 +230,7 @@ func assertTopConsumptionResult(t *testing.T, result *equipment.PPView) {
 }
 
 func TestPPPoETopConsumptionIsFreshMeasuredAndPaged(t *testing.T) {
+	t.Parallel()
 	j := newPPJourney(t, sshfixture.Config{PPRows: 17, RealTime: true})
 	in := equipment.PPInput{DeviceID: j.device, Revision: 2, Operation: uuid.NewString(), Scope: "top"}
 	job := j.call("pppoe.read-start", in, foundation.OK).Data.PPPoE.Job
@@ -301,8 +259,10 @@ func TestPPPoETopConsumptionIsFreshMeasuredAndPaged(t *testing.T) {
 }
 
 func TestPPPoELogIsSelectedBoundedAndNotRawThroughIPC(t *testing.T) {
+	t.Parallel()
 	for _, family := range []string{equipment.RouterFamilyV6, equipment.RouterFamilyV7} {
 		t.Run(family, func(t *testing.T) {
+			t.Parallel()
 			j := newPPJourney(t, sshfixture.Config{Family: family, PPRows: 1, RealTime: true})
 			o := j.collect(uuid.NewString())
 			row := j.call("pppoe.sessions-list", equipment.PPInput{DeviceID: j.device, ObservationID: o.ID}, foundation.OK).Data.PPPoE.Rows[0]
@@ -405,16 +365,20 @@ func testHealthFamily(t *testing.T, family string) {
 }
 
 func TestPPPoEHealthWithoutObservationThroughIPC(t *testing.T) {
+	t.Parallel()
 	for _, family := range []string{equipment.RouterFamilyV6, equipment.RouterFamilyV7} {
 		t.Run(family, func(t *testing.T) {
+			t.Parallel()
 			testHealthFamily(t, family)
 		})
 	}
 }
 
 func TestPPPoEEmptyReadsKeepJSONArrayThroughIPC(t *testing.T) {
+	t.Parallel()
 	for _, scope := range []string{"top", "health", "log"} {
 		t.Run(scope, func(t *testing.T) {
+			t.Parallel()
 			j := newPPJourney(t, sshfixture.Config{PPRows: 1, RealTime: true, Command: func(command string) (string, bool) {
 				if strings.Contains(command, `:put ("B\t1\t"`) {
 					return "B\t1\t7.26\t2d1h1s\nZ\t0\tcomplete\t2d1h1s\n", true

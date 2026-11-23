@@ -9,6 +9,7 @@ import (
 )
 
 func TestInspectorConfigReadDoesNotRepeatOnProfileChanged(t *testing.T) {
+	t.Parallel()
 	fx := newInspectFixture(t)
 	ctx := context.Background()
 
@@ -61,6 +62,7 @@ func mustSelectCompany(t *testing.T, client *AccountClient, companyID string) {
 }
 
 func TestInspectorDirectConfigSaveDoesNotRepeatOnProfileChanged(t *testing.T) {
+	t.Parallel()
 	fx := newInspectFixture(t)
 	ctx := context.Background()
 
@@ -84,6 +86,7 @@ func TestInspectorDirectConfigSaveDoesNotRepeatOnProfileChanged(t *testing.T) {
 }
 
 func TestInspectorStatusMatchesLogoutInvalidation(t *testing.T) {
+	t.Parallel()
 	fx := newInspectFixture(t)
 	ctx := context.Background()
 

@@ -9,6 +9,7 @@ import (
 )
 
 func TestDeviceLogClientPreservesUnsupportedSSHAuthMethod(t *testing.T) {
+	t.Parallel()
 	fx := newInspectFixture(t)
 	code := equipment.RadioCodeSSHAuthMethodUnsupported
 	AttachDeviceLog(fx.server, fx.store, &stubLogReader{code: code})

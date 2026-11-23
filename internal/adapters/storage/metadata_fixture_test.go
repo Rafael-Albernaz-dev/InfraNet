@@ -2,7 +2,6 @@ package storage
 
 import (
 	"github.com/google/uuid"
-	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/testsupport/sshfixture"
 	"reflect"
@@ -23,9 +22,7 @@ type metadataFixture struct {
 
 func newMetadataFixture(t *testing.T, change string) *metadataFixture {
 	t.Helper()
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
-	j.selectCompany(companyX, access.OK)
+	j := newJourneyWithCompany(t)
 	s := newEquipment(t, j)
 	hold := make(chan struct{}, 3)
 	for range 3 {

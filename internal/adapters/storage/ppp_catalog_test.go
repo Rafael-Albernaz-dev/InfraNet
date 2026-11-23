@@ -9,6 +9,7 @@ import (
 )
 
 func TestCatalogClientIsLocalSearchableAndLatestReadingReplacesPrevious(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	o := ppSynthetic(t, j, target, 1, "ana")
@@ -39,6 +40,7 @@ func TestCatalogClientIsLocalSearchableAndLatestReadingReplacesPrevious(t *testi
 }
 
 func TestTodayDisconnectCountExcludesCollectionGapsAndYesterday(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	now := time.Now().UTC()

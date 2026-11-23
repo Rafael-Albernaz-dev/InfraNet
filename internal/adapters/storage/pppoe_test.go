@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/google/uuid"
-	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"reflect"
 	"testing"
@@ -27,9 +26,7 @@ func dropPPPoEFixtureSchema(t *testing.T, j *journey) {
 
 func ppStoreSetup(t *testing.T) (*journey, equipment.PPTarget) {
 	t.Helper()
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
-	j.selectCompany(companyX, access.OK)
+	j := newJourneyWithCompany(t)
 	s := newEquipment(t, j)
 	_, d := setupEquipment(t, j, s, 2222)
 	target, c := j.st.ReadPPTarget(context.Background(), companyX, d.ID, true)
@@ -60,6 +57,7 @@ func ppSynthetic(t *testing.T, j *journey, target equipment.PPTarget, n int, log
 	return o
 }
 func TestPPPoEStoreReferencesGCPageAndReopen(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	a := ppSynthetic(t, j, target, 17)
@@ -94,26 +92,7 @@ func TestPPPoEStoreReferencesGCPageAndReopen(t *testing.T) {
 	if _, c = j.st.DeletePPReference(ctx, companyX, del, "ppref:delete-a"); c != equipment.OK {
 		t.Fatal(c)
 	}
-	refs, c := j.st.PPReferences(ctx, companyX, equipment.PPInput{DeviceID: target.Device.ID})
-	if c != equipment.OK || len(refs.References) != 1 || refs.References[0].ID != fresh.ReferenceID {
-		t.Fatal(refs, c)
-	}
-	// Reopen actual company DB through selection; old connection is closed.
-	j.create(companyY, "Y", access.OK)
-	j.selectCompany(companyY, access.OK)
-	j.selectCompany(companyX, access.OK)
-	cur, c := j.st.PPCurrent(ctx, companyX, target.Device.ID)
-	if c != equipment.OK || cur.Current.ID != b.ID {
-		t.Fatal(cur, c)
-	}
-	// At most current + explicit references, even after ten refreshes.
-	for i := 0; i < 10; i++ {
-		ppSynthetic(t, j, target, 1)
-	}
-	var n int
-	if j.st.unit.QueryRow("SELECT count(*) FROM pppoe_observations").Scan(&n) != nil || n != 2 {
-		t.Fatal("hidden history", n)
-	}
+	assertPPReferencesReopenAndTenRefreshes(t, j, target, b, fresh.ReferenceID)
 }
 func TestPPPoEMigrationRollbackAndLegacyPreservation(t *testing.T) {
 	j, target := ppStoreSetup(t)
@@ -160,6 +139,7 @@ func TestPPPoEMigrationRollbackAndLegacyPreservation(t *testing.T) {
 	}
 }
 func TestPPPoECommitFailurePreservesGood(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	a := ppSynthetic(t, j, target, 2)
 	ctx := context.Background()
@@ -208,6 +188,7 @@ func TestPPPoEReviewFinalBudgetBytes(t *testing.T) {
 }
 
 func TestPPPoEUnicodeSQLAndReferenceBounds(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	var last *equipment.PPObservation
@@ -233,6 +214,7 @@ func TestPPPoEUnicodeSQLAndReferenceBounds(t *testing.T) {
 }
 
 func TestPPPoECompanyReferenceBoundary(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	var last equipment.PPInput
@@ -274,6 +256,7 @@ func TestPPPoECompanyReferenceBoundary(t *testing.T) {
 }
 
 func TestPPPoEAH03CanonicalReferenceAcrossCreateReuseReplayAndReopen(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	o := ppSynthetic(t, j, target, 3)
@@ -294,24 +277,11 @@ func TestPPPoEAH03CanonicalReferenceAcrossCreateReuseReplayAndReopen(t *testing.
 	if c != equipment.OK || reused.Reference == nil || *reused.Reference != want {
 		t.Fatalf("reuse changed persisted DTO: %#v, want %#v (%s)", reused.Reference, want, c)
 	}
-	j.create(companyY, "Y", access.OK)
-	j.selectCompany(companyY, access.OK)
-	j.selectCompany(companyX, access.OK)
-	listed, c := j.st.PPReferences(ctx, companyX, equipment.PPInput{DeviceID: target.Device.ID})
-	if c != equipment.OK || len(listed.References) != 1 || listed.References[0] != want {
-		t.Fatal("reopen list differs", listed, c)
-	}
-	deleted := equipment.PPInput{DeviceID: target.Device.ID, ReferenceID: want.ID, Operation: uuid.NewString()}
-	if _, c = j.st.DeletePPReference(ctx, companyX, deleted, "ppref:canonical-delete"); c != equipment.OK {
-		t.Fatal(c)
-	}
-	removed, c := j.st.SavePPReference(ctx, companyX, in, "ppref:canonical-second")
-	if c != equipment.OK || removed.Effect != "removed" || removed.Reference != nil {
-		t.Fatal("deleted receipt recreated reference", removed, c)
-	}
+	assertPPReopenAndDeleteCanonical(t, j, target, in, want)
 }
 
 func TestPPPoEAH03ReplayDatabaseFailureIsNotRemovedReference(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	o := ppSynthetic(t, j, target, 2)

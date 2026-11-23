@@ -2,7 +2,6 @@ package ipc
 
 import (
 	"context"
-	"infradesktop/internal/adapters/security"
 	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/foundation"
@@ -17,6 +16,7 @@ type ipcResetFixture struct{ nonce string }
 func (p *ipcResetFixture) Consume(nonce string) bool { return p.nonce != "" && p.nonce == nonce }
 
 func TestResetJourneyThroughSyntheticIPC(t *testing.T) {
+	t.Parallel()
 	root, uid, proof, clock := newResetIPCHarness(t)
 	client := NewAccountClient(filepath.Join(root, "runtime"), filepath.Join(root, "client"), uid)
 	call := func(c *AccountClient, q Request, want foundation.Code) Response {
@@ -81,7 +81,7 @@ func newResetIPCHarness(t *testing.T) (string, uint32, *ipcResetFixture, *time.T
 	}
 	now := time.Now()
 	uid := uint32(os.Getuid())
-	account := access.New(store, security.Crypto{}, func() time.Time { return now }, uid, "activation", store)
+	account := access.New(store, testCrypto, func() time.Time { return now }, uid, "activation", store)
 	server, err := ListenAccess(filepath.Join(root, "runtime"), uid, account, foundation.Status{Instance: "synthetic"}, store.Close)
 	if err != nil {
 		t.Fatal(err)

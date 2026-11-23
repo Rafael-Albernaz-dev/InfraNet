@@ -23,8 +23,10 @@ type activationFixture struct {
 }
 
 func TestEquipmentActivationPreservesObservation(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"completed", "query-in-flight"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
 			f := newActivationFixture(t, scenario)
 			f.toggleAndReplay()
 			f.reopenAndChangeEndpoint()
@@ -33,9 +35,7 @@ func TestEquipmentActivationPreservesObservation(t *testing.T) {
 }
 func newActivationFixture(t *testing.T, scenario string) *activationFixture {
 	t.Helper()
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
-	j.selectCompany(companyX, access.OK)
+	j := newJourneyWithCompany(t)
 	service := newEquipment(t, j)
 	hold := make(chan struct{}, 3)
 	for range 3 {

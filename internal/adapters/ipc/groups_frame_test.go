@@ -11,6 +11,7 @@ import (
 )
 
 func TestGroupResponsesKeepFiveHundredUnicodeNamesWithinScopedFrame(t *testing.T) {
+	t.Parallel()
 	j := newPPJourney(t)
 	before := j.peer.Auth.Load()
 	code := j.store.UpdateEquipment(context.Background(), j.client.profile, func(state *equipment.State) equipment.Code {

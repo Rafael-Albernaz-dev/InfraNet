@@ -8,6 +8,7 @@ import (
 )
 
 func TestRadioDeviceLinksUseStoredAssociationForBothEndpoints(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	observation := ppSynthetic(t, j, target, 1, "synthetic-linked-login")

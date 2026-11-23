@@ -59,6 +59,7 @@ func (j *ppJourney) diagnostic(in equipment.PPInput, want equipment.Code, captur
 	return nil
 }
 func TestPPDiagnosticRealClientScopesPagesSanitizedExportAndReplay(t *testing.T) {
+	t.Parallel()
 	j := newPPJourney(t, sshfixture.Config{RealTime: true, PPRows: 2})
 	observation := j.collect(uuid.NewString())
 	inputs := []equipment.PPInput{}
@@ -111,6 +112,7 @@ func TestPPDiagnosticRealClientScopesPagesSanitizedExportAndReplay(t *testing.T)
 }
 
 func TestPPDiagnosticStrictInputAndContextBeforeNetwork(t *testing.T) {
+	t.Parallel()
 	j := newPPJourney(t)
 	observation := j.collect(uuid.NewString())
 	before := j.peer.Auth.Load()
@@ -135,6 +137,7 @@ func TestPPDiagnosticStrictInputAndContextBeforeNetwork(t *testing.T) {
 }
 
 func TestPPDiagnosticRadiusMonitorFailurePreservesGoodDataAndDate(t *testing.T) {
+	t.Parallel()
 	var denied atomic.Bool
 	j := newPPJourney(t, sshfixture.Config{Command: func(command string) (string, bool) {
 		if command == pppoeparse.PDRadiusCommand {
@@ -160,8 +163,10 @@ func TestPPDiagnosticRadiusMonitorFailurePreservesGoodDataAndDate(t *testing.T) 
 }
 
 func TestPPDiagnosticSharedAdmissionCancellationAndRevocation(t *testing.T) {
+	t.Parallel()
 	for _, revoke := range []bool{false, true} {
 		t.Run(map[bool]string{false: "cancel", true: "logout"}[revoke], func(t *testing.T) {
+			t.Parallel()
 			entered, release := make(chan struct{}), make(chan struct{})
 			released := false
 			defer func() {
@@ -216,6 +221,7 @@ func TestPPDiagnosticSharedAdmissionCancellationAndRevocation(t *testing.T) {
 }
 
 func TestPPDiagnosticExportEnforcesTargetContextAtIPC(t *testing.T) {
+	t.Parallel()
 	j := newPPJourney(t)
 	observation := j.collect(uuid.NewString())
 	diagnostic := j.diagnostic(equipment.PPInput{DeviceID: j.device, Revision: 2, Scope: equipment.PDCatalog, Operation: uuid.NewString()}, equipment.OK)
@@ -268,6 +274,7 @@ func TestPPDiagnosticExportEnforcesTargetContextAtIPC(t *testing.T) {
 // I26: bounded synthetic workload through the actual client/IPC/service/SQLite/
 // pinned SSH path. Counts and measurements do not establish firmware or4GB support.
 func TestPPDiagnosticCatalogBoundaryWorkloadRealIPC(t *testing.T) {
+	t.Parallel()
 	var count atomic.Int32
 	count.Store(2047)
 	j := newPPJourney(t, sshfixture.Config{Command: catalogWorkloadCommand(&count)})

@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"infradesktop/internal/adapters/security"
 	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/adapters/vault"
 	"infradesktop/internal/modules/access"
@@ -37,7 +36,7 @@ func resetInventoryHarness(t *testing.T) (*AccountClient, *ipcResetFixture, *tim
 		t.Fatal(err)
 	}
 	now, uid := time.Now(), uint32(os.Getuid())
-	account := access.New(store, security.Crypto{}, func() time.Time { return now }, uid, "reset-journey", store)
+	account := access.New(store, testCrypto, func() time.Time { return now }, uid, "reset-journey", store)
 	proof := &ipcResetFixture{}
 	v := vault.New(func() ([]byte, error) { return bytes.Repeat([]byte{37}, 32), nil })
 	inventory := equipment.New(account, store, v, nil, resetJourneyIDs{}, func() time.Time { return now })
@@ -61,6 +60,7 @@ func resetInventoryHarness(t *testing.T) (*AccountClient, *ipcResetFixture, *tim
 }
 
 func TestLostAccountResetReachesPreservedInventory(t *testing.T) {
+	t.Parallel()
 	client, proof, clock := resetInventoryHarness(t)
 	call := func(q Request, want foundation.Code) Response {
 		t.Helper()

@@ -22,6 +22,7 @@ func flapSession(t *testing.T, j *journey) (string, string, string) {
 // is read: the first line already closed the first session and stays with it, also
 // when the 300 lines are read again after a service restart.
 func TestLogLineClosesOnlyOneSessionOfFlappingClient(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ppSynthetic(t, j, target, 1, "ana")
 	ppSynthetic(t, j, target, 1, "outro")

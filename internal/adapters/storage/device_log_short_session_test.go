@@ -11,6 +11,7 @@ import (
 )
 
 func TestLogOnlySessionAgesWithoutNewLinesAndFeedsHistoryAndEvents(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	start := time.Now().UTC().Truncate(time.Second)
 	end := start.Add(5 * time.Second)

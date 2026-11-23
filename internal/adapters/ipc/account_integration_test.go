@@ -1,10 +1,8 @@
 package ipc
 
 import (
-	"bufio"
 	"context"
 	"fmt"
-	"infradesktop/internal/adapters/security"
 	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/foundation"
@@ -19,23 +17,14 @@ import (
 )
 
 func TestIntegrationAccountClient(t *testing.T) {
-	root, e := os.MkdirTemp("", "id-bf01-")
-	if e != nil {
-		t.Fatal(e)
-	}
-	defer os.RemoveAll(root)
-	dirs := map[string]string{}
-	for _, n := range []string{"runtime", "state", "client", "other", "password"} {
-		dirs[n] = filepath.Join(root, n)
-		if e = os.Mkdir(dirs[n], 0700); e != nil {
-			t.Fatal(e)
-		}
-	}
+	t.Parallel()
+	root := mustShortTempDir(t, "id-bf01-")
+	dirs := makeAccountIntegrationDirs(t, root)
 	st, e := storage.Open(dirs["state"])
 	if e != nil {
 		t.Fatal(e)
 	}
-	svc := access.New(st, security.Crypto{}, time.Now, uint32(os.Getuid()), "activation")
+	svc := access.New(st, testCrypto, time.Now, uint32(os.Getuid()), "activation")
 	server, e := ListenAccess(dirs["runtime"], uint32(os.Getuid()), svc, foundation.Status{Instance: "instance"}, st.Close)
 	if e != nil {
 		t.Fatal(e)
@@ -84,84 +73,12 @@ func TestIntegrationAccountClient(t *testing.T) {
 		}
 	}
 	call(NewAccountClient(dirs["runtime"], dirs["password"], uint32(os.Getuid())), Request{Op: "access.login", Name: "technical", Password: "isolated process password", Remember: true}, foundation.OK)
-	// Independent OS processes exercise abandoned leases, including SIGKILL.
-	for i := 0; i < 64; i++ {
-		cmd := exec.Command(os.Args[0], "-test.run=^TestIntegrationOwnerChild$")
-		cmd.Env = append(os.Environ(), "INFRADESKTOP_TEST_CHILD="+root,
-			"INFRADESKTOP_STOLEN_SESSION="+c2.session,
-			"INFRADESKTOP_STOLEN_PROFILE="+c2.profile,
-			"INFRADESKTOP_STOLEN_ACTIVATION="+c2.activation)
-		if i < 2 {
-			cmd.Env = append(cmd.Env, "INFRADESKTOP_TEST_HOLD=1")
-			pipe, err := cmd.StdoutPipe()
-			if err != nil {
-				t.Fatal(err)
-			}
-			wait := startOwnedChild(t, cmd)
-			file := pipe.(*os.File)
-			if err := file.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
-				t.Fatal(err)
-			}
-			if line, err := bufio.NewReader(file).ReadString('\n'); err != nil || line != "ready\n" {
-				t.Fatalf("child readiness: %q %v", line, err)
-			}
-			assertSession := func() {
-				t.Helper()
-				r := c2.exchange(ctx, Request{Op: "access.snapshot", Session: c2.session, Profile: c2.profile, Activation: c2.activation})
-				if r.Code != foundation.OK || r.Data == nil || !r.Data.Authenticated {
-					t.Fatalf("live parent session lost: %s", r.Code)
-				}
-			}
-			assertSession()
-			if err = cmd.Process.Kill(); err != nil {
-				t.Fatal(err)
-			}
-			_ = wait()
-			assertSession()
-		} else if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("process reopen %d: %v %s", i+1, err, out)
-		}
-	}
-	alive := c2.exchange(ctx, Request{Op: "access.snapshot", Session: c2.session, Profile: c2.profile, Activation: c2.activation})
-	if alive.Code != foundation.OK || !alive.Data.Authenticated {
-		t.Fatalf("parent after 64 children: %s", alive.Code)
-	}
+	exerciseOwnerChildGrants(t, ctx, root, c2)
 	oldGrant, err := readPrivateToken(dirs["client"], uint32(os.Getuid()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := NewAccountClient(dirs["runtime"], dirs["other"], uint32(os.Getuid()))
-	r = call(other, Request{Op: "access.bootstrap"}, foundation.OK)
-	if r.Data.Authenticated {
-		t.Fatal("cross client grant leaked")
-	}
-	// Wrong capability and synthetic legacy operations cannot access the product service.
-	r = c.transport.exchange(ctx, Request{Version: 1, ContractRevision: ProductRevision, RequestID: "deny", Op: "access.snapshot", Capability: "wrong", Session: c.session, Profile: c.profile, Activation: c.activation})
-	if r.Code != foundation.Unauthenticated {
-		t.Fatal("capability bypass")
-	}
-	r = c.transport.exchange(ctx, Request{Version: 1, RequestID: "deny", Op: "foundation.status", Session: c.session, Profile: c.profile, Activation: c.activation})
-	if r.Code != foundation.Invalid {
-		t.Fatal("synthetic route exposed")
-	}
-	oldActivation := c.activation
-	call(c2, Request{Op: "company.select", Name: id}, foundation.OK)
-	cap, _ := readCapability(dirs["runtime"], uint32(os.Getuid()))
-	r = c.transport.exchange(ctx, Request{Version: 1, ContractRevision: ProductRevision, RequestID: "old", Op: "access.snapshot", Capability: cap, Session: c.session, Profile: id, Activation: oldActivation})
-	if r.Code != foundation.ProfileChanged {
-		t.Fatal("late old activation accepted")
-	}
-	call(c2, Request{Op: "access.logout"}, foundation.OK)
-	if r := c.exchange(ctx, Request{Op: "access.resume", Grant: oldGrant}); r.Code != foundation.Unauthenticated {
-		t.Fatal("revoked grant resumed")
-	}
-	if r := c.exchange(ctx, Request{Op: "access.snapshot", Session: c.session, Profile: c.profile, Activation: c.activation}); r.Code != foundation.Unauthenticated {
-		t.Fatal("revoked session accepted")
-	}
-	r = call(NewAccountClient(dirs["runtime"], dirs["client"], uint32(os.Getuid())), Request{Op: "access.bootstrap"}, foundation.OK)
-	if r.Data.Authenticated {
-		t.Fatal("logout resurrected")
-	}
+	assertAccountBoundaryAndLogout(t, dirs, c, c2, oldGrant)
 	if _, e = os.Stat(filepath.Join(dirs["client"], "remembered")); !os.IsNotExist(e) {
 		t.Fatal("client token not removed")
 	}

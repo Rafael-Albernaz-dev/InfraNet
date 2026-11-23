@@ -4,15 +4,13 @@ import (
 	"context"
 	"fmt"
 	"github.com/google/uuid"
-	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"testing"
 )
 
 func TestInventoryFiltersCoverAllPagesAndKeepTotal(t *testing.T) {
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
-	j.selectCompany(companyX, access.OK)
+	t.Parallel()
+	j := newJourneyWithCompany(t)
 	s := newEquipment(t, j)
 	_, base := setupEquipment(t, j, s, 2222)
 	if c := j.st.UpdateEquipment(context.Background(), companyX, func(st *equipment.State) equipment.Code {

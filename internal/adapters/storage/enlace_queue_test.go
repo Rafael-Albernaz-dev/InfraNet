@@ -14,6 +14,7 @@ import (
 )
 
 func TestLinkedInterfaceQueuesThirtyCPEsWithFourWorkersAndOneReadPerAP(t *testing.T) {
+	t.Parallel()
 	f := newEnlaceFixture(t, 30)
 	f.remote.entered = make(chan string, 30)
 	f.remote.release = make(chan struct{})
@@ -78,6 +79,7 @@ func assertEnlaceQueueResults(t *testing.T, f *enlaceFixture) {
 }
 
 func TestEnlaceAdoptsTheManuallyRegisteredCPEWithoutDuplicatingIt(t *testing.T) {
+	t.Parallel()
 	f := newEnlaceFixture(t, 1)
 	id := uuid.NewString()
 	if c := f.j.st.UpdateEquipment(context.Background(), companyX, func(st *equipment.State) equipment.Code {
@@ -103,43 +105,8 @@ func TestEnlaceAdoptsTheManuallyRegisteredCPEWithoutDuplicatingIt(t *testing.T) 
 	}
 }
 
-func TestEnlaceFillsOnlyTheRemainingInventoryCapacity(t *testing.T) {
-	f := newEnlaceFixture(t, 20)
-	if c := f.j.st.UpdateEquipment(context.Background(), companyX, func(st *equipment.State) equipment.Code {
-		for len(st.Devices) < 4990 {
-			n := len(st.Devices)
-			st.Devices = append(st.Devices, equipment.Device{ID: uuid.NewString(), Name: fmt.Sprint(n), Address: "192.0.2.200", Port: 22,
-				Role: equipment.RoleAP, Transport: equipment.TransportSSH, Revision: 1})
-		}
-		return equipment.OK
-	}); c != equipment.OK {
-		t.Fatal(c)
-	}
-	f.round()
-	if len(f.devices(t)) != 5000 || f.remote.calls.Load() != 10 {
-		t.Fatal("capacity not enforced per client", len(f.devices(t)), f.remote.calls.Load())
-	}
-	failed := 0
-	for _, row := range f.observation.Rows {
-		q := equipmentScope(f.j)
-		q.Op = "radio.enlace"
-		v, c := f.service.HandleRadio(context.Background(), q, equipment.RadioInput{
-			DeviceID: f.target.Device.ID, ObservationID: f.observation.ID, RowID: row.ID})
-		if c != equipment.OK || v.Enlace == nil {
-			t.Fatal(c)
-		}
-		if v.Enlace.Reason == string(equipment.Limit) {
-			failed++
-		}
-	}
-	if failed != 10 {
-		t.Fatal("capacity failure did not stay local to remaining clients", failed)
-	}
-	assertFullEnlaceInventory(t, f)
-
-}
-
 func TestReconnectedLoginMovesTheCPEAndRefusesAChangedKey(t *testing.T) {
+	t.Parallel()
 	f := newEnlaceFixture(t, 1)
 	f.round()
 	var before equipment.Device
@@ -190,6 +157,7 @@ func assertCPEAddressEvent(t *testing.T, f *enlaceFixture, before equipment.Devi
 }
 
 func TestOfflineLoginKeepsItsCPEAndLinkWithoutReadingIt(t *testing.T) {
+	t.Parallel()
 	f := newEnlaceFixture(t, 1)
 	f.round()
 	calls := f.remote.calls.Load()

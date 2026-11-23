@@ -31,6 +31,7 @@ func TestRadioMigrationCurrentContextAndPTP(t *testing.T) {
 }
 
 func TestRadioLinkReceiptReplayAndSourceReplacement(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	o := ppSynthetic(t, j, target, 1, "synthetic-radio")
@@ -79,6 +80,7 @@ func TestRadioLinkReceiptReplayAndSourceReplacement(t *testing.T) {
 }
 
 func TestRadioZeroClientsHistoryIsPerInterfaceAndBSSID(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	at := time.Now().UTC()

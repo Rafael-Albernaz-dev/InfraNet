@@ -72,9 +72,11 @@ func testProvisionCrashPhase(t *testing.T, phase string) {
 }
 
 func TestCompanyUnitActualCrashAndRestartAtProvisionBoundaries(t *testing.T) {
+	t.Parallel()
 	phases := []string{"intent", "staged", "published", "ready", "before-catalog-commit", "catalog-committed"}
 	for _, phase := range phases {
 		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
 			testProvisionCrashPhase(t, phase)
 		})
 	}
@@ -150,8 +152,10 @@ func testMigrationInterruptionPhase(t *testing.T, phase string) {
 }
 
 func TestCompanyUnitMigrationResumesAfterActualInterruption(t *testing.T) {
+	t.Parallel()
 	for _, phase := range []string{"global-migrated", "intent", "staged", "published", "ready"} {
 		t.Run(phase, func(t *testing.T) {
+			t.Parallel()
 			testMigrationInterruptionPhase(t, phase)
 		})
 	}
