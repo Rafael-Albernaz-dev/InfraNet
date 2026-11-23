@@ -11,7 +11,7 @@ export function ContextCountsPolicyInputs(p: {
   return (
     <>
       <label>
-        Queda local (%)
+        Avisar queda local acima de (%)
         <input
           type="number"
           min="1"
@@ -24,7 +24,7 @@ export function ContextCountsPolicyInputs(p: {
         />
       </label>
       <label>
-        Pico mínimo de sessões
+        Só com pico mínimo de
         <input
           type="number"
           min="1"
@@ -34,7 +34,8 @@ export function ContextCountsPolicyInputs(p: {
           className="small-number"
           value={p.minimumPeak}
           onChange={(e) => p.setMinimumPeak(e.target.value)}
-        />
+        />{' '}
+        sessões
       </label>
       {!p.validPolicy && (
         <p role="status">

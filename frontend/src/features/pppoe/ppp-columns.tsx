@@ -9,12 +9,13 @@ export const PPP_SESSIONS_FOOTER =
   'fica 24 h. Sai antes se o login aparecer ONLINE em outro concentrador ' +
   'cadastrado.';
 
-export const PPP_SCREENS: [PPPScreen, string][] = [
-  ['sessions', 'Sessões'],
+export const PPP_SCREENS: [Exclude<PPPScreen, 'removed'>, string][] = [
+  ['sessions', 'Sessões PPPoE'],
   ['servers', 'Servidores PPPoE'],
   ['secrets', 'Cadastros'],
   ['profiles', 'Planos'],
   ['l2tp', 'L2TP Secrets'],
+  ['history', 'Histórico'],
 ];
 type Column = { id: string; label: string; optional?: boolean };
 const column = (id: string, label: string, optional = false): Column => ({
@@ -22,12 +23,13 @@ const column = (id: string, label: string, optional = false): Column => ({
   label,
   optional,
 });
-type BasePPPScreen = Exclude<PPPScreen, 'removed'>;
+type BasePPPScreen = Exclude<PPPScreen, 'removed' | 'history'>;
 export function pppColumns(screen: PPPScreen, all: boolean): Column[] {
-  const key: BasePPPScreen = screen === 'removed' ? 'secrets' : screen;
+  const key: BasePPPScreen =
+    screen === 'removed' || screen === 'history' ? 'secrets' : screen;
   const cols: Record<BasePPPScreen, Column[]> = {
     sessions: [
-      column('name', 'Usuário'),
+      column('name', 'Login PPPoE'),
       column('client', 'Cliente'),
       column('address', 'IP'),
       column('profile', 'Plano'),
@@ -35,14 +37,14 @@ export function pppColumns(screen: PPPScreen, all: boolean): Column[] {
       column('upload', 'Upload'),
       column('uptime', 'Conectado há'),
       column('state', 'Estado'),
-      column('vlan', 'VLAN'),
-      column('service', 'Serviço'),
-      column('mtu', 'MTU'),
+      column('vlan', 'VLAN', true),
+      column('service', 'Serviço', true),
+      column('mtu', 'MTU real', true),
       column('linked_device', 'CPE'),
       column('absent_end', 'Desconectou em', true),
       column('interface', 'Interface', true),
       column('aps', 'AP', true),
-      column('caller_id', 'MAC', true),
+      column('caller_id', 'Caller ID', true),
       column('session_id', 'Session ID', true),
       column('duplicates', 'Duplicidade', true),
     ],
@@ -57,6 +59,7 @@ export function pppColumns(screen: PPPScreen, all: boolean): Column[] {
       column('state', 'Estado'),
       column('mtu', 'MTU máx.'),
       column('mru', 'MRU máx.'),
+      column('mrru', 'MRRU', true),
       column('profile', 'Perfil padrão'),
       column('authentication', 'Autenticação', true),
     ],

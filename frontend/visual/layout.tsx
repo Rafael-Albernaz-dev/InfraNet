@@ -230,8 +230,17 @@ export function Scene() {
             ? 'overview'
             : scene === 'credenciais' || scene.startsWith('credencial-')
               ? 'credentials'
-              : 'equipment',
+              : scene.startsWith('ppp-')
+                ? 'pppoe'
+                : 'equipment',
   );
+  useEffect(() => {
+    if (scene !== 'ppp-historico-rev9a') return;
+    const link = document.querySelector<HTMLAnchorElement>(
+      'a[href="#ppp/history"]',
+    );
+    link?.click();
+  }, []);
   const equipmentId = sceneEquipmentId(scene);
   return (
     <div data-layout-ready={ready || undefined}>
@@ -281,6 +290,7 @@ export function Scene() {
                 connected
                 credentialsPage={page === 'credentials'}
                 groupsPage={page === 'grupos'}
+                pppPage={page === 'pppoe'}
                 addPage={page === 'adicionar'}
                 onAdd={() => setPage('adicionar')}
                 onAddBack={() => setPage('equipment')}

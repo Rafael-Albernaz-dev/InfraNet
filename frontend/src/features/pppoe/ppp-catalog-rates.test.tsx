@@ -81,7 +81,7 @@ function live(download: number, upload: number): PPResult {
 }
 
 function cellsByColumn() {
-  const table = within(screen.getByRole('table', { name: 'Sessões' }));
+  const table = within(screen.getByRole('table', { name: 'Sessões PPPoE' }));
   const headers = table.getAllByRole('columnheader');
   const cells = within(
     table.getByRole('row', { name: /fixture/ }),
@@ -122,9 +122,13 @@ it.each(['OBSERVATION_UNAVAILABLE', 'OBSERVATION_INCOMPATIBLE'])(
     });
     const controls = screen.getByRole('button', { name: 'Colunas' });
     await act(async () => controls.click());
-    for (const name of ['Cliente', 'Plano', 'MAC']) {
+    for (const name of ['Cliente', 'Plano', 'Caller ID']) {
       await act(async () => screen.getByRole('checkbox', { name }).click());
     }
+    const downloadHeader = within(
+      screen.getByRole('table', { name: 'Sessões PPPoE' }),
+    ).getByRole('button', { name: 'Download' });
+    await act(async () => downloadHeader.click());
     const saved = cellsByColumn();
     expect(saved).not.toHaveProperty('client');
     expect(saved).not.toHaveProperty('profile');

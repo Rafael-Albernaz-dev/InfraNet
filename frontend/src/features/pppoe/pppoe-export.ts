@@ -25,13 +25,7 @@ export function runPPExport(
   p.setBusy(true);
   const task =
     kind === 'sanitized'
-      ? api.export(
-          p.profile,
-          p.activation,
-          p.deviceId,
-          p.observationId,
-          p.tab === 'compare' ? p.base : '',
-        )
+      ? api.export(p.profile, p.activation, p.deviceId, p.observationId, '')
       : api.exportOperational(
           p.profile,
           p.activation,

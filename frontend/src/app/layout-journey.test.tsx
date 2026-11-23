@@ -311,7 +311,8 @@ it('mantém o percurso de conta, empresa, cadastro, credencial, ficha e sessão 
       name: 'Detalhar cliente-sintetico *1',
     }),
   );
-  const session = within(await waitForSessionReady());
+  const initialSession = within(await waitForSessionReady());
+  fireEvent.click(initialSession.getByRole('tab', { name: 'Tráfego' }));
   await waitFor(() =>
     expect(bindings.StartPPPoERead).toHaveBeenCalledWith(
       'company',
@@ -323,6 +324,9 @@ it('mantém o percurso de conta, empresa, cadastro, credencial, ficha e sessão 
       ['row'],
       1,
     ),
+  );
+  const session = within(
+    screen.getByRole('region', { name: 'Detalhes da sessão' }),
   );
   fireEvent.click(await session.findByRole('button', { name: 'Parar' }));
   await waitFor(() => expect(bindings.StopPPPoETraffic).toHaveBeenCalledOnce());

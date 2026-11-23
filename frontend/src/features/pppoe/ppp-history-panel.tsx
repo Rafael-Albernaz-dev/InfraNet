@@ -1,0 +1,322 @@
+import { cloneElement, useContext, useState } from 'react';
+import type { PPSessionHistory } from '../../platform/wails/presentation';
+import { Button } from '../../shared/ui/Button';
+import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
+import { DataTable } from '../../shared/ui/DataTable';
+import { useTablePreference } from '../../shared/ui/table-preferences';
+import type { Device } from '../equipment/equipment-api';
+import { SessionRoute } from '../equipment/session-navigation';
+import {
+  filterAndSortHistoryRows,
+  HISTORY_ABSENT,
+  HISTORY_PERIODS,
+  historyCellValue,
+  historyColumns,
+  historyFilters,
+  type HistoryData,
+  type HistoryPeriod,
+  useHistoryData,
+} from './ppp-history-data';
+
+export type { HistoryPeriod };
+
+export type PPPHistoryPanelProps = {
+  profile: string;
+  activation: string;
+  device?: string;
+  devices?: Device[];
+  active?: boolean;
+  refresh?: number;
+  period?: HistoryPeriod;
+  onPeriodChange?: (period: HistoryPeriod) => void;
+};
+
+function rowClass(clickable: boolean, opening: boolean) {
+  if (!clickable) return undefined;
+  return opening ? 'click opening' : 'click';
+}
+
+function renderHistoryRow({
+  row,
+  cols,
+  deviceNames,
+  opening,
+  onOpen,
+}: {
+  row: PPSessionHistory;
+  cols: { id: string }[];
+  deviceNames: Map<string, string>;
+  opening: boolean;
+  onOpen: (r: PPSessionHistory) => void;
+}) {
+  const login = row.row?.login || row.login;
+  const clickable = Boolean(login);
+  const firstText = historyCellValue(row, cols[0].id, deviceNames);
+  return (
+    <tr
+      data-row-id={String(row.id)}
+      className={rowClass(clickable, opening)}
+      onClick={
+        clickable
+          ? (ev) => {
+              if (
+                (ev.target as HTMLElement).closest('button, a, input, select')
+              )
+                return;
+              onOpen(row);
+            }
+          : undefined
+      }
+    >
+      {cols.map((c, i) => {
+        const val = historyCellValue(row, c.id, deviceNames);
+        if (i === 0 && clickable) {
+          return (
+            <td key={c.id} data-value={row.disconnected_at || ''}>
+              <Button
+                className="row-trigger"
+                onClick={(ev) => {
+                  ev.stopPropagation();
+                  onOpen(row);
+                }}
+              >
+                {firstText}
+              </Button>
+              {opening && <span className="state"> Abrindo…</span>}
+            </td>
+          );
+        }
+        return (
+          <td key={c.id} data-value={val}>
+            {val}
+          </td>
+        );
+      })}
+    </tr>
+  );
+}
+
+function HistoryToolbar({
+  dropsText,
+  period,
+  onPeriodChange,
+}: {
+  dropsText: string;
+  period: HistoryPeriod;
+  onPeriodChange: (period: HistoryPeriod) => void;
+}) {
+  return (
+    <div className="bar">
+      <b>{dropsText}</b>
+      <label>
+        Período{' '}
+        <select
+          aria-label="Período"
+          value={period}
+          onChange={(e) => onPeriodChange(e.target.value as HistoryPeriod)}
+        >
+          {HISTORY_PERIODS.map((opt) => (
+            <option key={opt.id} value={opt.id}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+function historyBlockState(
+  data: HistoryData | undefined,
+  content: React.ReactNode,
+  retry: () => void,
+): DataState {
+  if (!data) return { state: 'loading' };
+  if (data.error) {
+    return {
+      state: 'failed',
+      reason: data.error,
+      technical: 'Projeção local indisponível',
+      retry,
+    };
+  }
+  return { state: 'ready', content };
+}
+
+function HistoryContent(p: {
+  cols: ReturnType<typeof historyColumns>;
+  rows: PPSessionHistory[];
+  allRows: PPSessionHistory[];
+  total: number;
+  page: number;
+  busy: boolean;
+  dropsToday: number | undefined;
+  period: HistoryPeriod;
+  devices: Device[] | undefined;
+  allDevices: boolean;
+  preference: ReturnType<typeof useTablePreference>;
+  deviceNames: Map<string, string>;
+  openingId: string;
+  onPeriodChange: (period: HistoryPeriod) => void;
+  onPageChange: (page: number) => void;
+  onOpen: (row: PPSessionHistory) => void;
+}) {
+  const dropsText =
+    p.dropsToday !== undefined ? `${p.dropsToday} quedas hoje` : HISTORY_ABSENT;
+  return (
+    <>
+      <HistoryToolbar
+        dropsText={dropsText}
+        period={p.period}
+        onPeriodChange={p.onPeriodChange}
+      />
+      <DataTable
+        tableId="ppp-history"
+        aria-label="Histórico"
+        preference={p.preference}
+        emptyMessage={() => 'Nenhuma queda no período'}
+        filters={historyFilters(p.allRows, p.devices, p.allDevices)}
+        service={{
+          total: p.total,
+          page: p.page,
+          busy: p.busy,
+          onPage: p.onPageChange,
+          change: () => p.onPageChange(1),
+        }}
+      >
+        <thead>
+          <tr>
+            {p.cols.map((c) => (
+              <th key={c.id} data-column={c.id}>
+                {c.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {p.rows.map((row) =>
+            cloneElement(
+              renderHistoryRow({
+                row,
+                cols: p.cols,
+                deviceNames: p.deviceNames,
+                opening: p.openingId === String(row.id),
+                onOpen: p.onOpen,
+              }),
+              { key: row.id },
+            ),
+          )}
+        </tbody>
+      </DataTable>
+      <p className="muted">
+        Quedas vistas pelo coletor e motivo lido do log do concentrador.
+        Mantidas por 1 ano.
+      </p>
+    </>
+  );
+}
+
+function resolveFilterDevice(
+  device: string | undefined,
+  devices: Device[] | undefined,
+  concentrator: string | undefined,
+) {
+  if (device) return device;
+  return devices?.find((d) => d.name === concentrator)?.id || '';
+}
+
+export function PPPHistoryPanel(p: PPPHistoryPanelProps) {
+  const [localPeriod, setLocalPeriod] = useState<HistoryPeriod>('today');
+  const [page, setPage] = useState(1);
+  const [reload, bump] = useState(0);
+  const [openingId, setOpeningId] = useState('');
+  const navigation = useContext(SessionRoute);
+  const period = p.period ?? localPeriod;
+  const setPeriod = (next: HistoryPeriod) => {
+    setPage(1);
+    if (p.onPeriodChange) p.onPeriodChange(next);
+    else setLocalPeriod(next);
+  };
+  const allDevices = !p.device;
+  const cols = historyColumns(allDevices);
+  const preference = useTablePreference(
+    'ppp-history' + (p.device ? '-device' : '-all'),
+    {
+      columns: cols
+        .slice(1)
+        .filter((c) => !c.optional)
+        .map((c) => c.id),
+      filters: {},
+      search: '',
+      sort: null,
+      manual: [],
+      page_size: 50,
+    },
+  );
+  const deviceNames = new Map((p.devices || []).map((d) => [d.id, d.name]));
+  const deviceId = resolveFilterDevice(
+    p.device,
+    p.devices,
+    preference.state.filters.concentrator,
+  );
+  const days = HISTORY_PERIODS.find((item) => item.id === period)?.days ?? 1;
+  const data = useHistoryData({
+    profile: p.profile,
+    activation: p.activation,
+    deviceId,
+    reason: preference.state.filters.reason || '',
+    days,
+    page,
+    active: p.active,
+    refresh: p.refresh,
+    reload,
+  });
+  const rows = filterAndSortHistoryRows(
+    data?.rows || [],
+    preference.state.search,
+    preference.state.sort,
+    cols,
+    deviceNames,
+  );
+  const openSession = (row: PPSessionHistory) => {
+    const login = row.row?.login || row.login;
+    if (!login) return;
+    setOpeningId(String(row.id));
+    navigation?.open({
+      device: row.device_id || p.device || '',
+      observation: '',
+      row: row.row?.row_id || '',
+      login,
+      originPPP: allDevices,
+    });
+  };
+  const content = (
+    <HistoryContent
+      cols={cols}
+      rows={rows}
+      allRows={data?.rows || []}
+      total={data?.total || 0}
+      page={page}
+      busy={!data}
+      dropsToday={data?.dropsToday}
+      period={period}
+      devices={p.devices}
+      allDevices={allDevices}
+      preference={preference}
+      deviceNames={deviceNames}
+      openingId={openingId}
+      onPeriodChange={setPeriod}
+      onPageChange={setPage}
+      onOpen={openSession}
+    />
+  );
+  return (
+    <DataBlock
+      title="Histórico de quedas"
+      source={
+        allDevices ? 'coleta local · todos os concentradores' : 'coleta local'
+      }
+      data={historyBlockState(data, content, () => bump((n) => n + 1))}
+    />
+  );
+}

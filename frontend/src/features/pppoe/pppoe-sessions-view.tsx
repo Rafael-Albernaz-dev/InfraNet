@@ -12,7 +12,7 @@ import {
   SESSION_DEFAULT_COLUMNS,
   type SessionTableControl,
 } from './session-table-control';
-import { sessionPlan, planDiffers, appliedSpeed } from './pppoe-plan';
+import { SessionPlanSummary } from './pppoe-plan-cell';
 import type { PPRow } from '../../platform/wails/presentation';
 import {
   exactRate,
@@ -23,6 +23,8 @@ import { runPPExport } from './pppoe-export';
 import { formatPPUptime } from '../equipment/pppoe-format';
 import type { PPObservation } from '../../platform/wails/pppoe-types';
 import { SessionCPE } from './session-cpe';
+import { PPPCSVConfirmDialog } from './ppp-csv-confirm';
+import { SessionStateBadge } from './ppp-wallet-ui';
 import { Button } from '../../shared/ui/Button';
 import { DataTable } from '../../shared/ui/DataTable';
 export function PPPoEObsActions(p: {
@@ -30,6 +32,7 @@ export function PPPoEObsActions(p: {
   activation: string;
   deviceId: string;
   current: PPObservation;
+  blocked?: number;
   tab: string;
   base: string;
   disabled: boolean;
@@ -41,9 +44,9 @@ export function PPPoEObsActions(p: {
   exportFocusRef: React.MutableRefObject<'sanitized' | 'operational' | ''>;
   exportControlRef: React.RefObject<HTMLButtonElement | null>;
   csvExportControlRef: React.RefObject<HTMLButtonElement | null>;
-  save: () => void;
 }) {
-  const { current, disabled, busy, exportControlRef, csvExportControlRef } = p;
+  const { current, busy, exportControlRef, csvExportControlRef } = p;
+  const [confirmCsv, setConfirmCsv] = useState(false);
   const onExport = (kind: 'sanitized' | 'operational') =>
     runPPExport(kind, {
       profile: p.profile,
@@ -60,37 +63,26 @@ export function PPPoEObsActions(p: {
     });
   const offline = current.offline || 0;
   const online = current.online || Math.max(0, current.count - offline);
+  const blocked = p.blocked || 0;
   return (
     <>
       <div className="bar">
         <b>
-          <span className="st-on">{online} ONLINE</span> ·{' '}
+          <span className="st-on">{online} ONLINE</span>
+          {blocked > 0 && ` (${blocked} bloqueados)`} ·{' '}
           <span className="st-off">{offline} OFFLINE</span>
         </b>
         <span className="ch-vivo on">
           <i />
           Ao vivo
         </span>
-        <span className="muted">
-          Lista relida a cada 60 s. Download e Upload: média de 60 s para todos
-          e, nas linhas desta página, o instante a cada 2 s.
-        </span>
         <span className="grow" />
-        <Button
-          type="submit"
-          disabled={disabled}
-          onClick={p.save}
-          aria-label="Salvar referência desta leitura"
-        >
-          Salvar referência
-        </Button>
         <Button
           type="submit"
           ref={csvExportControlRef}
           disabled={busy}
-          onClick={() => onExport('operational')}
+          onClick={() => setConfirmCsv(true)}
           aria-label="Exportar CSV operacional"
-          title="O CSV contém dados identificáveis de assinantes."
         >
           Exportar CSV
         </Button>
@@ -109,6 +101,14 @@ export function PPPoEObsActions(p: {
           preservados.
         </p>
       )}
+      <PPPCSVConfirmDialog
+        open={confirmCsv}
+        onClose={() => setConfirmCsv(false)}
+        onConfirm={() => {
+          setConfirmCsv(false);
+          onExport('operational');
+        }}
+      />
     </>
   );
 }
@@ -123,16 +123,7 @@ function SessionPlanCell({
     ul = row.context?.upload_limit;
   return (
     <td title={`${exactRate(dl)} download / ${exactRate(ul)} upload`}>
-      {sessionPlan(row.context)}
-      <small
-        className={`cell-sub${planDiffers(row.context) ? ' diverge' : ''}`}
-      >
-        {appliedSpeed(row.context)}
-        {planDiffers(row.context) && ' · diferente do plano'}
-        {fastTrack !== undefined &&
-          fastTrack > 0 &&
-          ' · limite lido, não garantido'}
-      </small>
+      <SessionPlanSummary row={row} fastTrack={fastTrack} />
     </td>
   );
 }
@@ -205,9 +196,11 @@ function renderPPPoESessionRow(
         {offline ? '—' : formatPPUptime(row.uptime, true)}
       </td>
       <td>
-        <span className={offline ? 'st-off' : 'st-on'}>
-          {row.state || 'ONLINE'}
-        </span>
+        <SessionStateBadge
+          state={row.state || 'ONLINE'}
+          absentEnd={row.absent_end}
+          blocked={row.blocked}
+        />
       </td>
       <td>
         <SessionCPE
@@ -311,7 +304,7 @@ function SessionsTable(p: SessionsTableProps) {
         <thead>
           <tr>
             {[
-              ['login', 'Usuário'],
+              ['login', 'Login PPPoE'],
               ['client', 'Cliente'],
               ['address', 'IP'],
               ['plan', 'Plano'],
@@ -320,10 +313,10 @@ function SessionsTable(p: SessionsTableProps) {
               ['uptime', 'Conectado há'],
               ['state', 'Estado'],
               ['linked_device', 'CPE'],
-              ['mtu', 'MTU'],
+              ['mtu', 'MTU real'],
               ['linked_ap', 'AP'],
               ['absent_end', 'Desconectou em'],
-              ['caller_id', 'MAC'],
+              ['caller_id', 'Caller ID'],
               ['vlan', 'VLAN'],
               ['service', 'Serviço'],
               ['interface', 'Interface'],

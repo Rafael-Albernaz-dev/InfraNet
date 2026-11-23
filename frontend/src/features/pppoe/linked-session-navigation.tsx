@@ -17,7 +17,7 @@ export function useOpenLinkedSession(
     if (!target || !observation || target.deviceID !== s.device.id) return;
     const refreshed = observation !== target.observation;
     if (refreshed && !target.login) return;
-    if (!refreshed) s.setDetailTab('traffic');
+    if (!refreshed) s.setDetailTab('information');
     void s.runDetail(
       (accept) =>
         refreshed
@@ -30,7 +30,6 @@ export function useOpenLinkedSession(
               target.row,
             ),
       (r) => {
-        s.setPair(undefined);
         const row = r.data?.rows?.[0];
         if (row) onOpen(row, refreshed);
         else s.setError('O login solicitado não apareceu na leitura atual.');

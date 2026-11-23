@@ -66,17 +66,17 @@ export function PPPSecretsHeader({
   );
 }
 
-export function PPPStateCell({
-  entry,
-  value,
+export function SessionStateBadge({
+  state,
+  absentEnd,
+  blocked,
 }: {
-  entry: PPPEntry;
-  value: string | number;
+  state?: string;
+  absentEnd?: string;
+  blocked?: boolean;
 }) {
-  if (entry.kind === 'removed' || entry.state === 'REMOVED') return '—';
-  const blocked = entry.blocked ?? entry.session?.blocked;
-  if (entry.state === 'OFFLINE') {
-    const age = readingAge(entry.session?.absent_end);
+  if (state === 'OFFLINE') {
+    const age = readingAge(absentEnd);
     return (
       <>
         <span className="st-off">OFFLINE</span>
@@ -90,12 +90,34 @@ export function PPPStateCell({
       </>
     );
   }
-  if (entry.state === 'ONLINE' || value === 'ONLINE') {
+  return (
+    <>
+      <span className="st-on">{state || 'ONLINE'}</span>
+      {blocked && <span className="tag">Bloqueado</span>}
+    </>
+  );
+}
+
+export function PPPStateCell({
+  entry,
+  value,
+}: {
+  entry: PPPEntry;
+  value: string | number;
+}) {
+  if (entry.kind === 'removed' || entry.state === 'REMOVED') return '—';
+  const blocked = entry.blocked ?? entry.session?.blocked;
+  if (
+    entry.state === 'OFFLINE' ||
+    entry.state === 'ONLINE' ||
+    value === 'ONLINE'
+  ) {
     return (
-      <>
-        <span className="st-on">{value}</span>
-        {blocked && <span className="tag">Bloqueado</span>}
-      </>
+      <SessionStateBadge
+        state={entry.state || String(value)}
+        absentEnd={entry.session?.absent_end}
+        blocked={blocked}
+      />
     );
   }
   if (entry.kind === 'secret' && !entry.state) {

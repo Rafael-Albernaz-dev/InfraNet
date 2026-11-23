@@ -166,8 +166,8 @@ it('Sessões abre a projeção do serviço e duas aberturas não iniciam coleta 
     expect(bindings.StartPPPoECollection).not.toHaveBeenCalled(),
   );
   expect(await screen.findByText('cliente-sintético')).toBeVisible();
-  fireEvent.click(screen.getByRole('tab', { name: 'Comparação' }));
-  fireEvent.click(screen.getByRole('tab', { name: 'Sessões' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Servidores PPPoE' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Sessões PPPoE' }));
   await screen.findByText('cliente-sintético');
   expect(bindings.StartPPPoECollection).not.toHaveBeenCalled();
   expect(bindings.StartQuery).not.toHaveBeenCalled();

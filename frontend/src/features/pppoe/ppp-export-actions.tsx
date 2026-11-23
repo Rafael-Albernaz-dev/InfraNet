@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { pppCatalogAPI } from '../../platform/wails/presentation';
 import { Button } from '../../shared/ui/Button';
+import { PPPCSVConfirmDialog } from './ppp-csv-confirm';
+
 export function PPPExportActions(p: {
   profile: string;
   activation: string;
@@ -8,6 +10,7 @@ export function PPPExportActions(p: {
   live?: boolean;
 }) {
   const [busy, setBusy] = useState(false),
+    [confirmCsv, setConfirmCsv] = useState(false),
     [message, setMessage] = useState('');
   const showLive = p.live ?? Boolean(p.counts);
   const save = async (format: 'csv' | 'json') => {
@@ -42,23 +45,23 @@ export function PPPExportActions(p: {
             Ao vivo
           </span>
         )}
-        <span className="muted">
-          Lista relida a cada 60 s. Download e Upload: média de 60 s para todos
-          e, nas linhas desta página, o instante a cada 2 s.
-        </span>
         <span className="grow" />
-        <Button disabled={busy} onClick={() => void save('csv')}>
+        <Button disabled={busy} onClick={() => setConfirmCsv(true)}>
           Exportar CSV
         </Button>
         <Button disabled={busy} onClick={() => void save('json')}>
           Exportar JSON sanitizado
         </Button>
       </div>
-      <p className="muted">
-        O CSV contém dados identificáveis de assinantes. O JSON sanitizado não
-        contém.
-      </p>
       {message && <p role="status">{message}</p>}
+      <PPPCSVConfirmDialog
+        open={confirmCsv}
+        onClose={() => setConfirmCsv(false)}
+        onConfirm={() => {
+          setConfirmCsv(false);
+          void save('csv');
+        }}
+      />
     </>
   );
 }

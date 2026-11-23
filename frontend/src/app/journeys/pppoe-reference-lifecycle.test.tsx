@@ -9,7 +9,6 @@ import {
   render,
   screen,
   waitFor,
-  within,
 } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PPPoE } from '../pages/pppoe-with-link';
@@ -188,106 +187,24 @@ it('review: failed status can recover the existing job without a new collection'
   );
   expect(api.start).toHaveBeenCalledTimes(1);
 });
-it('identifies comparison pairs and opens both immutable source rows', async () => {
-  vi.mocked(api.references).mockResolvedValue(
-    result({
-      references: [
-        {
-          reference_id: 'ref',
-          observation_id: 'base',
-          created_at: '2026-10-24T00:00:00Z',
-          count: 2,
-        },
-      ],
-      total: 1,
-    }),
-  );
-  vi.mocked(api.compare).mockResolvedValue(
-    result({
-      deltas: [
-        {
-          base_row: 'base-row',
-          target_row: 'target-row',
-          category: 'changed',
-          reason: 'continuity_supported',
-          address_changed: true,
-          caller_changed: true,
-        },
-      ],
-      total: 1,
-    }),
-  );
-  vi.mocked(api.detail).mockImplementation(async (_p, _a, _d, o, r) =>
-    result({
-      rows: [
-        {
-          ...rows[0],
-          row_id: r,
-          login: o === 'base' ? 'login-base' : 'login-target',
-        },
-      ],
-      total: 1,
-    }),
-  );
-  render(
-    <PPPoE
-      profile="company"
-      activation="active"
-      device={device}
-      back={vi.fn()}
-    />,
-  );
-  await screen.findAllByText('duplicado');
-  fireEvent.click(screen.getByRole('tab', { name: 'Comparação' }));
-  fireEvent.change(screen.getByLabelText('Referência para comparar'), {
-    target: { value: 'base' },
-  });
-  await screen.findByRole('button', { name: 'Detalhar par' });
-  fireEvent.click(screen.getByRole('button', { name: 'Detalhar par' }));
-  await screen.findByText('Login: login-base');
-  expect(screen.getByText('Login: login-target')).toBeInTheDocument();
-  expect(api.detail).toHaveBeenCalledWith(
-    'company',
-    'active',
-    'device',
-    'base',
-    'base-row',
-  );
-  expect(api.detail).toHaveBeenCalledWith(
-    'company',
-    'active',
-    'device',
-    'observation-a',
-    'target-row',
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Fechar par' }));
-  expect(screen.getByRole('button', { name: 'Detalhar par' })).toHaveFocus();
-  expect(api.start).not.toHaveBeenCalled();
-});
-it('reports a removed replay honestly and cancellation of picker stays neutral', async () => {
-  vi.mocked(api.save).mockResolvedValue(
-    result({ effect_state: 'removed', total: 0 }),
-  );
+it('cancellation of picker stays neutral and restores useful focus', async () => {
   vi.mocked(api.export).mockResolvedValue('EXPORT_CANCELLED');
-  render(
-    <PPPoE
-      profile="company"
-      activation="active"
-      device={device}
-      back={vi.fn()}
-    />,
-  );
+  showPP();
   await screen.findAllByText('duplicado');
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Salvar referência desta leitura' }),
-  );
-  await screen.findByText(
-    'Esta referência já foi removida. O replay não a recriou.',
-  );
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Exportar JSON sanitizado' }),
-  );
+  const search = sessionSearch();
+  fireEvent.change(search, { target: { value: 'query' } });
+  const clear = screen.getByRole('button', { name: 'Limpar filtros' });
+  clear.focus();
+  fireEvent.click(clear);
+  expect(search).toHaveFocus();
+  const exporting = screen.getByRole('button', {
+    name: 'Exportar JSON sanitizado',
+  });
+  exporting.focus();
+  fireEvent.click(exporting);
   await waitFor(() => expect(api.export).toHaveBeenCalled());
+  await waitFor(() => expect(exporting).toBeEnabled());
+  expect(exporting).toHaveFocus();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(api.start).not.toHaveBeenCalled();
 });
@@ -318,97 +235,6 @@ it('review: initial stored-read failure offers local recovery without collecting
   );
   await screen.findAllByText('duplicado');
   expect(api.current).toHaveBeenCalledTimes(2);
-  expect(api.start).not.toHaveBeenCalled();
-});
-it('review focus: disappearing clear/delete controls and cancelled picker restore useful focus', async () => {
-  let retained = true;
-  vi.mocked(api.references).mockImplementation(async () =>
-    result({
-      references: retained
-        ? [
-            {
-              reference_id: 'ref-focus',
-              observation_id: obs.observation_id,
-              created_at: '2026-10-25T00:00:00Z',
-              count: 2,
-            },
-          ]
-        : [],
-      total: retained ? 1 : 0,
-    }),
-  );
-  vi.mocked(api.remove).mockImplementation(async () => {
-    retained = false;
-    return result();
-  });
-  vi.mocked(api.export).mockResolvedValue('EXPORT_CANCELLED');
-  render(
-    <PPPoE
-      profile="company"
-      activation="active"
-      device={device}
-      back={vi.fn()}
-    />,
-  );
-  await screen.findAllByText('duplicado');
-  const search = sessionSearch();
-  fireEvent.change(search, { target: { value: 'query' } });
-  const clear = screen.getByRole('button', { name: 'Limpar filtros' });
-  clear.focus();
-  fireEvent.click(clear);
-  expect(search).toHaveFocus();
-  fireEvent.click(screen.getByRole('tab', { name: 'Referências' }));
-  const remove = screen.getByRole('button', {
-    name: 'Excluir referência ref-focu',
-  });
-  remove.focus();
-  fireEvent.click(remove);
-  await waitFor(() => expect(remove).not.toBeInTheDocument());
-  expect(
-    screen.getByRole('heading', { name: 'Referências preservadas' }),
-  ).toHaveFocus();
-  fireEvent.click(screen.getByRole('tab', { name: 'Sessões' }));
-  await screen.findByRole('button', { name: 'Detalhar duplicado row-1' });
-  const exporting = screen.getByRole('button', {
-    name: 'Exportar JSON sanitizado',
-  });
-  exporting.focus();
-  fireEvent.click(exporting);
-  await waitFor(() => expect(exporting).toBeEnabled());
-  expect(exporting).toHaveFocus();
-  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-  expect(api.start).not.toHaveBeenCalled();
-});
-it('review references: loading and failure do not claim an empty catalog; local retry recovers', async () => {
-  let reply!: (r: PPResult) => void;
-  vi.mocked(api.references).mockImplementationOnce(
-    () =>
-      new Promise((r) => {
-        reply = r;
-      }),
-  );
-  render(
-    <PPPoE
-      profile="company"
-      activation="active"
-      device={device}
-      back={vi.fn()}
-    />,
-  );
-  await screen.findAllByText('duplicado');
-  fireEvent.click(screen.getByRole('tab', { name: 'Referências' }));
-  expect(
-    screen.queryByText('Nenhuma referência salva.'),
-  ).not.toBeInTheDocument();
-  await act(async () => reply({ ...result(), code: 'SERVICE_UNAVAILABLE' }));
-  expect(
-    screen.queryByText('Nenhuma referência salva.'),
-  ).not.toBeInTheDocument();
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Recarregar referências' }),
-  );
-  await screen.findByText('Nenhuma referência salva.');
-  expect(api.references).toHaveBeenCalledTimes(2);
   expect(api.start).not.toHaveBeenCalled();
 });
 it('exposes the completed result count as an accessible status', async () => {
@@ -446,7 +272,7 @@ it('fields, offline reason and previous page use stored data', async () => {
     result({ rows: [offline], total: 1 }),
   );
   showPP();
-  await screen.findByRole('cell', { name: 'OFFLINE' });
+  await screen.findByRole('cell', { name: /^OFFLINE/ });
   expect(
     screen.getByRole('columnheader', { name: 'Conectado há' }),
   ).toBeInTheDocument();
@@ -455,7 +281,7 @@ it('fields, offline reason and previous page use stored data', async () => {
   expect(vi.mocked(api.list).mock.calls.at(-1)?.[5]).toBe('second');
   await screen.findByRole('cell', { name: 'ONLINE' });
   fireEvent.click(sessionTable().getByRole('button', { name: 'Anterior' }));
-  await screen.findByRole('cell', { name: 'OFFLINE' });
+  await screen.findByRole('cell', { name: /^OFFLINE/ });
   expect(vi.mocked(api.list).mock.calls.at(-1)?.[5]).toBe('');
   fireEvent.click(
     screen.getByRole('button', { name: 'Detalhar duplicado row-1' }),
@@ -481,66 +307,4 @@ it('fields, offline reason and previous page use stored data', async () => {
     screen.queryByText(/Identidade local da linha/),
   ).not.toBeInTheDocument();
   expect(diagnosticAPI.ping).not.toHaveBeenCalled();
-});
-it('comparison identifies each side without UUID labels', async () => {
-  vi.mocked(api.references).mockResolvedValue(
-    result({
-      references: [
-        {
-          reference_id: 'ref',
-          observation_id: 'base',
-          created_at: '2026-10-25T00:00:00Z',
-          count: 1,
-        },
-      ],
-      total: 1,
-    }),
-  );
-  vi.mocked(api.compare).mockResolvedValue(
-    result({
-      deltas: [
-        {
-          base_row: 'internal-base-id',
-          target_row: 'internal-target-id',
-          base: { ...rows[0], login: 'old-login' },
-          target: { ...rows[1], login: 'new-login' },
-          category: 'changed',
-          reason: 'reconnected',
-          address_changed: false,
-          caller_changed: false,
-        },
-      ],
-      total: 1,
-    }),
-  );
-  showPP();
-  await screen.findByRole('button', {
-    name: 'Salvar referência desta leitura',
-  });
-  fireEvent.click(screen.getByRole('tab', { name: 'Comparação' }));
-  fireEvent.change(screen.getByLabelText('Referência para comparar'), {
-    target: { value: 'base' },
-  });
-  await screen.findByRole('cell', { name: 'new-login' });
-  vi.mocked(api.detail).mockImplementation(async (_p, _a, _d, observation) =>
-    result({
-      rows: [
-        {
-          ...rows[0],
-          login: observation === 'base' ? 'old-login' : 'new-login',
-        },
-      ],
-      total: 1,
-    }),
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Detalhar par' }));
-  await screen.findByText(/old-login/);
-  expect(
-    within(
-      screen.getByRole('complementary', { name: 'Detalhes da comparação' }),
-    ).getByText('Login: new-login'),
-  ).toBeInTheDocument();
-  expect(screen.getAllByText(/198.51.100.1/)).toHaveLength(2);
-  expect(screen.getByText(/Reconectada/)).toBeInTheDocument();
-  expect(screen.queryByText(/internal-base-id/)).not.toBeInTheDocument();
 });

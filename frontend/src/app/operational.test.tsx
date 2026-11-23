@@ -132,7 +132,7 @@ it('equipment summary and interfaces are separate, with a visible PPPoE path', a
   expect(screen.queryByText('VLAN100')).not.toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'PPP' })).toBeVisible();
   fireEvent.click(screen.getByRole('tab', { name: 'PPP' }));
-  await screen.findByText('Sessões PPPoE');
+  await screen.findByRole('tab', { name: 'Sessões PPPoE' });
   fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
   expect(
     await screen.findByRole('row', { name: /Saved router/ }),

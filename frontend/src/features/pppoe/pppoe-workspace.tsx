@@ -1,6 +1,6 @@
 import { readingAge } from '../equipment/equipment-reading-format';
-import { CSVNotice } from './pppoe-csv-notice';
 import { PPPCatalogPanel } from './ppp-catalog-panel';
+import { PPPHistoryPanel } from './ppp-history-panel';
 import { usePPPCatalogRefresh } from './use-ppp-catalog-refresh';
 import { PPPoEHeader, PPPoEStatusBanners } from './pppoe-header';
 import { observationReadingStatus } from './pppoe-observation-state';
@@ -9,9 +9,7 @@ import type { PPPoETab } from './pppoe-state';
 import { readingUpdateState } from '../equipment/reading-update-state';
 import { DataBlock } from '../../shared/ui/DataBlock';
 const PPPOE_TABS: readonly [PPPoETab, string][] = [
-  ['sessions', 'Sessões'],
-  ['compare', 'Comparação'],
-  ['references', 'Referências'],
+  ['sessions', 'Sessões PPPoE'],
   ['catalog', 'VLANs e serviços'],
   ['radius', 'RADIUS'],
   ['monitoring', 'Monitoramento'],
@@ -35,14 +33,10 @@ function ObservationBlock(p: WorkspaceProps) {
       title={
         s.tab === 'sessions'
           ? 'Sessões PPPoE'
-          : PPPOE_TABS.find(([id]) => id === s.tab)?.[1] || 'Sessões'
+          : PPPOE_TABS.find(([id]) => id === s.tab)?.[1] || 'Sessões PPPoE'
       }
-      source={s.tab === 'references' ? 'cadastro local' : 'SSH'}
-      age={readingAge(
-        s.tab === 'references'
-          ? s.savedReferences[0]?.created_at
-          : s.current?.provenance.ended_at,
-      )}
+      source="SSH"
+      age={readingAge(s.current?.provenance.ended_at)}
       data={readingUpdateState(
         <PPPoETabContent
           s={s}
@@ -80,10 +74,9 @@ export function PPPoEWorkspace(p: WorkspaceProps) {
         focusedControlRef.current = event.target as HTMLElement;
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && (s.selected || s.pair)) {
+        if (event.key === 'Escape' && s.selected) {
           ++detailIntentRef.current;
           s.select(undefined);
-          s.setPair(undefined);
           if (detailTriggerRef.current?.isConnected)
             detailTriggerRef.current.focus();
           event.preventDefault();
@@ -94,7 +87,18 @@ export function PPPoEWorkspace(p: WorkspaceProps) {
     >
       <PPPoEHeader s={s} section={section} />
       <PPPoEStatusBanners s={s} />
-      {catalogScreen ? (
+      {s.tab === 'history' && (
+        <PPPHistoryPanel
+          profile={s.profile}
+          activation={s.activation}
+          device={s.device.id}
+          devices={[s.device]}
+          refresh={s.refresh}
+          period={s.historyPeriod}
+          onPeriodChange={s.setHistoryPeriod}
+        />
+      )}
+      {catalogScreen && (
         <PPPCatalogPanel
           key={catalogScreen}
           profile={s.profile}
@@ -104,11 +108,9 @@ export function PPPoEWorkspace(p: WorkspaceProps) {
           openEquipment={p.openEquipment}
           refresh={catalog.refresh}
         />
-      ) : (
-        <ObservationBlock {...p} />
       )}
+      {!catalogScreen && s.tab !== 'history' && <ObservationBlock {...p} />}
       {catalogScreen && catalog.error && <p role="alert">{catalog.error}</p>}
-      {s.tab === 'sessions' && !s.current && <CSVNotice />}
     </section>
   );
 }
