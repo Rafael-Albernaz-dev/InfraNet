@@ -108,6 +108,7 @@ func handshake(t *testing.T, r *running) Request {
 	return Request{Version: 1, RequestID: "test", Op: "foundation.status", Session: v.Data.Session, Profile: foundation.Profile, Activation: v.Data.Activation}
 }
 func TestIntegrationRoundtripAuthAndRestart(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 10, 22, 16, 0, 0, 0, time.UTC)
 	// Clock mutation is serialized by request/response completion (not a concurrent TTL ticker).
 	var clock atomic.Int64
@@ -121,68 +122,12 @@ func TestIntegrationRoundtripAuthAndRestart(t *testing.T) {
 			t.Fatal(name, e)
 		}
 	}
-	for _, tc := range []struct {
-		name   string
-		change func(*Request)
-		want   foundation.Code
-	}{
-		{"missing", func(q *Request) { q.Session = "" }, foundation.Unauthenticated}, {"wrong", func(q *Request) { q.Session = strings.Repeat("0", 64) }, foundation.Unauthenticated}, {"profile", func(q *Request) { q.Profile = "other" }, foundation.ProfileChanged}, {"activation", func(q *Request) { q.Activation = "old" }, foundation.ProfileChanged}, {"version", func(q *Request) { q.Version = 2 }, foundation.Version}, {"operation", func(q *Request) { q.Op = "exec" }, foundation.Invalid},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			x := q
-			tc.change(&x)
-			if v := req(t, r, x); v.Code != tc.want || v.Data != nil {
-				t.Fatal(v)
-			}
-		})
-	}
-	if v := req(t, r, Request{Version: 1, RequestID: "wrongcap", Op: "handshake", Profile: foundation.Profile, Capability: strings.Repeat("0", 64)}); v.Code != foundation.Unauthenticated {
-		t.Fatal(v)
-	}
-	if v := req(t, r, Request{Version: 1, RequestID: "wrongprofile", Op: "handshake", Profile: "other", Capability: cap}); v.Code != foundation.ProfileChanged {
-		t.Fatal(v)
-	}
-	q.Op = "foundation.observe"
-	q.Label = "L01"
-	v := req(t, r, q)
-	if v.Code != foundation.OK || v.Data == nil || v.Data.Value == nil || *v.Data.Value != 173 || v.Data.Source != "synthetic" || v.Data.Quality != "synthetic" || v.Data.At != "2026-10-22T16:00:00Z" || v.RequestID != "test" {
-		t.Fatal(v)
-	}
-	q.Label = "/bin/sh"
-	if v = req(t, r, q); v.Code != foundation.Invalid {
-		t.Fatal(v)
-	}
-	q.Label = ""
-	q.Op = "foundation.status"
-	if v = req(t, r, q); v.Code != foundation.OK || v.Data.Observations != 1 {
-		t.Fatal(v)
-	}
-	clock.Add(int64(foundation.TTL))
-	if v = req(t, r, q); v.Code != foundation.Unauthenticated {
-		t.Fatal(v)
-	}
-	client := NewClient(r.dir, uint32(os.Getuid()))
-	if v = client.Call(context.Background(), "foundation.status", ""); v.Code != foundation.OK {
-		t.Fatal(v)
-	}
-	r.stop(t)
-	for _, name := range []string{"capability", "service.sock"} {
-		if _, e := os.Lstat(filepath.Join(r.dir, name)); !os.IsNotExist(e) {
-			t.Fatal(name, e)
-		}
-	}
-	if v = client.Call(context.Background(), "foundation.status", ""); v.Code != foundation.Unavailable {
-		t.Fatal(v)
-	}
-	r2 := start(t, synthetic.Source{}, time.Now, r.dir, "second")
-	if v = req(t, r2, q); v.Code != foundation.Unauthenticated {
-		t.Fatal(v)
-	}
-	if v = client.Call(context.Background(), "foundation.status", ""); v.Code != foundation.OK || v.Data.Instance != "second" {
-		t.Fatal(v)
-	}
+	assertRoundtripAuthCases(t, r, q, cap)
+	assertRoundtripObserveAndTTL(t, r, &clock, q)
+	assertRoundtripRestart(t, r, q)
 }
 func TestIntegrationStrictFraming(t *testing.T) {
+	t.Parallel()
 	r := start(t, synthetic.Source{}, time.Now, "", "frames")
 	for _, b := range []string{`{}`, `null`, `[]`, `{`, `{"version":1,"request_id":"x","op":"foundation.status","extra":1}`, `{"version":1,"request_id":"x","op":"foundation.status","version":1}`, `{"version":1,"request_id":"x","op":"foundation.status","session":null}`, `{"version":1,"request_id":"x","op":"foundation.status","label":""}`, `{"version":1,"request_id":"x","op":"foundation.status"} {}`, `{"version":1,"request_id":"x","op":"foundation.status","session":123}`, string([]byte{255})} {
 		if v := raw(t, r, []byte(b)); v.Code != foundation.Invalid {
@@ -241,75 +186,18 @@ func (s blockingSource) Read(ctx context.Context, _ string) (int, foundation.Cod
 	}
 }
 func TestIntegrationConcurrencyAndDeadline(t *testing.T) {
+	t.Parallel()
 	source := blockingSource{make(chan struct{}, 4), make(chan struct{})}
 	r := start(t, source, time.Now, "", "slow")
 	q := handshake(t, r)
-	q.Op = "foundation.observe"
-	q.Label = "L01"
-	results := make(chan Response, 2)
-	errors := make(chan error, 2)
+	q.Op, q.Label = "foundation.observe", "L01"
+	results, errors := make(chan Response, 2), make(chan error, 2)
 	for range 2 {
-		go func() {
-			c, e := net.Dial("unix", filepath.Join(r.dir, "service.sock"))
-			if e != nil {
-				errors <- e
-				return
-			}
-			defer c.Close()
-			c.SetDeadline(time.Now().Add(5 * time.Second))
-			if e = writeFrame(c, q); e != nil {
-				errors <- e
-				return
-			}
-			b, e := readFrame(c)
-			if e != nil {
-				errors <- e
-				return
-			}
-			var v Response
-			e = json.Unmarshal(b, &v)
-			if e != nil {
-				errors <- e
-				return
-			}
-			results <- v
-		}()
+		go dialObserveFrame(filepath.Join(r.dir, "service.sock"), q, results, errors)
 	}
-	for range 2 {
-		select {
-		case <-source.entered:
-		case e := <-errors:
-			t.Fatal(e)
-		case <-time.After(time.Second):
-			t.Fatal("work did not start")
-		}
-	}
-	if v := req(t, r, q); v.Code != foundation.Busy {
-		t.Fatal(v)
-	}
-	status := q
-	status.Op = "foundation.status"
-	status.Label = ""
-	before := time.Now()
-	if v := req(t, r, status); v.Code != foundation.OK || v.Data.Observations != 0 {
-		t.Fatal(v)
-	}
-	if time.Since(before) > time.Second {
-		t.Fatal("status serialized behind observation")
-	}
-	close(source.release)
-	for range 2 {
-		select {
-		case v := <-results:
-			if v.Code != foundation.OK {
-				t.Fatal(v)
-			}
-		case e := <-errors:
-			t.Fatal(e)
-		}
-	}
+	awaitConcurrentObserveAndRelease(t, source, r, q, results, errors)
 	c := dial(t, r)
-	before = time.Now()
+	before := time.Now()
 	c.Write([]byte{0})
 	var b [1]byte
 	_, e := c.Read(b[:])
@@ -319,6 +207,7 @@ func TestIntegrationConcurrencyAndDeadline(t *testing.T) {
 	}
 }
 func TestIntegrationSaturationShutdownAndUnsafePaths(t *testing.T) {
+	t.Parallel()
 	r := start(t, synthetic.Source{}, time.Now, "", "limits")
 	_ = handshake(t, r)
 	if _, e := Listen(r.dir, uint32(os.Getuid()), r.s.service, r.s.identity); e == nil {
@@ -358,28 +247,7 @@ func TestIntegrationSaturationShutdownAndUnsafePaths(t *testing.T) {
 			os.Chmod(dir, 0700)
 			sentinel := filepath.Join(dir, "sentinel")
 			os.WriteFile(sentinel, []byte("owned fixture"), 0600)
-			switch kind {
-			case "mode":
-				os.Chmod(dir, 0755)
-			case "file":
-				os.WriteFile(filepath.Join(dir, "service.sock"), []byte("preserve"), 0600)
-			case "symlink":
-				os.Symlink(sentinel, filepath.Join(dir, "service.sock"))
-			case "token":
-				os.WriteFile(filepath.Join(dir, "capability"), []byte("preserve"), 0600)
-			case "locklink":
-				os.Symlink(sentinel, filepath.Join(dir, "service.lock"))
-			case "socket":
-				l, e := net.ListenUnix("unix", &net.UnixAddr{Name: filepath.Join(dir, "service.sock"), Net: "unix"})
-				if e != nil {
-					t.Fatal(e)
-				}
-				defer l.Close()
-			case "parentlink":
-				link := filepath.Join(t.TempDir(), "linked")
-				os.Symlink(dir, link)
-				dir = link
-			}
+			dir = setupUnsafePathCase(t, kind, dir, sentinel)
 			if s, e := Listen(dir, uint32(os.Getuid()), r.s.service, r.s.identity); e == nil {
 				s.Close()
 				t.Fatal("unsafe path accepted")
@@ -409,6 +277,7 @@ func TestFrameReaderBoundaries(t *testing.T) {
 }
 
 func TestIntegrationObservationDeadlineAndClientCancel(t *testing.T) {
+	t.Parallel()
 	source := blockingSource{make(chan struct{}, 4), make(chan struct{})}
 	r := start(t, source, time.Now, "", "deadline")
 	client := NewClient(r.dir, uint32(os.Getuid()))
@@ -433,6 +302,7 @@ func TestIntegrationObservationDeadlineAndClientCancel(t *testing.T) {
 }
 
 func TestIntegrationClientRejectsUnsafeEndpoint(t *testing.T) {
+	t.Parallel()
 	r := start(t, synthetic.Source{}, time.Now, "", "client-path")
 	for _, name := range []string{"capability", "service.sock"} {
 		p := filepath.Join(r.dir, name)
@@ -454,6 +324,7 @@ func TestIntegrationClientRejectsUnsafeEndpoint(t *testing.T) {
 }
 
 func TestIntegrationCleanupPreservesReplacement(t *testing.T) {
+	t.Parallel()
 	r := start(t, synthetic.Source{}, time.Now, "", "cleanup")
 	token := filepath.Join(r.dir, "capability")
 	original := filepath.Join(r.dir, "original-owned-token")

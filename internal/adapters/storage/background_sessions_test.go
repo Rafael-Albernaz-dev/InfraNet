@@ -11,6 +11,7 @@ import (
 )
 
 func TestBackgroundStoresOnlyCurrentAndEdgesForTwoFullConcentrators(t *testing.T) {
+	t.Parallel()
 	j, a := ppStoreSetup(t)
 	b := elsewherePeer(t, j, a)
 	at := time.Now().UTC().Add(-2 * time.Minute)

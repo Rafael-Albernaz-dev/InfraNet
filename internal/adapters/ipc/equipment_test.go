@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"github.com/google/uuid"
 	"infradesktop/internal/adapters/routerssh"
-	"infradesktop/internal/adapters/security"
 	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/adapters/vault"
 	"infradesktop/internal/modules/access"
@@ -199,7 +198,7 @@ func newEquipmentIPCFixture(t *testing.T) (*AccountClient, *sshfixture.Server) {
 		t.Fatal(e)
 	}
 	uid := uint32(os.Getuid())
-	account := access.New(store, security.Crypto{}, time.Now, uid, "activation", store)
+	account := access.New(store, testCrypto, time.Now, uid, "activation", store)
 	service := equipment.New(account, store, vault.New(func() ([]byte, error) { return bytes.Repeat([]byte{7}, 32), nil }),
 		routerssh.Adapter{}, testEquipmentIDs{}, time.Now)
 	server, e := ListenAccess(dirs["runtime"], uid, account, foundation.Status{Instance: "part1"}, store.Close)

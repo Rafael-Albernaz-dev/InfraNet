@@ -27,18 +27,7 @@ type journey struct {
 
 func newJourney(t *testing.T) *journey {
 	t.Helper()
-	st, e := Open(privateDir(t))
-	if e != nil {
-		t.Fatal(e)
-	}
-	j := &journey{t: t, st: st, now: time.Now()}
-	j.svc = access.New(st, security.Crypto{}, func() time.Time { return j.now }, 1000, "start", st)
-	t.Cleanup(func() { j.st.Close() })
-	j.recovery = j.call(access.Command{Op: "access.register", Name: "technical", Password: password}, access.OK).Recovery
-	j.now = j.now.Add(31 * time.Second)
-	v := j.call(access.Command{Op: "access.login", Owner: "owner", Name: "technical", Password: password, Remember: true}, access.OK)
-	j.q = access.Command{Owner: "owner", Session: v.Session, Activation: v.Activation, Profile: v.Profile}
-	return j
+	return newJourneyFromTemplate(t, false)
 }
 func (j *journey) call(q access.Command, want access.Code) access.View {
 	j.t.Helper()
@@ -68,6 +57,7 @@ func (j *journey) selectCompany(id string, want access.Code) access.View {
 }
 
 func TestCompanyUnitSeparateUnitsAndBoundedSwitch(t *testing.T) {
+	t.Parallel()
 	j := newJourney(t)
 	j.create(companyX, "Same name", access.OK)
 	j.create(companyY, "Same name", access.OK)
@@ -158,8 +148,10 @@ func injectTargetCorruption(t *testing.T, kind, target string, j *journey) bool 
 }
 
 func TestCompanyUnitSelectionFailsClosed(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"missing", "corrupt", "symlink", "permissions", "foreign-company", "foreign-installation", "future-schema", "traversal", "commit"} {
 		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
 			j := newJourney(t)
 			j.create(companyX, "X", access.OK)
 			j.create(companyY, "Y", access.OK)

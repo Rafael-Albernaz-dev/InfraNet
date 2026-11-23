@@ -35,6 +35,7 @@ func verifyRenewGuardConditions(t *testing.T, j *journey, q access.Command, befo
 }
 
 func TestRecoveryRenewRealResetAndRollback(t *testing.T) {
+	t.Parallel()
 	j := newJourney(t)
 	ctx := context.Background()
 	before, _ := j.st.Read(ctx)
@@ -103,6 +104,7 @@ func (c *renewalCrypto) Verify(p string, v access.Verifier) bool {
 }
 
 func TestRecoveryRenewalRevalidatesEpochWithoutBlockingSnapshot(t *testing.T) {
+	t.Parallel()
 	st, e := Open(privateDir(t))
 	if e != nil {
 		t.Fatal(e)
@@ -145,6 +147,7 @@ func TestRecoveryRenewalRevalidatesEpochWithoutBlockingSnapshot(t *testing.T) {
 }
 
 func TestRecoveryLostResponseRequiresExplicitReissue(t *testing.T) {
+	t.Parallel()
 	j := newJourney(t)
 	q := j.q
 	q.Op = "access.renew-recovery"

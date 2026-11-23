@@ -9,6 +9,7 @@ import (
 )
 
 func TestLimitedCatalogUpdatesProfilesAndDefersRemovalUntilComplete(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	aceiteCartSave(t, j, target, 0, false, "ana", "bia")
@@ -61,6 +62,7 @@ func assertLimitedCatalogProfile(t *testing.T, j *journey, device string) {
 }
 
 func TestPPPSecretRemovalsRetentionDeletesOnlyExpiredConfirmedRows(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -101,6 +103,7 @@ func TestPPPSecretRemovalsRetentionDeletesOnlyExpiredConfirmedRows(t *testing.T)
 }
 
 func TestPersistPPCollectionRetainsWalletOfflinePastTwentyFourHours(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	t0 := time.Now().UTC().Add(-31 * 24 * time.Hour).Truncate(time.Second)

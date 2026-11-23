@@ -15,8 +15,10 @@ import (
 )
 
 func TestOperationalScopeThroughIPC(t *testing.T) {
+	t.Parallel()
 	for _, family := range []string{"v6", "v7"} {
 		t.Run(family, func(t *testing.T) {
+			t.Parallel()
 			j := newPPJourney(t, sshfixture.Config{Family: family, PPRows: 1, RealTime: true, Command: func(cmd string) (string, bool) {
 				if cmd == deviceparse.DeviceAuthFailuresCommand {
 					version := "7.14.3"
@@ -49,6 +51,7 @@ func TestOperationalScopeThroughIPC(t *testing.T) {
 }
 
 func TestCursorRejectsChangedSeries(t *testing.T) {
+	t.Parallel()
 	j := newPPJourney(t, sshfixture.Config{Family: "v7", PPRows: 1, RealTime: true})
 	target, c := j.store.ReadPPTarget(context.Background(), j.client.profile, j.device, false)
 	if c != equipment.OK {

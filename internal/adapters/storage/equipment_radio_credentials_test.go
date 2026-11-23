@@ -10,9 +10,8 @@ import (
 )
 
 func TestRadioDefaultsAndTOFU(t *testing.T) {
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
-	j.selectCompany(companyX, access.OK)
+	t.Parallel()
+	j := newJourneyWithCompany(t)
 	s := newEquipment(t, j)
 	peer, err := sshfixture.Start(sshfixture.Config{Family: "v6"})
 	if err != nil {
@@ -60,9 +59,8 @@ func TestRadioDefaultsAndTOFU(t *testing.T) {
 }
 
 func TestRadioRefusedCredentialNeedsExplicitReplacement(t *testing.T) {
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
-	j.selectCompany(companyX, access.OK)
+	t.Parallel()
+	j := newJourneyWithCompany(t)
 	s := newEquipment(t, j)
 	peer, err := sshfixture.Start(sshfixture.Config{Family: "v6"})
 	if err != nil {

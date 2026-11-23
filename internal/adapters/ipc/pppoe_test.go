@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"github.com/google/uuid"
 	"infradesktop/internal/adapters/routerssh"
-	"infradesktop/internal/adapters/security"
 	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/adapters/vault"
 	"infradesktop/internal/modules/access"
@@ -50,10 +49,7 @@ func newPPJourney(t *testing.T, configs ...sshfixture.Config) *ppJourney {
 			t.Fatal(e)
 		}
 	}
-	st, e := storage.Open(filepath.Join(root, "state"))
-	if e != nil {
-		t.Fatal(e)
-	}
+	st := openPPStateFromTemplate(t, filepath.Join(root, "state"))
 	j.store = st
 	cfg := sshfixture.Config{PPPoE: func() string {
 		if j.mode.Load() == 1 {
@@ -70,7 +66,7 @@ func newPPJourney(t *testing.T, configs ...sshfixture.Config) *ppJourney {
 	}
 	j.peer = peer
 	uid := uint32(os.Getuid())
-	a := access.New(st, security.Crypto{}, time.Now, uid, "pp-active", st)
+	a := access.New(st, testCrypto, time.Now, uid, "pp-active", st)
 	j.auth = a
 	j.svc = equipment.New(a, st, vault.New(func() ([]byte, error) { return bytes.Repeat([]byte{8}, 32), nil }), routerssh.Adapter{}, testEquipmentIDs{}, time.Now)
 	server, e := ListenAccess(filepath.Join(root, "runtime"), uid, a, foundation.Status{Instance: "pp"}, st.Close)
@@ -96,12 +92,14 @@ func newPPJourney(t *testing.T, configs ...sshfixture.Config) *ppJourney {
 			t.Fatal(q.Op, r.Code)
 		}
 	}
-	call(Request{Op: "access.register", Name: "synthetic", Password: "synthetic PPPoE password"})
 	call(Request{Op: "access.login", Name: "synthetic", Password: "synthetic PPPoE password"})
-	call(Request{Op: "company.create", Name: "Synthetic PPPoE"})
-	r := j.client.Call(context.Background(), Request{Op: "access.bootstrap"})
-	call(Request{Op: "company.select", Name: r.Data.Companies[0].ID})
-	r = j.client.Call(context.Background(), Request{Op: "inventory.enroll", ExpectedProfile: j.client.profile, ExpectedActivation: j.client.activation, Equipment: &EquipmentInput{ID: j.device, Operation: uuid.NewString(), Name: "Synthetic router", Address: "127.0.0.1", Port: peer.Port(), Transport: "ssh", User: "reader", Secret: sshfixture.Password}})
+	r := j.client.Call(context.Background(), Request{
+		Op: "inventory.enroll", ExpectedProfile: j.client.profile, ExpectedActivation: j.client.activation,
+		Equipment: &EquipmentInput{
+			ID: j.device, Operation: uuid.NewString(), Name: "Synthetic router", Address: "127.0.0.1",
+			Port: peer.Port(), Transport: equipment.TransportSSH, User: "reader", Secret: sshfixture.Password,
+		},
+	})
 	if r.Code != foundation.OK {
 		t.Fatal(r.Code)
 	}
@@ -145,7 +143,38 @@ func (j *ppJourney) collect(op string) *equipment.PPObservation {
 	j.t.Fatal("job deadline")
 	return nil
 }
+func assertPPExportSanitized(t *testing.T, ex Response, fp string) {
+	t.Helper()
+	b, _ := json.Marshal(ex)
+	for _, canary := range []string{"canary-login", "198.51.100.", "canary-caller", fp, "local-fixture-only"} {
+		if bytes.Contains(b, []byte(canary)) {
+			t.Fatal("export leaked", canary)
+		}
+	}
+	for _, row := range ex.Data.PPPoE.ExportRows {
+		if row.State != "ONLINE" || !row.Uptime.Known || row.Duplicates != 2 {
+			t.Fatal("sanitized fields lost", row)
+		}
+	}
+}
+
+func fillMaxPPPOperations(t *testing.T, j *ppJourney) {
+	t.Helper()
+	c := j.store.UpdateEquipment(context.Background(), j.client.profile, func(s *equipment.State) equipment.Code {
+		for len(s.Operations) < equipment.MaxOperations {
+			s.Operations = append(s.Operations, equipment.Operation{
+				ID: uuid.NewString(), Stamp: "synthetic-fill", Entity: uuid.NewString(),
+			})
+		}
+		return equipment.OK
+	})
+	if c != equipment.OK {
+		t.Fatal(c)
+	}
+}
+
 func TestPPPoERealClientPersistenceReplayAndQuota(t *testing.T) {
+	t.Parallel()
 	j := newPPJourney(t)
 	op := uuid.NewString()
 	a := j.collect(op)
@@ -159,18 +188,9 @@ func TestPPPoERealClientPersistenceReplayAndQuota(t *testing.T) {
 	j.call("pppoe.sessions-list", equipment.PPInput{DeviceID: j.device, ObservationID: a.ID, Query: &equipment.PPQuery{Duplicates: true}}, foundation.OK)
 	j.call("pppoe.session-get", equipment.PPInput{DeviceID: j.device, ObservationID: a.ID, RowID: uuid.NewString()}, foundation.Code(equipment.ObservationMissing))
 	j.call("pppoe.compare", equipment.PPInput{DeviceID: j.device, BaseID: a.ID, TargetID: a.ID}, foundation.OK)
-	ex := j.call("pppoe.export-page", equipment.PPInput{DeviceID: j.device, TargetID: a.ID, ExportKey: base64.RawStdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32))}, foundation.OK)
-	b, _ := json.Marshal(ex)
-	for _, canary := range []string{"canary-login", "198.51.100.", "canary-caller", j.peer.Fingerprint(), "local-fixture-only"} {
-		if bytes.Contains(b, []byte(canary)) {
-			t.Fatal("export leaked", canary)
-		}
-	}
-	for _, row := range ex.Data.PPPoE.ExportRows {
-		if row.State != "ONLINE" || !row.Uptime.Known || row.Duplicates != 2 {
-			t.Fatal("sanitized fields lost", row)
-		}
-	}
+	exKey := base64.RawStdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32))
+	ex := j.call("pppoe.export-page", equipment.PPInput{DeviceID: j.device, TargetID: a.ID, ExportKey: exKey}, foundation.OK)
+	assertPPExportSanitized(t, ex, j.peer.Fingerprint())
 	if j.peer.Auth.Load() != auth || j.peer.Commands.Load() != commands {
 		t.Fatal("local actions connected")
 	}
@@ -184,15 +204,7 @@ func TestPPPoERealClientPersistenceReplayAndQuota(t *testing.T) {
 		t.Fatal(cur)
 	}
 	// Fill the SAME ledger synthetically; no new ledger or pruning.
-	c := j.store.UpdateEquipment(context.Background(), j.client.profile, func(s *equipment.State) equipment.Code {
-		for len(s.Operations) < equipment.MaxOperations {
-			s.Operations = append(s.Operations, equipment.Operation{ID: uuid.NewString(), Stamp: "synthetic-fill", Entity: uuid.NewString()})
-		}
-		return equipment.OK
-	})
-	if c != equipment.OK {
-		t.Fatal(c)
-	}
+	fillMaxPPPOperations(t, j)
 	j.mode.Store(0)
 	j.collect(uuid.NewString())
 	auth = j.peer.Auth.Load()
@@ -205,7 +217,8 @@ func TestPPPoERealClientPersistenceReplayAndQuota(t *testing.T) {
 	j.call("pppoe.reference-save", ref, foundation.OK)
 	// After restart a deliberate submission is a fresh read, even with old ID.
 	j.svc.Close()
-	j.svc = equipment.New(j.auth, j.store, vault.New(func() ([]byte, error) { return bytes.Repeat([]byte{8}, 32), nil }), routerssh.Adapter{}, testEquipmentIDs{}, time.Now)
+	keyFn := func() ([]byte, error) { return bytes.Repeat([]byte{8}, 32), nil }
+	j.svc = equipment.New(j.auth, j.store, vault.New(keyFn), routerssh.Adapter{}, testEquipmentIDs{}, time.Now)
 	AttachEquipment(j.server, j.svc)
 	auth = j.peer.Auth.Load()
 	j.collect(op)
@@ -215,6 +228,7 @@ func TestPPPoERealClientPersistenceReplayAndQuota(t *testing.T) {
 
 }
 func TestPPPoERecursiveSchemaAndCursor(t *testing.T) {
+	t.Parallel()
 	j := newPPJourney(t)
 	a := j.collect(uuid.NewString())
 	// The D baseline already collects active rows plus optional context. The
@@ -251,6 +265,7 @@ func TestPPPoERecursiveSchemaAndCursor(t *testing.T) {
 }
 
 func TestPPPoEJobSlotsAndInterruptedCurrent(t *testing.T) {
+	t.Parallel()
 	j := newPPJourney(t)
 	for i := 0; i < equipment.MaxJobs; i++ {
 		j.collect(uuid.NewString())
@@ -276,6 +291,7 @@ func TestPPPoEJobSlotsAndInterruptedCurrent(t *testing.T) {
 	}
 }
 func TestReadReplayOnlyWhileActive(t *testing.T) {
+	t.Parallel()
 	hold := make(chan struct{})
 	released := false
 	j := newPPJourney(t, sshfixture.Config{Hold: hold, PPRows: 1})

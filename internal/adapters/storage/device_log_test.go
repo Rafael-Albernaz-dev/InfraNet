@@ -10,6 +10,7 @@ import (
 )
 
 func TestDeviceLogMatrixGroupingCountsAndRestartIdempotence(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	base := time.Now().UTC().Add(-60 * time.Hour).Truncate(time.Second)
 	verifyLoginFailureTwoDayRollup(t, j, target, base)

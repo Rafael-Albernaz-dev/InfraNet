@@ -14,6 +14,7 @@ import (
 )
 
 func TestImportIPCUsesScopedLargeFrameAndConnectsOnlyConfirmedRows(t *testing.T) {
+	t.Parallel()
 	j := newPPJourney(t)
 	probe := prepareImportProbe(t, j)
 	if !jobprobe.SetParser(j.svc, importfile.Parser{}) {
@@ -49,6 +50,7 @@ func TestImportIPCUsesScopedLargeFrameAndConnectsOnlyConfirmedRows(t *testing.T)
 }
 
 func TestImportIPCRejectsPasswordWithoutEcho(t *testing.T) {
+	t.Parallel()
 	j := newPPJourney(t)
 	if !jobprobe.SetParser(j.svc, importfile.Parser{}) {
 		t.Fatal("fixture parser unavailable")
@@ -62,6 +64,7 @@ func TestImportIPCRejectsPasswordWithoutEcho(t *testing.T) {
 }
 
 func TestImportIPCPreviewAndConfirmFiveHundred(t *testing.T) {
+	t.Parallel()
 	j := newPPJourney(t)
 	prepareImportProbe(t, j)
 	if !jobprobe.SetParser(j.svc, importfile.Parser{}) {

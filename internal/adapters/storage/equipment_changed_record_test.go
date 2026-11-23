@@ -8,6 +8,7 @@ import (
 )
 
 func TestPPPoEEquipmentWritesOnlyChangedRecords(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	if _, e := j.st.unit.Exec(

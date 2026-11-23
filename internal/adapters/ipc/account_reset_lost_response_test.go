@@ -2,7 +2,6 @@ package ipc
 
 import (
 	"context"
-	"infradesktop/internal/adapters/security"
 	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/foundation"
@@ -29,6 +28,7 @@ func (s *postCommitDelay) Update(ctx context.Context, fn func(*access.State) acc
 }
 
 func TestResetDeadlineAfterCommitIsIndeterminate(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.Chmod(root, 0700); err != nil {
 		t.Fatal(err)
@@ -44,7 +44,7 @@ func TestResetDeadlineAfterCommitIsIndeterminate(t *testing.T) {
 	}
 	store := &postCommitDelay{Store: db, committed: make(chan struct{})}
 	uid := uint32(os.Getuid())
-	account := access.New(store, security.Crypto{}, time.Now, uid, "activation", db)
+	account := access.New(store, testCrypto, time.Now, uid, "activation", db)
 	server, err := ListenAccess(filepath.Join(root, "runtime"), uid, account, foundation.Status{Instance: "fixture"}, db.Close)
 	if err != nil {
 		t.Fatal(err)

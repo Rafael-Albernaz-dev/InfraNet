@@ -30,9 +30,11 @@ type revocationCase struct {
 }
 
 func TestEquipmentQueriesRevocationSaturationAndRestart(t *testing.T) {
+	t.Parallel()
 	changes := []string{"success", "company", "logout", "reset", "renew", "credential", "inactive", "device", "cancel", "owner", "saturation"}
 	for _, change := range changes {
 		t.Run(change, func(t *testing.T) {
+			t.Parallel()
 			c := newRevocationCase(t, change)
 			c.startHeldQuery()
 			if !c.applyAccessChange() {

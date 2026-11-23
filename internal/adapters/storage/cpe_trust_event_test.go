@@ -33,6 +33,7 @@ func (r *identityRemote) ReadCPEKeyCandidate(_ context.Context, d equipment.Devi
 }
 
 func TestCPEKeyRotationRequiresTheLiveSessionAndTheReadMAC(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name                  string
 		wlan                  func(string) string

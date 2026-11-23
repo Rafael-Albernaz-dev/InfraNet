@@ -10,10 +10,9 @@ import (
 )
 
 func TestBulkUpdateAtomicRevisionCompanyAndReplay(t *testing.T) {
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
+	t.Parallel()
+	j := newJourneyWithCompany(t)
 	j.create(companyY, "Y", access.OK)
-	j.selectCompany(companyX, access.OK)
 	s := newEquipment(t, j)
 	credential, first := setupEquipment(t, j, s, 2222)
 	second := first

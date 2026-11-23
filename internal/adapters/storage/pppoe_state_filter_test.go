@@ -20,6 +20,7 @@ func stateFilterFixture(t *testing.T) (*journey, equipment.PPTarget, *equipment.
 }
 
 func TestPPPoEStateFilterPrecedesPagination(t *testing.T) {
+	t.Parallel()
 	j, target, observation := stateFilterFixture(t)
 	for _, tc := range []struct {
 		state string
@@ -45,6 +46,7 @@ func TestPPPoEStateFilterPrecedesPagination(t *testing.T) {
 }
 
 func TestPPPoEStateOrderingAndInvalidFilter(t *testing.T) {
+	t.Parallel()
 	j, target, observation := stateFilterFixture(t)
 	in := equipment.PPInput{DeviceID: target.Device.ID, ObservationID: observation.ID,
 		Query: &equipment.PPQuery{Sort: "state"}}

@@ -10,8 +10,10 @@ import (
 )
 
 func TestGroupOnlyUpdatePreservesSavedReadings(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"bulk", "edit"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
 			j, target := ppStoreSetup(t)
 			ctx := context.Background()
 			d := target.Device
@@ -71,6 +73,7 @@ func TestGroupOnlyUpdatePreservesSavedReadings(t *testing.T) {
 }
 
 func TestGroupWithEndpointChangeDoesNotPreserveReadings(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	d := target.Device
@@ -110,6 +113,7 @@ func TestGroupWithEndpointChangeDoesNotPreserveReadings(t *testing.T) {
 }
 
 func TestBlockReadingFailureRollsBackDeviceAndSnapshot(t *testing.T) {
+	t.Parallel()
 	j, target := ppStoreSetup(t)
 	d := target.Device
 	stamp := time.Now().UTC().Format(time.RFC3339Nano)

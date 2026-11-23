@@ -6,7 +6,6 @@ import (
 	"encoding/base64"
 	"image"
 	"image/png"
-	"infradesktop/internal/adapters/security"
 	"infradesktop/internal/modules/access"
 	"strings"
 	"testing"
@@ -47,7 +46,7 @@ func assertBrandReopen(t *testing.T, dir string) {
 	if c != access.OK || b.Name != "Visual X" || len(b.Logo) < access.MaxLogoBytes {
 		t.Fatal("reopen lost X")
 	}
-	svc := access.New(s, security.Crypto{}, time.Now, 1000, "new", s)
+	svc := access.New(s, testCrypto, time.Now, 1000, "new", s)
 	loginCmd := access.Command{Op: "access.login", Owner: "new-owner", Name: "technical", Password: password}
 	login, c := svc.Handle(context.Background(), 1000, loginCmd)
 	if c != access.OK || login.Profile != companyX {
@@ -56,6 +55,7 @@ func assertBrandReopen(t *testing.T, dir string) {
 }
 
 func TestCompanyBrandIsolationAuthorizationAndReopen(t *testing.T) {
+	t.Parallel()
 	j := newJourney(t)
 	j.create(companyX, "Same", access.OK)
 	j.create(companyY, "Same", access.OK)
@@ -110,9 +110,8 @@ func invalidBrandFixtures() []access.Branding {
 }
 
 func TestCompanyBrandValidationAndFailedTransaction(t *testing.T) {
-	j := newJourney(t)
-	j.create(companyX, "X", access.OK)
-	j.selectCompany(companyX, access.OK)
+	t.Parallel()
+	j := newJourneyWithCompany(t)
 	base := access.Branding{Name: "Stable", Logo: testLogo(t, false), Accent: "teal"}
 	if c := j.st.SaveBrand(context.Background(), companyX, base); c != access.OK {
 		t.Fatal(c)
@@ -147,11 +146,11 @@ func resetUnitToSchema1(t *testing.T, j *journey) {
 }
 
 func TestCompanyBrandEnterpriseV1MigrationAtomicAndChecksum(t *testing.T) {
+	t.Parallel()
 	for _, fail := range []bool{false, true} {
 		t.Run(map[bool]string{false: "migrate", true: "rollback"}[fail], func(t *testing.T) {
-			j := newJourney(t)
-			j.create(companyX, "X", access.OK)
-			j.selectCompany(companyX, access.OK)
+			t.Parallel()
+			j := newJourneyWithCompany(t)
 			resetUnitToSchema1(t, j)
 			if fail {
 				if _, e := j.st.unit.Exec("CREATE TABLE branding(block TEXT)"); e != nil {

@@ -9,6 +9,7 @@ import (
 )
 
 func TestPingPreviousTenThroughRealIPC(t *testing.T) {
+	t.Parallel()
 	j := newPPJourney(t, sshfixture.Config{RealTime: true, PPRows: 1})
 	o := j.collect(uuid.NewString())
 	row := j.call("pppoe.sessions-list", equipment.PPInput{DeviceID: j.device, ObservationID: o.ID}, foundation.OK).Data.PPPoE.Rows[0]

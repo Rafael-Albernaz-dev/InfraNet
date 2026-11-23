@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"infradesktop/internal/adapters/routerssh"
 	"infradesktop/internal/adapters/vault"
-	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/cfgbackup"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/testsupport/sshfixture"
@@ -43,9 +42,7 @@ func newConfigFixture(t *testing.T, config sshfixture.Config) *configFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(peer.Close)
-	f.j = newJourney(t)
-	f.j.create(companyX, "X", access.OK)
-	f.j.selectCompany(companyX, access.OK)
+	f.j = newJourneyWithCompany(t)
 	inv := newEquipment(t, f.j)
 	_, input := setupEquipment(t, f.j, inv, peer.Port())
 	code := f.j.st.UpdateEquipment(context.Background(), companyX, func(st *equipment.State) equipment.Code {
@@ -90,6 +87,7 @@ func (f *configFixture) save(t *testing.T) cfgbackup.View {
 	return v
 }
 func TestConfigUnchangedDailyRound(t *testing.T) {
+	t.Parallel()
 	f := newConfigFixture(t, sshfixture.Config{})
 	at := time.Date(2026, 11, 14, 2, 0, 0, 0, time.Local)
 	f.s.Now = func() time.Time { return at }
@@ -121,6 +119,7 @@ func TestConfigUnchangedDailyRound(t *testing.T) {
 	}
 }
 func TestConfigRetainsThirtyDifferentVersions(t *testing.T) {
+	t.Parallel()
 	f := newConfigFixture(t, sshfixture.Config{})
 	for i := 0; i < 31; i++ {
 		f.text.Store(fmt.Sprintf("/system identity\nset name=version-%d\n", i))
@@ -144,6 +143,7 @@ func TestConfigRetainsThirtyDifferentVersions(t *testing.T) {
 	}
 }
 func TestConfigRouterSevenExportsSensitive(t *testing.T) {
+	t.Parallel()
 	var command atomic.Value
 	f := newConfigFixture(t, sshfixture.Config{Command: func(cmd string) (string, bool) {
 		command.Store(cmd)
@@ -162,6 +162,7 @@ func TestConfigRouterSevenExportsSensitive(t *testing.T) {
 	}
 }
 func TestConfigInterruptedExportNeverBecomesVersion(t *testing.T) {
+	t.Parallel()
 	f := newConfigFixture(t, sshfixture.Config{Stream: func(cmd string, w io.ReadWriteCloser) bool {
 		if cmd != "/export" {
 			return false
@@ -178,6 +179,7 @@ func TestConfigInterruptedExportNeverBecomesVersion(t *testing.T) {
 	}
 }
 func TestConfigSQLiteContainsOnlyAuthenticatedCiphertext(t *testing.T) {
+	t.Parallel()
 	f := newConfigFixture(t, sshfixture.Config{})
 	v := f.save(t)
 	if v.Status.Code != equipment.OK || len(v.Versions) != 1 {
@@ -223,6 +225,7 @@ func TestConfigSQLiteContainsOnlyAuthenticatedCiphertext(t *testing.T) {
 	}
 }
 func TestConfigUnavailableVaultNeverPersistsPlaintext(t *testing.T) {
+	t.Parallel()
 	f := newConfigFixture(t, sshfixture.Config{})
 	f.s.Vault = vault.New(func() ([]byte, error) { return nil, fmt.Errorf("unavailable") })
 	v := f.save(t)

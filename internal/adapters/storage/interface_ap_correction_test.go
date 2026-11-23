@@ -11,6 +11,7 @@ import (
 )
 
 func TestInterfaceAPCorrectionMovesOnlyTheSelectedAP(t *testing.T) {
+	t.Parallel()
 	f := newEnlaceFixture(t, 17)
 	ctx := context.Background()
 	prepareAPMapDivergenceFixture(t, f)

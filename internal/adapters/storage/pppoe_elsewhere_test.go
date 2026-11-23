@@ -95,10 +95,12 @@ func elsewhereCheckViews(t *testing.T, j *journey, o *equipment.PPObservation, w
 }
 
 func TestOfflineElsewhereRequiresValidOnlinePeer(t *testing.T) {
+	t.Parallel()
 	cases := []string{"later", "equal", "older", "absent", "inactive", "other-role", "incomplete",
 		"old-connection", "old-revision", "old-credential", "offline-only", "invalid-end", "single"}
 	for _, name := range cases {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			j, a := ppStoreSetup(t)
 			if _, err := j.st.unit.Exec("UPDATE devices SET role='concentrator' WHERE id=?", a.Device.ID); err != nil {
 				t.Fatal(err)
@@ -172,6 +174,7 @@ func invalidateElsewherePeer(t *testing.T, j *journey, o *equipment.PPObservatio
 }
 
 func TestOfflineElsewhereUsesLatestPeerAndPreservesOnline(t *testing.T) {
+	t.Parallel()
 	j, a := ppStoreSetup(t)
 	b := elsewherePeer(t, j, a)
 	c := elsewherePeer(t, j, a)
@@ -199,8 +202,10 @@ func TestOfflineElsewhereUsesLatestPeerAndPreservesOnline(t *testing.T) {
 }
 
 func TestOfflineElsewhereQueryFailureRollsBackPublication(t *testing.T) {
+	t.Parallel()
 	for _, failure := range []string{"decode", "query"} {
 		t.Run(failure, func(t *testing.T) {
+			t.Parallel()
 			j, a := ppStoreSetup(t)
 			b := elsewherePeer(t, j, a)
 			previous := elsewherePublish(t, j, a, elsewhereStart, "moved")

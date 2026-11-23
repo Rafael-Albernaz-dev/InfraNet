@@ -18,6 +18,7 @@ func addImportCredential(t *testing.T, j *journey, alias string) string {
 	return q.ID
 }
 func TestImportReviewCredentialAmbiguityAndStatuses(t *testing.T) {
+	t.Parallel()
 	j, s := importFixture(t)
 	addImportCredential(t, j, "repetida")
 	addImportCredential(t, j, "repetida")

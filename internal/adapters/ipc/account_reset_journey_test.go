@@ -2,7 +2,6 @@ package ipc
 
 import (
 	"context"
-	"infradesktop/internal/adapters/security"
 	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/foundation"
@@ -81,7 +80,7 @@ func newResetIPCHarness(t *testing.T) (string, uint32, *ipcResetFixture, *time.T
 	}
 	now := time.Now()
 	uid := uint32(os.Getuid())
-	account := access.New(store, security.Crypto{}, func() time.Time { return now }, uid, "activation", store)
+	account := access.New(store, testCrypto, func() time.Time { return now }, uid, "activation", store)
 	server, err := ListenAccess(filepath.Join(root, "runtime"), uid, account, foundation.Status{Instance: "synthetic"}, store.Close)
 	if err != nil {
 		t.Fatal(err)
