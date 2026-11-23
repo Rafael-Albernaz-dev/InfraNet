@@ -9,6 +9,7 @@ import (
 	"infradesktop/internal/modules/foundation"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -65,13 +66,14 @@ type InspectReadReport struct {
 }
 
 type InspectClient struct {
-	transport      *Client
-	sessionDir     string
-	clientStateDir string
-	session        string
-	profile        string
-	activation     string
-	expiresAt      string
+	terminalSessionOnly bool
+	transport           *Client
+	sessionDir          string
+	clientStateDir      string
+	session             string
+	profile             string
+	activation          string
+	expiresAt           string
 }
 
 func NewInspectClient(runtimeDir, sessionDir, clientStateDir string, uid uint32) *InspectClient {
@@ -79,13 +81,29 @@ func NewInspectClient(runtimeDir, sessionDir, clientStateDir string, uid uint32)
 		sessionDir = os.Getenv("XDG_RUNTIME_DIR")
 	}
 	if sessionDir == "" {
-		sessionDir = runtimeDir
+		sessionDir = defaultInspectSessionDir(runtimeDir, uid)
 	}
 	return &InspectClient{
 		transport:      NewClient(runtimeDir, uid),
 		sessionDir:     sessionDir,
 		clientStateDir: clientStateDir,
 	}
+}
+
+func defaultInspectSessionDir(runtimeDir string, uid uint32) string {
+	// Clients started by a desktop MCP host may omit XDG_RUNTIME_DIR.
+	dir := filepath.Join("/run/user", strconv.FormatUint(uint64(uid), 10))
+	if safeDir(dir, uid) == nil {
+		return dir
+	}
+	return runtimeDir
+}
+
+// NewInspectReadOnlyClient uses only the session saved by the terminal inspector.
+func NewInspectReadOnlyClient(runtimeDir, sessionDir string, uid uint32) *InspectClient {
+	client := NewInspectClient(runtimeDir, sessionDir, "", uid)
+	client.terminalSessionOnly = true
+	return client
 }
 
 func (c *InspectClient) sessionPath() string {
@@ -134,8 +152,10 @@ func (c *InspectClient) loadSavedSession() bool {
 	exp, err := time.Parse(time.RFC3339Nano, saved.ExpiresAt)
 	now := time.Now().UTC()
 	if err != nil || !now.Before(exp) || exp.Sub(now) > InspectSessionTTL+time.Minute {
-		// ignored: best-effort cleanup of expired session file.
-		_ = os.Remove(p)
+		if !c.terminalSessionOnly {
+			// ignored: best-effort cleanup of expired session file.
+			_ = os.Remove(p)
+		}
 		return false
 	}
 	c.session, c.profile, c.activation, c.expiresAt = saved.Session, saved.Profile, saved.Activation, saved.ExpiresAt
@@ -171,7 +191,7 @@ func (c *InspectClient) saveUpdatedSession(profile, activation string) error {
 	if exp == "" {
 		exp = time.Now().UTC().Add(InspectSessionTTL).Format(time.RFC3339Nano)
 	}
-	if c.sessionDir != "" {
+	if c.sessionDir != "" && !c.terminalSessionOnly {
 		body, err := json.Marshal(storedInspectSession{
 			Session: c.session, Profile: profile, Activation: activation, ExpiresAt: exp,
 		})
@@ -219,6 +239,9 @@ func writePrivateFile(dir, target, prefix string, body []byte, uid uint32) error
 func (c *InspectClient) ensureAuth(ctx context.Context) foundation.Code {
 	if c.session != "" || c.loadSavedSession() {
 		return foundation.OK
+	}
+	if c.terminalSessionOnly {
+		return foundation.Unauthenticated
 	}
 	// ignored: only file existence of the logout marker is checked.
 	if _, err := os.Lstat(c.logoutMarkerPath()); err == nil {

@@ -7,6 +7,7 @@ import (
 	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/adapters/vault"
 	"infradesktop/internal/modules/access"
+	"infradesktop/internal/modules/equipment"
 	"os"
 )
 
@@ -24,11 +25,12 @@ func mountCapabilities(server *ipc.Server, service *access.Service, store *stora
 	ipc.AttachEvents(server, store)
 	ipc.AttachDeviceLog(server, store, routerssh.NewDeviceLogReader(store, vault.New(provider), registry))
 	composeConfig(server, service, store, provider, registry)
-	composeInspect(server, store, registry)
+	composeInspect(server, store, registry, vault.New(provider))
 }
 
-func composeInspect(server *ipc.Server, store *storage.Store, registry *routerssh.Registry) {
+func composeInspect(server *ipc.Server, store *storage.Store, registry *routerssh.Registry, v equipment.Vault) {
 	ipc.AttachInspect(server, ipc.InspectHooks{
+		RadioCurrent: store.RadioCurrent, ProbeStore: store, ProbeVault: v, Registry: registry,
 		Conns: func() []ipc.InspectConn {
 			snaps := registry.Snapshots()
 			out := make([]ipc.InspectConn, 0, len(snaps))

@@ -116,6 +116,9 @@ func assertRadioAirOSGolden(t *testing.T) {
 	if metrics["signal"] != -62 || metrics["noise"] != -88 || metrics["ccq"] != 98.8 || metrics["rate_tx"] != 45 || metrics["rate_rx"] != 60 {
 		t.Fatal(metrics)
 	}
+	if memory := metrics["memory"]; memory < 75 || memory > 76 {
+		t.Fatalf("expected airOS memory usage from total and free: %v", memory)
+	}
 }
 func assertRadioWOMGolden(t *testing.T) {
 	t.Helper()

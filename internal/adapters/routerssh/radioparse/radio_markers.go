@@ -30,7 +30,13 @@ func radioMarkerSections(text string, markers []string) ([]string, bool) {
 	}
 	parts := make([]string, 0, len(markers)-1)
 	for i, marker := range markers[1:] {
-		before, after, found := strings.Cut(rest, "\n"+marker)
+		// With an empty section the next marker starts immediately after the
+		// previous newline. RouterOS emits this shape for an AP's station monitor.
+		var before string
+		after, found := strings.CutPrefix(rest, marker)
+		if !found {
+			before, after, found = strings.Cut(rest, "\n"+marker)
+		}
 		if !found {
 			return nil, false
 		}

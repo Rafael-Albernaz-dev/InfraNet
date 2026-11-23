@@ -48,6 +48,12 @@ func TestStandaloneVirtualAPRoutingAndStationMixedRejection(t *testing.T) {
 	})
 }
 
+func TestStandaloneAPRoutesWhenStationMonitorSectionIsEmpty(t *testing.T) {
+	raw := readRadioGolden(t, "l07_avulso_ap_virtual_off_real.txt")
+	raw = strings.Replace(raw, "\nL07-AVULSO-DONE", "\nL07-AVULSO-MONITOR\nL07-AVULSO-DONE", 1)
+	assertStandaloneRoutesToAP(t, raw, "ap-bridge", "802.11")
+}
+
 func TestParseRadioAPIgnoresDisabledVirtualInterfaceAndMonitor(t *testing.T) {
 	base := readRadioGolden(t, "l07_ap_v6_real.txt")
 	disabledIface := strings.Replace(base, " 0  R name=\"Virtual-p03\"", " 0 X  name=\"Virtual-p03\"", 1)

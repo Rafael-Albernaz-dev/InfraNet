@@ -7,58 +7,8 @@ import (
 	"infradesktop/internal/modules/foundation"
 	"log"
 	"strings"
-	"sync"
 	"time"
 )
-
-type InspectHooks struct {
-	Conns             func() []InspectConn
-	RecordFirstSample func(deviceID, scope, source string, elapsedMS int64, at time.Time)
-	AccountName       func(context.Context) string
-	ActiveCompany     func(context.Context) (string, string)
-}
-
-type inspectSession struct {
-	owner      string
-	profile    string
-	activation string
-	expires    time.Time
-}
-
-type inspectState struct {
-	mu                sync.Mutex
-	sessions          map[string]inspectSession
-	accountName       string
-	currentActivation string
-	companies         map[string]string
-	errors            map[string]InspectDeviceError
-	firstSamples      map[string]InspectFirstSample
-	goldenCaptures    map[string]*inspectGoldenEntry
-	audit             []InspectAuditEntry
-	hooks             InspectHooks
-}
-
-func (s *Server) ensureInspect() *inspectState {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.inspect == nil {
-		s.inspect = &inspectState{
-			sessions:       map[string]inspectSession{},
-			companies:      map[string]string{},
-			errors:         map[string]InspectDeviceError{},
-			firstSamples:   map[string]InspectFirstSample{},
-			goldenCaptures: map[string]*inspectGoldenEntry{},
-		}
-	}
-	return s.inspect
-}
-
-func AttachInspect(s *Server, hooks InspectHooks) {
-	st := s.ensureInspect()
-	st.mu.Lock()
-	st.hooks = hooks
-	st.mu.Unlock()
-}
 
 func (s *Server) resolveInspectOwner(q Request, peer string) string {
 	if q.Session == "" {
@@ -133,7 +83,7 @@ func (s *Server) finishInspectAudit(uid uint32, peer string, q Request, r Respon
 func isInspectPoll(op string) bool {
 	switch op {
 	case "pppoe.collect-status", "pppoe.read-status", "radio.status", "config.list", "access.snapshot",
-		"inspect.radio-golden-status":
+		"inspect.radio-golden-status", "inspect.probe-status":
 		return true
 	}
 	return false
@@ -244,7 +194,7 @@ func (s *Server) dispatchInspect(ctx context.Context, uid uint32, q Request, pee
 	case "inspect.radio-golden-status":
 		return s.handleInspectRadioGoldenStatus(ctx, uid, q, s.resolveInspectOwner(q, peer))
 	default:
-		return r
+		return s.dispatchInspectDiagnostics(ctx, uid, q, s.resolveInspectOwner(q, peer))
 	}
 }
 

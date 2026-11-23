@@ -47,11 +47,15 @@ daemon-build: assets
 	mkdir -p build/bin
 	go build -trimpath -tags webkit2_41 -o build/bin/infradesktopd ./cmd/infradesktopd
 	go build -trimpath -tags webkit2_41 -o build/bin/infranet-inspect ./cmd/infranet-inspect
+	go build -trimpath -tags webkit2_41 -o build/bin/infranet-inspect-mcp ./cmd/infranet-inspect-mcp
 
 build: tools-check daemon-build
 	wails build -tags webkit2_41 -s -skipbindings -m -nosyncgomod -trimpath -o infradesktop
 package: build
 	python3 scripts/build/package.py
+
+install-test: package
+	python3 packaging/linux/install-test.py
 
 test-desktop:
 	xvfb-run -a -s "-screen 0 2000x1700x24 -nolisten tcp" python3 scripts/desktop/test-desktop.py

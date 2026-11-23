@@ -105,7 +105,7 @@ type inspectFixture struct {
 	sessionDir string
 }
 
-func newInspectFixture(t *testing.T) *inspectFixture {
+func newInspectFixtureWithSSH(t *testing.T, cfg sshfixture.Config) *inspectFixture {
 	t.Helper()
 	root := t.TempDir()
 	if err := os.Chmod(root, 0700); err != nil {
@@ -121,7 +121,7 @@ func newInspectFixture(t *testing.T) *inspectFixture {
 	store := openInspectStateFromTemplate(t, dirs["state"])
 	uid := uint32(os.Getuid())
 	account := access.New(store, testCrypto, time.Now, uid, "activation", store)
-	peer, err := sshfixture.Start(sshfixture.Config{Family: "v6"})
+	peer, err := sshfixture.Start(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +145,7 @@ func newInspectFixture(t *testing.T) *inspectFixture {
 	AttachEquipment(srv, svc)
 	AttachEvents(srv, store)
 	srv.AttachConfig(cfgSvc)
-	attachInspectFixtureHooks(srv, store, registry)
+	attachInspectFixtureHooks(srv, store, registry, vlt)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ctx) }()
@@ -169,8 +169,10 @@ func newInspectFixture(t *testing.T) *inspectFixture {
 	return fx
 }
 
-func attachInspectFixtureHooks(srv *Server, store *storage.Store, registry *routerssh.Registry) {
+func attachInspectFixtureHooks(srv *Server, store *storage.Store, registry *routerssh.Registry, v equipment.Vault) {
 	AttachInspect(srv, InspectHooks{
+		ProbeStore: store, ProbeVault: v, Registry: registry,
+		RadioCurrent: store.RadioCurrent,
 		Conns: func() []InspectConn {
 			snaps := registry.Snapshots()
 			out := make([]InspectConn, 0, len(snaps))

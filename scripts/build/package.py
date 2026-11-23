@@ -12,7 +12,13 @@ work = root / 'build/package-bf04'
 if work.exists():
     shutil.rmtree(work)
 stage = work / 'root'
-for binary, target in [('infradesktop', 'usr/bin/infradesktop'), ('infranet-inspect', 'usr/bin/infranet-inspect'), ('infradesktopd', 'usr/lib/infradesktop/infradesktopd')]:
+binaries = {
+    'infradesktop': 'usr/bin/infradesktop',
+    'infranet-inspect': 'usr/bin/infranet-inspect',
+    'infranet-inspect-mcp': 'usr/bin/infranet-inspect-mcp',
+    'infradesktopd': 'usr/lib/infradesktop/infradesktopd',
+}
+for binary, target in binaries.items():
     dest = stage / target
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(root / 'build/bin' / binary, dest)
@@ -36,6 +42,16 @@ for size in [512,256,128,64,48,32]:
     shutil.copy2(root/f'packaging/linux/assets/infradesktop-{size}.png',dest);dest.chmod(0o644)
 dest=stage/'usr/share/icons/hicolor/scalable/apps/infradesktop.svg';dest.parent.mkdir(parents=True,exist_ok=True)
 shutil.copy2(root/'packaging/linux/assets/infradesktop.svg',dest);dest.chmod(0o644)
+regression = root / 'docs/evidence/REGRESSAO-REAL.md'
+if regression.is_file():
+    destination = stage / 'usr/share/doc/infradesktop' / regression.name
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    table = [line.split('|')[1:3] for line in regression.read_text().splitlines()
+             if line.startswith('|') and len(line.split('|')) >= 5]
+    if len(table) < 3 or table[0] != [' Jornada ', ' Como conferir ']:
+        raise RuntimeError('Tabela de regressão inválida')
+    destination.write_text(''.join('|' + '|'.join(row) + '| |\n' for row in table))
+    destination.chmod(0o644)
 for source in [root/'packaging/linux/assets/ORIGIN.md', *sorted((root/'frontend/public/fonts').glob('*LICENSE.txt'))]:
     dest=stage/'usr/share/doc/infradesktop'/source.name;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(source,dest);dest.chmod(0o644)
 licenses=root/'packaging/linux/licenses'
@@ -46,9 +62,12 @@ if licenses.exists():
         if item.is_file():item.chmod(0o644)
 (work / 'debian').mkdir(parents=True)
 (work / 'debian/control').write_text('Source: infradesktop\nSection: net\nPriority: optional\nMaintainer: InfraNet <noreply@localhost>\nStandards-Version: 4.6.2\n\nPackage: infradesktop\nArchitecture: amd64\nDescription: Local foundation for ISP technicians\n')
-for binary in ['infradesktop', 'infranet-inspect', 'infradesktopd']:
+for binary in binaries:
     subprocess.run(['ldd', str(root / 'build/bin' / binary)], check=True)
-deps = subprocess.check_output(['dpkg-shlibdeps', '-O', '-S' + str(stage), '-e' + str(stage / 'usr/bin/infradesktop'), '-e' + str(stage / 'usr/bin/infranet-inspect'), '-e' + str(stage / 'usr/lib/infradesktop/infradesktopd')], cwd=work, text=True).strip()
+bins = ['-e' + str(stage / target) for target in binaries.values()]
+deps = subprocess.check_output(
+    ['dpkg-shlibdeps', '-O', '-S' + str(stage), *bins], cwd=work, text=True
+).strip()
 if not deps.startswith('shlibs:Depends='):
     raise RuntimeError('Could not determine runtime dependencies')
 deps = deps.split('=', 1)[1] + ', python3'

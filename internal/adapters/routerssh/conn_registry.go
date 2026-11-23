@@ -43,6 +43,9 @@ type Registry struct {
 
 type deviceConnEntry struct {
 	dialSem      chan struct{}
+	inspectSem   chan struct{}
+	nextInspect  time.Time
+	sshInfo      SSHSnapshot
 	mu           sync.Mutex
 	webMu        sync.Mutex
 	conn         *managedConn
@@ -117,7 +120,7 @@ func (r *Registry) entryFor(deviceID string) *deviceConnEntry {
 	}
 	e := r.entries[deviceID]
 	if e == nil {
-		e = &deviceConnEntry{dialSem: make(chan struct{}, 1)}
+		e = &deviceConnEntry{dialSem: make(chan struct{}, 1), inspectSem: make(chan struct{}, 1)}
 		r.entries[deviceID] = e
 	}
 	return e
@@ -202,10 +205,10 @@ func (r *Registry) dialEntry(
 		}
 	}
 	deviceID := registryDeviceKey(spec.device)
-	mc, code := dialManagedConn(ctx, deviceID, want, spec)
+	mc, info, code := dialManagedConn(ctx, deviceID, want, spec)
 	spec.secret = ""
 	if code != equipment.OK {
-		e.recordDialFailure(code)
+		e.recordDialFailure(code, info)
 		logConnDialFailure(deviceID, code)
 		return nil, false, code
 	}
@@ -221,10 +224,13 @@ func (r *Registry) dialEntry(
 	return mc, false, equipment.OK
 }
 
-func (e *deviceConnEntry) recordDialFailure(code equipment.Code) {
+func (e *deviceConnEntry) recordDialFailure(code equipment.Code, info SSHSnapshot) {
 	e.mu.Lock()
 	e.lastError = code
 	e.lastErrorAt = time.Now().UTC()
+	info.LastCode = code
+	e.sshInfo = info
+	e.sshInfo.LastAt = equipment.PPTime(e.lastErrorAt)
 	e.mu.Unlock()
 }
 
@@ -237,6 +243,9 @@ func (r *Registry) recordOpened(e *deviceConnEntry, mc *managedConn, reason stri
 	e.conn = mc
 	e.everOpened = true
 	e.openedAt = time.Now().UTC()
+	e.sshInfo = mc.sshInfo
+	e.sshInfo.LastCode = equipment.OK
+	e.sshInfo.LastAt = equipment.PPTime(e.openedAt)
 	e.lastError = ""
 	e.lastErrorAt = time.Time{}
 	if reason != "" {
@@ -288,7 +297,7 @@ func dialManagedConn(
 	deviceID string,
 	want [32]byte,
 	spec connDialSpec,
-) (*managedConn, equipment.Code) {
+) (*managedConn, SSHSnapshot, equipment.Code) {
 	defer func() { spec.secret = "" }()
 	budget := spec.budget
 	if budget <= 0 || budget > 15*time.Second {
@@ -300,9 +309,9 @@ func dialManagedConn(
 	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(dialCtx, "tcp", endpoint)
 	if err != nil {
 		if timedOut(dialCtx, err) {
-			return nil, equipment.RadioCodeDeadlineExceeded
+			return nil, SSHSnapshot{}, equipment.RadioCodeDeadlineExceeded
 		}
-		return nil, equipment.RadioCodeConnectFailed
+		return nil, SSHSnapshot{}, equipment.RadioCodeConnectFailed
 	}
 	stop := context.AfterFunc(dialCtx, func() {
 		// ignored: cancel closes the socket to abort handshake.
@@ -318,19 +327,19 @@ func dialManagedConn(
 	if code != equipment.OK {
 		// ignored: cleanup closes failed handshake socket.
 		_ = conn.Close()
-		return nil, code
+		return nil, result.inspect, code
 	}
 	if !stop() || dialCtx.Err() != nil {
 		// ignored: cleanup closes cancelled SSH client.
 		_ = result.Close()
-		return nil, contextErrorCode(dialCtx)
+		return nil, result.inspect, contextErrorCode(dialCtx)
 	}
 	if err := conn.SetDeadline(time.Time{}); err != nil {
 		// ignored: cleanup closes client after deadline reset failure.
 		_ = result.Close()
-		return nil, equipment.RadioCodeSSHConnectionLost
+		return nil, SSHSnapshot{}, equipment.RadioCodeSSHConnectionLost
 	}
-	return newManagedConn(deviceID, want, result, conn), equipment.OK
+	return newManagedConn(deviceID, want, result, conn), result.inspect, equipment.OK
 }
 
 func (r *Registry) RecordFirstSample(deviceID, scope, source string, elapsedMS int64, at time.Time) {

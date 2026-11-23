@@ -46,7 +46,7 @@ func (s *Service) startRadio(ctx context.Context, q Command, in RadioInput) (*Jo
 	if job, code := s.existingRadioJobLocked(q, plan); job != nil || code != OK {
 		return job, code
 	}
-	if code = s.radioJobCapacityLocked(); code != OK {
+	if code = s.radioJobCapacityLocked(0); code != OK {
 		return nil, code
 	}
 	key := radioKey(q, plan.link, plan.devices, plan.revisions)

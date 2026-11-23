@@ -33,6 +33,7 @@ func ParseRadioAirOS(text string) (*equipment.RadioReading, equipment.Code) {
 		return PartialReading("cpe-parse", len(text))
 	}
 	addRadioAirOSSNR(r, fields)
+	addRadioAirOSMemory(r, fields)
 	if !addRadioMetric(&r.Metrics, fields, radioMetricSpec{"cpuUsage", "cpu", "%", "CPE", 1}) {
 		return PartialReading("cpe-parse", len(text))
 	}
@@ -140,6 +141,18 @@ func addRadioAirOSSNR(r *equipment.RadioReading, fields map[string]string) {
 		}
 	}
 }
+func addRadioAirOSMemory(r *equipment.RadioReading, fields map[string]string) {
+	total, totalErr := strconv.ParseUint(fields["memTotal"], 10, 64)
+	free, freeErr := strconv.ParseUint(fields["memFree"], 10, 64)
+	if totalErr != nil || freeErr != nil || total == 0 || free > total {
+		return
+	}
+	r.Metrics = append(r.Metrics, equipment.RadioMetric{
+		Name: "memory", Value: 100 * float64(total-free) / float64(total),
+		Unit: "%", Direction: "CPE", Quality: "derived",
+	})
+}
+
 func setRadioAirOSUptimes(r *equipment.RadioReading, fields map[string]string) bool {
 	if raw, exists := fields["wlanUptime"]; exists {
 		n, err := strconv.ParseUint(raw, 10, 64)

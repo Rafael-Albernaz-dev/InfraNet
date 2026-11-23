@@ -31,6 +31,7 @@ const metricNames: Record<string, string> = {
   rate_rx: 'Taxa PHY rx',
   distance: 'Distância',
   cpu: 'CPU da CPE',
+  memory: 'Memória em uso',
   tx_throughput: 'Vazão tx',
   rx_throughput: 'Vazão rx',
   tx_packets_delta: 'Pacotes tx',
@@ -89,7 +90,12 @@ export function Metrics({ metrics }: { metrics: RadioMetric[] }) {
     <dl className="radio-metrics">
       {metrics.map((m) => (
         <div key={m.name + '|' + m.direction + '|' + m.interface}>
-          <dt>{m.label || metricNames[m.name] || m.name}</dt>
+          <dt>
+            {m.label ||
+              (m.name === 'cpu' && m.perspective === 'AP'
+                ? 'CPU do AP'
+                : metricNames[m.name] || m.name)}
+          </dt>
           <dd
             title={[
               m.perspective,
@@ -287,7 +293,8 @@ function ReadingQuality({ reading }: ReadingDataProps) {
         <Metrics metrics={reading.metrics || []} />
       )}
       {reading.perspective === 'AP' &&
-      reading.cpu_before_during_after?.length ? (
+      reading.cpu_before_during_after?.length &&
+      !reading.metrics.some((metric) => metric.name === 'cpu') ? (
         <p>
           CPU do AP:{' '}
           {formatMetric(reading.cpu_before_during_after.at(-1)!, '%')}
@@ -336,7 +343,13 @@ function ReadingClients({
           className="radio-client"
         >
           <h5>{client.name || client.mac}</h5>
-          {standalone && <p>visto pelo lado local, não cadastrado</p>}
+          {standalone && (
+            <p>
+              {client.cpe_id
+                ? 'CPE vinculada'
+                : 'visto pelo lado local, sem CPE vinculada'}
+            </p>
+          )}
           <p>
             {formatMacAddress(client.mac)} · {client.interface}
             {(!standalone || client.bssid !== client.mac) && (

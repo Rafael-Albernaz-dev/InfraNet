@@ -8,11 +8,13 @@ import { response } from '../../shared/testing/radio-test-fixtures';
 vi.mock('../equipment/radio-api', async () =>
   (await import('../../shared/testing/radio-api-mock')).radioAPIMock({}),
 );
-vi.mock('../equipment/equipment-api', async () =>
-  (await import('../../shared/testing/equipment-api-mock')).equipmentAPIMock(
-    {},
-  ),
-);
+vi.mock('../equipment/equipment-api', async (importOriginal) => {
+  const { equipmentMessage } =
+    await importOriginal<typeof import('../equipment/equipment-api')>();
+  const { equipmentAPIMock } =
+    await import('../../shared/testing/equipment-api-mock');
+  return equipmentAPIMock({ equipmentMessage });
+});
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -151,4 +153,91 @@ it('shows the live SSH stage and keeps the dialog open on a CPE timeout', async 
   expect(screen.getByRole('dialog')).toBeVisible();
   expect(submit).toBeEnabled();
   expect(openEquipment).not.toHaveBeenCalled();
+});
+
+it('reports an unavailable daemon at the last SSH stage', async () => {
+  mockSavedCredential();
+  vi.mocked(radioAPI.start).mockResolvedValue(
+    response({ job: { id: 'bind', state: 'RUNNING', code: 'OK' } }),
+  );
+  vi.mocked(radioAPI.status)
+    .mockResolvedValueOnce(
+      response({
+        job: {
+          id: 'bind',
+          state: 'RUNNING',
+          code: 'OK',
+          cpe_bind_stage: 'cpe_read',
+        },
+      }),
+    )
+    .mockResolvedValue({
+      code: 'SERVICE_UNAVAILABLE',
+      profile_id: '',
+      activation_id: '',
+    });
+  vi.mocked(radioAPI.cancel).mockResolvedValue(response());
+  render(
+    <BindCPE
+      profile="company"
+      activation="active"
+      target={target}
+      openEquipment={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Vincular' }));
+  const submit = screen.getByRole('button', { name: 'Vincular e abrir a CPE' });
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /serviço.*indisponível/i,
+  );
+  expect(
+    screen
+      .getByText('Conectar por SSH e ler modelo, firmware e sinal')
+      .closest('li'),
+  ).toHaveAttribute('aria-current', 'step');
+});
+
+it('keeps the running bind open across backdrop clicks and a delayed status reply', async () => {
+  mockSavedCredential();
+  vi.mocked(radioAPI.start)
+    .mockClear()
+    .mockResolvedValue(
+      response({ job: { id: 'bind', state: 'RUNNING', code: 'OK' } }),
+    );
+  vi.mocked(radioAPI.status)
+    .mockClear()
+    .mockResolvedValueOnce({ ...response(), code: 'DEADLINE_EXCEEDED' })
+    .mockResolvedValue(
+      response({
+        job: { id: 'bind', state: 'SUCCEEDED', code: 'OK' },
+        link: { cpe_id: 'bound' } as NonNullable<
+          ReturnType<typeof response>['data']
+        >['link'],
+      }),
+    );
+  const openEquipment = vi.fn();
+  const openRow = vi.fn();
+  render(
+    <div onClick={openRow}>
+      <BindCPE
+        profile="company"
+        activation="active"
+        target={target}
+        openEquipment={openEquipment}
+      />
+    </div>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Vincular' }));
+  const submit = screen.getByRole('button', { name: 'Vincular e abrir a CPE' });
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+  const dialog = screen.getByRole('dialog');
+  fireEvent.click(dialog.parentElement!);
+  expect(dialog).toBeVisible();
+  expect(openRow).not.toHaveBeenCalled();
+  await waitFor(() => expect(openEquipment).toHaveBeenCalledWith('bound'));
+  expect(radioAPI.start).toHaveBeenCalledTimes(1);
+  expect(radioAPI.status).toHaveBeenCalledTimes(2);
 });

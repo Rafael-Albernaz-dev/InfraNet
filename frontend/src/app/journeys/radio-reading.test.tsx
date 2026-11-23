@@ -83,7 +83,7 @@ it('opens saved radio without SSH, has one primary query, and preserves absent C
       blocked={false}
     />,
   );
-  await screen.findByText('-70 dBm');
+  await screen.findByText('-70 dBm', { selector: '.radio-metrics dd' });
   expect(api.start).not.toHaveBeenCalled();
   expect(screen.getByText('Visto há 90 ms')).toBeInTheDocument();
   expect(screen.getByText('Uptime wireless: 1 h')).toBeInTheDocument();
@@ -181,7 +181,7 @@ it('a saved-radio failure recovers locally without reusing a retired reading ID 
   ).not.toBeInTheDocument();
   expect(reopen).toHaveClass('primary');
   fireEvent.click(reopen);
-  await screen.findByText('-70 dBm');
+  await screen.findByText('-70 dBm', { selector: '.radio-metrics dd' });
   expect(api.current).toHaveBeenLastCalledWith(
     'company',
     'active',
@@ -328,7 +328,7 @@ it('consults a standalone PTP automatically and shows local-only peer and unavai
   );
   fireEvent.click(await screen.findByText('Detalhes da leitura'));
   expect(
-    await screen.findByText(/visto pelo lado local, não cadastrado/),
+    await screen.findByText(/visto pelo lado local, sem CPE vinculada/),
   ).toBeVisible();
   expect(screen.getByText(/station-bridge/)).toBeVisible();
   expect(

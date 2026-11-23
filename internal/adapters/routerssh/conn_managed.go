@@ -22,6 +22,7 @@ type managedConn struct {
 	serverVersion string
 	legacy        []string
 	negotiated    []string
+	sshInfo       SSHSnapshot
 
 	mu         sync.Mutex
 	cond       *sync.Cond
@@ -40,6 +41,7 @@ func newManagedConn(deviceID string, want [32]byte, result sshHandshakeResult, c
 		serverVersion: string(client.ServerVersion()),
 		legacy:        result.legacy,
 		negotiated:    result.negotiated,
+		sshInfo:       result.inspect,
 	}
 	mc.cond = sync.NewCond(&mc.mu)
 	go func() {

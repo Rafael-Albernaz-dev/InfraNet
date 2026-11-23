@@ -29,6 +29,8 @@ type cliOptions struct {
 	jsonOut        bool
 	raw            bool
 	golden         bool
+	network        bool
+	smokeOutput    string
 	rawAllowed     bool
 	args           []string
 	passwordReader func() (string, error)
@@ -71,7 +73,7 @@ func parseCLIArgs(rawArgs []string) (cliOptions, error) {
 		runtimeDir:     composition.RuntimePath(),
 		sessionDir:     os.Getenv("XDG_RUNTIME_DIR"),
 		clientStateDir: composition.ClientStatePath(),
-		since:          "24h",
+		since:          "",
 	}
 	for i := 0; i < len(rawArgs); i++ {
 		arg := rawArgs[i]
@@ -114,6 +116,9 @@ func consumeCLIFlag(opts *cliOptions, args []string, i int) (int, error) {
 	case "--golden", "-golden":
 		opts.golden = true
 		return i, nil
+	case "--network":
+		opts.network = true
+		return i, nil
 	case "--problems", "-problems":
 		opts.problemsOnly = true
 		return i, nil
@@ -148,6 +153,8 @@ func consumeCLIValueFlag(
 		opts.kindFilter = v
 	case "--category", "-category":
 		opts.categoryFilter = v
+	case "--output":
+		opts.smokeOutput = v
 	default:
 		return next, fmt.Errorf("unknown flag: %s", flag)
 	}
@@ -181,8 +188,7 @@ func runCLI(ctx context.Context, uid uint32, opts cliOptions) int {
 	case "read":
 		return runReadCmd(ctx, client, rest, opts)
 	default:
-		fmt.Fprintf(opts.stderr, "unknown command: %s\n", cmd)
-		return 2
+		return runDiagnosticCmd(ctx, client, cmd, rest, opts)
 	}
 }
 
@@ -192,18 +198,19 @@ func validateCLIOptions(opts cliOptions) bool {
 		return false
 	}
 	if len(opts.args) == 0 {
-		fmt.Fprintln(opts.stderr, "usage: infranet-inspect <status|login|logout|devices|device|conns|events|log|read> [flags]")
+		fmt.Fprintln(opts.stderr, "usage: infranet-inspect <status|login|logout|devices|device|conns|events|log|read|"+
+			"probe|ssh|view|smoke> [flags]")
 		return false
 	}
 	if opts.raw && opts.args[0] == "log" {
 		fmt.Fprintln(opts.stderr, "--raw is not allowed with 'log'; log output is always masked")
 		return false
 	}
-	if opts.golden && opts.args[0] != "read" {
-		fmt.Fprintln(opts.stderr, "--golden is only supported with 'read <AP> radio'")
+	if opts.golden && opts.args[0] != "read" && opts.args[0] != "probe" {
+		fmt.Fprintln(opts.stderr, "--golden is supported with read <AP> radio and probe <eq> <sonda>")
 		return false
 	}
-	return true
+	return validateDiagnosticOptions(opts)
 }
 
 func runStatusCmd(ctx context.Context, client *ipc.InspectClient, opts cliOptions) int {

@@ -3,7 +3,11 @@ import { readingAge } from '../equipment/equipment-reading-format';
 import { SummaryValues } from '../equipment/equipment-summary-common';
 import { formatMetric } from '../equipment/network-format';
 import { radioReadingSource } from './radio-reading-source';
-import { radioMetric } from './radio-table-format';
+import {
+  averageRadioClientMetric,
+  primaryRadioInterface,
+  radioMetric,
+} from './radio-table-format';
 
 function metricValue(
   metrics: RadioReading['metrics'],
@@ -18,20 +22,6 @@ function metricValue(
 
 const missing = 'Não informado nesta leitura';
 
-function average(reading: RadioReading, name: string, alternate?: string) {
-  const samples = reading.clients.flatMap(({ metrics }) => {
-    const metric =
-      radioMetric(metrics, name) ||
-      (alternate ? radioMetric(metrics, alternate) : undefined);
-    return metric ? [metric] : [];
-  });
-  if (!samples.length) return missing;
-  return formatMetric(
-    samples.reduce((sum, sample) => sum + sample.value, 0) / samples.length,
-    samples[0].unit,
-  );
-}
-
 function registrationValue(value: string | number, age: string) {
   if (!age || value === missing || value === '—') return value;
   return (
@@ -42,9 +32,7 @@ function registrationValue(value: string | number, age: string) {
 }
 
 export function APRadioSummary({ reading }: { reading: RadioReading }) {
-  const iface =
-    reading.interfaces.find((candidate) => !candidate.master) ??
-    reading.interfaces[0];
+  const iface = primaryRadioInterface(reading.interfaces);
   const metrics = iface?.metrics ?? [];
   const frequency = radioMetric(metrics, 'frequency');
   const noise = radioMetric(metrics, 'noise');
@@ -70,14 +58,18 @@ export function APRadioSummary({ reading }: { reading: RadioReading }) {
         [
           ap ? 'Sinal médio' : 'Sinal',
           ap
-            ? registrationValue(average(reading, 'signal'), registrationAge)
+            ? registrationValue(
+                averageRadioClientMetric(reading.clients, 'signal') ?? missing,
+                registrationAge,
+              )
             : metricValue(reading.metrics, 'signal'),
         ],
         [
           ap ? 'CCQ médio' : 'CCQ',
           ap
             ? registrationValue(
-                average(reading, 'ccq', 'ccq_tx'),
+                averageRadioClientMetric(reading.clients, 'ccq', 'ccq_tx') ??
+                  missing,
                 registrationAge,
               )
             : metricValue(reading.metrics, 'ccq', 'ccq_tx'),

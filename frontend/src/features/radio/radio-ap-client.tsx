@@ -102,12 +102,14 @@ function APClientHeader({
         <Button onClick={back}>Voltar</Button>
         <ClientBind client={client} state={state} />
       </div>
-      <p className="note">
-        Sem CPE vinculada: você vê o que o <strong>AP</strong> e o{' '}
-        <strong>concentrador</strong> sabem deste cliente. Para abrir a antena
-        por dentro (rádio, rede, serviços, configuração), vincule a CPE: o app
-        já sabe o AP e o MAC, falta só entrar nela.
-      </p>
+      {!client.cpe_id && (
+        <p className="note">
+          Sem CPE vinculada: você vê o que o <strong>AP</strong> e o{' '}
+          <strong>concentrador</strong> sabem deste cliente. Para abrir a antena
+          por dentro (rádio, rede, serviços, configuração), vincule a CPE: o app
+          já sabe o AP e o MAC, falta só entrar nela.
+        </p>
+      )}
       <div className="chain">
         Cadeia:{' '}
         {concentrator && (

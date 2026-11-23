@@ -40,7 +40,7 @@ func (s *Service) startCPEBind(ctx context.Context, q Command, in RadioInput) (*
 	if code := s.checkCPEBindRefusal(q, in, plan.CredentialRevision); code != OK {
 		return nil, code
 	}
-	if code := s.radioJobCapacityLocked(); code != OK {
+	if code := s.radioJobCapacityLocked(0); code != OK {
 		return nil, code
 	}
 	return s.launchCPEBind(q, in, plan)

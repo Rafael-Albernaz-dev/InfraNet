@@ -36,11 +36,16 @@ export function BindCPE(p: BindProps) {
         {p.label || 'Vincular'}
       </Button>
       {selection && (
-        <BindCPEDialog
-          {...p}
-          target={selection}
-          close={() => select(undefined)}
-        />
+        <div
+          className="bind-dialog-scope"
+          onClick={(event) => event.stopPropagation()}
+        >
+          <BindCPEDialog
+            {...p}
+            target={selection}
+            close={() => select(undefined)}
+          />
+        </div>
       )}
     </>
   );
@@ -142,6 +147,7 @@ function BindCPEDialog(p: BindProps & { close: () => void }) {
       title={t.login ? `Vincular a CPE de ${t.login}` : 'Vincular a CPE'}
       close={p.close}
       portal
+      dismissOnBackdrop={!s.busy}
       showClose={false}
     >
       <BindIdentity target={t} />

@@ -18,12 +18,19 @@ const networkModes: Record<string, string> = {
   bridge: 'Bridge · o roteador do cliente disca o PPPoE',
 };
 
-function radioIdentityRows(reading?: RadioReading): [string, string][] {
+function radioIdentityRows(
+  reading?: RadioReading,
+): [string, React.ReactNode][] {
   const modelAndFirmware = [reading?.model, reading?.version]
     .filter(Boolean)
     .join(' · ');
   return [
-    ['Modelo', modelAndFirmware || missingValue],
+    [
+      'Modelo',
+      <span className="technical-detail">
+        {modelAndFirmware || missingValue}
+      </span>,
+    ],
     ['Família', families[reading?.family ?? ''] || missingValue],
     ['Modo de rede', networkModes[reading?.network_mode ?? ''] || missingValue],
     ['Modo sem fio', reading?.mode || missingValue],

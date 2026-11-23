@@ -20,7 +20,12 @@ import {
 } from './radio-equipment-status';
 import { RadioClients, RadioInterfaces } from './radio-equipment-tables';
 import { RadioReadingDetails } from './radio-reading-details';
-import { radioRatePair } from './radio-table-format';
+import {
+  averageRadioClientMetric,
+  primaryRadioInterface,
+  radioMetric,
+  radioRatePair,
+} from './radio-table-format';
 import { Button } from '../../shared/ui/Button';
 import type { DataState } from '../../shared/ui/DataBlock';
 import { DataBlock } from '../../shared/ui/DataBlock';
@@ -35,15 +40,28 @@ type ViewProps = {
   interfaces: React.ReactNode;
   pagination?: React.ReactNode;
 };
+function apMetric(reading: RadioReading, name: string) {
+  if (name === 'noise') {
+    const iface = primaryRadioInterface(reading.interfaces);
+    const value = iface && radioMetric(iface.metrics, name);
+    return value && formatMetric(value.value, value.unit);
+  }
+  if (name === 'ccq')
+    return averageRadioClientMetric(reading.clients, name, 'ccq_tx');
+  if (name === 'signal' || name === 'snr')
+    return averageRadioClientMetric(reading.clients, name);
+  return undefined;
+}
 function metric(reading: RadioReading, name: string) {
   const value = reading.metrics.find(
     (m) =>
       (m.name === name || (name === 'ccq' && m.name === 'ccq_tx')) &&
       m.quality !== 'unavailable',
   );
-  return value
-    ? formatMetric(value.value, value.unit)
-    : 'Não informado nesta leitura';
+  if (value) return formatMetric(value.value, value.unit);
+  const apValue =
+    reading.perspective === 'AP' ? apMetric(reading, name) : undefined;
+  return apValue ?? 'Não informado nesta leitura';
 }
 function RadioIdentity({ state }: { state: Ready }) {
   const r = state.reading;
@@ -168,13 +186,10 @@ function RadioEquipmentBody({
   return (
     <>
       <RadioMetricsBody state={state} tab={tab} />
-      {tab === 'Rádio' ? (
+      {tab === 'Rádio' && (
         <div className="actions">
           <RadioReopen state={state} />
-          <RadioReadingDetails state={state} />
         </div>
-      ) : (
-        <RadioReadingDetails state={state} />
       )}
     </>
   );
@@ -220,31 +235,46 @@ export function RadioEquipmentView({
       pagination={pagination}
     />
   );
+  const grid = tab === 'Rádio' || tab === 'Enlace';
+  const showDetails =
+    grid &&
+    (tab === 'Rádio' || state.device.role !== RadioRoles.ptp) &&
+    (state.reading.family !== RadioFamilies.unsupported ||
+      state.device.role === RadioRoles.ap);
   return (
-    <div className={['Resumo', 'Rádio', 'Enlace'].includes(tab) ? 'grid' : ''}>
-      {tab === 'Clientes' && <APMapNotice state={state} />}
-      <DataBlock
-        {...header}
-        data={readingBlockState(state, content, tab, retry)}
-      />
-      {tab === 'Rádio' && (
-        <>
-          {interfaces}
-          {limits}
-        </>
-      )}
-      {tab === 'Enlace' && (
+    <>
+      <div className={grid ? 'grid' : ''}>
+        {tab === 'Clientes' && <APMapNotice state={state} />}
         <DataBlock
-          title={
-            state.device.role === RadioRoles.ptp
-              ? 'Lado B'
-              : 'Ao vivo do enlace'
-          }
-          source="serviço local"
-          data={{ state: 'unbuilt', slice: 'L07-DRV' }}
+          {...header}
+          data={readingBlockState(state, content, tab, retry)}
         />
+        {tab === 'Rádio' && (
+          <>
+            {interfaces}
+            {limits}
+          </>
+        )}
+        {tab === 'Enlace' && (
+          <DataBlock
+            title={
+              state.device.role === RadioRoles.ptp
+                ? 'Lado B'
+                : 'Ao vivo do enlace'
+            }
+            source="serviço local"
+            data={{ state: 'unbuilt', slice: 'L07-DRV' }}
+          />
+        )}
+      </div>
+      {showDetails && (
+        <div className="block radio-reading-wide">
+          <div className="bb">
+            <RadioReadingDetails state={state} />
+          </div>
+        </div>
       )}
-    </div>
+    </>
   );
 }
 

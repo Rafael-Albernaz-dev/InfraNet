@@ -1154,6 +1154,20 @@ body.com-painel .col {
   grid-template-columns: 140px 1fr;
   gap: 4px 10px;
 }
+.radio-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  overflow-wrap: anywhere;
+}
+.radio-metrics small {
+  display: block;
+}
+.bind-dialog-scope {
+  display: contents;
+}
+.radio-reading-wide {
+  margin-top: 12px;
+  overflow-wrap: anywhere;
+}
 .pppoe-diagnostic-values dt,
 .radio-metrics dt {
   color: var(--g55);

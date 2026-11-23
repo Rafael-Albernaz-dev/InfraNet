@@ -20,12 +20,14 @@ var errLimit = errors.New("output limit")
 
 type Adapter struct{ Registry *Registry }
 type outputBudget struct {
-	maximum  int
-	mu       sync.Mutex
-	n        int
-	limit    int
-	overflow bool
-	conn     net.Conn
+	measureFirst bool
+	firstByte    time.Time
+	maximum      int
+	mu           sync.Mutex
+	n            int
+	limit        int
+	overflow     bool
+	conn         net.Conn
 }
 type limitedOutput struct {
 	budget     *outputBudget
@@ -36,6 +38,9 @@ type limitedOutput struct {
 func (w *limitedOutput) Write(b []byte) (int, error) {
 	w.budget.mu.Lock()
 	defer w.budget.mu.Unlock()
+	if w.budget.measureFirst && w.budget.firstByte.IsZero() && len(b) != 0 {
+		w.budget.firstByte = time.Now()
+	}
 	limit := MaxOutput
 	if w.budget.maximum > 0 {
 		limit = w.budget.maximum

@@ -1,0 +1,153 @@
+package routerssh
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	"infradesktop/internal/adapters/routerssh/internal/routeros"
+	"infradesktop/internal/adapters/routerssh/radioparse"
+	"infradesktop/internal/modules/equipment"
+)
+
+var inspectCommands = map[string]string{
+	"resource":     "/system resource print",
+	"health":       "/system health print",
+	"identity":     "/system identity print",
+	"registration": "/interface wireless registration-table print stats detail without-paging",
+	"wireless":     "/interface wireless print detail without-paging",
+	"wireless-monitor": `:foreach w in=[/interface wireless find] do={` +
+		`:put ("L07-INTERFACE=" . [/interface wireless get $w name]); /interface wireless monitor $w once}`,
+	"interfaces":   "/interface print detail without-paging",
+	"ppp-active":   "/ppp active print detail without-paging",
+	"pppoe-server": "/interface pppoe-server server print detail without-paging",
+	"ap-complete":  radioparse.RadioAPCommand,
+	"status":       radioparse.RadioAirOSCommand,
+	"wstalist":     "wstalist",
+	"wom":          radioparse.RadioWOMCommand,
+}
+
+func InspectProbeNames() []string {
+	names := make([]string, 0, len(inspectCommands))
+	for name := range inspectCommands {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+func IsInspectProbe(name string) bool {
+	// ignored: command text is needed only by the runner.
+	_, ok := inspectCommands[name]
+	return ok
+}
+
+type ProbeResult struct {
+	Code        equipment.Code `json:"code"`
+	TotalMS     int64          `json:"total_ms"`
+	CommandMS   int64          `json:"command_ms"`
+	Reason      string         `json:"reason,omitempty"`
+	FirstByteMS *int64         `json:"first_byte_ms"`
+	Bytes       int            `json:"bytes"`
+	Text        string         `json:"text,omitempty"`
+}
+
+func (r *Registry) InspectProbe(ctx context.Context, target equipment.PPTarget, secret, name string,
+	check func() equipment.Code,
+) (result ProbeResult) {
+	started := time.Now()
+	defer func() { result.TotalMS = time.Since(started).Milliseconds() }()
+	command, ok := inspectCommands[name]
+	if !ok {
+		return ProbeResult{Code: equipment.Invalid}
+	}
+	d := target.Device
+	e := r.entryFor(registryDeviceKey(d))
+	if e == nil {
+		return ProbeResult{Code: equipment.Unavailable}
+	}
+	release, code := e.reserveInspectProbe(ctx)
+	if code != equipment.OK {
+		return ProbeResult{Code: code}
+	}
+	defer release()
+	// ignored: reused and new connections use the same channel queue.
+	mc, _, code := r.acquire(ctx, d, target.Credential.Metadata.User, secret, check, equipment.QueryBudget)
+	secret = ""
+	if code != equipment.OK {
+		return ProbeResult{Code: code}
+	}
+	if code = check(); code != equipment.OK {
+		return ProbeResult{Code: code}
+	}
+	return runInspectProbe(ctx, mc, name, command, started)
+}
+
+func (e *deviceConnEntry) reserveInspectProbe(ctx context.Context) (func(), equipment.Code) {
+	select {
+	case e.inspectSem <- struct{}{}:
+	case <-ctx.Done():
+		return nil, contextErrorCode(ctx)
+	}
+	timer := time.NewTimer(max(0, time.Until(e.nextInspect)))
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		<-e.inspectSem
+		return nil, contextErrorCode(ctx)
+	case <-timer.C:
+		return func() {
+			e.nextInspect = time.Now().Add(2 * time.Second)
+			<-e.inspectSem
+		}, equipment.OK
+	}
+}
+
+func runInspectProbe(ctx context.Context, mc *managedConn, name, command string, started time.Time) ProbeResult {
+	cmdCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	budget := &outputBudget{limit: equipment.PPWireBytes, measureFirst: true}
+	commandStart := time.Now()
+	out, stderr, code, err := runOnManagedConn(cmdCtx, mc, command, budget)
+	budget.mu.Lock()
+	first, size, overflow := budget.firstByte, budget.n, budget.overflow
+	budget.mu.Unlock()
+	result := ProbeResult{Bytes: size, CommandMS: time.Since(commandStart).Milliseconds(),
+		Code: inspectCommandCode(out, stderr, code, err, overflow)}
+	if !first.IsZero() {
+		ms := first.Sub(started).Milliseconds()
+		result.FirstByteMS = &ms
+	}
+	if result.Code == equipment.OK && name == "ap-complete" {
+		reading, parsed := radioparse.ParseRadioAP(out)
+		result.Code = parsed
+		if reading != nil && reading.Failure != nil {
+			result.Reason = reading.Failure.Reason
+		}
+	}
+	if canInspectProbeText(result.Code) {
+		result.Text = radioparse.AnonymizeInspectProbe(name, out)
+	}
+	return result
+}
+
+func inspectCommandCode(out, stderr string, code equipment.Code, err error, overflow bool) equipment.Code {
+	switch {
+	case overflow:
+		return equipment.Limit
+	case code != equipment.OK:
+		return code
+	case routeros.CollectorSyntaxDiagnostic(out) || routeros.CollectorSyntaxDiagnostic(stderr):
+		return equipment.CollectorDefect
+	case permissionDiagnostic(out) || permissionDiagnostic(stderr):
+		return equipment.RadioCodeRemotePermissionDenied
+	case err != nil || stderr != "":
+		return equipment.Partial
+	default:
+		return equipment.OK
+	}
+}
+
+func canInspectProbeText(code equipment.Code) bool {
+	return code == equipment.OK || code == equipment.Partial || code == equipment.RadioCodeDeadlineExceeded
+}

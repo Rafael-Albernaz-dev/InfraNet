@@ -238,7 +238,7 @@ function RadioPrimaryAction({
       Parar
     </Button>
   ) : (
-    <Button kind="primary" disabled={state.blocked || busy} onClick={start}>
+    <Button kind="primary" disabled={state.blocked} onClick={start}>
       {state.device.fingerprint ? 'Atualizar' : 'Conectar'}
     </Button>
   );

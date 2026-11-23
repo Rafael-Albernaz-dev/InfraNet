@@ -72,6 +72,9 @@ func (r *DeviceLogReader) ReadDeviceLog(ctx context.Context, company, deviceID s
 	if code = validateDeviceLogTarget(target); code != equipment.OK {
 		return code
 	}
+	if code = r.checkDeviceLogFamily(ctx, company, target.Device); code != equipment.OK {
+		return code
+	}
 	if !r.vault.Ready(target.Installation, target.Company, target.Wrapped) {
 		return equipment.Unavailable
 	}
@@ -92,6 +95,28 @@ func (r *DeviceLogReader) ReadDeviceLog(ctx context.Context, company, deviceID s
 		return code
 	}
 	r.recordRead(key, nextCursor)
+	return equipment.OK
+}
+
+func (r *DeviceLogReader) checkDeviceLogFamily(ctx context.Context, company string, device equipment.Device) equipment.Code {
+	if device.Role != equipment.RoleCPE {
+		return equipment.OK
+	}
+	store, ok := r.store.(interface {
+		RadioCurrent(context.Context, string, string) (*equipment.RadioReading, *equipment.RadioProfile, equipment.Code)
+	})
+	if !ok {
+		return equipment.OK
+	}
+	// ignored: only the radio reading and its compatibility matter for log support.
+	reading, _, code := store.RadioCurrent(ctx, company, device.ID)
+	if code != equipment.OK {
+		return code
+	}
+	if reading != nil && reading.Compatible &&
+		(reading.Family == equipment.RadioAirOSV6 || reading.Family == equipment.RadioIntelbrasWOM) {
+		return equipment.RadioCodeUnsupported
+	}
 	return equipment.OK
 }
 

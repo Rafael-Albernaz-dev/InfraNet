@@ -81,8 +81,8 @@ func runConnsCmd(ctx context.Context, client *ipc.InspectClient, opts cliOptions
 func runEventsCmd(
 	ctx context.Context, client *ipc.InspectClient, args []string, opts cliOptions,
 ) int {
-	if len(args) != 1 {
-		fmt.Fprintln(opts.stderr, "usage: infranet-inspect events <equipamento> [--since 24h] [--kind <kind>]")
+	if len(args) > 1 || (len(args) == 0 && !opts.network) {
+		fmt.Fprintln(opts.stderr, "usage: infranet-inspect events [equipamento] [--network] [--since 24h] [--kind <kind>]")
 		return 2
 	}
 	since, err := parseSinceDuration(opts.since)
@@ -90,7 +90,7 @@ func runEventsCmd(
 		fmt.Fprintln(opts.stderr, err.Error())
 		return 2
 	}
-	events, code := client.Events(ctx, args[0], since, opts.kindFilter, opts.raw)
+	events, code := inspectEvents(ctx, client, args, since, opts)
 	if code != foundation.OK {
 		return printError(opts, code, "events failed")
 	}
@@ -98,8 +98,8 @@ func runEventsCmd(
 		return writeJSON(opts.stdout, events)
 	}
 	for _, e := range events {
-		fmt.Fprintf(opts.stdout, "%s\tkind=%s\tended_at=%s\tclient=%s\tcount=%d\treason=%s\n",
-			e.At, e.Kind, emptyDash(e.EndedAt), emptyDash(e.Login), e.Count, emptyDash(e.Reason))
+		fmt.Fprintf(opts.stdout, "%s\tkind=%s\tdevice=%s\tended_at=%s\tclient=%s\tcount=%d\treason=%s\n",
+			e.At, e.Kind, emptyDash(e.DeviceID), emptyDash(e.EndedAt), emptyDash(e.Login), e.Count, emptyDash(e.Reason))
 	}
 	return 0
 }

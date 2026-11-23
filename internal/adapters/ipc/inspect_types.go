@@ -2,6 +2,7 @@ package ipc
 
 import (
 	"encoding/json"
+	"infradesktop/internal/adapters/routerssh"
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
@@ -16,7 +17,11 @@ var inspectFields = map[string][]string{
 	"inspect.resume":              {"grant"},
 	"inspect.logout":              {},
 	"inspect.conns":               {},
-	"inspect.events":              {"device_id", "since_seconds", "kind"},
+	"inspect.events":              {"device_id", "since_seconds", "kind", "network"},
+	"inspect.probe-start":         {"device_id", "probe"},
+	"inspect.probe-status":        {"job_id"},
+	"inspect.ssh":                 {"device_id"},
+	"inspect.view":                {"device_id"},
 	"inspect.log":                 {"device_id", "category", "problems", "since_seconds"},
 	"inspect.radio-golden-start":  {"device_id"},
 	"inspect.radio-golden-status": {"job_id"},
@@ -26,6 +31,8 @@ var inspectFields = map[string][]string{
 func isInspect(op string) bool { _, ok := inspectFields[op]; return ok }
 
 type InspectInput struct {
+	Probe        string `json:"probe,omitempty"`
+	Network      bool   `json:"network,omitempty"`
 	DeviceID     string `json:"device_id,omitempty"`
 	JobID        string `json:"job_id,omitempty"`
 	SinceSeconds int64  `json:"since_seconds,omitempty"`
@@ -99,6 +106,11 @@ type InspectStage struct {
 }
 
 type InspectView struct {
+	ProbeJobID     string                        `json:"probe_job_id,omitempty"`
+	ProbeResult    *routerssh.ProbeResult        `json:"probe_result,omitempty"`
+	Probes         []string                      `json:"probes,omitempty"`
+	SSH            *routerssh.SSHSnapshot        `json:"ssh,omitempty"`
+	Device         *InspectDeviceView            `json:"device,omitempty"`
 	Status         *InspectStatus                `json:"status,omitempty"`
 	Conns          []InspectConn                 `json:"conns,omitempty"`
 	Events         []InspectEvent                `json:"events,omitempty"`
@@ -149,14 +161,21 @@ func validInspectInput(op string, in InspectInput) bool {
 	case "inspect.resume":
 		return len(in.Grant) == 64
 	case "inspect.events":
-		return access.ValidCompanyID(in.DeviceID) && in.SinceSeconds >= 0 && len(in.Kind) <= 64
+		return validInspectEvents(in)
 	case "inspect.log":
 		return access.ValidCompanyID(in.DeviceID) && in.SinceSeconds >= 0 && validLogCategory(in.Category)
-	case "inspect.radio-golden-start":
+	case "inspect.probe-start":
+		return access.ValidCompanyID(in.DeviceID) && len(in.Probe) > 0 && len(in.Probe) <= 64
+	case "inspect.radio-golden-start", "inspect.ssh", "inspect.view":
 		return access.ValidCompanyID(in.DeviceID)
-	case "inspect.radio-golden-status":
+	case "inspect.radio-golden-status", "inspect.probe-status":
 		return access.ValidCompanyID(in.JobID)
 	default:
 		return true
 	}
+}
+
+func validInspectEvents(in InspectInput) bool {
+	hasTarget := access.ValidCompanyID(in.DeviceID) || (in.Network && in.DeviceID == "")
+	return hasTarget && in.SinceSeconds >= 0 && len(in.Kind) <= 64
 }

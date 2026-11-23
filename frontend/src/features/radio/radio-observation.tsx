@@ -261,6 +261,19 @@ function radioStartInput(
   };
 }
 
+function radioStartErrorMessage(mode: string, code: string) {
+  // A competing job can release its slot before the next Clientes interval.
+  if (mode === RadioModes.registration && code === 'BUSY') return '';
+  return radioMessage(code);
+}
+
+function keepRadioStart(state: RadioState, visible: boolean) {
+  if (state.stopping.current) return true;
+  if (!state.operation.current) return false;
+  if (visible) state.setBackground(false);
+  return true;
+}
+
 function createRadioStart(state: RadioState) {
   const {
     operation: operationRef,
@@ -273,7 +286,7 @@ function createRadioStart(state: RadioState) {
     family?: string,
     presentation: 'visible' | 'background' = 'visible',
   ) {
-    if (operationRef.current || stoppingRef.current) return;
+    if (keepRadioStart(state, presentation === 'visible')) return;
     const generation = ++lifeRef.current.generation,
       operation = crypto.randomUUID();
     operationRef.current = operation;
@@ -299,7 +312,7 @@ function createRadioStart(state: RadioState) {
       if (result.code !== 'OK' || !result.data?.job) {
         operationRef.current = '';
         state.setBusy(false);
-        state.setError(radioMessage(result.code));
+        state.setError(radioStartErrorMessage(mode, result.code));
         return;
       }
       jobRef.current = result.data.job.id;

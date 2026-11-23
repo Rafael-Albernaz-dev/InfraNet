@@ -4,7 +4,11 @@ import { readingAge } from '../equipment/equipment-reading-format';
 import { Button } from '../../shared/ui/Button';
 import { RadioFamilies, RadioRoles } from '../equipment/radio-contract';
 import type { RadioInterface, RadioReading } from '../equipment/radio-api';
-import { exactNumber, formatRadioFamily } from '../equipment/network-format';
+import {
+  exactNumber,
+  formatMetric,
+  formatRadioFamily,
+} from '../equipment/network-format';
 import { Metrics } from './radio-reading';
 import { createFamilyConfirmation } from './radio-equipment-state';
 import type { RadioEquipmentState } from './radio-equipment-state';
@@ -143,6 +147,41 @@ function RadioInterfaceOccupancy({ iface, warning, critical }: InterfaceProps) {
   );
 }
 
+function radioPowerRange(iface: RadioInterface) {
+  const values = (iface.power_metrics ?? [])
+    .filter(
+      (metric) => metric.unit === 'dBm' && metric.quality !== 'unavailable',
+    )
+    .map((metric) => metric.value);
+  if (!values.length) return iface.power?.replaceAll(',', ', ');
+  const minimum = Math.min(...values);
+  const maximum = Math.max(...values);
+  const upper = formatMetric(maximum, 'dBm');
+  if (minimum === maximum) return upper;
+  return `${formatMetric(minimum, 'dBm').replace(' dBm', '')}–${upper}`;
+}
+
+function RadioInterfacePowerDetails({ iface }: { iface: RadioInterface }) {
+  return (
+    <details className="det">
+      <summary>Potência por taxa</summary>
+      {iface.power_metrics?.length ? (
+        <Metrics metrics={iface.power_metrics} />
+      ) : (
+        <p>Não informado nesta leitura</p>
+      )}
+      {iface.power && (
+        <details className="det">
+          <summary>Leitura original</summary>
+          <p className="technical-detail">
+            {iface.power.replaceAll(',', ', ')}
+          </p>
+        </details>
+      )}
+    </details>
+  );
+}
+
 function RadioInterfaceView({
   iface,
   warning,
@@ -157,7 +196,7 @@ function RadioInterfaceView({
             'BSSID',
             `${iface.bssid} · ${iface.band || 'Não informado nesta leitura'}`,
           ],
-          ['SSID', 'Não informado nesta leitura'],
+          ['SSID', iface.ssid || 'Não informado nesta leitura'],
           ['Canal observado', iface.channel || 'Não informado nesta leitura'],
           [
             'Largura configurada',
@@ -170,17 +209,15 @@ function RadioInterfaceView({
               ? 'Não informado nesta leitura'
               : exactNumber(iface.clients),
           ],
-          ['Potência', iface.power || 'Não informado nesta leitura'],
+          [
+            'Potência',
+            <span className="technical-detail">
+              {radioPowerRange(iface) || 'Não informado nesta leitura'}
+            </span>,
+          ],
         ]}
       />
-      <details className="det">
-        <summary>Potência por taxa</summary>
-        {iface.power_metrics?.length ? (
-          <Metrics metrics={iface.power_metrics} />
-        ) : (
-          <p>Não informado nesta leitura</p>
-        )}
-      </details>
+      <RadioInterfacePowerDetails iface={iface} />
       {iface.clients !== undefined &&
         (iface.clients >= warning ||
           (iface.clients === 0 && iface.had_clients)) && (

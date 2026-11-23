@@ -6,6 +6,7 @@ import (
 	"infradesktop/internal/modules/devicelog"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -16,23 +17,19 @@ func (s *Server) handleInspectEvents(ctx context.Context, uid uint32, q Request,
 	if s.equipment == nil || q.Inspect == nil {
 		return r
 	}
-	scope := access.Command{
-		Owner: owner, Session: q.Session, Profile: q.Profile, Activation: q.Activation,
-		ExpectedProfile: q.ExpectedProfile, ExpectedActivation: q.ExpectedActivation,
-	}
+	scope := inspectScopeFromRequest(q, owner)
 	if c := s.account.WithAuthorization(ctx, uid, scope, func(uint64) access.Code { return access.OK }); c != access.OK {
-		r.Code = foundation.Code(c)
-		return r
+		return inspectError(q, foundation.Code(c))
 	}
-	dev, code := s.findInspectDevice(ctx, uid, scope, q.Inspect.DeviceID)
-	if code != equipment.OK {
-		r.Code = foundation.Code(code)
-		return r
+	var dev equipment.Device
+	if q.Inspect.DeviceID != "" {
+		found, code := s.findInspectDevice(ctx, uid, scope, q.Inspect.DeviceID)
+		if code != equipment.OK {
+			return inspectError(q, foundation.Code(code))
+		}
+		dev = found
 	}
-	since := time.Duration(q.Inspect.SinceSeconds) * time.Second
-	if since <= 0 {
-		since = 24 * time.Hour
-	}
+	since := inspectEventWindow(q.Inspect.SinceSeconds)
 	cutoff := time.Now().UTC().Add(-since)
 	var events []InspectEvent
 	if s.events != nil {
@@ -45,16 +42,32 @@ func (s *Server) handleInspectEvents(ctx context.Context, uid uint32, q Request,
 	} else {
 		events = s.collectDeviceEvents(ctx, uid, scope, dev)
 	}
-	filtered := filterAndSortInspectEvents(events, cutoff, q.Inspect.Kind)
-	return Response{
-		Version: 1, RequestID: q.RequestID, Code: foundation.OK,
-		Data: &Data{
-			ContractRevision: ProductRevision, ProductVersion: ProductVersion,
-			Instance: s.identity.Instance, Profile: q.Profile, Activation: q.Activation,
-			Authenticated: true,
-			Inspect:       &InspectView{Events: filtered},
-		},
+	if q.Inspect.Network {
+		history, code := s.inspectNetworkTimeline(ctx, q.Profile, cutoff)
+		if code != equipment.OK {
+			return inspectError(q, foundation.Code(code))
+		}
+		events = append(slices.DeleteFunc(events, isInspectNetworkInterval), history...)
+		// The merged timeline orders transitions by when they occurred.
+		events = filterInspectTimeline(events, cutoff, q.Inspect.Kind)
+	} else {
+		events = filterAndSortInspectEvents(events, cutoff, q.Inspect.Kind)
 	}
+	return s.inspectResponse(q, &InspectView{Events: events})
+}
+
+func inspectEventWindow(seconds int64) time.Duration {
+	if seconds <= 0 {
+		return 24 * time.Hour
+	}
+	const maxSeconds = int64((365 * 24 * time.Hour) / time.Second)
+	return time.Duration(min(seconds, maxSeconds)) * time.Second
+}
+
+func filterInspectTimeline(events []InspectEvent, cutoff time.Time, kind string) []InspectEvent {
+	filtered := filterAndSortInspectEvents(events, cutoff, kind)
+	sort.SliceStable(filtered, func(i, j int) bool { return filtered[i].At > filtered[j].At })
+	return filtered
 }
 
 func (s *Server) findInspectDevice(

@@ -116,6 +116,7 @@ function LogControls(p: {
   period: LogPeriod;
   onPeriod: (value: LogPeriod) => void;
   exporting: boolean;
+  live: boolean;
   onExport: () => void;
 }) {
   return (
@@ -159,10 +160,12 @@ function LogControls(p: {
           </Select>
         </label>
         <span className="grow" />
-        <span className="ch-vivo on">
-          <i />
-          Ao vivo
-        </span>
+        {p.live && (
+          <span className="ch-vivo on">
+            <i />
+            Ao vivo
+          </span>
+        )}
         <Button disabled={p.exporting} onClick={p.onExport}>
           Exportar
         </Button>
@@ -280,6 +283,7 @@ export function DeviceLogTab({
   });
 
   const activeData = current?.data || previous?.data;
+  const live = connected && !cpeNotice;
   const content = activeData ? (
     <>
       {cpeNotice && <StateNotice>{cpeNotice}</StateNotice>}
@@ -296,6 +300,7 @@ export function DeviceLogTab({
         period={period}
         onPeriod={setPeriod}
         exporting={exporting}
+        live={live}
         onExport={() => void onExport()}
       />
       <LogTableSection
@@ -312,8 +317,8 @@ export function DeviceLogTab({
     <div ref={setContainer}>
       <DataBlock
         title="Log do equipamento"
-        source="SSH"
-        age="ao vivo"
+        source={live ? 'SSH' : 'leitura salva'}
+        age={live ? 'ao vivo' : undefined}
         data={logBlockState({ current, previous, content, retry })}
       />
     </div>

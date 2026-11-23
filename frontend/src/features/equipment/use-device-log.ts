@@ -12,7 +12,7 @@ import {
   type Device,
 } from './equipment-api';
 import { DEVICE_LOG_PAGE_LIMIT } from './device-log-format';
-import { RadioRoles } from './radio-contract';
+import { RadioCodes, RadioRoles } from './radio-contract';
 
 const LIST_REFRESH_MS = 10_000;
 const CPE_READ_MS = 60_000;
@@ -149,6 +149,8 @@ function useCpeOnDemandRead(p: {
 
 function cpeLogNotice(readCode: string, attemptCode = '') {
   if (!readCode) return '';
+  if (readCode === RadioCodes.UNSUPPORTED)
+    return 'A coleta de log ainda não está disponível para esta família de CPE. As linhas salvas continuam disponíveis.';
   const cause =
     readCode === 'TRUST_REQUIRED' &&
     Object.hasOwn(sshContactMessages, attemptCode)

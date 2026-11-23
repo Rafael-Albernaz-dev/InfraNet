@@ -24,9 +24,9 @@ function checkBindResponse(
   result: RadioResult,
   { profile, activation }: JobProps,
 ) {
+  if (result.code !== 'OK') throw Error(radioMessage(result.code));
   if (result.profile_id !== profile || result.activation_id !== activation)
     throw Error('O perfil mudou.');
-  if (result.code !== 'OK') throw Error(radioMessage(result.code));
 }
 
 function watchCPEBind(
@@ -39,6 +39,7 @@ function watchCPEBind(
   let job = '';
   let stage: CPEBindStage | undefined;
   let finished = false;
+  let statusTimeouts = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const cancel = () =>
     job
@@ -61,7 +62,13 @@ function watchCPEBind(
     try {
       const result = await radioAPI.status(profile, activation, job);
       if (!alive) return;
+      if (result.code === 'DEADLINE_EXCEEDED' && statusTimeouts < 2) {
+        statusTimeouts++;
+        timer = setTimeout(() => void poll(), 300);
+        return;
+      }
       checkBindResponse(result, p);
+      statusTimeouts = 0;
       const status = result.data?.job;
       if (!status) throw Error('O serviço não retornou o estado do vínculo.');
       stage = bindStage(status.cpe_bind_stage) || stage;

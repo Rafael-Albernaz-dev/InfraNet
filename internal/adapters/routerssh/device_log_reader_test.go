@@ -146,3 +146,23 @@ func TestCPEDeviceLogReaderUnreachableReturnsErrorQuickly(t *testing.T) {
 		t.Fatalf("unreachable CPE should not save log: %d", len(store.saved))
 	}
 }
+
+type airOSLogTargetStore struct{ *fakeLogTargetStore }
+
+func (airOSLogTargetStore) RadioCurrent(
+	context.Context, string, string,
+) (*equipment.RadioReading, *equipment.RadioProfile, equipment.Code) {
+	return &equipment.RadioReading{Family: equipment.RadioAirOSV6, Compatible: true}, nil, equipment.OK
+}
+
+func TestCPELogReaderDistinguishesAnUnsupportedFamily(t *testing.T) {
+	store := airOSLogTargetStore{&fakeLogTargetStore{target: equipment.PPTarget{
+		Company: "company",
+		Device: equipment.Device{ID: "test-unit", Active: true, Role: equipment.RoleCPE,
+			Transport: equipment.TransportSSH, Fingerprint: "test"},
+	}}}
+	reader := routerssh.NewDeviceLogReader(store, fakeLogVault{}, nil)
+	if code := reader.ReadDeviceLog(context.Background(), "company", "test-unit"); code != equipment.RadioCodeUnsupported {
+		t.Fatalf("expected an explicit unsupported family before SSH, got %s", code)
+	}
+}

@@ -30,8 +30,9 @@ func (s *Service) startAPRegistration(ctx context.Context, q Command, in RadioIn
 	if job, code := s.existingRadioJobLocked(q, plan); job != nil || code != OK {
 		return job, code
 	}
-	if code = s.radioJobCapacityLocked(); code != OK {
-		return nil, code
+	previous := s.completedAPRegistrationLocked(q, d.ID)
+	if s.radioJobCapacityLocked(len(previous)) != OK {
+		return nil, access.Busy
 	}
 	id, code := s.IDs.ID()
 	if code != OK {
@@ -40,10 +41,25 @@ func (s *Service) startAPRegistration(ctx context.Context, q Command, in RadioIn
 	jobCtx, cancel := context.WithTimeout(context.Background(), QueryBudget)
 	job := &runningJob{Command: q, RadioInput: in, Device: *d, Cancel: cancel,
 		View: Job{ID: id, DeviceID: in.DeviceID, Kind: q.Op, State: "RUNNING", Code: OK}}
+	// Keep the last result queryable until a successor has been admitted.
+	for _, previousID := range previous {
+		delete(s.Jobs, previousID)
+	}
 	s.Jobs[id] = job
 	s.WG.Add(1)
 	go s.runAPRegistration(jobCtx, job)
 	return copyJob(job), OK
+}
+
+func (s *Service) completedAPRegistrationLocked(q Command, deviceID string) []string {
+	var ids []string
+	for id, job := range s.Jobs {
+		if job.Released && job.RadioInput.Mode == equipment.RadioModeRegistration &&
+			job.Device.ID == deviceID && sameScope(q, job.Command) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 func (s *Service) runAPRegistration(ctx context.Context, job *runningJob) {

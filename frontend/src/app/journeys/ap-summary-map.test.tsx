@@ -59,7 +59,11 @@ const observed: RadioReading = {
   clients: [
     {
       ...reading.clients[0],
-      metrics: [metric('signal', -70, 'dBm'), metric('ccq_tx', 90, '%')],
+      metrics: [
+        metric('signal', -70, 'dBm'),
+        metric('ccq_tx', 90, '%'),
+        metric('snr', 25, 'dB'),
+      ],
     },
   ],
 };
@@ -81,6 +85,68 @@ beforeEach(() => {
   vi.mocked(api.interfaceAPs).mockResolvedValue(
     response({ interface_aps: [] }),
   );
+});
+
+it('shows the collected SSID and AP metrics in the radio detail', async () => {
+  vi.mocked(api.current).mockResolvedValue(response({ reading: observed }));
+  render(
+    <RadioEquipment
+      profile="company"
+      activation="active"
+      device={ap}
+      tab="Rádio"
+      blocked={false}
+    />,
+  );
+  expect(await screen.findByText('Lab')).toBeVisible();
+  for (const [label, value] of [
+    ['Ruído', '-95 dBm'],
+    ['Sinal', '-70 dBm'],
+    ['CCQ', '90 %'],
+    ['SNR', '25 dB'],
+  ]) {
+    const field = screen.getByText(label, { selector: 'dl.kv dt' });
+    expect(field.nextElementSibling).toHaveTextContent(value);
+    expect(field.nextElementSibling).toBeVisible();
+  }
+});
+
+it('keeps the power report inside the per-rate detail', async () => {
+  const power = '6Mbps:21(22/25),9Mbps:23(24/25)';
+  vi.mocked(api.current).mockResolvedValue(
+    response({
+      reading: {
+        ...observed,
+        interfaces: [
+          {
+            ...observed.interfaces[0],
+            power,
+            power_metrics: [
+              metric('power_6Mbps', 21, 'dBm'),
+              metric('power_9Mbps', 23, 'dBm'),
+            ],
+          },
+        ],
+      },
+    }),
+  );
+  render(
+    <RadioEquipment
+      profile="company"
+      activation="active"
+      device={ap}
+      tab="Rádio"
+      blocked={false}
+    />,
+  );
+  const field = await screen.findByText('Potência', { selector: 'dl.kv dt' });
+  expect(field.nextElementSibling).toHaveTextContent('21–23 dBm');
+  expect(
+    screen.getByText('Leitura original').closest('details'),
+  ).not.toHaveAttribute('open');
+  expect(
+    screen.getByText('6Mbps:21(22/25), 9Mbps:23(24/25)').closest('details'),
+  ).not.toHaveAttribute('open');
 });
 
 it.each([
@@ -280,12 +346,14 @@ it('shows when the stored radio and ping were read and retries only Registration
   );
 });
 
-it('updates the live client table without replacing it or showing a loading action', async () => {
+it('resumes live clients after an occupied round and preserves the table', async () => {
   vi.useFakeTimers();
   vi.mocked(api.current).mockResolvedValue(response({ reading: observed }));
-  vi.mocked(api.start).mockResolvedValue(
-    response({ job: { id: 'registration', state: 'RUNNING', code: 'OK' } }),
-  );
+  vi.mocked(api.start)
+    .mockResolvedValueOnce({ ...response(), code: 'BUSY' })
+    .mockResolvedValue(
+      response({ job: { id: 'registration', state: 'RUNNING', code: 'OK' } }),
+    );
   let complete!: (value: ReturnType<typeof response>) => void;
   vi.mocked(api.status).mockImplementation(
     () =>
@@ -328,12 +396,23 @@ it('updates the live client table without replacing it or showing a loading acti
       'active',
       expect.objectContaining({ mode: 'registration' }),
     );
+    expect(screen.queryByText(/Duas operações já estão em curso/)).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Tentar novamente' }),
+    ).toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(api.start).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('table')).toBe(table);
     expect(search).toHaveValue('CPE-I1');
     expect(screen.queryByRole('button', { name: 'Parar' })).toBeNull();
     expect(screen.queryByText('atualizando…')).toBeNull();
     await act(async () => vi.advanceTimersByTimeAsync(4000));
-    expect(api.start).toHaveBeenCalledTimes(1);
+    expect(api.start).toHaveBeenCalledTimes(2);
+    const update = screen.getByRole('button', { name: 'Atualizar' });
+    expect(update).toBeEnabled();
+    fireEvent.click(update);
+    expect(screen.getByRole('button', { name: 'Parar' })).toBeEnabled();
+    expect(api.start).toHaveBeenCalledTimes(2);
     await act(async () =>
       complete(
         response({

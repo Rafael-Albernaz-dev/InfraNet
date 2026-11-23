@@ -26,6 +26,7 @@ type sshHandshakeResult struct {
 	fingerprint string
 	legacy      []string
 	negotiated  []string
+	inspect     SSHSnapshot
 }
 
 type sshHandshakeState struct {
@@ -78,7 +79,8 @@ func connectSSH(
 		return sshHandshakeResult{fingerprint: state.fingerprint}, equipment.OK
 	}
 	if err != nil {
-		return sshHandshakeResult{}, state.classify(ctx, spec.device.ID, err)
+		return sshHandshakeResult{inspect: sshSnapshot(nil, state.hostKey, state.fingerprint)},
+			state.classify(ctx, spec.device.ID, err)
 	}
 	negotiated := negotiatedAlgorithms(peer)
 	if spec.device.ID != "" && len(negotiated) == 2 {
@@ -88,6 +90,7 @@ func connectSSH(
 	return sshHandshakeResult{
 		Client: ssh.NewClient(peer, channels, requests), fingerprint: state.fingerprint,
 		legacy: legacyNegotiated(peer, state.hostKey), negotiated: negotiated,
+		inspect: sshSnapshot(peer, state.hostKey, state.fingerprint),
 	}, equipment.OK
 }
 

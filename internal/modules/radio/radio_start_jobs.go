@@ -48,7 +48,7 @@ func sameRadioStartRequest(q Command, in RadioInput, job *runningJob) bool {
 	return job.RadioInput.Family == in.Family
 }
 
-func (s *Service) radioJobCapacityLocked() Code {
+func (s *Service) radioJobCapacityLocked(replaced int) Code {
 	active := 0
 	for _, job := range s.Jobs {
 		if !job.Released {
@@ -58,7 +58,7 @@ func (s *Service) radioJobCapacityLocked() Code {
 	if active >= MaxConcurrent {
 		return access.Busy
 	}
-	if len(s.Jobs) >= MaxJobs {
+	if len(s.Jobs)-replaced >= MaxJobs {
 		return Limit
 	}
 	return OK
