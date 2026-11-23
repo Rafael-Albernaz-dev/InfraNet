@@ -12,7 +12,6 @@ import (
 )
 
 func TestTableArrangementIsAuthorizedAndBoundToActiveCompany(t *testing.T) {
-	t.Parallel()
 	j := newPPJourney(t)
 	client := j.client
 	p := equipment.TablePreference{Columns: []string{"state"}, Filters: map[string]string{"state": "OFFLINE"}, PageSize: 100}

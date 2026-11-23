@@ -11,7 +11,6 @@ import (
 // Aceite L-RADIO-FIX (Claude, 18/11): reabrir o app troca a ativação
 // (company.select); o inspetor já logado segue consultando sem novo login.
 func TestAceiteInspectorFollowsGUIActivationChange(t *testing.T) {
-	t.Parallel()
 	fx := newInspectFixture(t)
 	ctx := context.Background()
 	if code := fx.inspector.Login(ctx, "isolated-inspect-password"); code != foundation.OK {
@@ -31,7 +30,6 @@ func TestAceiteInspectorFollowsGUIActivationChange(t *testing.T) {
 
 // Aceite L-RADIO-FIX: status coerente com o que a próxima consulta consegue.
 func TestAceiteInspectorStatusMatchesUsableSession(t *testing.T) {
-	t.Parallel()
 	fx := newInspectFixture(t)
 	ctx := context.Background()
 	if code := fx.inspector.Login(ctx, "isolated-inspect-password"); code != foundation.OK {

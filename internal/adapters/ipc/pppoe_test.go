@@ -354,7 +354,6 @@ func (a *l06cPublicationAuthorization) WithAuthorization(ctx context.Context, ui
 	return c
 }
 func TestRevokedBeforePublication(t *testing.T) {
-	t.Parallel()
 	hold := make(chan struct{})
 	released := false
 	j := newPPJourney(t, sshfixture.Config{Hold: hold, PPRows: 1})

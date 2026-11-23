@@ -16,7 +16,6 @@ type ipcResetFixture struct{ nonce string }
 func (p *ipcResetFixture) Consume(nonce string) bool { return p.nonce != "" && p.nonce == nonce }
 
 func TestResetJourneyThroughSyntheticIPC(t *testing.T) {
-	t.Parallel()
 	root, uid, proof, clock := newResetIPCHarness(t)
 	client := NewAccountClient(filepath.Join(root, "runtime"), filepath.Join(root, "client"), uid)
 	call := func(c *AccountClient, q Request, want foundation.Code) Response {

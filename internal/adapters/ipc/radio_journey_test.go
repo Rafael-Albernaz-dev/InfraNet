@@ -9,7 +9,6 @@ import (
 )
 
 func TestRadioIndexAndConfirmThroughIPC(t *testing.T) {
-	t.Parallel()
 	s := newRadioIndexIPCFixture(t)
 	s.verifyInitialProposal()
 	s.verifyDefaultRace()

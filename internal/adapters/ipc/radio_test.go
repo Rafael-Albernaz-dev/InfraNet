@@ -10,7 +10,6 @@ import (
 )
 
 func TestRadioIPCIndependentSidesAndCPERevocation(t *testing.T) {
-	t.Parallel()
 	s := newRadioIndependentFixture(t)
 	s.verifyInitialReadings()
 	s.confirmLink()

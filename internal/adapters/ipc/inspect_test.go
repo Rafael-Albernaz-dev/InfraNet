@@ -261,9 +261,7 @@ func (f *inspectFixture) enrollAndPinDevice(t *testing.T, name, addr string, rol
 		return resp
 	}
 	pollEquipmentFixture(t, call, req, insp.Data.Equipment.Job.ID)
-	qr := f.uiClient.Call(ctx, req("device.query-start", &EquipmentInput{
-		ID: id, Revision: 2, Operation: uuid.NewString(),
-	}))
+	qr := startFixtureDeviceQuery(ctx, f.uiClient, req, id)
 	if qr.Code != foundation.OK {
 		t.Fatalf("query %s: %s", name, qr.Code)
 	}
@@ -271,8 +269,22 @@ func (f *inspectFixture) enrollAndPinDevice(t *testing.T, name, addr string, rol
 	return id
 }
 
+func startFixtureDeviceQuery(
+	ctx context.Context, client *AccountClient, req func(string, *EquipmentInput) Request, id string,
+) Response {
+	deadline := time.Now().Add(time.Second)
+	for {
+		qr := client.Call(ctx, req("device.query-start", &EquipmentInput{
+			ID: id, Revision: 2, Operation: uuid.NewString(),
+		}))
+		if qr.Code != foundation.Busy || !time.Now().Before(deadline) {
+			return qr
+		}
+		time.Sleep(2 * time.Millisecond)
+	}
+}
+
 func TestInspectorStatusAndAuthenticationLifecycle(t *testing.T) {
-	t.Parallel()
 	fx := newInspectFixture(t)
 	ctx := context.Background()
 	st, code := fx.inspector.Status(ctx)
@@ -315,7 +327,6 @@ func (f *inspectFixture) verifySessionFileAndLogout(t *testing.T, ctx context.Co
 }
 
 func TestInspectorReadScopesConnsEventsAndPrivacy(t *testing.T) {
-	t.Parallel()
 	fx := newInspectFixture(t)
 	ctx := context.Background()
 	if code := fx.inspector.Login(ctx, "isolated-inspect-password"); code != foundation.OK {
@@ -409,7 +420,6 @@ func (f *inspectFixture) verifyConnsAndEvents(t *testing.T, ctx context.Context)
 }
 
 func TestInspectorRadioPartialAlwaysHasReasonAndGoldenAnonymizes(t *testing.T) {
-	t.Parallel()
 	fx := newInspectFixture(t)
 	ctx := context.Background()
 	if code := fx.inspector.Login(ctx, "isolated-inspect-password"); code != foundation.OK {

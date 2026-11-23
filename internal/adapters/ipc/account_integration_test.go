@@ -17,7 +17,6 @@ import (
 )
 
 func TestIntegrationAccountClient(t *testing.T) {
-	t.Parallel()
 	root := mustShortTempDir(t, "id-bf01-")
 	dirs := makeAccountIntegrationDirs(t, root)
 	st, e := storage.Open(dirs["state"])

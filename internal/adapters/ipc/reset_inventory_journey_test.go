@@ -60,7 +60,6 @@ func resetInventoryHarness(t *testing.T) (*AccountClient, *ipcResetFixture, *tim
 }
 
 func TestLostAccountResetReachesPreservedInventory(t *testing.T) {
-	t.Parallel()
 	client, proof, clock := resetInventoryHarness(t)
 	call := func(q Request, want foundation.Code) Response {
 		t.Helper()

@@ -23,7 +23,6 @@ func (p ipcPulse) Snapshot(string, time.Time) (pulse.Snapshot, bool) {
 	}}, true
 }
 func TestInventoryPulseNeverPublishedWithoutSession(t *testing.T) {
-	t.Parallel()
 	j := newPPJourney(t)
 	provider := vault.New(func() ([]byte, error) { return bytes.Repeat([]byte{8}, 32), nil })
 	inv := inventory.New(j.auth, j.store, provider, nil, testEquipmentIDs{}, time.Now)
@@ -62,7 +61,6 @@ func (p ipcLive) Snapshot(string, time.Time) (map[string]pulse.DeviceReading, bo
 		Reading: pulse.Reading{CPU: 17, Clients: 23, Uptime: time.Hour}, At: time.Now()}}, true
 }
 func TestInventoryLiveNeverPublishedWithoutSession(t *testing.T) {
-	t.Parallel()
 	j := newPPJourney(t)
 	provider := vault.New(func() ([]byte, error) { return bytes.Repeat([]byte{8}, 32), nil })
 	inv := inventory.New(j.auth, j.store, provider, nil, testEquipmentIDs{}, time.Now)
