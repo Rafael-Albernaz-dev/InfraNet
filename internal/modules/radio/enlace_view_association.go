@@ -26,7 +26,7 @@ func (s *Service) enrichEnlaceView(ctx context.Context, profile, concentrator st
 		return code
 	}
 	v.Link = nil
-	if len(links) == 1 && row.Duplicates <= 1 && confirmedLocalLink(links[0]) {
+	if len(links) == 1 && row.Duplicates <= 1 && confirmedLocalLink(links[0]) && currentMACAssociation(links[0], row) {
 		link := links[0]
 		v.Link = &link
 		if row.State != "OFFLINE" {
@@ -48,7 +48,7 @@ func enlaceStationTarget(v equipment.EnlaceView, row PPRow) (string, string) {
 	if v.Link != nil {
 		return v.Link.AP, v.Link.MAC
 	}
-	if v.State == "suggested" && len(v.Choices) == 1 {
+	if len(v.Choices) == 1 {
 		return v.Choices[0].AP, row.Caller
 	}
 	return "", ""

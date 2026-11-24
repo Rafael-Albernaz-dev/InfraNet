@@ -43,3 +43,21 @@ func TestCatalogAbsentLastLogoutRemainsUnknown(t *testing.T) {
 		t.Fatal("optional logout or invalid server state was invented/lost", rows)
 	}
 }
+
+func TestCatalogPreservesOptionalServerMRRU(t *testing.T) {
+	if !strings.Contains(PPPCatalogCommand, "get $i mrru") {
+		t.Fatal("the bounded server catalog did not request MRRU")
+	}
+	const server = "\t=synthetic\t=ether1\t=false\t=false\t=1492\t=1492\t=default\t=chap"
+	input := "P\t1\nserver\t*1" + server + "\t=disabled\nserver\t*2" + server +
+		"\t=1600\nserver\t*3" + server + "\t?\nserver\t*4" + server + "\nZ\t4\tfalse\n"
+	rows, limited, code := ParsePPPCatalog(input)
+	if code != equipment.OK || limited || len(rows) != 4 {
+		t.Fatal(code, limited, len(rows))
+	}
+	for i, want := range []string{"disabled", "1600", "", ""} {
+		if got := rows[i].Entry.MRRU; got != want {
+			t.Fatalf("row %d: MRRU = %q, want %q", i+1, got, want)
+		}
+	}
+}

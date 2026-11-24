@@ -15,7 +15,7 @@ var catalogFields = map[string][]string{
 		"last-logged-out", "last-caller-id", "last-disconnect-reason", "local-address"},
 	"vlan":    {"name", "vlan-id", "interface"},
 	"profile": {"name", "rate-limit", "local-address", "remote-address", "only-one"},
-	"server":  {"service-name", "interface", "disabled", "invalid", "max-mtu", "max-mru", "default-profile", "authentication"},
+	"server":  {"service-name", "interface", "disabled", "invalid", "max-mtu", "max-mru", "default-profile", "authentication", "mrru"},
 	"pool":    {"name", "ranges"},
 }
 
@@ -88,7 +88,15 @@ func catalogEnvelope(lines []string) (bool, bool) {
 }
 func catalogLine(line string) (equipment.PPPEntry, bool) {
 	f := strings.Split(strings.TrimSuffix(line, "\r"), "\t")
-	if len(f) < 2 || len(catalogFields[f[0]]) == 0 || len(f) != len(catalogFields[f[0]])+2 {
+	if len(f) < 2 {
+		return equipment.PPPEntry{}, false
+	}
+	fields := catalogFields[f[0]]
+	// Server frames captured before MRRU was requested carry no value for it.
+	if f[0] == "server" && len(f) == len(fields)+1 {
+		f = append(f, "?")
+	}
+	if len(fields) == 0 || len(f) != len(fields)+2 {
 		return equipment.PPPEntry{}, false
 	}
 	for i := 1; i < len(f); i++ {
@@ -118,7 +126,8 @@ func catalogEntry(f []string) equipment.PPPEntry {
 		Ranges:  values["ranges"],
 		LastOut: values["last-logged-out"], LastCaller: values["last-caller-id"], LastReason: values["last-disconnect-reason"],
 		Rate: values["rate-limit"], LocalAddress: values["local-address"], OnlyOne: values["only-one"],
-		Interface: values["interface"], MTU: values["max-mtu"], MRU: values["max-mru"], Authentication: values["authentication"]}
+		Interface: values["interface"], MTU: values["max-mtu"], MRU: values["max-mru"],
+		MRRU: values["mrru"], Authentication: values["authentication"]}
 	if f[0] == "vlan" {
 		if n, err := strconv.Atoi(values["vlan-id"]); err == nil && n > 0 && n < 4095 {
 			e.VLAN = &n

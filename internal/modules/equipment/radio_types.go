@@ -302,7 +302,16 @@ type RadioProposal struct {
 	CredentialID    string          `json:"credential_id"`
 }
 
+type APConcentrator struct {
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Links int    `json:"linked_sessions"`
+}
+
 type RadioView struct {
+	APConcentrators []APConcentrator          `json:"ap_concentrators,omitempty"`
+	VLANSuggestions map[string]VLANSuggestion `json:"vlan_suggestions,omitempty"`
+
 	Enlace       *EnlaceView      `json:"enlace,omitempty"`
 	InterfaceAPs []InterfaceAPs   `json:"interface_aps,omitempty"`
 	APMap        *APMapDivergence `json:"ap_map_divergence,omitempty"`

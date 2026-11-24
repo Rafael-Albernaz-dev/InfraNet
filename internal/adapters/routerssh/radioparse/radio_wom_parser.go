@@ -11,7 +11,9 @@ func ParseRadioWOM(text string) (*equipment.RadioReading, equipment.Code) {
 	if len(text) > equipment.PPWireBytes {
 		return nil, equipment.Limit
 	}
-	if !radioProcFooter.MatchString(strings.ReplaceAll(text, "\r", "")) {
+	text = strings.ReplaceAll(text, "\r", "")
+	uptime := strings.Fields(radioProcFooter.FindString(text))
+	if len(uptime) != 2 {
 		return PartialReading("cpe-parse", len(text))
 	}
 	connected := regexp.MustCompile(`(?m)^Connected to ([0-9a-fA-F:]{17}) \(on wlan0\)`).FindStringSubmatch(text)
@@ -30,6 +32,10 @@ func ParseRadioWOM(text string) (*equipment.RadioReading, equipment.Code) {
 		Metrics:     []equipment.RadioMetric{},
 		Interfaces:  []equipment.RadioInterface{},
 		Clients:     []equipment.RadioClient{}}
+	if seconds, err := strconv.ParseUint(strings.SplitN(uptime[0], ".", 2)[0], 10, 64); err == nil {
+		r.DeviceUptime = strconv.FormatUint(seconds, 10) + "s"
+	}
+	r.Mode = womWirelessMode(text)
 	r.Counters = radioWOMCounters(text)
 	addr := regexp.MustCompile(`(?m)^\s*addr ([0-9a-fA-F:]{17})`).FindStringSubmatch(text)
 	if len(addr) == 2 {
@@ -43,6 +49,24 @@ func ParseRadioWOM(text string) (*equipment.RadioReading, equipment.Code) {
 	}
 	return r, equipment.OK
 }
+
+func womWirelessMode(text string) string {
+	inWLAN := false
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "Connected to ") {
+			break
+		}
+		if strings.HasPrefix(line, "Interface ") {
+			inWLAN = line == "Interface wlan0"
+		}
+		if inWLAN && line == "type managed" {
+			return "managed"
+		}
+	}
+	return ""
+}
+
 func addRadioWOMSignal(r *equipment.RadioReading, linkText string) bool {
 	signal := womSignal.FindStringSubmatch(linkText)
 	if len(signal) < 2 {

@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   radioAPI,
   type CPEBindStage,
@@ -11,13 +11,14 @@ import { RadioCodes } from '../equipment/radio-contract';
 type JobProps = {
   profile: string;
   activation: string;
-  installed: (id: string) => void;
 };
 type Result = {
   operation: string;
   stage?: CPEBindStage;
   error?: string;
+  sshHelp?: boolean;
   refused?: string;
+  linked?: string;
 };
 
 function checkBindResponse(
@@ -34,7 +35,7 @@ function watchCPEBind(
   input: RadioInput,
   setResult: (result: Result) => void,
 ) {
-  const { profile, activation, installed } = p;
+  const { profile, activation } = p;
   let alive = true;
   let job = '';
   let stage: CPEBindStage | undefined;
@@ -80,12 +81,13 @@ function watchCPEBind(
       finished = true;
       const linked = result.data?.link?.cpe_id;
       if (status.code === 'OK' && linked) {
-        installed(linked);
+        setResult({ operation: input.operation_id, stage, linked });
       } else {
         setResult({
           operation: input.operation_id,
           stage,
           error: bindMessage(status.code, stage),
+          sshHelp: stage === 'cpe_read' && isSSHUnavailable(status.code),
           refused:
             status.code === RadioCodes.REMOTE_AUTH_FAILED ? job : undefined,
         });
@@ -123,12 +125,23 @@ function bindStage(value?: string): CPEBindStage | undefined {
   }
 }
 
+function isSSHUnavailable(code: string) {
+  return [
+    'DEADLINE_EXCEEDED',
+    'CONNECT_FAILED',
+    RadioCodes.CPE_UNREACHABLE,
+  ].includes(code);
+}
+
 function bindMessage(code: string, stage?: CPEBindStage) {
   if (code === RadioCodes.CPE_LINK_MISMATCH)
     return 'O MAC da WLAN lido na CPE difere do MAC visto no AP. Confira o IP de gerência da antena.';
+  if (stage === 'cpe_read' && isSSHUnavailable(code)) {
+    return code === 'DEADLINE_EXCEEDED'
+      ? 'A CPE demorou a responder por SSH.'
+      : 'Não foi possível conectar à CPE por SSH.';
+  }
   if (code === 'DEADLINE_EXCEEDED') {
-    if (stage === 'cpe_read')
-      return 'A CPE demorou a responder por SSH. Confira o IP de gerência, a porta SSH e o acesso pela rede ou VPN.';
     if (stage === 'ap_registration')
       return 'A verificação dos dados do AP excedeu o tempo de espera. Atualize a aba Clientes do AP e tente novamente.';
     if (stage === 'save_link')
@@ -140,16 +153,13 @@ function bindMessage(code: string, stage?: CPEBindStage) {
 export function useCPEBindJob(p: JobProps, input?: RadioInput) {
   const [result, setResult] = useState<Result>();
   const { profile, activation } = p;
-  const installed = useEffectEvent(p.installed);
   useEffect(() => {
-    if (input)
-      return watchCPEBind(
-        { profile, activation, installed: (id) => installed(id) },
-        input,
-        setResult,
-      );
+    if (input) return watchCPEBind({ profile, activation }, input, setResult);
   }, [profile, activation, input]);
   const current =
     result?.operation === input?.operation_id ? result : undefined;
-  return { result: current, busy: !!input && !current?.error };
+  return {
+    result: current,
+    busy: !!input && !current?.error && !current?.linked,
+  };
 }

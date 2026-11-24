@@ -28,6 +28,7 @@ type PPPEntry struct {
 	VLAN           *int              `json:"vlan,omitempty"`
 	MTU            string            `json:"mtu,omitempty"`
 	MRU            string            `json:"mru,omitempty"`
+	MRRU           string            `json:"mrru,omitempty"`
 	Authentication string            `json:"authentication,omitempty"`
 	Rate           string            `json:"rate,omitempty"`
 	LocalAddress   string            `json:"local_address,omitempty"`

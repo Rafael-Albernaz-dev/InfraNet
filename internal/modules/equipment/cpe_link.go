@@ -3,9 +3,14 @@ package equipment
 import (
 	"context"
 	"net/netip"
+	"time"
 )
 
-const APClientLinkScope = "ap-client"
+const (
+	APClientLinkScope = "ap-client"
+	LinkOriginMAC     = "mac"
+	EnlaceMACMaxAge   = 10 * time.Minute
+)
 
 type LinkBlock struct {
 	Concentrator string `json:"concentrator_id"`

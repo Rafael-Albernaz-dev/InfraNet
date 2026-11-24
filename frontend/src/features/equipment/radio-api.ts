@@ -114,7 +114,7 @@ export type EnlaceView = {
   interface: string;
   login: string;
   address: string;
-  ap_ids: string[];
+  ap_ids: string[] | null;
   choices?: { ap_id: string; name: string; signal: string }[];
   failed?: string[];
   reason?: string;
@@ -134,7 +134,17 @@ export type APMapDivergence = APMapMove & { matching: number; total: number };
 export type CPEBindStage =
   'ap_registration' | 'cpe_read' | 'wlan_check' | 'save_link';
 
+export type VLANSuggestion = { ap_id: string; name: string; count: number };
+
+export type APConcentrator = {
+  id: string;
+  name: string;
+  linked_sessions: number;
+};
+
 export type RadioView = {
+  ap_concentrators?: APConcentrator[];
+  vlan_suggestions?: Record<string, VLANSuggestion>;
   ap_map_divergence?: APMapDivergence;
   enlace?: EnlaceView;
   interface_aps?: InterfaceAPs[];

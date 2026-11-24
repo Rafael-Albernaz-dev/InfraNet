@@ -238,3 +238,31 @@ it('o login exato da CPE é localizado mesmo depois de outros resultados por pre
     'later',
   );
 });
+
+it('abre a sessão PPPoE pela badge Login na cadeia da CPE', async () => {
+  const { cpe, bindings } = fixtures();
+  render(
+    <Equipment
+      profile="company"
+      activation="active"
+      connected
+      targetID={cpe.id}
+    />,
+  );
+  const login = await screen.findByRole('button', { name: 'Login: X' });
+  fireEvent.click(login);
+
+  const detail = await screen.findByRole('region', {
+    name: 'Detalhes da sessão',
+  });
+  expect(
+    await within(detail).findByRole('heading', { name: 'X' }),
+  ).toBeVisible();
+  expect(bindings.GetPPPoESession).toHaveBeenCalledWith(
+    'company',
+    'active',
+    'concentrator',
+    'latest',
+    'linked-row',
+  );
+});

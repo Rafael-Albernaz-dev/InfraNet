@@ -81,9 +81,6 @@ func (s *Service) recordEnlaceReadFailure(ctx context.Context, profile string, d
 		if !sameRadioTarget(current, d) || cr == nil || cr.Metadata.Revision != revision {
 			return Revision
 		}
-		if a := current.LastAttempt; a != nil && a.DeviceRevision == d.Revision && a.Code == outcome {
-			return OK
-		}
 		current.LastAttempt = &Attempt{Code: outcome, At: PPTime(s.Now()), DeviceRevision: d.Revision, CredentialRevision: revision}
 		if outcome == equipment.RadioCodeCPESearching {
 			current.LastAttempt.IdentityMismatch = equipment.CPEIdentityMismatchMAC

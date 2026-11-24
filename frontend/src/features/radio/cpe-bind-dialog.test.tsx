@@ -76,7 +76,14 @@ it('links from a dialog kept open for three minutes using session identity', asy
     />,
   );
   fireEvent.click(submit);
-  await waitFor(() => expect(openEquipment).toHaveBeenCalledWith('bound'));
+  ui.rerender(<BindCPE {...p} />);
+  const success = await screen.findByRole('dialog', {
+    name: 'CPE vinculada com sucesso',
+  });
+  expect(success.querySelectorAll('li.feito')).toHaveLength(4);
+  expect(openEquipment).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
+  expect(openEquipment).toHaveBeenCalledWith('bound');
   expect(radioAPI.start).toHaveBeenCalledWith(
     'company',
     'active',
@@ -150,6 +157,10 @@ it('shows the live SSH stage and keeps the dialog open on a CPE timeout', async 
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'A CPE demorou a responder por SSH.',
   );
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Gerenciamento via Terminal (SSH2)',
+  );
+  expect(screen.getByRole('alert')).toHaveTextContent('leitura do MAC da WLAN');
   expect(screen.getByRole('dialog')).toBeVisible();
   expect(submit).toBeEnabled();
   expect(openEquipment).not.toHaveBeenCalled();
@@ -237,7 +248,10 @@ it('keeps the running bind open across backdrop clicks and a delayed status repl
   fireEvent.click(dialog.parentElement!);
   expect(dialog).toBeVisible();
   expect(openRow).not.toHaveBeenCalled();
-  await waitFor(() => expect(openEquipment).toHaveBeenCalledWith('bound'));
+  const close = await screen.findByRole('button', { name: 'Fechar' });
+  expect(openEquipment).not.toHaveBeenCalled();
+  fireEvent.click(close);
+  expect(openEquipment).toHaveBeenCalledWith('bound');
   expect(radioAPI.start).toHaveBeenCalledTimes(1);
   expect(radioAPI.status).toHaveBeenCalledTimes(2);
 });

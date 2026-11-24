@@ -18,7 +18,10 @@ export function SessionEnlace(p: RadioLinkPanelProps) {
   const [manual, setManual] = useState(false);
   const v = state.view;
   if (p.compact) return <SessionEnlaceSummary panel={p} state={state} />;
-  const shown = v && (v.link || v.state === 'suggested');
+  const shown =
+    v &&
+    (v.link ||
+      (v.choices?.length === 1 && ['suggested', 'failed'].includes(v.state)));
   const content = (
     <EnlaceSessionBody
       panel={p}
@@ -134,7 +137,7 @@ function SessionEnlaceSummary({
 }) {
   const view = state.view;
   const [modal, setModal] = useState(false);
-  if (view?.state !== 'suggested' && view?.state !== 'unlinked') return null;
+  if (!view || !['suggested', 'unlinked'].includes(view.state)) return null;
   return (
     <>
       <DataBlock
@@ -183,7 +186,7 @@ function SessionBindCPE({
   if (!view || view.link || ['offline', 'duplicate'].includes(view.state))
     return null;
   const choice = view.choices?.length === 1 ? view.choices[0] : undefined;
-  const ap = choice?.ap_id || (view.ap_ids.length === 1 ? view.ap_ids[0] : '');
+  const ap = choice?.ap_id || (view.ap_ids?.length === 1 ? view.ap_ids[0] : '');
   if (!ap) return null;
   return (
     <BindCPE

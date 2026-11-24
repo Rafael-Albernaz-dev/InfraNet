@@ -13,28 +13,32 @@ import { useCPEBindJob } from './cpe-bind-job';
 type BindProps = {
   profile: string;
   activation: string;
-  target: CPEBindTarget;
+  target?: CPEBindTarget;
   openEquipment?: (id: string) => void;
   blocked?: boolean;
   label?: string;
   compact?: boolean;
 };
 
+type DialogProps = BindProps & { target: CPEBindTarget; close: () => void };
+
 export function BindCPE(p: BindProps) {
   const [selection, select] = useState<CPEBindTarget>();
   return (
     <>
-      <Button
-        kind={p.compact ? undefined : 'primary'}
-        className={p.compact ? 'lin-btn' : undefined}
-        disabled={p.blocked || !p.openEquipment}
-        onClick={(event) => {
-          event.stopPropagation();
-          select(p.target);
-        }}
-      >
-        {p.label || 'Vincular'}
-      </Button>
+      {p.target && (
+        <Button
+          kind={p.compact ? undefined : 'primary'}
+          className={p.compact ? 'lin-btn' : undefined}
+          disabled={p.blocked || !p.openEquipment}
+          onClick={(event) => {
+            event.stopPropagation();
+            select(p.target);
+          }}
+        >
+          {p.label || 'Vincular'}
+        </Button>
+      )}
       {selection && (
         <div
           className="bind-dialog-scope"
@@ -82,7 +86,7 @@ function useBindCredentials(profile: string, activation: string) {
   return { credentials, selected, select, error };
 }
 
-function useBindDialog(p: BindProps & { close: () => void }) {
+function useBindDialog(p: DialogProps) {
   const [input, setInput] = useState<RadioInput>();
   const [address, setAddress] = useState(p.target.address);
   const credentials = useBindCredentials(p.profile, p.activation);
@@ -90,10 +94,6 @@ function useBindDialog(p: BindProps & { close: () => void }) {
     {
       profile: p.profile,
       activation: p.activation,
-      installed: (id) => {
-        p.close();
-        p.openEquipment?.(id);
-      },
     },
     input,
   );
@@ -136,9 +136,20 @@ function useBindDialog(p: BindProps & { close: () => void }) {
   };
 }
 
-function BindCPEDialog(p: BindProps & { close: () => void }) {
+function BindCPEDialog(p: DialogProps) {
   const s = useBindDialog(p);
   const t = p.target;
+  const linked = s.result?.linked;
+  if (linked)
+    return (
+      <BindSuccess
+        withoutEntry={Boolean(s.input?.bind?.refused_job_id)}
+        close={() => {
+          p.close();
+          p.openEquipment?.(linked);
+        }}
+      />
+    );
   const valid = !!s.address.trim() && !!s.credentials.selected && !s.busy;
   const canRead = valid && !(s.refusal && s.sameCredential);
   const canLinkWithoutAccess = Boolean(t.row && s.refusal && s.sameForm);
@@ -167,6 +178,25 @@ function BindCPEDialog(p: BindProps & { close: () => void }) {
           busy={s.busy}
         />
       </form>
+    </Dialog>
+  );
+}
+
+function BindSuccess(p: { withoutEntry: boolean; close: () => void }) {
+  return (
+    <Dialog
+      title="CPE vinculada com sucesso"
+      close={p.close}
+      portal
+      dismissOnBackdrop={false}
+      showClose={false}
+    >
+      <BindSteps withoutEntry={p.withoutEntry} busy={false} complete />
+      <div className="actions bind-dialog-actions">
+        <Button kind="primary" onClick={p.close}>
+          Fechar
+        </Button>
+      </div>
     </Dialog>
   );
 }
@@ -217,10 +247,41 @@ function BindFields({
           busy={s.busy}
         />
       )}
-      {(s.result?.error || s.credentials.error) && (
-        <p role="alert">{s.result?.error || s.credentials.error}</p>
-      )}
+      <BindFailure result={s.result} credentialError={s.credentials.error} />
     </>
+  );
+}
+
+function BindFailure({
+  result,
+  credentialError,
+}: {
+  result: ReturnType<typeof useCPEBindJob>['result'];
+  credentialError: string;
+}) {
+  const error = result?.error || credentialError;
+  if (!error) return null;
+  return (
+    <div role="alert">
+      <p>{error}</p>
+      {result?.sshHelp && (
+        <ul>
+          <li>
+            Confira o endereço de gerência e se a rede ou VPN alcança a porta
+            SSH.
+          </li>
+          <li>
+            O acesso web pode funcionar com SSH desligado. Na Intelbras WOM,
+            confira Sistema › Gerenciamento de Acesso › Gerenciamento via
+            Terminal (SSH2).
+          </li>
+          <li>
+            Reabra a tentativa após confirmar o acesso de gerenciamento. O
+            vínculo depende da leitura do MAC da WLAN.
+          </li>
+        </ul>
+      )}
+    </div>
   );
 }
 
@@ -235,11 +296,14 @@ function BindSteps(p: {
   stage?: CPEBindStage;
   withoutEntry: boolean;
   busy: boolean;
+  complete?: boolean;
 }) {
   const steps: CPEBindStage[] = p.withoutEntry
     ? ['ap_registration', 'save_link']
     : ['ap_registration', 'cpe_read', 'wlan_check', 'save_link'];
-  const current = steps.indexOf(p.stage || 'ap_registration');
+  const current = p.complete
+    ? steps.length
+    : steps.indexOf(p.stage || 'ap_registration');
   return (
     <ol className="fases" aria-label="Etapas do vínculo" aria-live="polite">
       {steps.map((step, index) => (

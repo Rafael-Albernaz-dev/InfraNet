@@ -11,15 +11,15 @@ export function EquipmentChain({
   open,
   login,
   onSession,
-  apConcentrator,
+  apConcentrators = [],
 }: {
   device: Device;
-  devices: Device[];
+  devices: Pick<Device, 'id' | 'name'>[];
   link?: RadioLink;
   open: (id: string) => void;
   login?: { name: string; open?: () => void };
   onSession?: boolean;
-  apConcentrator?: string;
+  apConcentrators?: string[];
 }) {
   const own = (
     <span className="elo cur" aria-current="page">
@@ -42,6 +42,12 @@ export function EquipmentChain({
     ) : (
       <span className="elo off">{label}: Sem vínculo</span>
     );
+  const apPeer =
+    apConcentrators.length > 1 ? (
+      <span className="elo">Concentrador: múltiplos</span>
+    ) : (
+      peer('Concentrador', apConcentrators[0] || link?.concentrator_id)
+    );
   const items =
     device.role === RadioRoles.cpe
       ? [
@@ -56,7 +62,7 @@ export function EquipmentChain({
           <span className="elo off">Roteador: Ainda não existe (L-ROT)</span>,
         ]
       : device.role === RadioRoles.ap
-        ? [peer('Concentrador', apConcentrator || link?.concentrator_id), own]
+        ? [apPeer, own]
         : [own];
   return (
     <>

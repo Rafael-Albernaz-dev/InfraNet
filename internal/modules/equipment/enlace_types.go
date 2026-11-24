@@ -9,6 +9,12 @@ type InterfaceAPs struct {
 	Interface        string   `json:"interface"`
 	APs              []string `json:"ap_ids"`
 }
+type VLANSuggestion struct {
+	AP    string `json:"ap_id"`
+	Name  string `json:"name"`
+	Count int    `json:"count"`
+}
+
 type CPELogin struct {
 	Session   *CPESessionPresence `json:"-"`
 	Login     string              `json:"login"`

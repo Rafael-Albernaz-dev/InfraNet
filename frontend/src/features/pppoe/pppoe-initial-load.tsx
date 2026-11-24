@@ -39,9 +39,13 @@ export function usePPPoEInitialLoad(p: SharedCtx) {
       p.setLoading(true);
       p.setInitialFailed(false);
       const r = await api.current(profile, activation, device.id);
-      if (stopped || !valid(generation, r)) return;
-      if (r.code !== 'OK' || !r.data) {
-        p.setError(pppoeErrorMessage(r));
+      if (stopped || generation !== lifeRef.current.generation) return;
+      if (!valid(generation, r) || r.code !== 'OK' || !r.data) {
+        p.setError(
+          r.code === 'OK'
+            ? 'Leitura de sessões indisponível.'
+            : pppoeErrorMessage(r),
+        );
         p.setInitialFailed(true);
         p.setLoading(false);
         return;

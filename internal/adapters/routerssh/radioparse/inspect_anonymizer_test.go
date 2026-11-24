@@ -53,3 +53,14 @@ func TestProbeGoldenRetainsWirelessParserShape(t *testing.T) {
 		})
 	}
 }
+
+func TestPPPoEServerProbeKeepsMRRUAndDropsUnknownText(t *testing.T) {
+	raw := "0 service-name=synthetic interface=ether1 mrru=disabled max-mru=1492 comment=private\n" +
+		"1 service-name=synthetic interface=ether2 mrru=1600\n" +
+		"2 service-name=synthetic interface=ether2 mrru=private"
+	got := AnonymizeInspectProbe("pppoe-server", raw)
+	if !strings.Contains(got, "mrru=disabled") || !strings.Contains(got, "mrru=1600") ||
+		!strings.Contains(got, "max-mru=1492") || strings.Contains(got, "private") {
+		t.Fatalf("unexpected sanitized PPPoE fields: %q", got)
+	}
+}

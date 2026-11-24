@@ -105,8 +105,7 @@ function EnlaceChoices(p: {
   return (
     <>
       <p>
-        O MAC deste cliente apareceu em dois APs ligados a{' '}
-        <b>{p.view.interface}</b>. Escolha o certo:
+        O MAC deste cliente apareceu em mais de um AP. Escolha o AP do cliente.
       </p>
       <fieldset>
         <legend>AP do cliente</legend>

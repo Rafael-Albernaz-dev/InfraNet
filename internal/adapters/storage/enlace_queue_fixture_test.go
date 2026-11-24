@@ -37,6 +37,13 @@ func (r *enlaceRemote) ReadRadioIndex(_ context.Context, d equipment.Device, _, 
 	r.reads[d.ID]++
 	return r.aps[d.ID], equipment.OK
 }
+func (r *enlaceRemote) Inspect(context.Context, equipment.Device) (string, equipment.Code) {
+	if r.fingerprint != "" {
+		return r.fingerprint, equipment.OK
+	}
+	return "SHA256:enlace-synthetic", equipment.OK
+}
+
 func (r *enlaceRemote) FirstContact(ctx context.Context, d equipment.Device, _, _ string,
 	guard func() equipment.Code,
 ) (*equipment.ContactResult, equipment.Code) {

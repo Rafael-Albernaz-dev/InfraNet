@@ -15,6 +15,7 @@ export function EquipmentRadioChain({
   const link = state.radio.view?.link;
   const { profile, activation, device, devices, openSession, openEquipment } =
     state;
+  const observed = state.radio.view?.ap_concentrators || [];
   const mapped = [
     ...new Set(
       state.radio.view?.interface_aps?.map((row) => row.concentrator_id),
@@ -67,9 +68,11 @@ export function EquipmentRadioChain({
         )}
       <EquipmentChain
         device={device}
-        devices={devices || []}
+        devices={[...(devices || []), ...observed]}
         link={link}
-        apConcentrator={mapped.length === 1 ? mapped[0] : undefined}
+        apConcentrators={
+          mapped.length ? mapped : observed.map((item) => item.id)
+        }
         open={openEquipment || (() => {})}
         login={
           link?.login

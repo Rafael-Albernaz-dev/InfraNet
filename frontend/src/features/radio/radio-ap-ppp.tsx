@@ -2,7 +2,7 @@ import { PPPMenuNavigation } from '../pppoe/ppp-menu-navigation';
 import { Button } from '../../shared/ui/Button';
 import { useContext, useEffect, useState } from 'react';
 import { radioAPI } from '../equipment/radio-api';
-import type { InterfaceAPs } from '../equipment/radio-api';
+import type { APConcentrator, InterfaceAPs } from '../equipment/radio-api';
 import type { RadioEquipmentState } from './radio-equipment-state';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { KeyValues } from '../../shared/ui/KeyValues';
@@ -47,43 +47,15 @@ export function RadioAPPPP({ state: s }: { state: RadioEquipmentState }) {
   const bindings = current?.bindings?.filter((b) =>
     b.ap_ids.includes(s.device.id),
   );
-  const content = bindings?.length ? (
-    bindings.map((b) => (
-      <KeyValues
-        key={b.concentrator_id + b.interface}
-        rows={[
-          [
-            b.concentrator_name || b.concentrator_id,
-            <>
-              {b.service || 'Não informado nesta leitura'} · {b.interface}
-            </>,
-          ],
-        ]}
-      />
-    ))
-  ) : (
-    <>
-      <p>Nenhuma interface ligada a este AP.</p>
-      {menu?.open && (
-        <div className="actions">
-          <Button onClick={() => menu.open?.('servers')}>
-            Ligar em Servidores PPPoE
-          </Button>
-        </div>
-      )}
-    </>
-  );
+  const observed = s.radio.view?.ap_concentrators || [];
   let data: import('../../shared/ui/DataBlock').DataState = {
     state: 'ready',
     content: (
-      <>
-        {content}
-        {Boolean(bindings?.length) && (
-          <p className="muted">
-            Clientes destas interfaces procuram a CPE neste AP.
-          </p>
-        )}
-      </>
+      <APPPPContent
+        bindings={bindings || []}
+        observed={observed}
+        openServers={menu?.open ? () => menu.open?.('servers') : undefined}
+      />
     ),
   };
   if (!current) data = { state: 'loading' };
@@ -96,5 +68,60 @@ export function RadioAPPPP({ state: s }: { state: RadioEquipmentState }) {
     };
   return (
     <DataBlock title="Ligado ao PPPoE" source="cadastro local" data={data} />
+  );
+}
+
+function APPPPContent({
+  bindings,
+  observed,
+  openServers,
+}: {
+  bindings: InterfaceAPs[];
+  observed: APConcentrator[];
+  openServers?: () => void;
+}) {
+  if (bindings.length) {
+    return (
+      <>
+        {bindings.map((b) => (
+          <KeyValues
+            key={b.concentrator_id + b.interface}
+            rows={[
+              [
+                b.concentrator_name || b.concentrator_id,
+                <>
+                  {b.service || 'Não informado nesta leitura'} · {b.interface}
+                </>,
+              ],
+            ]}
+          />
+        ))}
+        <p className="muted">
+          Clientes destas interfaces procuram a CPE neste AP.
+        </p>
+      </>
+    );
+  }
+  return (
+    <>
+      {observed.length > 0 && (
+        <KeyValues
+          rows={observed.map((c) => [
+            c.name,
+            `${c.linked_sessions} com vínculo confirmado`,
+          ])}
+        />
+      )}
+      <p>
+        {observed.length
+          ? 'Nenhuma VLAN mapeada para este AP.'
+          : 'Nenhuma interface ligada a este AP.'}
+      </p>
+      {openServers && (
+        <div className="actions">
+          <Button onClick={openServers}>Ligar em Servidores PPPoE</Button>
+        </div>
+      )}
+    </>
   );
 }

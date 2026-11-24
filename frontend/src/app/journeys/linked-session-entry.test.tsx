@@ -1,4 +1,4 @@
-import { render, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { PPPoE } from '../pages/pppoe-with-link';
 import { SessionRoute } from '../../features/equipment/session-navigation';
@@ -93,4 +93,42 @@ it('opens the exact linked session target as its own navigation step', async () 
     'row-fixture',
   );
   expect(consumed).toHaveBeenCalledOnce();
+});
+
+it('ends the session loading state when the concentrator has no observation', async () => {
+  const device = {
+    id: 'router-fixture',
+    name: 'Sintético',
+    revision: 1,
+  } as Device;
+  vi.mocked(pppoeAPI.current).mockResolvedValue(response() as never);
+  render(
+    <SessionRoute.Provider
+      value={{
+        active: true,
+        target: {
+          device: device.id,
+          observation: 'obs-fixture',
+          row: 'row-fixture',
+          login: 'sintético',
+        },
+        open: vi.fn(),
+        back: vi.fn(),
+        leave: vi.fn(),
+      }}
+    >
+      <PPPoE
+        profile="company"
+        activation="active"
+        device={device}
+        back={vi.fn()}
+      />
+    </SessionRoute.Provider>,
+  );
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Nenhuma leitura de sessões disponível.',
+  );
+  expect(
+    screen.getByRole('region', { name: 'Detalhes da sessão' }),
+  ).toHaveAttribute('aria-busy', 'false');
 });

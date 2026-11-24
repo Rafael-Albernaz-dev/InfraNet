@@ -117,7 +117,7 @@ function RadioClientTable({
               cpeRefused:
                 cpe?.last_attempt?.code === RadioCodes.REMOTE_AUTH_FAILED,
               openClient: () => select(client),
-              bind: client.cpe_id ? undefined : clientBindButton(client, state),
+              bind: clientBindButton(client, state),
             }),
             { key: client.interface + '|' + client.mac },
           );
@@ -129,8 +129,9 @@ function RadioClientTable({
 
 function clientBindButton(client: RadioClient, state: Ready) {
   if (!state.openEquipment) return;
-  const target = cpeBindTarget(client, state.device.id, state.device.name);
-  if (!target) return;
+  const target = client.cpe_id
+    ? undefined
+    : cpeBindTarget(client, state.device.id, state.device.name);
   return (
     <BindCPE
       target={target}

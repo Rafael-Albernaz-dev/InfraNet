@@ -18,6 +18,16 @@ export type PPPoEProps = {
   onSessionConsumed?: () => void;
   openEquipment?: (id: string) => void;
 };
+function sessionOpeningError(
+  s: ReturnType<typeof usePPPoEState>,
+  waitingForObservation: boolean,
+) {
+  if (s.error) return s.error;
+  if (waitingForObservation)
+    return 'A observação solicitada ainda não está disponível.';
+  if (!s.loading && !s.current) return 'Nenhuma leitura de sessões disponível.';
+}
+
 export function PPPoE(p: PPPoEProps) {
   const { profile, activation, device, openEquipment } = p;
   const section = p.section || 'sessions';
@@ -46,11 +56,7 @@ export function PPPoE(p: PPPoEProps) {
         onTab={s.setDetailTab}
         login={navigation?.target?.login}
         device={device.name}
-        error={
-          waitingForObservation
-            ? 'A observação solicitada ainda não está disponível.'
-            : s.error
-        }
+        error={sessionOpeningError(s, waitingForObservation)}
         back={navigation.back}
       />
     );

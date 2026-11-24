@@ -3,7 +3,7 @@ package storage
 import "testing"
 
 // latestCompanySchema is the newest company migration the synthetic fixtures know.
-const latestCompanySchema = 28
+const latestCompanySchema = 29
 
 func dropRadioFixtureSchema(t *testing.T, j *journey) {
 	t.Helper()
@@ -57,7 +57,8 @@ func dropPulseFixtureSchema(t *testing.T, j *journey) {
 	if _, err := j.st.unit.Exec("DROP VIEW IF EXISTS events; DROP VIEW IF EXISTS pppoe_row_values"); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"ap_map_divergences", "ap_map_revision", "device_log_lines", "device_log_mark",
+	for _, table := range []string{"enlace_mac_refusals", "enlace_mac_attempts", "ap_map_divergences", "ap_map_revision",
+		"device_log_lines", "device_log_mark",
 		"cpe_link_blocks",
 		"cpe_auth_refusals",
 		"ppp_log_reasons", "device_events", "ap_client_samples",

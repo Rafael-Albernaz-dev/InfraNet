@@ -272,9 +272,7 @@ export function EquipmentDetailPane(p: Props) {
   const [pppTab, setPPPTab] =
     useState<import('../../features/pppoe/pppoe-state').PPPoETab>('sessions');
   const { detailSurfaceRef } = p;
-  const [tab, setTab] = useState(
-    initialEquipmentTab(p, sessionRoute?.returnOrigin),
-  );
+  const [tab, setTab] = useEquipmentDetailTab(p, sessionRoute);
   useEffect(() => {
     if (sessionRoute?.returnOrigin === p.selected.id)
       sessionRoute.consumeReturnOrigin?.();
@@ -430,8 +428,17 @@ function showsSheet(isRadio: boolean, tab: string) {
   );
 }
 
-function initialEquipmentTab(p: Props, returnOrigin?: string) {
-  if (p.sessionTarget?.deviceID === p.selected.id) return 'PPP';
-  if (returnOrigin === p.selected.id) return 'Cliente';
-  return 'Resumo';
+function useEquipmentDetailTab(
+  p: Props,
+  sessionRoute: React.ContextType<typeof SessionRoute>,
+) {
+  const linked =
+    p.sessionTarget?.deviceID === p.selected.id ||
+    sessionRoute?.target?.device === p.selected.id;
+  const [selected, select] = useState(() => {
+    if (linked) return 'PPP';
+    if (sessionRoute?.returnOrigin === p.selected.id) return 'Cliente';
+    return 'Resumo';
+  });
+  return [linked ? 'PPP' : selected, select] as const;
 }

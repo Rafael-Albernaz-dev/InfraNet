@@ -82,6 +82,12 @@ export function InterfaceAPDialog(
             </label>
           ))}
       </fieldset>
+      {state.data?.suggestion && (
+        <p className="muted">
+          Sugerido: {state.data.suggestion.count} clientes desta VLAN vistos no
+          AP {state.data.suggestion.name}
+        </p>
+      )}
       {state.data && (
         <InterfaceAPCreate
           state={registration}

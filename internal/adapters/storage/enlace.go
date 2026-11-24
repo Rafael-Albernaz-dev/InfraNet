@@ -75,9 +75,10 @@ func (s *Store) SetInterfaceAPs(ctx context.Context, company string, binding equ
 }
 
 func writeCPELogin(ctx context.Context, tx *sql.Tx, link equipment.RadioLink) equipment.Code {
-	const query = "INSERT INTO cpe_logins VALUES(?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET login=excluded.login"
+	const query = "INSERT INTO cpe_logins VALUES(?,?,?,?) ON CONFLICT(device_id) DO UPDATE SET login=excluded.login," +
+		" origin=CASE WHEN excluded.origin=? THEN excluded.origin ELSE cpe_logins.origin END"
 	// ignored: the SQL result has no domain value; errors are returned.
-	if _, err := tx.ExecContext(ctx, query, link.CPE, link.Login, cpeLoginOrigin(link), link.At); err != nil {
+	if _, err := tx.ExecContext(ctx, query, link.CPE, link.Login, cpeLoginOrigin(link), link.At, equipment.LinkOriginMAC); err != nil {
 		return equipment.Unavailable
 	}
 	return equipment.OK
@@ -119,7 +120,7 @@ func queryEnlaceSessions(ctx context.Context, db queryer) ([]equipment.EnlaceSes
 }
 
 func cpeLoginOrigin(link equipment.RadioLink) string {
-	if link.NewCPE == nil {
+	if link.NewCPE == nil && link.Origin != equipment.LinkOriginMAC {
 		return "manual"
 	}
 	return link.Origin

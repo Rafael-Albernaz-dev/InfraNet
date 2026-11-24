@@ -137,13 +137,15 @@ const (
 // Service executes authorized radio inspection, link association, cost measurement, and live sessions.
 type Service struct {
 	*inventory.Service
-	radioIndexes   map[string]RadioIndex
-	radioCosts     map[string]RadioCost
-	enlaceMu       sync.Mutex
-	enlaceViews    map[string]equipment.EnlaceView
-	enlaceChoice   map[string]string
-	enlacePriority string
-	enlaceCache    map[string]enlaceAPCache
+	radioIndexes      map[string]RadioIndex
+	radioCosts        map[string]RadioCost
+	enlaceMu          sync.Mutex
+	enlaceViews       map[string]equipment.EnlaceView
+	enlaceChoice      map[string]string
+	enlacePriority    string
+	enlaceCache       map[string]enlaceAPCache
+	enlaceVLANProfile string
+	enlaceVLAN        map[string]equipment.VLANSuggestion
 }
 
 func New(inv *inventory.Service) *Service {

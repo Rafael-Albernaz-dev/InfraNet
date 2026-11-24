@@ -47,7 +47,8 @@ func (s *Service) FollowEnlaceSessions(ctx context.Context, profile string, sess
 	for key, link := range links {
 		d := device(&state, link.CPE)
 		session, exists := by[key]
-		if !followsEnlaceAddress(d, link) || !exists || ambiguous[key] || mismatchingCPESession(d.RadioSummary, link.MAC, session.Row) {
+		if !followsEnlaceAddress(d, link) || !exists || ambiguous[key] ||
+			!currentMACAssociation(link, session.Row) || mismatchingCPESession(d.RadioSummary, link.MAC, session.Row) {
 			continue
 		}
 		if ip, changed := equipment.FollowCPELogin(d.Address, link.MAC, session.Row); changed {

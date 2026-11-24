@@ -93,3 +93,41 @@ it('waits for the operator to choose the AP with its signal before mounting', as
       .closest('details'),
   ).not.toHaveAttribute('open');
 });
+
+it('shows how to link the VLAN in the session summary when the daemon returns null APs', async () => {
+  vi.spyOn(radioAPI, 'enlace').mockResolvedValue({
+    ...scope,
+    code: 'OK',
+    data: {
+      total: 0,
+      more: false,
+      next_offset: 0,
+      enlace: {
+        state: 'unlinked',
+        stage: 0,
+        interface: 'vlan1004',
+        login: 'client',
+        address: '100.64.0.1',
+        ap_ids: null,
+      },
+    },
+  });
+  render(
+    <SessionEnlace
+      profile="synthetic"
+      activation="active"
+      device={{ id: 'concentrator', name: 'Concentrador' } as Device}
+      observation="observation"
+      row="row"
+      pppoeUptime="1 h"
+      blocked={false}
+      compact
+    />,
+  );
+  expect(
+    await screen.findByRole('button', { name: 'Ligar esta VLAN a um AP' }),
+  ).toBeEnabled();
+  expect(
+    screen.queryByRole('button', { name: 'Vincular a CPE' }),
+  ).not.toBeInTheDocument();
+});

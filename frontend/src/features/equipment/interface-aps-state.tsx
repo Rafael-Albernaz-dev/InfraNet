@@ -6,7 +6,7 @@ import { RadioRoles } from './radio-contract';
 import { useEffect, useState } from 'react';
 import { equipmentAPI, equipmentMessage } from './equipment-api';
 import type { Credential, Device } from './equipment-api';
-import { radioAPI } from './radio-api';
+import { radioAPI, type VLANSuggestion } from './radio-api';
 export type InterfaceAPInput = {
   profile: string;
   activation: string;
@@ -21,6 +21,7 @@ export function useInterfaceAPs(p: InterfaceAPInput) {
     credentials: Credential[];
     defaults: Record<string, string>;
     selected: string[];
+    suggestion?: VLANSuggestion;
     interfaces: PPPEntry[];
   }>();
   const [error, setError] = useState('');
@@ -30,37 +31,9 @@ export function useInterfaceAPs(p: InterfaceAPInput) {
   const data = loaded?.key === key ? loaded : undefined;
   useEffect(() => {
     let alive = true;
-    void Promise.all([
-      equipmentAPI.list(profile, activation, '', 0, false, {
-        all: true,
-        role: RadioRoles.ap,
-        block: '',
-        block_empty: false,
-        model: '',
-      }),
-      readInterfaceCredentials(profile, activation),
-      radioAPI.interfaceAPs(profile, activation),
-      listLinkableInterfaces(profile, activation, concentrator),
-    ])
-      .then(([inventory, credentials, links, interfaces]) => {
-        if (!alive) return;
-        checkInterfaceScope(
-          [inventory, credentials, links],
-          profile,
-          activation,
-        );
-        setData({
-          key,
-          interfaces,
-          devices: inventory.data?.devices || [],
-          credentials: credentials.data?.credentials || [],
-          defaults: credentials.data?.credential_defaults || {},
-          selected:
-            links.data?.interface_aps?.find(
-              (b) =>
-                b.concentrator_id === concentrator && b.interface === iface,
-            )?.ap_ids || [],
-        });
+    void readInterfaceAPData({ profile, activation, concentrator, iface, key })
+      .then((next) => {
+        if (alive) setData(next);
       })
       .catch(() => {
         if (alive) setError('Falhou a leitura dos APs cadastrados.');
@@ -107,6 +80,53 @@ export function useInterfaceAPs(p: InterfaceAPInput) {
     }
   }
   return { data, error, busy, toggle, save };
+}
+
+async function readInterfaceAPData(
+  p: Omit<InterfaceAPInput, 'name'> & { key: string },
+) {
+  const { profile, activation, concentrator, iface, key } = p;
+  const [inventory, credentials, links, interfaces] = await Promise.all([
+    equipmentAPI.list(profile, activation, '', 0, false, {
+      all: true,
+      role: RadioRoles.ap,
+      block: '',
+      block_empty: false,
+      model: '',
+    }),
+    readInterfaceCredentials(profile, activation),
+    radioAPI.interfaceAPs(profile, activation),
+    listLinkableInterfaces(profile, activation, concentrator),
+  ]);
+  checkInterfaceScope([inventory, credentials, links], profile, activation);
+  const devices = inventory.data?.devices || [];
+  const mapping = links.data?.interface_aps?.find(
+    (b) => b.concentrator_id === concentrator && b.interface === iface,
+  );
+  const proposed = links.data?.vlan_suggestions?.[concentrator + '|' + iface];
+  const suggestion = interfaceSuggestion(devices, mapping?.ap_ids, proposed);
+  return {
+    key,
+    interfaces,
+    devices,
+    credentials: credentials.data?.credentials || [],
+    defaults: credentials.data?.credential_defaults || {},
+    selected: mapping?.ap_ids || (suggestion ? [suggestion.ap_id] : []),
+    suggestion,
+  };
+}
+
+function interfaceSuggestion(
+  devices: Device[],
+  current?: string[],
+  proposed?: VLANSuggestion,
+) {
+  if (current?.length || !proposed) return undefined;
+  return devices.some(
+    (d) => d.id === proposed.ap_id && d.active && d.role === RadioRoles.ap,
+  )
+    ? proposed
+    : undefined;
 }
 
 async function listLinkableInterfaces(

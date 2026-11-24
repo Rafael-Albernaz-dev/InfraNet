@@ -15,6 +15,11 @@ func (s *Service) handleEnlace(ctx context.Context, q Command, in RadioInput, v 
 	if q.Op == "radio.interface-aps" {
 		var code Code
 		v.InterfaceAPs, code = store.InterfaceAPs(ctx, q.Scope.Profile)
+		s.enlaceMu.Lock()
+		if s.enlaceVLANProfile == q.Scope.Profile {
+			v.VLANSuggestions = s.enlaceVLAN
+		}
+		s.enlaceMu.Unlock()
 		return code
 	}
 	if q.Op == "radio.set-interface-aps" {

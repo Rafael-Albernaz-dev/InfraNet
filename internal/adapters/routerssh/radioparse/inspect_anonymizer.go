@@ -103,6 +103,11 @@ func (a inspectAliases) value(key, raw string) string {
 		kind = "ip"
 	case "serial-number", "serial":
 		kind = "serial"
+	case "mrru":
+		if value == "disabled" || inspectNum.MatchString(value) {
+			return value
+		}
+		return ""
 	default:
 		return inspectPublicValue(key, value)
 	}
@@ -151,7 +156,7 @@ func inspectPublicValue(key, value string) string {
 		"total-hdd-space", "voltage", "temperature", "signal-strength", "tx-signal-strength", "signal",
 		"noise", "noise-floor", "ccq", "tx-ccq", "rx-ccq", "tx-rate", "rx-rate", "signalstrength",
 		"txrate", "rxrate", "cpuusage", "frequency", "mtu", "actual-mtu", "distance", "connected",
-		"registered-clients", "overall-tx-ccq", "chains", "chain0signal", "chain1signal", "freq", "chanbw",
+		"max-mtu", "max-mru", "registered-clients", "overall-tx-ccq", "chains", "chain0signal", "chain1signal", "freq", "chanbw",
 		"wlantxrate", "wlanrxrate", "rx bytes", "tx bytes", "rx packets", "tx packets", "tx retries", "tx failed":
 		if inspectNum.MatchString(value) {
 			return value

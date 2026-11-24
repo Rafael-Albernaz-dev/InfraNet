@@ -2,7 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '../../shared/ui/Button';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { KeyValues } from '../../shared/ui/KeyValues';
-import { equipmentAPI, type Device } from '../equipment/equipment-api';
+import {
+  equipmentAPI,
+  equipmentMessage,
+  type Device,
+} from '../equipment/equipment-api';
 import type { EnlaceView } from '../equipment/radio-api';
 import { formatMetric } from '../equipment/network-format';
 import { radioMetric, radioRatePair } from './radio-table-format';
@@ -51,7 +55,7 @@ export function EnlaceObservedStation(p: Props) {
   const apName = ap?.name || choice?.name || 'AP';
   return (
     <DataBlock
-      title={view.link ? 'CPE vinculada' : 'Visto no ' + apName}
+      title={stationTitle(view, apName)}
       source={`SSH (${apName})`}
       age="a cada 60 s"
       data={{
@@ -64,6 +68,13 @@ export function EnlaceObservedStation(p: Props) {
       }}
     />
   );
+}
+
+function stationTitle(view: EnlaceView, apName: string) {
+  if (!view.link) return 'Visto no AP ' + apName;
+  return view.link.origin === 'mac'
+    ? 'CPE vinculada pelo MAC'
+    : 'CPE vinculada';
 }
 
 function stationMetrics(view: EnlaceView): [string, string][] {
@@ -105,6 +116,9 @@ function UnlinkedStation({
           ['CPE', 'Sem vínculo'],
         ]}
       />
+      {view.state === 'failed' && view.reason && (
+        <p role="alert">{equipmentMessage(view.reason)}</p>
+      )}
       <div className="actions">
         {children}
         {ap && (

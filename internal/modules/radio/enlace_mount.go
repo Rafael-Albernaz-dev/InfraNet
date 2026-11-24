@@ -8,6 +8,10 @@ import (
 )
 
 func (s *Service) mountEnlace(ctx context.Context, profile string, work enlaceWork, active func() bool) {
+	if work.mac != nil {
+		s.mountMACEnlace(ctx, profile, work, active)
+		return
+	}
 	session, seen := work.session, work.seen
 	row := session.Row
 	v := equipment.EnlaceView{State: "mounting", Stage: 2, MAC: row.Caller,

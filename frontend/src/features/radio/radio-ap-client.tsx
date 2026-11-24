@@ -164,8 +164,9 @@ function ClientEquipmentLink({
 }
 
 function ClientBind({ client, state }: Pick<TabProps, 'client' | 'state'>) {
-  const target = cpeBindTarget(client, state.device.id, state.device.name);
-  if (!target || client.cpe_id) return null;
+  const target = client.cpe_id
+    ? undefined
+    : cpeBindTarget(client, state.device.id, state.device.name);
   return (
     <BindCPE
       profile={state.profile}

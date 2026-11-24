@@ -17,6 +17,7 @@ type enlaceWork struct {
 	session equipment.EnlaceSession
 	seen    []APSeen
 	link    *RadioLink
+	mac     *enlaceMACReadings
 }
 
 func enlaceKey(profile, concentrator, login string) string {
@@ -124,50 +125,81 @@ func (s *Service) enlaceWork(ctx context.Context, profile string, sessions []equ
 	if code != OK {
 		return nil
 	}
-	cache := map[string]APSeen{}
-	suggestions := newEnlaceSuggestions(bindings)
-	work := []enlaceWork{}
+	plan := enlaceRoundPlan{
+		interfaces: by, links: links, devices: devices, revisions: revisions, blocks: blocks, inventory: state.Devices,
+		cache: map[string]APSeen{}, readings: s.macReadingsForRound(ctx, profile),
+	}
+	s.saveVLANSuggestions(profile, enlaceVLANSuggestions(sessions, plan.readings, s.Now()), devices)
+	var work []enlaceWork
 	for _, session := range sessions {
-		key := enlaceKey(profile, session.Concentrator, session.Row.Login)
-		link, exists := links[key]
-		if exists && needsCPEIdentityReview(devices[link.CPE], link, session.Row, s.Now()) {
-			saved := link
-			work = append(work, enlaceWork{session: session, link: &saved})
-			continue
-		}
-		if session.Row.State != "ONLINE" || session.Row.Duplicates > 1 {
-			continue
-		}
-		aps := by[session.Concentrator+"|"+enlaceInterface(session.Row)]
-		if exists && currentEnlaceAssociation(link, session.Row, aps) {
-			if s.enlaceRondaDeferred(profile, session, link, devices[link.CPE], revisions) {
-				continue
-			}
-			saved := link
-			work = append(work, enlaceWork{session: session, link: &saved})
-			continue
-		}
-		if !s.canPrepareEnlace(key, session, aps, blockedEnlaceTarget(blocks, session, state.Devices)) {
-			s.suggestSessionAP(ctx, profile, session, suggestions, active)
-			continue
-		}
-		w, ready := s.prepareEnlaceWork(ctx, profile, session, aps, cache, active)
-		if !ready {
+		if !active() {
 			return nil
 		}
-
-		work = append(work, w)
+		if next, ready := s.enlaceWorkForSession(ctx, profile, session, plan, active); ready {
+			work = append(work, next)
+		}
 	}
 	return work
 }
 
-func (s *Service) canPrepareEnlace(key string, session equipment.EnlaceSession, aps []string, blocked bool) bool {
-	if blocked {
-		s.setEnlaceView(key, equipment.EnlaceView{State: "failed", Reason: string(RadioCodeLinkUnconfirmed),
-			Login: session.Row.Login, Address: session.Row.Address, MAC: session.Row.Caller,
-			Interface: enlaceInterface(session.Row), APs: aps})
+type enlaceRoundPlan struct {
+	interfaces map[string][]string
+	links      map[string]RadioLink
+	devices    map[string]Device
+	revisions  map[string]uint64
+	blocks     []equipment.LinkBlock
+	inventory  []Device
+	cache      map[string]APSeen
+	readings   enlaceMACReadings
+}
+
+func (s *Service) enlaceWorkForSession(ctx context.Context, profile string, session equipment.EnlaceSession,
+	plan enlaceRoundPlan, active func() bool,
+) (enlaceWork, bool) {
+	row := session.Row
+	key := enlaceKey(profile, session.Concentrator, row.Login)
+	aps := plan.interfaces[session.Concentrator+"|"+enlaceInterface(row)]
+	if link, exists := plan.links[key]; exists {
+		next, handled := s.savedEnlaceWork(profile, session, link, aps, plan.devices[link.CPE], plan.revisions)
+		if handled {
+			return next, next.link != nil
+		}
 	}
-	return !blocked && len(aps) > 0
+	if row.State != "ONLINE" || row.Duplicates > 1 {
+		return enlaceWork{}, false
+	}
+	if blockedEnlaceTarget(plan.blocks, session, plan.inventory) {
+		s.setEnlaceView(key, equipment.EnlaceView{State: "failed", Reason: string(RadioCodeLinkUnconfirmed),
+			Login: row.Login, Address: row.Address, MAC: row.Caller, Interface: enlaceInterface(row), APs: aps})
+		return enlaceWork{}, false
+	}
+	if len(aps) == 0 {
+		return s.prepareMACEnlaceWork(profile, session, plan.readings)
+	}
+	return s.prepareEnlaceWork(ctx, profile, session, aps, plan.cache, active)
+}
+
+func (s *Service) macReadingsForRound(ctx context.Context, profile string) enlaceMACReadings {
+	if ledger, ok := s.Store.(enlaceMACStore); ok && ledger.PruneEnlaceMACAttempts(ctx, profile, s.Now()) != OK {
+		return enlaceMACReadings{}
+	}
+	return s.loadEnlaceMACReadings(ctx, profile)
+}
+
+func (s *Service) savedEnlaceWork(profile string, session equipment.EnlaceSession, link RadioLink,
+	aps []string, d Device, revisions map[string]uint64,
+) (enlaceWork, bool) {
+	row := session.Row
+	if currentMACAssociation(link, row) && needsCPEIdentityReview(d, link, row, s.Now()) {
+		return enlaceWork{session: session, link: &link}, true
+	}
+	if row.State != "ONLINE" || row.Duplicates > 1 || !CurrentEnlaceAssociation(link, row, aps) {
+		return enlaceWork{}, false
+	}
+	if s.enlaceRondaDeferred(profile, session, link, d, revisions) {
+		return enlaceWork{}, true
+	}
+	return enlaceWork{session: session, link: &link}, true
 }
 
 func (s *Service) enlaceLinkBlocks(ctx context.Context, profile string) ([]equipment.LinkBlock, Code) {
@@ -223,12 +255,15 @@ func (s *Service) enlaceRondaDeferred(profile string, session equipment.EnlaceSe
 	return true
 }
 
-func currentEnlaceAssociation(link RadioLink, row PPRow, aps []string) bool {
+// CurrentEnlaceAssociation validates automatic links against current session evidence.
+func CurrentEnlaceAssociation(link RadioLink, row PPRow, aps []string) bool {
+	if !currentMACAssociation(link, row) {
+		return false
+	}
 	if link.Origin != "enlace" {
 		return true
 	}
-	mac, valid := RadioMAC(row.Caller)
-	if !valid || mac != link.MAC {
+	if !equipment.AutoTrustConfirmed(row.Caller, link.MAC) {
 		return false
 	}
 	for _, ap := range aps {
@@ -238,6 +273,11 @@ func currentEnlaceAssociation(link RadioLink, row PPRow, aps []string) bool {
 	}
 	return false
 }
+
+func currentMACAssociation(link RadioLink, row PPRow) bool {
+	return link.Origin != LinkOriginMAC || row.State == "OFFLINE" || equipment.AutoTrustConfirmed(row.Caller, link.MAC)
+}
+
 func enlaceChoiceKey(key, caller string) string {
 	mac, valid := RadioMAC(caller)
 	if !valid {

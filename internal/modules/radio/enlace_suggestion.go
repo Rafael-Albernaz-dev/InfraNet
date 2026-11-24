@@ -3,84 +3,156 @@ package radio
 import (
 	"context"
 	"infradesktop/internal/modules/equipment"
+	"time"
 )
 
-const enlaceSuggestionReadLimit = 4
+const EnlaceMACMaxAge = equipment.EnlaceMACMaxAge
+const LinkOriginMAC = equipment.LinkOriginMAC
 
-type enlaceSuggestions struct {
-	byConcentrator map[string][]string
-	sampled        map[string]APSeen
-	loaded         bool
-	examined       int
+type APSighting struct {
+	Seen APSeen
+	At   time.Time
 }
 
-func newEnlaceSuggestions(bindings []equipment.InterfaceAPs) *enlaceSuggestions {
-	s := &enlaceSuggestions{byConcentrator: map[string][]string{}, sampled: map[string]APSeen{}}
-	unique := map[[2]string]bool{}
-	for _, binding := range bindings {
-		for _, ap := range binding.APs {
-			key := [2]string{binding.Concentrator, ap}
-			if !unique[key] {
-				s.byConcentrator[binding.Concentrator] = append(s.byConcentrator[binding.Concentrator], ap)
-				unique[key] = true
+func EnlaceByMAC(caller string, sightings []APSighting, now time.Time) EnlaceResult {
+	latest := map[string]APSighting{}
+	var order []string
+	for _, item := range sightings {
+		ap := item.Seen.AP
+		if ap == "" || !freshEnlaceMAC(item.At, now) {
+			continue
+		}
+		previous, exists := latest[ap]
+		if !exists {
+			order = append(order, ap)
+		}
+		if !exists || item.At.After(previous.At) {
+			latest[ap] = item
+		}
+	}
+	recent := make([]APSeen, 0, len(order))
+	for _, ap := range order {
+		recent = append(recent, latest[ap].Seen)
+	}
+	return EnlaceMatch(caller, recent)
+}
+
+func freshEnlaceMAC(at, now time.Time) bool {
+	return !at.IsZero() && !now.Before(at) && now.Sub(at) <= EnlaceMACMaxAge
+}
+
+type VLANSighting struct {
+	Concentrator, Interface, Login, AP string
+}
+
+func SuggestInterfaceAPs(sightings []VLANSighting) map[string]string {
+	out := map[string]string{}
+	for key, suggestion := range vlanSuggestions(sightings) {
+		out[key] = suggestion.AP
+	}
+	return out
+}
+
+func vlanSuggestions(sightings []VLANSighting) map[string]equipment.VLANSuggestion {
+	logins := map[string]map[string]bool{}
+	aps := map[string]map[string]bool{}
+	for _, item := range sightings {
+		if item.Concentrator == "" || item.Interface == "" || item.Login == "" || item.AP == "" {
+			continue
+		}
+		key := item.Concentrator + "|" + item.Interface
+		if logins[key] == nil {
+			logins[key], aps[key] = map[string]bool{}, map[string]bool{}
+		}
+		logins[key][item.Login], aps[key][item.AP] = true, true
+	}
+	out := map[string]equipment.VLANSuggestion{}
+	for key, list := range aps {
+		if len(list) == 1 && len(logins[key]) >= 3 {
+			for ap := range list {
+				out[key] = equipment.VLANSuggestion{AP: ap, Count: len(logins[key])}
 			}
 		}
 	}
-	return s
+	return out
 }
 
-func (s *Service) suggestSessionAP(ctx context.Context, profile string, session equipment.EnlaceSession,
-	round *enlaceSuggestions, active func() bool) {
-	iface := enlaceInterface(session.Row)
-	mac, valid := RadioMAC(session.Row.Caller)
-	aps := round.byConcentrator[session.Concentrator]
-	if !valid || iface == "" || len(aps) == 0 || round.examined >= enlaceSuggestionReadLimit || !active() {
-		return
-	}
-	key := enlaceKey(profile, session.Concentrator, session.Row.Login)
-	s.enlaceMu.Lock()
-	last := s.enlaceViews[key]
-	s.enlaceMu.Unlock()
-	if last.MAC == mac && last.Interface == iface && last.State != "mounting" {
-		return
-	}
-	if !s.loadEnlaceSuggestionSamples(ctx, profile, round) {
-		return
-	}
-	round.examined++
-	var seen []APSeen
-	for _, ap := range aps {
-		if reading, available := round.sampled[ap]; available {
-			seen = append(seen, reading)
-		}
-	}
-	result := EnlaceMatch(mac, seen)
-	view := equipment.EnlaceView{State: "unlinked", MAC: mac, Login: session.Row.Login,
-		Address: session.Row.Address, Interface: iface}
-	if result.State == EnlaceFound {
-		choice := result.Choices[0]
-		view.State = "suggested"
-		view.Choices = []equipment.EnlaceChoice{{AP: choice.AP, Signal: choice.Signal}}
-	}
-	s.setEnlaceView(key, view)
+type enlaceMACReadings struct {
+	byMAC map[string][]APSighting
+	byAP  map[string]*RadioReading
 }
 
-func (s *Service) loadEnlaceSuggestionSamples(ctx context.Context, profile string, round *enlaceSuggestions) bool {
-	if round.loaded {
-		return true
-	}
+func (s *Service) loadEnlaceMACReadings(ctx context.Context, profile string) enlaceMACReadings {
+	out := enlaceMACReadings{byMAC: map[string][]APSighting{}, byAP: map[string]*RadioReading{}}
 	store, ok := s.Store.(RadioStore)
 	if !ok {
-		return false
+		return out
 	}
 	readings, code := store.RadioAPReadings(ctx, profile)
 	if code != OK {
-		return false
+		return out
 	}
+	now := s.Now()
 	for i := range readings {
-		reading := &readings[i]
-		round.sampled[reading.DeviceID] = seenRadioAP(reading.DeviceID, reading)
+		r := &readings[i]
+		at, err := time.Parse(time.RFC3339Nano, equipment.APRegistrationAt(r))
+		if err == nil && freshEnlaceMAC(at, now) && equipment.IsAPRegistration(r) && r.Compatible {
+			out.add(r, at)
+		}
 	}
-	round.loaded = true
-	return true
+	return out
+}
+
+func (r enlaceMACReadings) add(reading *RadioReading, at time.Time) {
+	ap := reading.DeviceID
+	r.byAP[ap] = reading
+	seen := seenRadioAP(ap, reading)
+	clients := map[string][]APClient{}
+	for _, c := range seen.Clients {
+		if mac, valid := RadioMAC(c.MAC); valid {
+			clients[mac] = append(clients[mac], c)
+		}
+	}
+	for mac, matches := range clients {
+		r.byMAC[mac] = append(r.byMAC[mac], APSighting{At: at, Seen: APSeen{AP: ap, Clients: matches}})
+	}
+}
+
+func (r enlaceMACReadings) match(caller string, now time.Time) EnlaceResult {
+	// ignored: invalid MACs have no entry and EnlaceByMAC returns EnlaceNone.
+	mac, _ := RadioMAC(caller)
+	return EnlaceByMAC(caller, r.byMAC[mac], now)
+}
+
+func enlaceVLANSuggestions(sessions []equipment.EnlaceSession, readings enlaceMACReadings,
+	now time.Time,
+) map[string]equipment.VLANSuggestion {
+	var sightings []VLANSighting
+	online := make(map[string][]equipment.EnlaceSession)
+	for _, session := range sessions {
+		if mac, valid := RadioMAC(session.Row.Caller); valid && session.Row.State == "ONLINE" {
+			online[mac] = append(online[mac], session)
+		}
+	}
+	for mac, rows := range online {
+		session, unique := equipment.LoginByCaller(mac, rows)
+		if !unique {
+			continue
+		}
+		row := session.Row
+		for _, choice := range readings.match(mac, now).Choices {
+			sightings = append(sightings, VLANSighting{session.Concentrator, enlaceInterface(row), row.Login, choice.AP})
+		}
+	}
+	return vlanSuggestions(sightings)
+}
+
+func (s *Service) saveVLANSuggestions(profile string, suggestions map[string]equipment.VLANSuggestion, devices map[string]Device) {
+	for key, suggestion := range suggestions {
+		suggestion.Name = devices[suggestion.AP].Name
+		suggestions[key] = suggestion
+	}
+	s.enlaceMu.Lock()
+	defer s.enlaceMu.Unlock()
+	s.enlaceVLANProfile, s.enlaceVLAN = profile, suggestions
 }

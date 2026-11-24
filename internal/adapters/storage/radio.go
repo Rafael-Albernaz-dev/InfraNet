@@ -201,12 +201,11 @@ func (s *Store) RadioAPReadings(ctx context.Context, company string) ([]equipmen
 	if s.checkActive() != nil {
 		return nil, equipment.Unavailable
 	}
-	rows,
-		err := s.unit.QueryContext(ctx,
-		("SELECT r.body FROM radio_current r JOIN devices d ON d.id=r.device_id JOIN cre" +
-			"dentials c ON c.id=d.credential_id WHERE d.active=1 AND d.role='ap' AND json_e" +
-			"xtract(r.body,'$.revision')=d.revision AND json_extract(r.body,'$.credential_r" +
-			"evision')=c.revision"))
+	const query = `SELECT r.body FROM radio_current r JOIN devices d ON d.id=r.device_id
+JOIN credentials c ON c.id=d.credential_id LEFT JOIN device_radio_roles role ON role.device_id=d.id
+WHERE d.active=1 AND COALESCE(role.role,d.role)='ap'
+AND json_extract(r.body,'$.revision')=d.revision AND json_extract(r.body,'$.credential_revision')=c.revision`
+	rows, err := s.unit.QueryContext(ctx, query)
 	if err != nil {
 		return nil, equipment.Unavailable
 	}

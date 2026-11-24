@@ -138,9 +138,6 @@ func (r *radioSession) identifyWOM() (*equipment.RadioReading, equipment.Code) {
 		reading.CommandSeconds = seconds
 		reading.Legacy = append([]string{}, r.legacy...)
 		reading.Negotiated = append([]string{}, r.negotiated...)
-		if strings.Contains("\n"+text, "\n\t\ttype managed\n") {
-			reading.Mode = "managed"
-		}
 	}
 	if code == equipment.OK {
 		r.initial = reading

@@ -82,6 +82,7 @@ const KIND_LABELS: Record<string, string> = {
   POWER_REBOOT: 'Reinício por falta de energia',
   AP_CLIENTS_LOST: 'AP perdeu clientes',
   AP_CHANGED: 'Cliente trocou de AP',
+  CPE_LINKED_BY_MAC: 'CPE vinculada pelo MAC',
   NO_NETWORK: 'Coletor sem rede',
   NO_EDGE_ACCESS: 'Sem acesso pela borda',
   WALLET_REMOVED: 'Saiu da carteira',

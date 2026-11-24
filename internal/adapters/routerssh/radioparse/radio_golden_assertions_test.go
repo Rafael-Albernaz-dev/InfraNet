@@ -126,6 +126,9 @@ func assertRadioWOMGolden(t *testing.T) {
 	if c != equipment.OK || w == nil || w.APBSSID != "02:00:00:00:10:05" || w.WirelessMAC != "02:00:00:00:10:03" || w.WirelessUptime != "" {
 		t.Fatalf("WOM %+v %s", w, c)
 	}
+	if w.DeviceUptime != "167261s" || w.Mode != "managed" {
+		t.Fatalf("esperava uptime do equipamento e modo sem fio da leitura WOM: %q %q", w.DeviceUptime, w.Mode)
+	}
 	metrics := map[string]float64{}
 	for _, m := range w.Metrics {
 		metrics[m.Name] = m.Value

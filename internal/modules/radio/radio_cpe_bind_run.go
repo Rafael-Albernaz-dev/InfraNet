@@ -93,11 +93,18 @@ func (s *Service) setCPEBindStage(job *runningJob, stage equipment.CPEBindStage)
 }
 
 func (s *Service) readCPEBind(ctx context.Context, job *runningJob, plan *cpeBindPlan, guard func() Code) Code {
+	return s.readVerifiedCPE(ctx, job.Command.Scope.Profile, job.View.ID, plan, guard,
+		func() { s.setCPEBindStage(job, equipment.CPEBindWLAN) })
+}
+
+func (s *Service) readVerifiedCPE(ctx context.Context, profile, readingID string, plan *cpeBindPlan,
+	guard func() Code, verifyWLAN func(),
+) Code {
 	remote, ok := s.Remote.(RadioRemote)
 	if !ok {
 		return Unavailable
 	}
-	state, code := s.Store.ReadEquipment(ctx, job.Command.Scope.Profile)
+	state, code := s.Store.ReadEquipment(ctx, profile)
 	if code != OK {
 		return code
 	}
@@ -125,11 +132,13 @@ func (s *Service) readCPEBind(ctx context.Context, job *runningJob, plan *cpeBin
 	if code != OK {
 		return code
 	}
-	s.setCPEBindStage(job, equipment.CPEBindWLAN)
+	if verifyWLAN != nil {
+		verifyWLAN()
+	}
 	if r == nil || !equipment.AutoTrustConfirmed(plan.Link.MAC, r.WirelessMAC) {
 		return equipment.RadioCodeCPELinkMismatch
 	}
-	r.ID = job.View.ID
+	r.ID = readingID
 	plan.Reading = r
 	d.LastAttempt = nil
 	plan.Link.Evidence = "MAC WLAN e Registration conferem"

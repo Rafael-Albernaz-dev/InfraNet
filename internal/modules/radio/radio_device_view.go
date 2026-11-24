@@ -27,6 +27,9 @@ func (s *Service) enrichRadioDeviceView(ctx context.Context, q Command, in Radio
 	if c != OK {
 		return c
 	}
+	if d := device(&state, deviceID); d != nil && d.Role == RoleAP {
+		v.APConcentrators = observedAPConcentrators(deviceID, links, state.Devices)
+	}
 	if c = s.enrichAPInventoryView(ctx, q, deviceID, &state, v); c != OK {
 		return c
 	}
@@ -39,6 +42,28 @@ func (s *Service) enrichRadioDeviceView(ctx context.Context, q Command, in Radio
 		v.Link = uniqueCPELink(deviceID, links, state.Devices)
 	}
 	return OK
+}
+
+func observedAPConcentrators(ap string, links []RadioLink, devices []Device) []equipment.APConcentrator {
+	activeCPEs := make(map[string]bool)
+	for _, d := range devices {
+		if d.Active && d.Role == RoleCPE {
+			activeCPEs[d.ID] = true
+		}
+	}
+	counts := make(map[string]int)
+	for _, link := range links {
+		if link.AP == ap && link.Scope == PPScope && link.Login != "" && confirmedLocalLink(link) && activeCPEs[link.CPE] {
+			counts[link.Concentrator]++
+		}
+	}
+	var observed []equipment.APConcentrator
+	for _, d := range devices {
+		if d.Active && d.Role == RoleConcentrator && counts[d.ID] > 0 {
+			observed = append(observed, equipment.APConcentrator{ID: d.ID, Name: d.Name, Links: counts[d.ID]})
+		}
+	}
+	return observed
 }
 
 func (s *Service) enrichAPInventoryView(ctx context.Context, q Command, id string, state *State, v *RadioView) Code {
@@ -135,7 +160,8 @@ func confirmedRadioClientLink(ap string, client RadioClient, link RadioLink, dev
 		link.Interface == client.Interface && confirmedLocalLink(link) && hasRadioCPE(devices, link.CPE)
 }
 func confirmedLocalLink(link RadioLink) bool {
-	return link.At != "" && (link.Origin == "manual" || link.Origin == "sugerido-confirmado" || link.Origin == "enlace")
+	return link.At != "" && (link.Origin == "manual" || link.Origin == "sugerido-confirmado" ||
+		link.Origin == "enlace" || link.Origin == LinkOriginMAC)
 }
 func hasRadioCPE(devices []Device, id string) bool {
 	for _, device := range devices {

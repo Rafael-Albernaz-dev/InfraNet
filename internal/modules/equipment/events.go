@@ -18,6 +18,7 @@ const (
 	EventCPELinkCorrected = "CPE_LINK_CORRECTED"
 	EventCPEKeyAccepted   = "CPE_KEY_ACCEPTED"
 	EventCPEAuthRefused   = "CPE_AUTH_REFUSED"
+	EventCPELinkedByMAC   = "CPE_LINKED_BY_MAC"
 
 	LogMaxLimit  = 500
 	LogPeriod1h  = "1h"
