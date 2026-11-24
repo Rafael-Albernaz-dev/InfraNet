@@ -5,7 +5,7 @@ export type PPQuery = {
   vlan?: string;
   service?: string;
   duplicity?: string;
-  state?: '' | 'ONLINE' | 'OFFLINE';
+  state?: '' | 'ONLINE' | 'OFFLINE' | 'BLOCKED';
   search: string;
   duplicates_only: boolean;
   sort: string;
@@ -325,5 +325,6 @@ export type PPSessionHistory = {
   disconnected_at: string;
   reason: string;
   outage_seconds?: number;
+  still_out?: boolean;
   row: PPRow;
 };

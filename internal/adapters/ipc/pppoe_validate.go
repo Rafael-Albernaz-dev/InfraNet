@@ -75,12 +75,23 @@ func validPPPoEInputFields(
 	if !equipment.PPValidQuery(input.Query) || len(input.Cursor) > 512 {
 		return false
 	}
+	return validPPPoEIDFields(op, raw)
+}
+
+func validPPPoEIDFields(op string, raw map[string]json.RawMessage) bool {
 	for k, v := range raw {
-		if strings.HasSuffix(k, "_id") {
-			var id string
-			if json.Unmarshal(v, &id) != nil || !access.ValidCompanyID(id) {
-				return false
-			}
+		if !strings.HasSuffix(k, "_id") {
+			continue
+		}
+		var id string
+		if json.Unmarshal(v, &id) != nil {
+			return false
+		}
+		if op == "pppoe.session-history" && k == "device_id" && id == "" {
+			continue
+		}
+		if !access.ValidCompanyID(id) {
+			return false
 		}
 	}
 	return true
@@ -109,7 +120,6 @@ func validPPQueryObject(op string, query json.RawMessage) bool {
 var staticRequiredPPFields = map[string][]string{
 	"pppoe.ppp-list":         {"ppp_query"},
 	"pppoe.summary":          {"device_id"},
-	"pppoe.session-history":  {"device_id", "login"},
 	"pppoe.context-counts":   {"device_id", "observation_id"},
 	"pppoe.collect-start":    {"device_id", "revision", "operation_id"},
 	"pppoe.collect-status":   {"job_id"},
@@ -131,6 +141,9 @@ func requiredPPPoEFields(
 	}
 	if strings.HasPrefix(op, "pppoe.diagnostic-") {
 		return requiredPPDiagnosticFields(op, input, raw)
+	}
+	if op == "pppoe.session-history" {
+		return nil, true
 	}
 	r := staticRequiredPPFields[op]
 	if len(r) == 0 {

@@ -1,6 +1,8 @@
 package equipment
 
-func PPValidState(state string) bool { return state == "" || state == "ONLINE" || state == "OFFLINE" }
+func PPValidState(state string) bool {
+	return state == "" || state == "ONLINE" || state == "OFFLINE" || state == "BLOCKED"
+}
 
 func PPValidSort(sort string) bool {
 	switch sort {

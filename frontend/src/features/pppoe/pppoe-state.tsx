@@ -51,19 +51,17 @@ function clearPPPoEPage(p: SharedCtx, state: 'idle' | 'loading') {
   p.setTotal(0);
   p.setPageState(state);
 }
-function applyPPPoEPage(p: SharedCtx, r: PPResult, blockedOnly: boolean) {
+function applyPPPoEPage(p: SharedCtx, r: PPResult) {
   if (r.code !== 'OK') {
     p.setError(pppoeErrorMessage(r));
     p.setPageState('error');
     return;
   }
-  const rows = r.data?.rows || [];
-  const filtered = blockedOnly ? rows.filter((row) => row.blocked) : rows;
   p.setPageState('ready');
-  p.setRows(filtered);
+  p.setRows(r.data?.rows || []);
   p.setOptions(r.data?.options || {});
   p.setNext(r.data?.next_cursor || '');
-  p.setTotal(blockedOnly ? filtered.length : r.data?.total || 0);
+  p.setTotal(r.data?.total || 0);
 }
 async function loadPPPoEPageData(
   p: SharedCtx,
@@ -77,17 +75,16 @@ async function loadPPPoEPageData(
     return;
   }
   if (resetScope) clearPPPoEPage(p, 'loading');
-  const blockedOnly = (query.state as string) === 'BLOCKED';
   const r = await api.list(
     profile,
     activation,
     p.device.id,
     current.observation_id,
-    blockedOnly ? { ...query, state: '' } : query,
+    query,
     cursor,
   );
   if (!alive() || !p.valid(generation, r)) return;
-  applyPPPoEPage(p, r, blockedOnly);
+  applyPPPoEPage(p, r);
 }
 function usePPPoEPageLoad(p: SharedCtx) {
   const { context, current, query, cursor, tab, profile, activation, lifeRef } =

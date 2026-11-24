@@ -143,6 +143,7 @@ type PPInput struct {
 	Login                string           `json:"login,omitempty"`
 	HistoryReason        string           `json:"history_reason,omitempty"`
 	HistoryDays          int              `json:"history_days,omitempty"`
+	HistoryPeriod        string           `json:"history_period,omitempty"`
 	MonitoringGeneration string           `json:"-"`
 	RowIDs               []string         `json:"row_ids,omitempty"`
 	Scope                string           `json:"scope,omitempty"`
@@ -276,12 +277,14 @@ type PPStore interface {
 	DeletePPReference(context.Context, string, PPInput, string) (PPView, Code)
 }
 type PPSessionHistory struct {
-	ID           int64  `json:"id"`
-	Kind         string `json:"kind"`
-	DeviceID     string `json:"device_id"`
-	Login        string `json:"login"`
-	Connected    string `json:"connected_at"`
-	Disconnected string `json:"disconnected_at"`
-	Reason       string `json:"reason"`
-	Row          PPRow  `json:"row"`
+	ID            int64  `json:"id"`
+	Kind          string `json:"kind"`
+	DeviceID      string `json:"device_id"`
+	Login         string `json:"login"`
+	Connected     string `json:"connected_at"`
+	Disconnected  string `json:"disconnected_at"`
+	Reason        string `json:"reason"`
+	OutageSeconds *int64 `json:"outage_seconds,omitempty"`
+	StillOut      bool   `json:"still_out,omitempty"`
+	Row           PPRow  `json:"row"`
 }

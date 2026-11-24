@@ -108,7 +108,16 @@ it('loads drops today, changes Período to 7 dias calling pppoe.session-history,
   );
 
   expect(await screen.findByText('4 quedas hoje')).toBeVisible();
-  expect(pppoeAPI.history).toHaveBeenCalledWith('p', 'a', '', '', '', 1, '');
+  expect(pppoeAPI.history).toHaveBeenCalledWith(
+    'p',
+    'a',
+    '',
+    '',
+    '',
+    0,
+    '',
+    'today',
+  );
   const table = screen.getByRole('table', { name: 'Histórico' });
   expect(within(table).getByText('cliente-01')).toBeVisible();
   expect(within(table).getByText('Maria Silva')).toBeVisible();
@@ -123,10 +132,35 @@ it('loads drops today, changes Período to 7 dias calling pppoe.session-history,
   expect(screen.getByText('Histórico de quedas')).toBeVisible();
 
   fireEvent.change(screen.getByLabelText('Período'), {
+    target: { value: '24h' },
+  });
+  await waitFor(() =>
+    expect(pppoeAPI.history).toHaveBeenCalledWith(
+      'p',
+      'a',
+      '',
+      '',
+      '',
+      0,
+      '',
+      '24h',
+    ),
+  );
+
+  fireEvent.change(screen.getByLabelText('Período'), {
     target: { value: '7d' },
   });
   await waitFor(() =>
-    expect(pppoeAPI.history).toHaveBeenCalledWith('p', 'a', '', '', '', 7, ''),
+    expect(pppoeAPI.history).toHaveBeenCalledWith(
+      'p',
+      'a',
+      '',
+      '',
+      '',
+      0,
+      '',
+      '7d',
+    ),
   );
 
   fireEvent.click(within(table).getByText('Maria Silva').closest('tr')!);
@@ -154,4 +188,63 @@ it('shows Nenhuma queda no período when empty', async () => {
   );
   expect(await screen.findByText('Nenhuma queda no período')).toBeVisible();
   expect(screen.getByText('0 quedas hoje')).toBeVisible();
+});
+
+it('shows Ainda fora when still_out is true and formatted duration when outage_seconds is present', async () => {
+  const { hist, sum } = historyResult(2);
+  hist.data!.total = 2;
+  hist.data!.history = [
+    { ...hist.data!.history![0], id: 21, still_out: true },
+    {
+      ...hist.data!.history![0],
+      id: 22,
+      login: 'cliente-02',
+      outage_seconds: 185,
+      row: { ...hist.data!.history![0].row, login: 'cliente-02' },
+    },
+  ];
+  vi.mocked(pppoeAPI.history).mockResolvedValue(hist);
+  vi.mocked(pppCatalogAPI.summary).mockResolvedValue(sum);
+
+  render(
+    <PPPHistoryPanel profile="p" activation="a" devices={devices} active />,
+  );
+  const table = await screen.findByRole('table', { name: 'Histórico' });
+  expect(within(table).getByText('Ainda fora')).toBeVisible();
+  expect(
+    within(table).queryByText('Não informado nesta leitura'),
+  ).not.toBeInTheDocument();
+  expect(within(table).getByText('3 min 5 s')).toBeVisible();
+});
+
+it('resets to page 1 when second page returns CURSOR_INVALID', async () => {
+  const { hist, sum } = historyResult(60);
+  hist.data!.total = 60;
+  hist.data!.next_cursor = 'cur-2';
+  vi.mocked(pppoeAPI.history)
+    .mockResolvedValueOnce(hist)
+    .mockResolvedValueOnce({
+      code: 'CURSOR_INVALID',
+      profile_id: 'p',
+      activation_id: 'a',
+    })
+    .mockResolvedValueOnce(hist);
+  vi.mocked(pppCatalogAPI.summary).mockResolvedValue(sum);
+
+  render(
+    <PPPHistoryPanel profile="p" activation="a" devices={devices} active />,
+  );
+  await screen.findByText('cliente-01');
+  fireEvent.click(screen.getByRole('button', { name: 'Próxima' }));
+  await waitFor(() => expect(pppoeAPI.history).toHaveBeenCalledTimes(3));
+  expect(pppoeAPI.history).toHaveBeenLastCalledWith(
+    'p',
+    'a',
+    '',
+    '',
+    '',
+    0,
+    '',
+    'today',
+  );
 });

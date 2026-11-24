@@ -259,14 +259,14 @@ export function PPPHistoryPanel(p: PPPHistoryPanelProps) {
     p.devices,
     preference.state.filters.concentrator,
   );
-  const days = HISTORY_PERIODS.find((item) => item.id === period)?.days ?? 1;
   const data = useHistoryData({
     profile: p.profile,
     activation: p.activation,
     deviceId,
     reason: preference.state.filters.reason || '',
-    days,
+    period,
     page,
+    onResetPage: () => setPage(1),
     active: p.active,
     refresh: p.refresh,
     reload,

@@ -21,7 +21,7 @@ func TestPPPoEStateFilterIsClosedAndBoundToCursor(t *testing.T) {
 			q.PPPoE.BaseID = uuid.NewString()
 			q.PPPoE.TargetID = uuid.NewString()
 		}
-		for _, state := range []string{"", "ONLINE", "OFFLINE", "online", "UNKNOWN", "' OR 1=1"} {
+		for _, state := range []string{"", "ONLINE", "OFFLINE", "BLOCKED", "online", "UNKNOWN", "' OR 1=1"} {
 			q.PPPoE.Query.State = state
 			raw, err := json.Marshal(q)
 			if err != nil {
@@ -29,7 +29,7 @@ func TestPPPoEStateFilterIsClosedAndBoundToCursor(t *testing.T) {
 			}
 			_, code := validate(raw)
 			want := foundation.Invalid
-			if state == "" || state == "ONLINE" || state == "OFFLINE" {
+			if state == "" || state == "ONLINE" || state == "OFFLINE" || state == "BLOCKED" {
 				want = foundation.OK
 			}
 			if code != want {

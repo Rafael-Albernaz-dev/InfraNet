@@ -83,7 +83,7 @@ export const pppoeDiagnosticAPI: {
 } = pdBindings;
 const ppBindings = {
   history: (
-    ...[p, a, d, login, reason, days, cursor]: [
+    ...[p, a, d, login, reason, days, cursor, period = '']: [
       string,
       string,
       string,
@@ -91,8 +91,9 @@ const ppBindings = {
       string,
       number,
       string,
+      string?,
     ]
-  ) => PPPoESessionHistory(p, a, d, { login, reason, days, cursor }),
+  ) => PPPoESessionHistory(p, a, d, { login, reason, days, period, cursor }),
   start: StartPPPoECollection,
   status: PPPoECollectionStatus,
   cancel: CancelPPPoECollection,

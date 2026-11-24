@@ -72,6 +72,8 @@ func ppGuardValue(op, field string, fields []string, device, observation string)
 	switch field {
 	case "history_days":
 		return 30
+	case "history_period":
+		return "7d"
 	case "revision":
 		return 2
 	case "ppp_query":

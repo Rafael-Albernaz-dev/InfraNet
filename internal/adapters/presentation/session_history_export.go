@@ -131,6 +131,7 @@ type SessionHistoryQuery struct {
 	Login  string `json:"login"`
 	Reason string `json:"reason"`
 	Days   int    `json:"days"`
+	Period string `json:"period,omitempty"`
 	Cursor string `json:"cursor"`
 }
 
@@ -142,5 +143,6 @@ func (a *App) PPPoESessionHistory(p, act, device string, q SessionHistoryQuery) 
 			Login:         q.Login,
 			HistoryReason: q.Reason,
 			HistoryDays:   q.Days,
+			HistoryPeriod: q.Period,
 			Cursor:        q.Cursor})
 }

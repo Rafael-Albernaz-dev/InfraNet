@@ -630,6 +630,7 @@
       "login",
       "history_reason",
       "history_days",
+      "history_period",
       "cursor"
     ],
     "pppoe.ppp-list": [

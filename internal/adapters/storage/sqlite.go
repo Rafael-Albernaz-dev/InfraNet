@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 //go:embed migrations/*.sql migrations/company/*.sql
@@ -25,6 +26,7 @@ type Store struct {
 	unit                      *sql.DB
 	unitInfo                  os.FileInfo
 	checkpoint                func(string)
+	now                       func() time.Time
 }
 type queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)

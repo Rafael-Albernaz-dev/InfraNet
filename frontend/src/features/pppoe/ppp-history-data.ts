@@ -5,6 +5,7 @@ import {
   type PPResult,
   type PPSessionHistory,
 } from '../../platform/wails/presentation';
+import { useLatestRef } from '../../shared/hooks/use-latest-ref';
 import { compareTableValues } from '../../shared/ui/table-model';
 import type { Device } from '../equipment/equipment-api';
 import { formatDate, formatDuration } from '../equipment/network-format';
@@ -14,12 +15,11 @@ export type HistoryPeriod = 'today' | '24h' | '7d' | '30d';
 export const HISTORY_PERIODS: readonly {
   id: HistoryPeriod;
   label: string;
-  days: number;
 }[] = [
-  { id: 'today', label: 'Hoje', days: 1 },
-  { id: '24h', label: 'Últimas 24 h', days: 1 },
-  { id: '7d', label: '7 dias', days: 7 },
-  { id: '30d', label: '30 dias', days: 30 },
+  { id: 'today', label: 'Hoje' },
+  { id: '24h', label: 'Últimas 24 h' },
+  { id: '7d', label: '7 dias' },
+  { id: '30d', label: '30 dias' },
 ];
 
 export const HISTORY_ABSENT = 'Não informado nesta leitura';
@@ -60,10 +60,12 @@ export function historyCellValue(
       row.disconnected_at ? formatDate(row.disconnected_at) : undefined,
     login: () => row.row?.login || row.login,
     client: () => row.row?.client,
-    outage: () =>
-      row.outage_seconds !== undefined
-        ? formatDuration(row.outage_seconds)
-        : undefined,
+    outage: () => {
+      if (row.outage_seconds !== undefined)
+        return formatDuration(row.outage_seconds);
+      if (row.still_out) return 'Ainda fora';
+      return undefined;
+    },
     reason: () => row.reason,
     concentrator: () => deviceNames.get(row.device_id) || row.device_id,
     service: () => row.row?.context?.service,
@@ -154,58 +156,89 @@ function toHistoryData(
   };
 }
 
-export function useHistoryData(q: {
+type HistoryQueryInput = {
   profile: string;
   activation: string;
   deviceId: string;
   reason: string;
-  days: number;
+  period: HistoryPeriod;
   page: number;
+  onResetPage: () => void;
   active?: boolean;
   refresh?: number;
   reload: number;
-}) {
+};
+
+function fetchHistoryPage(q: HistoryQueryInput, cursor: string) {
+  return Promise.all([
+    Promise.resolve().then(() =>
+      pppoeAPI.history(
+        q.profile,
+        q.activation,
+        q.deviceId,
+        '',
+        q.reason,
+        0,
+        cursor,
+        q.period,
+      ),
+    ),
+    Promise.resolve()
+      .then(() => pppCatalogAPI.summary(q.profile, q.activation, q.deviceId))
+      .catch(() => undefined),
+  ]);
+}
+
+export function useHistoryData(q: HistoryQueryInput) {
   const [data, setData] = useState<HistoryData>();
   const cursorsRef = useRef<{ ctx: string; map: Record<number, string> }>({
     ctx: '',
     map: { 1: '' },
   });
-  const ctxKey = [q.profile, q.activation, q.deviceId, q.reason, q.days].join(
-    '|',
-  );
-  const queryKey = [ctxKey, q.page].join('|');
+  const resetPageRef = useLatestRef(q.onResetPage);
+  const {
+    profile,
+    activation,
+    deviceId,
+    reason,
+    period,
+    page,
+    active,
+    refresh,
+    reload,
+  } = q;
+  const ctxKey = [profile, activation, deviceId, reason, period].join('|');
+  const queryKey = [ctxKey, page].join('|');
   useEffect(() => {
-    if (q.active === false) return;
+    if (active === false) return;
     if (cursorsRef.current.ctx !== ctxKey)
       cursorsRef.current = { ctx: ctxKey, map: { 1: '' } };
     let alive = true;
-    const cursor = cursorsRef.current.map[q.page] || '';
-    void Promise.all([
-      Promise.resolve().then(() =>
-        pppoeAPI.history(
-          q.profile,
-          q.activation,
-          q.deviceId,
-          '',
-          q.reason,
-          q.days,
-          cursor,
-        ),
-      ),
-      Promise.resolve()
-        .then(() => pppCatalogAPI.summary(q.profile, q.activation, q.deviceId))
-        .catch(() => undefined),
-    ])
+    const cursor = cursorsRef.current.map[page] || '';
+    void fetchHistoryPage(
+      {
+        profile,
+        activation,
+        deviceId,
+        reason,
+        period,
+        page,
+        onResetPage: resetPageRef.current,
+        active,
+        refresh,
+        reload,
+      },
+      cursor,
+    )
       .then(([hist, sum]) => {
         if (!alive) return;
-        const parsed = toHistoryData(
-          queryKey,
-          q.profile,
-          q.activation,
-          hist,
-          sum,
-        );
-        if (parsed.next) cursorsRef.current.map[q.page + 1] = parsed.next;
+        if (hist.code === 'CURSOR_INVALID' && page > 1) {
+          cursorsRef.current = { ctx: ctxKey, map: { 1: '' } };
+          resetPageRef.current();
+          return;
+        }
+        const parsed = toHistoryData(queryKey, profile, activation, hist, sum);
+        if (parsed.next) cursorsRef.current.map[page + 1] = parsed.next;
         setData(parsed);
       })
       .catch(() => {
@@ -224,15 +257,16 @@ export function useHistoryData(q: {
   }, [
     queryKey,
     ctxKey,
-    q.page,
-    q.reload,
-    q.active,
-    q.refresh,
-    q.profile,
-    q.activation,
-    q.deviceId,
-    q.reason,
-    q.days,
+    page,
+    reload,
+    active,
+    refresh,
+    profile,
+    activation,
+    deviceId,
+    reason,
+    period,
+    resetPageRef,
   ]);
   return data;
 }

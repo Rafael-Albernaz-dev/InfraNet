@@ -47,7 +47,7 @@ func (s *Service) dispatchAuthorizedPP(ctx context.Context, q Command, in PPInpu
 	if q.Op == "pppoe.collect-status" || q.Op == "pppoe.collect-cancel" {
 		return s.handleCollectJobStatus(ctx, q, in, v)
 	}
-	if !access.ValidCompanyID(in.DeviceID) {
+	if !validPPDeviceScope(q.Op, in.DeviceID) {
 		return Invalid
 	}
 	if q.Op == "pppoe.collect-start" {
@@ -57,6 +57,13 @@ func (s *Service) dispatchAuthorizedPP(ctx context.Context, q Command, in PPInpu
 		q.Op = "pppoe.compare"
 	}
 	return s.dispatchStorePPOp(ctx, store, q, in, v)
+}
+
+func validPPDeviceScope(op, deviceID string) bool {
+	if op == "pppoe.session-history" && deviceID == "" {
+		return true
+	}
+	return access.ValidCompanyID(deviceID)
 }
 
 func (s *Service) handleCollectJobStatus(ctx context.Context, q Command, in PPInput, v *PPView) Code {
@@ -132,10 +139,7 @@ func (s *Service) dispatchStorePPOp(
 		return s.handleContextCounts(ctx, q, in, v)
 	case "pppoe.sessions-list":
 		var c Code
-		*v, c = store.PPPage(ctx, q.Scope.Profile, in)
-		if c == OK {
-			s.markDeviceRowsBlocked(ctx, q.Scope.Profile, in.DeviceID, v.Rows)
-		}
+		*v, c = s.sessionPage(ctx, store, q.Scope.Profile, in)
 		return c
 	case "pppoe.session-get":
 		var c Code
@@ -207,10 +211,7 @@ func (s *Service) handleCurrent(
 			return CursorInvalid
 		}
 		in.ObservationID = v.Current.ID
-		page, code := store.PPPage(ctx, q.Scope.Profile, in)
-		if code == OK {
-			s.markDeviceRowsBlocked(ctx, q.Scope.Profile, in.DeviceID, page.Rows)
-		}
+		page, code := s.sessionPage(ctx, store, q.Scope.Profile, in)
 		page.Attempt = v.Attempt
 		*v = page
 		return code
@@ -218,17 +219,93 @@ func (s *Service) handleCurrent(
 	return c
 }
 
+func (s *Service) sessionPage(ctx context.Context, store PPStore, company string, in PPInput) (PPView, Code) {
+	if in.Query != nil && in.Query.State == "BLOCKED" {
+		return s.blockedSessionPage(ctx, store, company, in)
+	}
+	v, c := store.PPPage(ctx, company, in)
+	if c == OK {
+		s.markDeviceRowsBlocked(ctx, company, in.DeviceID, v.Rows)
+	}
+	return v, c
+}
+
+func (s *Service) blockedSessionPage(ctx context.Context, store PPStore, company string, in PPInput) (PPView, Code) {
+	wantTableMeta := in.Query.PageSize > 0
+	pageSize := in.Query.PageSize
+	if pageSize == 0 {
+		pageSize = PageSize
+	}
+	catalog := s.readDeviceCatalog(ctx, company, in.DeviceID)
+	scanQ := *in.Query
+	scanQ.State = ""
+	scanQ.PageSize = 200
+	if !wantTableMeta && scanQ.Sort == "" {
+		scanQ.Sort = "login"
+	}
+	scan := in
+	scan.Query = &scanQ
+	scan.Offset = 0
+	base := PPView{Rows: []PPRow{}}
+	matched := []PPRow{}
+	for {
+		page, code := store.PPPage(ctx, company, scan)
+		if code != OK {
+			return PPView{}, code
+		}
+		if scan.Offset == 0 {
+			base.Current = page.Current
+			if wantTableMeta {
+				base.Options = page.Options
+			}
+		}
+		MarkBlocked(page.Rows, catalog)
+		for _, row := range page.Rows {
+			if !row.Blocked {
+				continue
+			}
+			if !wantTableMeta {
+				row.LinkedDeviceName = ""
+			}
+			matched = append(matched, row)
+		}
+		if !page.More {
+			break
+		}
+		scan.Offset = page.NextOffset
+	}
+	base.Total = len(matched)
+	if in.Offset > base.Total {
+		return PPView{}, CursorInvalid
+	}
+	end := min(in.Offset+pageSize, base.Total)
+	base.Rows = append([]PPRow{}, matched[in.Offset:end]...)
+	base.NextOffset = end
+	base.More = end < base.Total
+	return base, OK
+}
+
+func (s *Service) readDeviceCatalog(ctx context.Context, company, deviceID string) []equipment.PPPEntry {
+	if deviceID == "" {
+		return nil
+	}
+	catStore, ok := s.inv.Store.(equipment.PPPCatalogStore)
+	if !ok {
+		return nil
+	}
+	// ignored: Catalog dates and limited flag are not needed to mark blocked rows.
+	entries, _, _, code := catStore.ReadPPPCatalog(ctx, company, deviceID)
+	if code != OK {
+		return nil
+	}
+	return entries
+}
+
 func (s *Service) markDeviceRowsBlocked(ctx context.Context, company, deviceID string, rows []PPRow) {
 	if len(rows) == 0 || deviceID == "" {
 		return
 	}
-	catStore, ok := s.inv.Store.(equipment.PPPCatalogStore)
-	if !ok {
-		return
-	}
-	// ignored: Catalog dates and limited flag are not needed to mark blocked rows.
-	entries, _, _, code := catStore.ReadPPPCatalog(ctx, company, deviceID)
-	if code == OK && len(entries) > 0 {
+	if entries := s.readDeviceCatalog(ctx, company, deviceID); len(entries) > 0 {
 		MarkBlocked(rows, entries)
 	}
 }

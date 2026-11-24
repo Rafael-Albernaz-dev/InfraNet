@@ -2,11 +2,21 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
+
+func (s *Store) clockNow() time.Time {
+	if s.now != nil {
+		return s.now()
+	}
+	return time.Now()
+}
 
 func (s *Store) PPSessionHistory(ctx context.Context, company string, in equipment.PPInput) (equipment.PPView, equipment.Code) {
 	s.mu.Lock()
@@ -28,56 +38,179 @@ func (s *Store) PPSessionHistory(ctx context.Context, company string, in equipme
 	if in.HistoryGeneration != "" && in.HistoryGeneration != v.HistoryGeneration {
 		return v, equipment.CursorInvalid
 	}
-	cut := ""
-	if in.HistoryDays > 0 {
-		cut = equipment.PPTime(time.Now().Add(-time.Duration(in.HistoryDays) * 24 * time.Hour))
-	}
-	where := " FROM session_history WHERE device_id=? AND (login=? OR kind='gap') AND (disconn" +
-		"ected_at='' OR disconnected_at>=?) AND (?='' OR reason=?)"
-	args := []any{in.DeviceID, in.Login, cut, in.HistoryReason, in.HistoryReason}
+	cut := historyCutoff(s.clockNow(), in.HistoryPeriod, in.HistoryDays)
+	where, order, args := historyQuerySQL(in, cut)
 	if err := s.unit.QueryRowContext(ctx, "SELECT count(*)"+where, args...).Scan(&v.Total); err != nil {
 		return v, equipment.Unavailable
 	}
-	rows, err := s.unit.QueryContext(ctx, `SELECT id,kind,device_id,login,connected_at,disconnected_at,reason,row_json`+where+
-		" ORDER BY COALESCE(NULLIF(connected_at,''),disconnected_at) DESC,id DESC LIMIT ? OFFSET ?",
+	rows, err := s.unit.QueryContext(ctx,
+		"SELECT id,kind,device_id,login,connected_at,disconnected_at,reason,row_json"+where+order+" LIMIT ? OFFSET ?",
 		append(args, equipment.PageSize, in.Offset)...)
 	if err != nil {
 		return v, equipment.Unavailable
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var row equipment.PPSessionHistory
-		var raw string
-		if rows.Scan(&row.ID,
-			&row.Kind,
-			&row.DeviceID,
-			&row.Login,
-			&row.Connected,
-			&row.Disconnected,
-			&row.Reason,
-			&raw) != nil ||
-			json.Unmarshal([]byte(raw),
-				&row.Row) != nil {
-			return v, equipment.Unavailable
-		}
-		v.History = append(v.History, row)
+	items, code := scanHistoryRows(rows)
+	if code != equipment.OK {
+		return v, code
 	}
-	if rows.Err() != nil {
-		return v, equipment.Unavailable
+	if code = fillHistoryOutages(ctx, s.unit, items); code != equipment.OK {
+		return v, code
 	}
+	v.History = items
 	v.NextOffset = in.Offset + len(v.History)
 	v.More = v.NextOffset < v.Total
 	return v, equipment.OK
 }
 
+func scanHistoryRows(rows *sql.Rows) ([]equipment.PPSessionHistory, equipment.Code) {
+	defer rows.Close()
+	items := []equipment.PPSessionHistory{}
+	for rows.Next() {
+		var row equipment.PPSessionHistory
+		var raw string
+		if rows.Scan(&row.ID, &row.Kind, &row.DeviceID, &row.Login,
+			&row.Connected, &row.Disconnected, &row.Reason, &raw) != nil ||
+			json.Unmarshal([]byte(raw), &row.Row) != nil {
+			return nil, equipment.Unavailable
+		}
+		items = append(items, row)
+	}
+	if rows.Err() != nil {
+		return nil, equipment.Unavailable
+	}
+	return items, equipment.OK
+}
+
+func historyQuerySQL(in equipment.PPInput, cut string) (string, string, []any) {
+	if in.Login != "" {
+		clauses := []string{"(login=? OR kind='gap')", "(disconnected_at='' OR disconnected_at>=?)"}
+		args := []any{in.Login, cut}
+		if in.DeviceID != "" {
+			clauses = append(clauses, "device_id=?")
+			args = append(args, in.DeviceID)
+		}
+		if in.HistoryReason != "" {
+			clauses = append(clauses, "reason=?")
+			args = append(args, in.HistoryReason)
+		}
+		return " FROM session_history WHERE " + strings.Join(clauses, " AND "),
+			" ORDER BY COALESCE(NULLIF(connected_at,''),disconnected_at) DESC,id DESC", args
+	}
+	clauses := []string{"disconnected_at<>''"}
+	args := []any{}
+	if in.DeviceID != "" {
+		clauses = append(clauses, "device_id=?")
+		args = append(args, in.DeviceID)
+	}
+	if cut != "" {
+		clauses = append(clauses, "disconnected_at>=?")
+		args = append(args, cut)
+	}
+	if in.HistoryReason != "" {
+		clauses = append(clauses, "reason=?")
+		args = append(args, in.HistoryReason)
+	}
+	return " FROM session_history WHERE " + strings.Join(clauses, " AND "),
+		" ORDER BY disconnected_at DESC,id DESC", args
+}
+
+func historyCutoff(now time.Time, period string, days int) string {
+	switch period {
+	case "today":
+		y, m, d := now.Date()
+		return equipment.PPTime(time.Date(y, m, d, 0, 0, 0, 0, now.Location()).UTC())
+	case "24h":
+		return equipment.PPTime(now.Add(-24 * time.Hour).UTC())
+	case "7d":
+		return equipment.PPTime(now.Add(-7 * 24 * time.Hour).UTC())
+	case "30d":
+		return equipment.PPTime(now.Add(-30 * 24 * time.Hour).UTC())
+	case "90d":
+		return equipment.PPTime(now.Add(-90 * 24 * time.Hour).UTC())
+	}
+	if days > 0 {
+		return equipment.PPTime(now.Add(-time.Duration(days) * 24 * time.Hour).UTC())
+	}
+	return ""
+}
+
+func fillHistoryOutages(ctx context.Context, db *sql.DB, items []equipment.PPSessionHistory) equipment.Code {
+	for i := range items {
+		if items[i].Kind != "session" || items[i].Disconnected == "" {
+			continue
+		}
+		outage, stillOut, err := sessionOutage(ctx, db, items[i])
+		if err != nil {
+			return equipment.Unavailable
+		}
+		items[i].OutageSeconds = outage
+		items[i].StillOut = stillOut
+	}
+	return equipment.OK
+}
+
+func sessionOutage(ctx context.Context, db *sql.DB, item equipment.PPSessionHistory) (*int64, bool, error) {
+	disc, err := time.Parse(time.RFC3339Nano, item.Disconnected)
+	if err != nil {
+		return nil, false, nil
+	}
+	prefix := item.Disconnected
+	if len(prefix) > 19 {
+		prefix = prefix[:19]
+	}
+	rows, err := db.QueryContext(ctx,
+		"SELECT connected_at FROM session_history WHERE device_id=? AND login=? AND kind='session' "+
+			"AND connected_at>=? AND id<>? ORDER BY connected_at ASC LIMIT 8",
+		item.DeviceID, item.Login, prefix, item.ID)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	var best time.Time
+	found := false
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, false, err
+		}
+		cand, parseErr := time.Parse(time.RFC3339Nano, raw)
+		if parseErr != nil || cand.Before(disc) {
+			continue
+		}
+		if !found || cand.Before(best) {
+			best = cand
+			found = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	if !found {
+		return nil, true, nil
+	}
+	secs := int64(best.Sub(disc) / time.Second)
+	return &secs, false, nil
+}
+
 func validHistoryQuery(in equipment.PPInput) bool {
-	if in.Login == "" ||
+	if (in.DeviceID != "" && !access.ValidCompanyID(in.DeviceID)) ||
 		len(in.Login) > 256 ||
 		!utf8.ValidString(in.Login) ||
 		len(in.HistoryReason) > 256 ||
 		!utf8.ValidString(in.HistoryReason) ||
-		in.Offset < 0 {
+		in.Offset < 0 ||
+		!validHistoryPeriod(in.HistoryPeriod) {
 		return false
 	}
-	return in.HistoryDays == 0 || in.HistoryDays == 7 || in.HistoryDays == 30 || in.HistoryDays == 90
+	return in.HistoryDays == 0 || in.HistoryDays == 1 ||
+		in.HistoryDays == 7 || in.HistoryDays == 30 || in.HistoryDays == 90
+}
+
+func validHistoryPeriod(period string) bool {
+	switch period {
+	case "", "today", "24h", "7d", "30d", "90d":
+		return true
+	default:
+		return false
+	}
 }
