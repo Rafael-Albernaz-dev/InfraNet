@@ -11,7 +11,7 @@
   },
   {
     "id": "ficha-ccr-centro-sesso-es",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev9a",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
     "reference": "ficha-ccr-centro-sesso-es",
     "route": "ficha",
     "device": "CCR-CENTRO",
@@ -20,13 +20,13 @@
   },
   {
     "id": "ppp-sessoes-rev9a",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev9a",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
     "reference": "ppp-sessoes",
     "route": "pppoe"
   },
   {
     "id": "ppp-historico-rev9a",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev9a",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
     "reference": "ppp-historico",
     "route": "pppoe"
   },
@@ -41,7 +41,7 @@
     "route": "vitrine"
   },
   {
-    "referenceDir": "docs/contracts/wireframe/capturas-rev11_1",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
     "route": "ficha",
     "device": "AP-NORTE",
     "tab": "Clientes",
@@ -49,7 +49,7 @@
     "reference": "01-ap-clientes"
   },
   {
-    "referenceDir": "docs/contracts/wireframe/capturas-rev11_1",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
     "id": "ficha-ap-norte-filtro-rev11",
     "reference": "16-ap-filtro-sem-vinculo",
     "route": "ficha",
@@ -65,7 +65,7 @@
     ]
   },
   {
-    "referenceDir": "docs/contracts/wireframe/capturas-rev11_1",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
     "route": "ficha",
     "device": "AP-NORTE",
     "tab": "Clientes",
@@ -80,7 +80,7 @@
     "ready": "Visto pelo AP"
   },
   {
-    "referenceDir": "docs/contracts/wireframe/capturas-rev11_1",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
     "route": "ficha",
     "device": "AP-NORTE",
     "tab": "Clientes",
@@ -100,7 +100,7 @@
     "ready": "IP da CPE"
   },
   {
-    "referenceDir": "docs/contracts/wireframe/capturas-rev11_1",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
     "id": "sessao-enlace-rev11",
     "reference": "11-sessao-enlace-sem-vinculo",
     "route": "ficha",

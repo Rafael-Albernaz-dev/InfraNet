@@ -5,6 +5,7 @@ import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
 import { useTablePreference } from '../../shared/ui/table-preferences';
 import type { Device } from '../equipment/equipment-api';
+import { readingAge } from '../equipment/equipment-reading-format';
 import { SessionRoute } from '../equipment/session-navigation';
 import {
   filterAndSortHistoryRows,
@@ -29,7 +30,62 @@ export type PPPHistoryPanelProps = {
   refresh?: number;
   period?: HistoryPeriod;
   onPeriodChange?: (period: HistoryPeriod) => void;
+  openEquipment?: (id: string) => void;
 };
+
+const HISTORY_FOOTER_BASE =
+  'Só quedas: a sessão que ainda está aberta não entra. "Ficou fora" vai da ' +
+  'queda até a volta do mesmo login no mesmo concentrador; sem volta, "Ainda ' +
+  'fora". Motivo lido do log do concentrador. Mantidas por 1 ano.';
+
+function renderHistoryCell(p: {
+  row: PPSessionHistory;
+  colId: string;
+  index: number;
+  clickable: boolean;
+  opening: boolean;
+  val: string;
+  onOpen: (r: PPSessionHistory) => void;
+  onOpenEquipment?: (id: string) => void;
+}) {
+  if (p.index === 0 && p.clickable) {
+    return (
+      <td key={p.colId} data-value={p.row.disconnected_at || ''}>
+        <Button
+          className="row-trigger"
+          onClick={(ev) => {
+            ev.stopPropagation();
+            p.onOpen(p.row);
+          }}
+        >
+          {p.val}
+        </Button>
+        {p.opening && <span className="state"> Abrindo…</span>}
+      </td>
+    );
+  }
+  if (p.colId === 'concentrator' && p.onOpenEquipment && p.row.device_id) {
+    return (
+      <td key={p.colId} data-value={p.val}>
+        <Button
+          className="link-control"
+          onClick={() => p.onOpenEquipment!(p.row.device_id)}
+        >
+          {p.val}
+        </Button>
+      </td>
+    );
+  }
+  const stillOut =
+    p.colId === 'outage' &&
+    p.row.still_out &&
+    p.row.outage_seconds === undefined;
+  return (
+    <td key={p.colId} data-value={p.val}>
+      {stillOut ? <span className="st-off">{p.val}</span> : p.val}
+    </td>
+  );
+}
 
 function rowClass(clickable: boolean, opening: boolean) {
   if (!clickable) return undefined;
@@ -42,16 +98,17 @@ function renderHistoryRow({
   deviceNames,
   opening,
   onOpen,
+  onOpenEquipment,
 }: {
   row: PPSessionHistory;
   cols: { id: string }[];
   deviceNames: Map<string, string>;
   opening: boolean;
   onOpen: (r: PPSessionHistory) => void;
+  onOpenEquipment?: (id: string) => void;
 }) {
   const login = row.row?.login || row.login;
   const clickable = Boolean(login);
-  const firstText = historyCellValue(row, cols[0].id, deviceNames);
   return (
     <tr
       data-row-id={String(row.id)}
@@ -68,30 +125,18 @@ function renderHistoryRow({
           : undefined
       }
     >
-      {cols.map((c, i) => {
-        const val = historyCellValue(row, c.id, deviceNames);
-        if (i === 0 && clickable) {
-          return (
-            <td key={c.id} data-value={row.disconnected_at || ''}>
-              <Button
-                className="row-trigger"
-                onClick={(ev) => {
-                  ev.stopPropagation();
-                  onOpen(row);
-                }}
-              >
-                {firstText}
-              </Button>
-              {opening && <span className="state"> Abrindo…</span>}
-            </td>
-          );
-        }
-        return (
-          <td key={c.id} data-value={val}>
-            {val}
-          </td>
-        );
-      })}
+      {cols.map((c, index) =>
+        renderHistoryCell({
+          row,
+          colId: c.id,
+          index,
+          clickable,
+          opening,
+          val: historyCellValue(row, c.id, deviceNames),
+          onOpen,
+          onOpenEquipment,
+        }),
+      )}
     </tr>
   );
 }
@@ -160,9 +205,13 @@ function HistoryContent(p: {
   onPeriodChange: (period: HistoryPeriod) => void;
   onPageChange: (page: number) => void;
   onOpen: (row: PPSessionHistory) => void;
+  onOpenEquipment?: (id: string) => void;
 }) {
   const dropsText =
     p.dropsToday !== undefined ? `${p.dropsToday} quedas hoje` : HISTORY_ABSENT;
+  const footerSuffix = p.allDevices
+    ? ' As de um concentrador só: ficha dele › PPP › Histórico.'
+    : ' Todas as quedas da rede: Eventos › Quedas PPP.';
   return (
     <>
       <HistoryToolbar
@@ -202,6 +251,7 @@ function HistoryContent(p: {
                 deviceNames: p.deviceNames,
                 opening: p.openingId === String(row.id),
                 onOpen: p.onOpen,
+                onOpenEquipment: p.onOpenEquipment,
               }),
               { key: row.id },
             ),
@@ -209,8 +259,8 @@ function HistoryContent(p: {
         </tbody>
       </DataTable>
       <p className="muted">
-        Quedas vistas pelo coletor e motivo lido do log do concentrador.
-        Mantidas por 1 ano.
+        {HISTORY_FOOTER_BASE}
+        {footerSuffix}
       </p>
     </>
   );
@@ -308,14 +358,18 @@ export function PPPHistoryPanel(p: PPPHistoryPanelProps) {
       onPeriodChange={setPeriod}
       onPageChange={setPage}
       onOpen={openSession}
+      onOpenEquipment={p.openEquipment}
     />
   );
   return (
     <DataBlock
-      title="Histórico de quedas"
-      source={
-        allDevices ? 'coleta local · todos os concentradores' : 'coleta local'
+      title={
+        allDevices
+          ? 'Quedas PPP de todos os concentradores'
+          : 'Histórico de quedas'
       }
+      source="local"
+      age={readingAge(data?.at)}
       data={historyBlockState(data, content, () => bump((n) => n + 1))}
     />
   );

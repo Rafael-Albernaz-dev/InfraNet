@@ -203,9 +203,11 @@ it('opens a linked session through the shell and returns to its origin', async (
   vi.mocked(pppoeAPI.list).mockResolvedValue(pp({ rows: [row], total: 1 }));
   vi.mocked(pppoeAPI.detail).mockResolvedValue(pp({ rows: [row], total: 1 }));
   render(<App />);
-  fireEvent.click(await screen.findByText('Empresa um'));
+  fireEvent.doubleClick(await screen.findByText('Empresa um'));
   fireEvent.click(await screen.findByRole('link', { name: 'Equipamentos' }));
-  fireEvent.click(await screen.findByRole('cell', { name: 'CPE sintética' }));
+  fireEvent.doubleClick(
+    await screen.findByRole('cell', { name: 'CPE sintética' }),
+  );
   fireEvent.click(await screen.findByRole('tab', { name: 'Cliente' }));
   fireEvent.click(await screen.findByRole('link', { name: 'X' }));
   const session = await screen.findByRole('region', {
@@ -222,7 +224,7 @@ it('opens a linked session through the shell and returns to its origin', async (
     'obs',
     'linked-row',
   );
-  fireEvent.click(within(session).getByRole('button', { name: 'Voltar' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
   expect(
     await screen.findByRole('heading', { name: 'CPE sintética' }),
   ).toBeVisible();

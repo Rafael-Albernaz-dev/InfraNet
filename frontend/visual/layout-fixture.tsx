@@ -558,6 +558,14 @@ export function installFixture() {
             }),
           CancelPPPoEReadOperation: async () => result(),
           CancelPPPoERead: async () => result(),
+          ListEvents: async () =>
+            result({
+              rows: [],
+              total: 0,
+              more: false,
+              at: new Date(time - 12000).toISOString(),
+              devices: [],
+            }),
         },
       },
     },

@@ -146,7 +146,7 @@ it('keeps the live sampler mounted across new 60s observations, preserves rates,
   expect(calls.start).toHaveBeenCalledTimes(1);
   expect(calls.cancel).not.toHaveBeenCalled();
   expect(screen.getByText('2 Mbps')).toBeVisible();
-  fireEvent.click(screen.getAllByText('192.0.2.1')[0]);
+  fireEvent.doubleClick(screen.getAllByText('192.0.2.1')[0]);
   expect(onDetail).toHaveBeenCalledWith(
     expect.objectContaining({ row_id: 'r0', login: 'fixture-0' }),
     expect.any(HTMLElement),

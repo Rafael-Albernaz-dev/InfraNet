@@ -102,9 +102,11 @@ beforeEach(() => {
 });
 async function openList() {
   render(<App />);
-  fireEvent.click(await screen.findByText('Empresa um'));
+  fireEvent.doubleClick(await screen.findByText('Empresa um'));
   fireEvent.click(await screen.findByRole('link', { name: 'Equipamentos' }));
-  fireEvent.click(await screen.findByRole('cell', { name: 'CCR fixture' }));
+  fireEvent.doubleClick(
+    await screen.findByRole('cell', { name: 'CCR fixture' }),
+  );
   fireEvent.click(await screen.findByRole('tab', { name: /^PPP$/ }));
   await screen.findByRole('button', { name: /Detalhar primeiro/ });
 }
@@ -133,7 +135,7 @@ it.each(['button', 'alt-left', 'backspace', 'mouse'])(
       screen.getByRole('main').ownerDocument.defaultView?.location.hash,
     ).toBe('#sessao/segundo');
     if (trigger === 'button')
-      fireEvent.click(within(session).getByRole('button', { name: 'Voltar' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
     if (trigger === 'alt-left')
       fireEvent.keyDown(screen.getByRole('main').ownerDocument, {
         key: 'ArrowLeft',
@@ -207,9 +209,11 @@ it('cancels live on a tab change and starts it on returning to traffic', async (
     pp({ job: { id: 'live-tab', state: 'RUNNING', code: 'OK' }, total: 0 }),
   );
   await openFirstSession();
-  fireEvent.click(screen.getByRole('tab', { name: 'Tráfego' }));
+  const sessionTabs = () =>
+    within(screen.getByRole('region', { name: 'Detalhes da sessão' }));
+  fireEvent.click(sessionTabs().getByRole('tab', { name: 'Tráfego' }));
   await waitFor(() => expect(pppoeReadAPI.status).toHaveBeenCalled());
-  fireEvent.click(screen.getByRole('tab', { name: 'Resumo' }));
+  fireEvent.click(sessionTabs().getByRole('tab', { name: 'Resumo' }));
   await waitFor(() =>
     expect(pppoeReadAPI.cancel).toHaveBeenCalledWith(
       'company',
@@ -217,7 +221,7 @@ it('cancels live on a tab change and starts it on returning to traffic', async (
       'live-tab',
     ),
   );
-  fireEvent.click(screen.getByRole('tab', { name: 'Tráfego' }));
+  fireEvent.click(sessionTabs().getByRole('tab', { name: 'Tráfego' }));
   await waitFor(() =>
     expect(
       vi
@@ -270,7 +274,7 @@ it('clears the visible session and its URL when changing company', async () => {
   expect(
     await screen.findByRole('heading', { name: 'Empresas' }),
   ).toBeVisible();
-  fireEvent.click(screen.getByText('Empresa dois'));
+  fireEvent.doubleClick(screen.getByText('Empresa dois'));
   expect(
     await screen.findByRole('heading', { name: 'Visão geral' }),
   ).toBeVisible();
@@ -440,8 +444,8 @@ it('runs ping only for the selected session from the information tab', async () 
   vi.mocked(pppoeReadAPI.status).mockResolvedValue(
     pp({ job: { id: 'ping-window', state: 'RUNNING', code: 'OK' }, total: 0 }),
   );
-  await openFirstSession();
-  fireEvent.click(screen.getByRole('tab', { name: 'Resumo' }));
+  const session = await openFirstSession();
+  fireEvent.click(within(session).getByRole('tab', { name: 'Resumo' }));
   const ping = await screen.findByRole('button', { name: 'Ping' });
   await waitFor(() => expect(ping).toBeEnabled());
   fireEvent.click(ping);
@@ -494,4 +498,5 @@ async function openFirstSession() {
   await openList();
   fireEvent.click(screen.getByRole('button', { name: /Detalhar primeiro/ }));
   await screen.findByRole('heading', { name: 'primeiro' });
+  return waitForSessionReady();
 }

@@ -152,3 +152,45 @@ func TestDeviceLogRadiusFallbackGroups55SecretChangesIntoOneEvent(t *testing.T) 
 		t.Fatalf("RADIUS fallback must not create CONFIG_CHANGE, got total=%d", cfgTotal)
 	}
 }
+
+func TestDeviceLogListAllDevicesAndLoginFilterRespectsProfile(t *testing.T) {
+	j, target := ppStoreSetup(t)
+	t0 := time.Now().UTC().Add(-10 * time.Minute).Truncate(time.Second)
+	aceiteLogSave(t, j, target,
+		equipment.LogLine{ID: 1, At: t0, Topics: "pppoe,ppp,info", Message: "<pppoe-cliente-0001>: logged in"},
+		equipment.LogLine{ID: 2, At: t0.Add(time.Second), Topics: "pppoe,ppp,info", Message: "<pppoe-cliente-0002>: logged in"},
+	)
+	rows, total := aceiteDevLog(t, j, equipment.LogQuery{})
+	if total != 2 || len(rows) != 2 || rows[0].DeviceID != target.Device.ID || rows[0].Device == "" {
+		t.Fatalf("expected 2 rows with device info for all-device query, got total=%d rows=%+v", total, rows)
+	}
+	filtered, fTotal := aceiteDevLog(t, j, equipment.LogQuery{DeviceID: target.Device.ID, Login: "cliente-0001"})
+	if fTotal != 1 || len(filtered) != 1 || filtered[0].Message != "<pppoe-cliente-0001>: logged in" {
+		t.Fatalf("expected 1 row for login filter, got total=%d rows=%+v", fTotal, filtered)
+	}
+	_, _, wrongProfile := j.st.ListDeviceLog(context.Background(), "other-company", equipment.LogQuery{})
+	if wrongProfile != equipment.Changed {
+		t.Fatalf("expected PROFILE_CHANGED for another profile, got %s", wrongProfile)
+	}
+}
+
+func TestDeviceLogLoginFilterMatchesExactLoginWithoutPrefixLeak(t *testing.T) {
+	j, target := ppStoreSetup(t)
+	t0 := time.Now().UTC().Add(-10 * time.Minute).Truncate(time.Second)
+	aceiteLogSave(t, j, target,
+		equipment.LogLine{ID: 1, At: t0, Topics: "pppoe,ppp,info", Message: "<pppoe-cliente-1>: logged in"},
+		equipment.LogLine{ID: 2, At: t0.Add(time.Second), Topics: "pppoe,ppp,info", Message: "user cliente-1 authentication failed"},
+		equipment.LogLine{ID: 3, At: t0.Add(2 * time.Second), Topics: "pppoe,ppp,info", Message: "<pppoe-cliente-10>: logged in"},
+		equipment.LogLine{ID: 4, At: t0.Add(3 * time.Second), Topics: "pppoe,ppp,info", Message: "<pppoe-cliente-100>: logged in"},
+		equipment.LogLine{ID: 5, At: t0.Add(4 * time.Second), Topics: "pppoe,ppp,info", Message: "user cliente-10 authentication failed"},
+	)
+	rows, total := aceiteDevLog(t, j, equipment.LogQuery{DeviceID: target.Device.ID, Login: "cliente-1"})
+	if total != 2 || len(rows) != 2 {
+		t.Fatalf("expected exactly 2 rows for login=cliente-1, got total=%d rows=%+v", total, rows)
+	}
+	for _, row := range rows {
+		if row.Message != "<pppoe-cliente-1>: logged in" && row.Message != "user cliente-1 authentication failed" {
+			t.Fatalf("unexpected row leaked into cliente-1 filter: %+v", row)
+		}
+	}
+}

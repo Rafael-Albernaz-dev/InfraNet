@@ -14,7 +14,8 @@ import {
   type RouteName,
 } from '../features/access/desktop-model';
 import { Equipment } from './pages/equipment';
-import { EventsView } from '../features/monitoring/events-view';
+import { EventsPage } from './pages/events-page';
+import type { EventsSubPage } from './navigation-controls';
 import { useEquipmentOperations } from '../features/equipment/equipment-operations';
 import type { useInventoryNavigation } from '../features/inventory/inventory-navigation';
 import type { NavigationAttempt } from '../shared/navigation-guard';
@@ -64,11 +65,12 @@ function renderEvents(
   if (props.route !== 'events') return undefined;
   const { view, connected } = props.session;
   return (
-    <EventsView
+    <EventsPage
       key={`${view.profile_id}|${view.activation_id}`}
       profile={view.profile_id}
       activation={view.activation_id}
       connected={connected}
+      sub={props.eventsSub}
       openEquipment={openEquipment}
     />
   );
@@ -94,6 +96,7 @@ function createDesktopNavigator(
 type AuthenticatedShellProps = {
   theme: string;
   route: RouteName;
+  eventsSub: EventsSubPage;
   setPage: (p: Page) => void;
   session: ReturnType<typeof useAccessSession>;
   inv: ReturnType<typeof useInventoryNavigation>;

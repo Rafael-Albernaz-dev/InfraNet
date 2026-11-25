@@ -5,14 +5,19 @@ export async function openDeviceSheet(name: string) {
   let heading = screen.queryByRole('heading', { name });
   if (!heading) {
     const back = screen.queryByRole('button', { name: 'Voltar' });
-    if (back && !screen.queryByRole('dialog')) fireEvent.click(back);
+    if (
+      back &&
+      screen.queryByRole('region', { name: 'Ficha do equipamento' }) &&
+      !screen.queryByRole('dialog')
+    )
+      fireEvent.click(back);
     const cell = await screen.findByRole('cell', {
       name: (label) =>
         label === name ||
         label.replace(/\s/g, '') === (name + '(inativo)').replace(/\s/g, ''),
     });
     if (screen.queryByRole('dialog')) return cell;
-    fireEvent.click(cell);
+    fireEvent.doubleClick(cell);
     heading = await screen.findByRole('heading', { name });
   }
   const access = screen.queryByRole('tab', { name: 'Acesso' });
@@ -35,7 +40,7 @@ export async function beginAdd() {
 export async function findDevicePrimary(root: HTMLElement, name: string) {
   const sheet = () =>
     root.querySelector<HTMLElement>('[aria-label="Ficha do equipamento"]');
-  if (!sheet()) fireEvent.click(await within(root).findByText(name));
+  if (!sheet()) fireEvent.doubleClick(await within(root).findByText(name));
   const primary = await waitFor(() => {
     const button = sheet()?.querySelector<HTMLButtonElement>('button.primary');
     if (!button) throw Error('Ficha sem ação primária');

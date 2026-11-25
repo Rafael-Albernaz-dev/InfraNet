@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   sessionTable,
   sessionSearch,
@@ -12,6 +13,10 @@ import {
 } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PPPoE } from '../pages/pppoe-with-link';
+import {
+  SessionRoute,
+  type SessionRouteTarget,
+} from '../../features/equipment/session-navigation';
 import {
   deviceMonitoringAPI as monitoringAPI,
   pppoeAPI as api,
@@ -70,15 +75,36 @@ beforeEach(() => {
   );
   vi.mocked(api.list).mockResolvedValue(result({ rows, total: 2 }));
 });
-function showPP() {
-  return render(
-    <PPPoE
-      profile="company"
-      activation="active"
-      device={device}
-      back={vi.fn()}
-    />,
+function TestPPPoEShell() {
+  const [target, setTarget] = useState<SessionRouteTarget>();
+  return (
+    <SessionRoute.Provider
+      value={{
+        active: Boolean(target),
+        target,
+        open: (next) => setTarget(next),
+        back: () => setTarget(undefined),
+        leave: () => setTarget(undefined),
+      }}
+    >
+      <button
+        type="button"
+        aria-label="Voltar"
+        onClick={() => setTarget(undefined)}
+      >
+        ←
+      </button>
+      <PPPoE
+        profile="company"
+        activation="active"
+        device={device}
+        back={vi.fn()}
+      />
+    </SessionRoute.Provider>
   );
+}
+function showPP() {
+  return render(<TestPPPoEShell />);
 }
 it('budget-omitted context preserves sessions, explains detail and avoids unknown groups', async () => {
   vi.mocked(api.current).mockResolvedValue(
@@ -275,14 +301,7 @@ it('filters and recovers locally, keeps page and detail IDs immutable', async ()
   vi.mocked(api.detail).mockResolvedValue(
     result({ rows: [rows[1]], total: 1 }),
   );
-  render(
-    <PPPoE
-      profile="company"
-      activation="active"
-      device={device}
-      back={vi.fn()}
-    />,
-  );
+  showPP();
   await screen.findAllByText('duplicado');
   fireEvent.click(
     screen.getByRole('button', { name: 'Detalhar duplicado row-2' }),

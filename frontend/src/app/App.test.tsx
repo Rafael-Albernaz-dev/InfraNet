@@ -115,7 +115,7 @@ describe('real-use presentation', () => {
   it('enters a real company and shows unavailable readings instead of invented traffic', async () => {
     vi.mocked(access.status).mockResolvedValue(snapshot(true));
     render(<App />);
-    fireEvent.click(await screen.findByText('Fixture Alpha'));
+    fireEvent.doubleClick(await screen.findByText('Fixture Alpha'));
     await screen.findByRole('heading', { name: emptyHeading });
     fireEvent.click(screen.getByRole('link', { name: 'Equipamentos' }));
     expect(
@@ -166,7 +166,7 @@ describe('real-use presentation', () => {
     });
     render(<App />);
     await act(async () => {});
-    fireEvent.click(screen.getByText('Fixture Alpha'));
+    fireEvent.doubleClick(screen.getByText('Fixture Alpha'));
     await act(async () => {});
     fireEvent.click(screen.getByRole('button', { name: /Conta:/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sair da conta' }));
@@ -210,7 +210,7 @@ describe('real-use presentation', () => {
     const deferred = defer<Result>();
     vi.mocked(access.setTheme).mockReturnValue(deferred.p);
     const { container } = render(<App />);
-    fireEvent.click(await screen.findByText('Fixture Alpha'));
+    fireEvent.doubleClick(await screen.findByText('Fixture Alpha'));
     await screen.findByRole('heading', { name: emptyHeading });
     fireEvent.click(screen.getByRole('button', { name: /Conta:/ }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Tema escuro' }));
@@ -306,17 +306,25 @@ it('C01b confirmed unauthentication clears expired receipts; transport failure r
 it('supports company, overview, equipment, credential and settings routes with coherent paths', async () => {
   vi.mocked(access.status).mockResolvedValue(snapshot(true));
   render(<App />);
-  fireEvent.click(await screen.findByText('Fixture Alpha'));
+  fireEvent.doubleClick(await screen.findByText('Fixture Alpha'));
   await screen.findByRole('heading', { name: 'Visão geral' });
-  const path = () => screen.getByRole('navigation', { name: 'Caminho' });
+  const nav = () => screen.getByRole('navigation', { name: 'Navegação' });
   fireEvent.click(screen.getByRole('link', { name: 'Equipamentos' }));
-  expect(path()).toHaveTextContent('Equipamentos');
+  expect(
+    await screen.findByRole('heading', { name: 'Equipamentos' }),
+  ).toBeVisible();
   fireEvent.click(screen.getByRole('link', { name: 'Credenciais' }));
-  expect(path()).toHaveTextContent('Equipamentos›Credenciais');
-  fireEvent.click(within(path()).getByRole('link', { name: 'Equipamentos' }));
-  expect(path()).toHaveTextContent('Equipamentos');
+  expect(
+    await screen.findByRole('heading', { name: 'Credenciais' }),
+  ).toBeVisible();
+  fireEvent.click(within(nav()).getByRole('button', { name: 'Voltar' }));
+  expect(
+    await screen.findByRole('heading', { name: 'Equipamentos' }),
+  ).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Configurações' }));
-  expect(path()).toHaveTextContent('Configurações');
+  expect(
+    await screen.findByRole('heading', { name: 'Configurações' }),
+  ).toBeVisible();
   expect(
     screen.queryByRole('button', { name: 'Aparência' }),
   ).not.toBeInTheDocument();
@@ -327,7 +335,9 @@ it('supports company, overview, equipment, credential and settings routes with c
     screen.queryByRole('link', { name: 'Sessões PPPoE' }),
   ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('link', { name: 'Visão geral' }));
-  expect(path()).toHaveTextContent('Visão geral');
+  expect(
+    await screen.findByRole('heading', { name: 'Visão geral' }),
+  ).toBeVisible();
   fireEvent.click(screen.getByRole('link', { name: /Fixture Alpha/ }));
   expect(
     await screen.findByRole('heading', { name: 'Empresas' }),

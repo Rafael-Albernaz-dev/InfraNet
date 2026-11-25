@@ -3,9 +3,10 @@ import { PPPMenuNavigation } from './ppp-menu-navigation';
 import { PPP_SCREENS } from './ppp-columns';
 export function PPPMenuLinks({ navigate }: { navigate: () => void }) {
   const menu = useContext(PPPMenuNavigation);
+  const screens = PPP_SCREENS.filter(([screen]) => screen !== 'history');
   return (
     <div className="subm">
-      {PPP_SCREENS.map(([screen, label]) => (
+      {screens.map(([screen, label]) => (
         <a
           key={screen}
           href={'#ppp/' + screen}

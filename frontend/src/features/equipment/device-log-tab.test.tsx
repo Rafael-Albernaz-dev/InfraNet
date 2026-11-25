@@ -167,8 +167,11 @@ describe('EquipmentDetailPane Log tab placement', () => {
       [
         'Resumo',
         'PPP',
-        'Interfaces e saúde',
-        'Serviços',
+        'Interfaces',
+        'IP',
+        'Firewall',
+        'Sistema',
+        'Monitoramento',
         'Log',
         'Configuração',
         'Acesso',

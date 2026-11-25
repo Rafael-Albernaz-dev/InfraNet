@@ -113,6 +113,23 @@ header.top .bc b {
   color: var(--g11);
   font-weight: 600;
 }
+.nav12 {
+  display: flex;
+  gap: 4px;
+  margin-right: auto;
+}
+.nav12 button {
+  min-width: 34px;
+  padding: 2px 8px;
+  font-size: 16px;
+  line-height: 1.2;
+}
+.ligados12 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 8px;
+}
 .ib {
   position: relative;
   width: 36px;

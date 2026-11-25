@@ -1,6 +1,7 @@
 import { useDesktopSession } from './desktop-session';
 import { PPPMenuProvider } from '../features/pppoe/ppp-menu-provider';
-import { useCallback, useState } from 'react';
+import { useCallback, useContext, useState } from 'react';
+import { NavigationControlsContext } from './navigation-controls';
 import type {
   DesktopProps,
   Page,
@@ -53,6 +54,31 @@ function DesktopMain({ route, p }: { route: RouteName; p: DesktopProps }) {
   if (route === 'events') return p.events;
   return p.inventory;
 }
+function CompanyShell({ p }: { p: DesktopProps }) {
+  return (
+    <div className="col">
+      <main>
+        <ErrorBoundary screen="companies">
+          <CompanyList p={p} />
+        </ErrorBoundary>
+      </main>
+      <div className="tema" role="group" aria-label="Tema">
+        <Button
+          aria-pressed={p.theme !== 'dark'}
+          onClick={() => p.setTheme('light')}
+        >
+          Claro
+        </Button>
+        <Button
+          aria-pressed={p.theme === 'dark'}
+          onClick={() => p.setTheme('dark')}
+        >
+          Escuro
+        </Button>
+      </div>
+    </div>
+  );
+}
 export function Desktop(
   p: DesktopProps & { onRoot?: (root: HTMLDivElement | null) => void },
 ) {
@@ -66,7 +92,11 @@ export function Desktop(
     },
     [onRoot],
   );
-  const route = session.active ? 'sessao' : normalizeRoute(p.page);
+  const nav = useContext(NavigationControlsContext);
+  const route =
+    session.active && !session.target?.inSheet
+      ? 'sessao'
+      : normalizeRoute(p.page);
   const [detail, setDetailTitle] = useState<DetailTitleValue>('');
   const trail = typeof detail === 'string' ? undefined : detail;
   const detailTitle = typeof detail === 'string' ? detail : detail.title;
@@ -81,7 +111,13 @@ export function Desktop(
     },
   };
   return (
-    <PPPMenuProvider navigate={() => navigationProps.navigate('pppoe')}>
+    <PPPMenuProvider
+      navigate={() => navigationProps.navigate('pppoe')}
+      onHistory={() => {
+        nav?.setEventsSub('drops');
+        navigationProps.navigate('events');
+      }}
+    >
       <SessionRoute.Provider value={session}>
         <DialogHost value={host}>
           <DetailTitle value={setDetailTitle}>
@@ -92,27 +128,7 @@ export function Desktop(
               data-theme={p.theme}
             >
               {route === 'companies' ? (
-                <div className="col">
-                  <main>
-                    <ErrorBoundary screen={route}>
-                      <CompanyList p={p} />
-                    </ErrorBoundary>
-                  </main>
-                  <div className="tema" role="group" aria-label="Tema">
-                    <Button
-                      aria-pressed={p.theme !== 'dark'}
-                      onClick={() => p.setTheme('light')}
-                    >
-                      Claro
-                    </Button>
-                    <Button
-                      aria-pressed={p.theme === 'dark'}
-                      onClick={() => p.setTheme('dark')}
-                    >
-                      Escuro
-                    </Button>
-                  </div>
-                </div>
+                <CompanyShell p={p} />
               ) : (
                 <>
                   <Sidebar

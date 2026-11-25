@@ -227,7 +227,7 @@ it('mantém o percurso de conta, empresa, cadastro, credencial, ficha e sessão 
     target: { value: 'senha exclusivamente sintética' },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
-  fireEvent.click(
+  fireEvent.doubleClick(
     await screen.findByRole('cell', { name: 'Empresa sintética' }),
   );
   fireEvent.click(await screen.findByRole('link', { name: 'Equipamentos' }));
@@ -252,7 +252,7 @@ it('mantém o percurso de conta, empresa, cadastro, credencial, ficha e sessão 
   });
   fireEvent.click(form.getByRole('button', { name: /^Salvar$/ }));
   fireEvent.click(await screen.findByRole('button', { name: 'Ver na lista' }));
-  fireEvent.click(
+  fireEvent.doubleClick(
     await screen.findByRole('cell', { name: 'Concentrador sintético' }),
   );
   expect(bindings.InspectTrust).not.toHaveBeenCalled();
@@ -290,18 +290,22 @@ it('mantém o percurso de conta, empresa, cadastro, credencial, ficha e sessão 
   );
   await waitFor(() => expect(bindings.PutCredential).toHaveBeenCalledOnce());
   fireEvent.click(screen.getByRole('link', { name: 'Lista' }));
-  fireEvent.click(
+  fireEvent.doubleClick(
     await screen.findByRole('cell', { name: 'Concentrador sintético' }),
   );
+  const sheetTabs = within((await screen.findAllByRole('tablist'))[0]);
   for (const tab of [
     'Resumo',
-    'Interfaces e saúde',
-    'Serviços',
+    'Interfaces',
+    'IP',
+    'Firewall',
+    'Sistema',
+    'Monitoramento',
     'Acesso',
     'PPP',
   ]) {
-    fireEvent.click(await screen.findByRole('tab', { name: tab }));
-    expect(screen.getByRole('tab', { name: tab })).toHaveAttribute(
+    fireEvent.click(sheetTabs.getByRole('tab', { name: tab }));
+    expect(sheetTabs.getByRole('tab', { name: tab })).toHaveAttribute(
       'aria-selected',
       'true',
     );
@@ -348,8 +352,8 @@ it('mantém o percurso de conta, empresa, cadastro, credencial, ficha e sessão 
   expect(
     session.queryByRole('button', { name: 'Top consumo' }),
   ).not.toBeInTheDocument();
-  fireEvent.click(session.getByRole('button', { name: 'Voltar' }));
   fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Lista' }));
   expect(
     await screen.findByRole('heading', { name: 'Equipamentos' }),
   ).toBeVisible();

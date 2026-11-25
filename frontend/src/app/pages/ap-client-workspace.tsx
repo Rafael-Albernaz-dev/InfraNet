@@ -23,7 +23,6 @@ import {
   type LinkedSessionTarget,
 } from '../../features/equipment/session-navigation';
 import { DetailTitle } from '../../shared/ui/DetailTitle';
-import { Button } from '../../shared/ui/Button';
 import { WorkspaceTitle } from '../../shared/ui/WorkspaceTitle';
 
 type Scope = { profile: string; activation: string };
@@ -180,7 +179,6 @@ function ClientOutlet(
         />
       ) : (
         <>
-          <Button onClick={p.close}>Voltar</Button>
           {error ? (
             <p role="alert">{error}</p>
           ) : (

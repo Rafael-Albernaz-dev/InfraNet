@@ -66,7 +66,7 @@ function readingAge(at: string) {
     : 'Ainda sem leitura';
 }
 export function EquipmentSheetHeader(props: HeaderProps) {
-  const { p, back } = props,
+  const { p } = props,
     device = p.selected,
     role = device.role || 'other';
   const saved = latestSavedReading(device);
@@ -92,7 +92,6 @@ export function EquipmentSheetHeader(props: HeaderProps) {
         </>
       }
     >
-      <Button onClick={back}>Voltar</Button>
       <EquipmentHeaderActions {...props} />
     </PageHeader>
   );

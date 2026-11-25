@@ -1,7 +1,8 @@
+import { useEffect } from 'react';
 import type { Device } from '../equipment/equipment-api';
 import type { LinkedSessionTarget } from './linked-session-navigation';
 import { PPPoESessionDetail } from './pppoe-session-screen';
-import { usePPPoEState } from './pppoe-state';
+import { usePPPoEState, type PPPoETab } from './pppoe-state';
 import { PPPoEWorkspace } from './pppoe-workspace';
 import { SessionLoading } from './pppoe-session-loading';
 import { usePPPoERefs } from './use-pppoe-refs';
@@ -11,7 +12,9 @@ export type PPPoEProps = {
   activation: string;
   device: Device;
   back: () => void;
-  initialTab?: import('./pppoe-state').PPPoETab;
+  initialTab?: PPPoETab;
+  controlledTab?: PPPoETab;
+  onTabChange?: (tab: PPPoETab) => void;
   section?: 'sessions' | 'services';
   refreshAvailable?: boolean;
   sessionTarget?: LinkedSessionTarget;
@@ -28,6 +31,15 @@ function sessionOpeningError(
   if (!s.loading && !s.current) return 'Nenhuma leitura de sessões disponível.';
 }
 
+function initialPPPoETab(
+  p: PPPoEProps,
+  section: 'sessions' | 'services',
+): PPPoETab {
+  if (p.controlledTab) return p.controlledTab;
+  if (p.initialTab) return p.initialTab;
+  return section === 'services' ? 'catalog' : 'sessions';
+}
+
 export function PPPoE(p: PPPoEProps) {
   const { profile, activation, device, openEquipment } = p;
   const section = p.section || 'sessions';
@@ -38,8 +50,13 @@ export function PPPoE(p: PPPoEProps) {
     activation,
     device,
     refs,
-    p.initialTab || (section === 'services' ? 'catalog' : 'sessions'),
+    initialPPPoETab(p, section),
   );
+  useEffect(() => {
+    if (p.controlledTab && p.controlledTab !== s.tab) {
+      s.setTab(p.controlledTab);
+    }
+  }, [p.controlledTab, s]);
   const {
     navigation,
     active,
@@ -68,6 +85,7 @@ export function PPPoE(p: PPPoEProps) {
         selected={view.selected}
         current={view.current}
         reconnectNotice={view.notice}
+        embedded={Boolean(navigation?.target?.inSheet)}
         disabled={
           disabled || view.current.observation_id !== s.current?.observation_id
         }
@@ -91,6 +109,7 @@ export function PPPoE(p: PPPoEProps) {
       openEquipment={openEquipment}
       onOpenSession={openSession}
       onFocusOrigin={rememberFocus}
+      onTabChange={p.onTabChange}
     />
   );
 }

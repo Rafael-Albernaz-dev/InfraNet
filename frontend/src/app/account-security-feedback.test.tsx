@@ -77,7 +77,7 @@ it('rejecting renewal never suggests a first issuance and security shortcut does
     error_reason: 'PASSWORD_INCORRECT',
   });
   render(<App />);
-  fireEvent.click(await screen.findByText('Catalog X'));
+  fireEvent.doubleClick(await screen.findByText('Catalog X'));
   fireEvent.click(await screen.findByRole('button', { name: 'Configurações' }));
   fireEvent.click(screen.getByRole('button', { name: 'Gerar novo código' }));
   expect(access.renewRecovery).not.toHaveBeenCalled();
@@ -108,7 +108,7 @@ it('a rejected retry does not erase earlier unknown commit', async () => {
       error_reason: 'PASSWORD_INCORRECT',
     });
   render(<App />);
-  fireEvent.click(await screen.findByText('Catalog X'));
+  fireEvent.doubleClick(await screen.findByText('Catalog X'));
   fireEvent.click(await screen.findByRole('button', { name: 'Configurações' }));
   fireEvent.click(screen.getByRole('button', { name: 'Gerar novo código' }));
   fireEvent.change(
@@ -142,7 +142,7 @@ it('account dropdown keyboard and dialog trap include readonly textarea', async 
     recovery: 'a'.repeat(64),
   });
   render(<App />);
-  fireEvent.click(await screen.findByText('Catalog X'));
+  fireEvent.doubleClick(await screen.findByText('Catalog X'));
   const trigger = await screen.findByRole('button', { name: /Conta:/ });
   fireEvent.click(trigger);
   expect(trigger).toHaveAttribute('aria-expanded', 'true');
@@ -176,7 +176,7 @@ it('account dropdown keyboard and dialog trap include readonly textarea', async 
 
 it('profile navigation has an explicit Escape dismissal that returns focus', async () => {
   render(<App />);
-  fireEvent.click(await screen.findByText('Catalog X'));
+  fireEvent.doubleClick(await screen.findByText('Catalog X'));
   const trigger = await screen.findByRole('button', { name: /Conta:/ });
   fireEvent.click(trigger);
   expect(trigger).toHaveAttribute('aria-expanded', 'true');

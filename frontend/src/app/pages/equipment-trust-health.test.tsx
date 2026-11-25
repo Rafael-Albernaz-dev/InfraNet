@@ -207,10 +207,8 @@ it('concentrator detail exposes one health entry without a saved reading', async
       targetID={device.id}
     />,
   );
-  fireEvent.click(
-    await screen.findByRole('tab', { name: 'Interfaces e saúde' }),
-  );
-  fireEvent.click(screen.getByRole('tab', { name: 'Portas e saúde' }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Interfaces' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Portas físicas' }));
   const health = () =>
     within(screen.getByRole('region', { name: 'Pools IPv4' }));
   expect(

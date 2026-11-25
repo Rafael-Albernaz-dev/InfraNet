@@ -8,12 +8,23 @@ import { Tabs } from '../../shared/ui/Tabs';
 
 import { pppoeAPI as api } from '../../platform/wails/presentation';
 type State = ReturnType<typeof usePPPoEState>;
+function concentratorPPPItems(): [PPPoETab, string][] {
+  const out: [PPPoETab, string][] = [];
+  for (const [id, label] of PPP_SCREENS) {
+    out.push([id, label]);
+    if (id === 'servers') out.push(['radius', 'RADIUS']);
+  }
+  return out;
+}
+
 export function PPPoEHeader({
   s,
   section,
+  onTabChange,
 }: {
   s: State;
   section: 'sessions' | 'services';
+  onTabChange?: (tab: PPPoETab) => void;
 }) {
   const items: [PPPoETab, string][] =
     section === 'services'
@@ -21,7 +32,7 @@ export function PPPoEHeader({
           ['catalog', 'VLANs e serviços'],
           ['radius', 'RADIUS'],
         ]
-      : PPP_SCREENS;
+      : concentratorPPPItems();
   return (
     <>
       {section === 'sessions' && !s.initialFailed && (
@@ -55,6 +66,7 @@ export function PPPoEHeader({
           s.setTab(id);
           s.setCursor('');
           s.setHistory([]);
+          onTabChange?.(id);
         }}
       />
     </>

@@ -67,7 +67,7 @@ beforeEach(() => {
 });
 async function overview() {
   render(<App />);
-  fireEvent.click(await screen.findByText('Empresa exemplo'));
+  fireEvent.doubleClick(await screen.findByText('Empresa exemplo'));
   await screen.findByRole('heading', { name: 'Visão geral' });
 }
 function group() {
@@ -110,7 +110,7 @@ it('reopening the group preserves the credentials route and adds no history step
 });
 it('reopening the group preserves the same open equipment sheet and adds no history step', async () => {
   await list();
-  fireEvent.click(screen.getByRole('cell', { name: 'Roteador exemplo' }));
+  fireEvent.doubleClick(screen.getByRole('cell', { name: 'Roteador exemplo' }));
   expect(
     await screen.findByRole('heading', { name: 'Roteador exemplo' }),
   ).toBeVisible();

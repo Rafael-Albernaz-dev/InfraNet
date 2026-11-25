@@ -17,10 +17,12 @@ import { readingUpdateState } from './reading-update-state';
 import type { ReadingUpdateStatus } from './reading-update-state';
 export function Summary({
   device,
+  before,
   statistics,
   status,
 }: {
   device: Device;
+  before?: ReactNode;
   statistics?: ReactNode;
   status?: ReadingUpdateStatus;
 }) {
@@ -39,6 +41,7 @@ export function Summary({
   ];
   return (
     <div className="grid">
+      {before}
       <DataBlock
         title="Equipamento"
         source="SSH"

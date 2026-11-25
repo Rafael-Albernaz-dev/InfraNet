@@ -46,7 +46,7 @@ it('opens the company list for remembered session and keeps the page after recon
     await screen.findByRole('heading', { name: 'Empresas' }),
   ).toBeVisible();
   expect(screen.getByText('· Atual')).toBeVisible();
-  fireEvent.click(screen.getByText('Empresa exemplo'));
+  fireEvent.doubleClick(screen.getByText('Empresa exemplo'));
   expect(
     await screen.findByRole('heading', { name: 'Visão geral' }),
   ).toBeVisible();

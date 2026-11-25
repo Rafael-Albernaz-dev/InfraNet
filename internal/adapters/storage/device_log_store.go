@@ -224,12 +224,9 @@ func (s *Store) ListDeviceLog(
 	if s.checkActive() != nil {
 		return nil, 0, equipment.Unavailable
 	}
-	if strings.TrimSpace(q.DeviceID) == "" {
-		return nil, 0, equipment.Invalid
-	}
 	where, args := buildDeviceLogWhere(q)
 	var total int
-	if err := s.unit.QueryRowContext(ctx, "SELECT COUNT(*) FROM device_log_lines WHERE "+where, args...).Scan(&total); err != nil {
+	if err := s.unit.QueryRowContext(ctx, "SELECT COUNT(*) FROM device_log_lines l WHERE "+where, args...).Scan(&total); err != nil {
 		return nil, 0, equipment.Unavailable
 	}
 	limit := q.Limit
@@ -242,8 +239,10 @@ func (s *Store) ListDeviceLog(
 	}
 	queryArgs := append(append([]any{}, args...), limit, offset)
 	rows, err := s.unit.QueryContext(ctx,
-		"SELECT at,last_at,category,severity,message,event,repeat FROM device_log_lines WHERE "+where+
-			" ORDER BY last_at DESC,at DESC,message ASC LIMIT ? OFFSET ?",
+		"SELECT l.device_id,COALESCE(NULLIF(d.identity,''),NULLIF(d.name,''),d.address,''),"+
+			"l.at,l.last_at,l.category,l.severity,l.message,l.event,l.repeat "+
+			"FROM device_log_lines l LEFT JOIN devices d ON d.id=l.device_id WHERE "+where+
+			" ORDER BY l.last_at DESC,l.at DESC,l.message ASC LIMIT ? OFFSET ?",
 		queryArgs...)
 	if err != nil {
 		return nil, 0, equipment.Unavailable
@@ -252,7 +251,7 @@ func (s *Store) ListDeviceLog(
 	out := []equipment.LogRow{}
 	for rows.Next() {
 		var row equipment.LogRow
-		if err = rows.Scan(&row.At, &row.LastAt, &row.Category, &row.Severity,
+		if err = rows.Scan(&row.DeviceID, &row.Device, &row.At, &row.LastAt, &row.Category, &row.Severity,
 			&row.Message, &row.Event, &row.Repeat); err != nil {
 			return nil, 0, equipment.Unavailable
 		}
@@ -265,18 +264,40 @@ func (s *Store) ListDeviceLog(
 }
 
 func buildDeviceLogWhere(q equipment.LogQuery) (string, []any) {
-	clauses := []string{"device_id=?"}
-	args := []any{q.DeviceID}
+	clauses := []string{"1=1"}
+	args := []any{}
+	if id := strings.TrimSpace(q.DeviceID); id != "" {
+		clauses = append(clauses, "l.device_id=?")
+		args = append(args, id)
+	}
 	if q.Category != "" {
-		clauses = append(clauses, "category=?")
+		clauses = append(clauses, "l.category=?")
 		args = append(args, q.Category)
 	}
 	if q.Problems {
-		clauses = append(clauses, "severity IN ('warning','error')")
+		clauses = append(clauses, "l.severity IN ('warning','error')")
+	}
+	if login := strings.TrimSpace(q.Login); login != "" {
+		lower := strings.ToLower(login)
+		clauses = append(clauses, `(LOWER(l.message) LIKE ? ESCAPE '\' OR (' ' || LOWER(l.message) || ' ') GLOB ?)`)
+		args = append(args,
+			"%<pppoe-"+escapeLike(lower)+">%",
+			"*[^a-z0-9_.-]"+escapeGlob(lower)+"[^a-z0-9_.-]*",
+		)
 	}
 	if q.From != "" {
-		clauses = append(clauses, "last_at>=?")
+		clauses = append(clauses, "l.last_at>=?")
 		args = append(args, q.From)
 	}
 	return strings.Join(clauses, " AND "), args
+}
+
+func escapeLike(s string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return r.Replace(s)
+}
+
+func escapeGlob(s string) string {
+	r := strings.NewReplacer("[", "[[]", "*", "[*]", "?", "[?]")
+	return r.Replace(s)
 }

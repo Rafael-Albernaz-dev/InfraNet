@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { pppCatalogAPI } from '../../platform/wails/presentation';
 import { waitForSessionReady } from '../../shared/testing/session-ready';
 import {
@@ -9,6 +10,10 @@ import {
 } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PPPoE } from '../pages/pppoe-with-link';
+import {
+  SessionRoute,
+  type SessionRouteTarget,
+} from '../../features/equipment/session-navigation';
 import {
   deviceMonitoringAPI as monitoringAPI,
   pppoeAPI as api,
@@ -67,15 +72,36 @@ beforeEach(() => {
   vi.mocked(api.list).mockResolvedValue(result({ rows, total: 2 }));
 });
 
-function showPP() {
-  return render(
-    <PPPoE
-      profile="company"
-      activation="active"
-      device={device}
-      back={vi.fn()}
-    />,
+function TestPPPoEShell() {
+  const [target, setTarget] = useState<SessionRouteTarget>();
+  return (
+    <SessionRoute.Provider
+      value={{
+        active: Boolean(target),
+        target,
+        open: (next) => setTarget(next),
+        back: () => setTarget(undefined),
+        leave: () => setTarget(undefined),
+      }}
+    >
+      <button
+        type="button"
+        aria-label="Voltar"
+        onClick={() => setTarget(undefined)}
+      >
+        ←
+      </button>
+      <PPPoE
+        profile="company"
+        activation="active"
+        device={device}
+        back={vi.fn()}
+      />
+    </SessionRoute.Provider>
   );
+}
+function showPP() {
+  return render(<TestPPPoEShell />);
 }
 it('stable context shows negotiated IPv6 and unavailable fields without invented zero', async () => {
   const detail = {

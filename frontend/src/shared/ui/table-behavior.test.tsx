@@ -170,3 +170,79 @@ it('rejects component rows that hide their cells from DataTable', () => {
     ),
   ).toThrow('DataTable: tbody deve receber linhas <tr>.');
 });
+
+it('marks row on click, opens on double click or Enter, pans and blocks native context menu', () => {
+  const onOpen = vi.fn();
+  const onCellButton = vi.fn();
+  const onMenu = vi.fn();
+  render(
+    <DataTable tableId="interactive-behavior">
+      <thead>
+        <tr>
+          <th data-column="name">Equipamento</th>
+          <th data-column="action">Ação</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          key="r1"
+          data-row-id="r1"
+          className="click"
+          tabIndex={0}
+          onClick={onOpen}
+          onContextMenu={onMenu}
+        >
+          <td>CCR-CENTRO</td>
+          <td>
+            <button type="button" onClick={onCellButton}>
+              Detalhe
+            </button>
+          </td>
+        </tr>
+      </tbody>
+    </DataTable>,
+  );
+  const row = screen.getByText('CCR-CENTRO').closest('tr')!;
+  fireEvent.click(screen.getByText('CCR-CENTRO'));
+  expect(row).toHaveAttribute('data-selected', 'true');
+  expect(row).toHaveClass('sel12');
+  expect(onOpen).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Detalhe' }));
+  expect(onCellButton).toHaveBeenCalledTimes(1);
+  expect(onOpen).not.toHaveBeenCalled();
+
+  fireEvent.doubleClick(screen.getByText('CCR-CENTRO'));
+  expect(onOpen).toHaveBeenCalledTimes(1);
+
+  fireEvent.keyDown(row, { key: 'Enter' });
+  expect(onOpen).toHaveBeenCalledTimes(2);
+
+  const ctx = new MouseEvent('contextmenu', {
+    bubbles: true,
+    cancelable: true,
+  });
+  row.dispatchEvent(ctx);
+  expect(ctx.defaultPrevented).toBe(true);
+  expect(onMenu).toHaveBeenCalledTimes(1);
+
+  const scrollBox = row.closest('.rolavel') as HTMLDivElement;
+  Object.defineProperty(scrollBox, 'scrollWidth', {
+    value: 900,
+    configurable: true,
+  });
+  Object.defineProperty(scrollBox, 'clientWidth', {
+    value: 300,
+    configurable: true,
+  });
+  scrollBox.scrollLeft = 0;
+  fireEvent.mouseDown(screen.getByText('CCR-CENTRO'), {
+    button: 0,
+    clientX: 200,
+  });
+  fireEvent.mouseMove(scrollBox.ownerDocument, { clientX: 120 });
+  fireEvent.mouseUp(scrollBox.ownerDocument);
+  expect(scrollBox.scrollLeft).toBe(80);
+  fireEvent.click(screen.getByText('CCR-CENTRO'));
+  expect(onOpen).toHaveBeenCalledTimes(2);
+});

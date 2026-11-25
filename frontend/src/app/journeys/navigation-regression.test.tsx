@@ -86,7 +86,7 @@ beforeEach(() => {
 });
 async function inventory() {
   render(<App />);
-  fireEvent.click(await screen.findByText('Empresa exemplo'));
+  fireEvent.doubleClick(await screen.findByText('Empresa exemplo'));
   fireEvent.click(await screen.findByRole('link', { name: 'Equipamentos' }));
   return screen.findByRole('cell', { name: 'Roteador exemplo' });
 }
@@ -103,7 +103,7 @@ it('reopens the equipment group after collapsing it repeatedly', async () => {
   expect(group).toHaveAttribute('aria-expanded', 'true');
 });
 it('returns from a detail to the list when Lista is clicked repeatedly', async () => {
-  fireEvent.click(await inventory());
+  fireEvent.doubleClick(await inventory());
   expect(
     await screen.findByRole('region', { name: 'Ficha do equipamento' }),
   ).toBeVisible();
@@ -139,7 +139,7 @@ function EmptySelectionHarness() {
 }
 it('returns to the list even without an external selection', async () => {
   render(<EmptySelectionHarness />);
-  fireEvent.click(
+  fireEvent.doubleClick(
     await screen.findByRole('cell', { name: 'Roteador exemplo' }),
   );
   expect(
@@ -154,7 +154,7 @@ it('returns to the list even without an external selection', async () => {
 it.each(['mouse', 'alt-left', 'backspace'])(
   'returns from a sheet with %s',
   async (trigger) => {
-    fireEvent.click(await inventory());
+    fireEvent.doubleClick(await inventory());
     expect(
       await screen.findByRole('region', { name: 'Ficha do equipamento' }),
     ).toBeVisible();
@@ -235,7 +235,7 @@ it('blocks back navigation while an equipment operation is pending', async () =>
       finish = resolve;
     }),
   );
-  fireEvent.click(await inventory());
+  fireEvent.doubleClick(await inventory());
   fireEvent.click(await screen.findByRole('tab', { name: 'Acesso' }));
   fireEvent.click(
     await screen.findByRole('button', { name: 'Verificar identidade' }),
@@ -304,7 +304,7 @@ it('clears navigation history when selecting a different company', async () => {
   );
   await inventory();
   fireEvent.click(screen.getByRole('link', { name: /Empresa exemplo/ }));
-  fireEvent.click(screen.getByText('Empresa dois'));
+  fireEvent.doubleClick(screen.getByText('Empresa dois'));
   expect(
     await screen.findByRole('heading', { name: 'Visão geral' }),
   ).toBeVisible();
@@ -414,9 +414,11 @@ it('returns to Lista after a CPE opens its linked session on the concentrator', 
   vi.stubGlobal('go', { presentation: { App: bindings } });
   try {
     render(<App />);
-    fireEvent.click(await screen.findByText('Empresa exemplo'));
+    fireEvent.doubleClick(await screen.findByText('Empresa exemplo'));
     fireEvent.click(await screen.findByRole('link', { name: 'Equipamentos' }));
-    fireEvent.click(await screen.findByRole('cell', { name: 'CPE exemplo' }));
+    fireEvent.doubleClick(
+      await screen.findByRole('cell', { name: 'CPE exemplo' }),
+    );
     fireEvent.click(await screen.findByRole('tab', { name: 'Cliente' }));
     fireEvent.click(await screen.findByRole('link', { name: 'X' }));
     expect(
@@ -448,9 +450,9 @@ it('returns to Lista after a CPE opens its linked session on the concentrator', 
   }
 });
 
-it('expands the equipment group when the sheet breadcrumb opens the list', async () => {
+it('expands the equipment group when the back arrow returns to the list', async () => {
   const cell = await inventory();
-  fireEvent.click(cell);
+  fireEvent.doubleClick(cell);
   await screen.findByRole('region', { name: 'Ficha do equipamento' });
   const group = within(
     screen.getByRole('navigation', { name: 'Menu' }),
@@ -458,10 +460,13 @@ it('expands the equipment group when the sheet breadcrumb opens the list', async
   fireEvent.click(group);
   expect(group).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(
-    within(screen.getByRole('navigation', { name: 'Caminho' })).getByRole(
-      'link',
-      { name: 'Equipamentos' },
+    within(screen.getByRole('navigation', { name: 'Navegação' })).getByRole(
+      'button',
+      { name: 'Voltar' },
     ),
   );
+  expect(
+    await screen.findByRole('cell', { name: 'Roteador exemplo' }),
+  ).toBeVisible();
   expect(group).toHaveAttribute('aria-expanded', 'true');
 });

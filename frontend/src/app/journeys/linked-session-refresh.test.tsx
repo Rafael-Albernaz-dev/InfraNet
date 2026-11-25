@@ -220,7 +220,7 @@ it('opens on Resumo tab and keeps last session data without skeleton while updat
     expect(
       within(session).getByRole('tab', { name: 'Resumo' }),
     ).toHaveAttribute('aria-selected', 'true');
-    expect(within(session).getByText(/há 8 min/)).toBeVisible();
+    expect(within(session).getAllByText(/há 8 min/)[0]).toBeVisible();
 
     vi.mocked(pppoeAPI.current).mockResolvedValue(
       sessionPP({
@@ -241,7 +241,7 @@ it('opens on Resumo tab and keeps last session data without skeleton while updat
     expect(screen.queryByText('Carregando sessão…')).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'primeiro' })).toBeVisible();
     await waitFor(() =>
-      expect(within(session).getByText(/· há 5 s/)).toBeVisible(),
+      expect(within(session).getAllByText(/· há 5 s/)[0]).toBeVisible(),
     );
   } finally {
     vi.useRealTimers();

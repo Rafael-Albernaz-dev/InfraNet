@@ -16,21 +16,39 @@ import { SessionRoute } from '../features/equipment/session-navigation';
 import '../shared/ui/kit.css';
 import '../shared/ui/tokens.css';
 import { useNavigationHistory } from './use-navigation-history';
+import {
+  NavigationControlsContext,
+  type EventsSubPage,
+} from './navigation-controls';
+
+type ScreenSubState = {
+  sheetTab: string;
+  sheetSubTab: string;
+  eventsSub: EventsSubPage;
+};
+
+function eventsHash(sub: EventsSubPage): string {
+  if (sub === 'drops') return '#eventos/quedas';
+  if (sub === 'logs') return '#eventos/logs';
+  return '#eventos';
+}
 
 function useRouteHash(p: {
   root: HTMLDivElement | null;
   authenticated: boolean;
   profileId: string;
   route: RouteName;
+  eventsSub: EventsSubPage;
   sessionActive: boolean;
   sessionLogin?: string;
-  onEventsHash: () => void;
+  onEventsHash: (sub: EventsSubPage) => void;
 }) {
   const {
     root,
     authenticated,
     profileId,
     route,
+    eventsSub,
     sessionActive,
     sessionLogin,
     onEventsHash,
@@ -45,66 +63,110 @@ function useRouteHash(p: {
         '#sessao/' + encodeURIComponent(sessionLogin),
       );
     } else if (route === 'events') {
-      win.history.replaceState(null, '', '#eventos');
+      win.history.replaceState(null, '', eventsHash(eventsSub));
     } else if (
       win.location.hash.startsWith('#sessao/') ||
-      win.location.hash === '#eventos'
+      win.location.hash.startsWith('#eventos') ||
+      win.location.hash === '#ppp/historico'
     ) {
       win.history.replaceState(null, '', '#equipamentos');
     }
-  }, [root, route, sessionActive, sessionLogin]);
+  }, [root, route, eventsSub, sessionActive, sessionLogin]);
   useEffect(() => {
     const win = root?.ownerDocument.defaultView;
     if (!win || !authenticated || !profileId) return;
     const onHash = () => {
-      if (win.location.hash === '#eventos') onEventsHash();
+      if (
+        win.location.hash === '#eventos/quedas' ||
+        win.location.hash === '#ppp/historico'
+      ) {
+        onEventsHash('drops');
+      } else if (win.location.hash === '#eventos/logs') {
+        onEventsHash('logs');
+      } else if (win.location.hash === '#eventos') {
+        onEventsHash('general');
+      }
     };
     win.addEventListener('hashchange', onHash);
     return () => win.removeEventListener('hashchange', onHash);
   }, [root, authenticated, profileId, onEventsHash]);
 }
 
-export default function App() {
-  const [theme, setTheme] = useState('light');
-  const [page, setPage] = useState<Page>('companies');
-  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+function resolveHistorySubTab(
+  route: RouteName,
+  activeDevice: string,
+  sub: ScreenSubState,
+): string | undefined {
+  if (route === 'events') return sub.eventsSub;
+  if (activeDevice) return sub.sheetSubTab;
+  return undefined;
+}
+
+function nextSubAfterRestore(
+  prev: ScreenSubState,
+  step: { route: RouteName; device: string; tab?: string; subTab?: string },
+): ScreenSubState {
+  return {
+    sheetTab: step.device ? step.tab || 'Resumo' : prev.sheetTab,
+    sheetSubTab: step.device ? step.subTab || '' : prev.sheetSubTab,
+    eventsSub:
+      step.route === 'events'
+        ? (step.subTab as EventsSubPage) || 'general'
+        : prev.eventsSub,
+  };
+}
+
+function isSessionRouteActive(
+  route: RouteName,
+  selected: SessionRouteTarget | undefined,
+  detailOpen: boolean,
+): boolean {
+  if (!selected) return false;
+  if (route === 'sessao') return true;
+  return Boolean(selected.inSheet) && route === 'equipment' && detailOpen;
+}
+
+function useAppNavigation(p: {
+  root: HTMLDivElement | null;
+  route: RouteName;
+  setPage: (page: Page) => void;
+  session: ReturnType<typeof useAccessSession>;
+  inv: ReturnType<typeof useInventoryNavigation>;
+  attemptNavigation: NavigationAttempt;
+}) {
+  const { root, route, setPage, session, inv, attemptNavigation } = p;
   const [sessionTarget, setSessionTarget] = useState<{
     scope: string;
     target: SessionRouteTarget;
   }>();
   const [returnOrigin, setReturnOrigin] = useState('');
-  const navigationGuardRef = useRef<NavigationAttempt | undefined>(undefined);
-  const registerNavigationGuard = useCallback((attempt?: NavigationAttempt) => {
-    navigationGuardRef.current = attempt;
-  }, []);
-  const attemptNavigation = useCallback(
-    (action: () => void) => {
-      if (navigationGuardRef.current) navigationGuardRef.current(action);
-      else if (!root?.querySelector('[role="dialog"]')) action();
-    },
-    [root],
-  );
-  const route = normalizeRoute(page);
-  const session = useAccessSession(setPage, setTheme);
-  const inv = useInventoryNavigation(
-    session.view.profile_id,
-    session.view.activation_id,
-  );
+  const [sub, setSub] = useState<ScreenSubState>({
+    sheetTab: 'Resumo',
+    sheetSubTab: '',
+    eventsSub: 'general',
+  });
   const selectedSession =
     sessionTarget?.scope === inv.contextPair ? sessionTarget.target : undefined;
-  const sessionActive = route === 'sessao' && !!selectedSession;
-  const navigationBack = useNavigationHistory({
+  const sessionActive = isSessionRouteActive(
+    route,
+    selectedSession,
+    inv.inventoryDetail,
+  );
+  const activeDevice =
+    (route === 'equipment' || sessionActive) &&
+    inv.inventoryDetail &&
+    inv.inventoryTarget.key === inv.contextPair
+      ? inv.inventoryTarget.id
+      : '';
+  const history = useNavigationHistory({
     root,
     scope: inv.contextPair,
     authenticated: session.view.authenticated,
     step: {
       route,
-      device:
-        (route === 'equipment' || sessionActive) &&
-        inv.inventoryDetail &&
-        inv.inventoryTarget.key === inv.contextPair
-          ? inv.inventoryTarget.id
-          : '',
+      device: activeDevice,
+      tab: activeDevice ? sub.sheetTab : undefined,
+      subTab: resolveHistorySubTab(route, activeDevice, sub),
       session: sessionActive ? selectedSession : undefined,
     },
     attempt: attemptNavigation,
@@ -124,20 +186,114 @@ export default function App() {
           ? { scope: inv.contextPair, target: step.session }
           : undefined,
       );
+      setSub((prev) => nextSubAfterRestore(prev, step));
       setPage(step.route);
     },
   });
-  const openEventsFromHash = useCallback(() => {
-    if (session.securityLockedRef.current) return;
-    attemptNavigation(() => setPage('events'));
-  }, [attemptNavigation, session.securityLockedRef]);
+  const setSheetTab = useCallback((tab: string, nextSub = '') => {
+    setSessionTarget((prev) => (prev?.target.inSheet ? undefined : prev));
+    setSub((prev) => ({ ...prev, sheetTab: tab, sheetSubTab: nextSub }));
+  }, []);
+  const setSheetSubTab = useCallback((sheetSubTab: string) => {
+    setSessionTarget((prev) => (prev?.target.inSheet ? undefined : prev));
+    setSub((prev) => ({ ...prev, sheetSubTab }));
+  }, []);
+  const setEventsSub = useCallback((eventsSub: EventsSubPage) => {
+    setSub((prev) => ({ ...prev, eventsSub }));
+  }, []);
+  const openSession = useCallback(
+    (target: SessionRouteTarget) => {
+      setReturnOrigin('');
+      const insideConcentrator =
+        !target.originPPP &&
+        route === 'equipment' &&
+        inv.inventoryDetail &&
+        inv.inventoryTarget.id === target.device;
+      if (insideConcentrator) {
+        setSub((prev) => ({ ...prev, sheetTab: 'PPP' }));
+        setSessionTarget({
+          scope: inv.contextPair,
+          target: { ...target, inSheet: true },
+        });
+        return;
+      }
+      setSessionTarget({ scope: inv.contextPair, target });
+      setPage('sessao');
+    },
+    [
+      route,
+      inv.inventoryDetail,
+      inv.inventoryTarget.id,
+      inv.contextPair,
+      setPage,
+    ],
+  );
+  const leaveSession = useCallback(() => {
+    setSessionTarget(undefined);
+    if (route === 'sessao') setPage('equipment');
+  }, [route, setPage]);
+  return {
+    sub,
+    setSheetTab,
+    setSheetSubTab,
+    setEventsSub,
+    selectedSession,
+    sessionActive,
+    returnOrigin,
+    consumeReturnOrigin: () => setReturnOrigin(''),
+    openSession,
+    leaveSession,
+    history,
+  };
+}
+
+export default function App() {
+  const [theme, setTheme] = useState('light');
+  const [page, setPage] = useState<Page>('companies');
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  const navigationGuardRef = useRef<NavigationAttempt | undefined>(undefined);
+  const registerNavigationGuard = useCallback((attempt?: NavigationAttempt) => {
+    navigationGuardRef.current = attempt;
+  }, []);
+  const attemptNavigation = useCallback(
+    (action: () => void) => {
+      if (navigationGuardRef.current) navigationGuardRef.current(action);
+      else if (!root?.querySelector('[role="dialog"]')) action();
+    },
+    [root],
+  );
+  const route = normalizeRoute(page);
+  const session = useAccessSession(setPage, setTheme);
+  const inv = useInventoryNavigation(
+    session.view.profile_id,
+    session.view.activation_id,
+  );
+  const nav = useAppNavigation({
+    root,
+    route,
+    setPage,
+    session,
+    inv,
+    attemptNavigation,
+  });
+  const openEventsFromHash = useCallback(
+    (nextSub: EventsSubPage) => {
+      if (session.securityLockedRef.current) return;
+      attemptNavigation(() => {
+        nav.setEventsSub(nextSub);
+        setPage('events');
+      });
+    },
+    [attemptNavigation, session.securityLockedRef, nav],
+  );
   useRouteHash({
     root,
     authenticated: session.view.authenticated,
     profileId: session.view.profile_id,
     route,
-    sessionActive,
-    sessionLogin: selectedSession?.login,
+    eventsSub: nav.sub.eventsSub,
+    sessionActive: nav.sessionActive,
+    sessionLogin: nav.selectedSession?.login,
     onEventsHash: openEventsFromHash,
   });
   const brand = useBrandState(session.view, session.connected);
@@ -159,35 +315,47 @@ export default function App() {
     );
   }
   return (
-    <SessionRoute.Provider
+    <NavigationControlsContext.Provider
       value={{
-        active: sessionActive,
-        target: sessionActive ? selectedSession : undefined,
-        returnOrigin,
-        consumeReturnOrigin: () => setReturnOrigin(''),
-        open: (target) => {
-          setReturnOrigin('');
-          setSessionTarget({ scope: inv.contextPair, target });
-          setPage('sessao');
-        },
-        back: navigationBack,
-        leave: () => setPage('equipment'),
+        back: nav.history.back,
+        forward: nav.history.forward,
+        canBack: nav.history.canBack,
+        canForward: nav.history.canForward,
+        sheetTab: nav.sub.sheetTab,
+        sheetSubTab: nav.sub.sheetSubTab,
+        setSheetTab: nav.setSheetTab,
+        setSheetSubTab: nav.setSheetSubTab,
+        eventsSub: nav.sub.eventsSub,
+        setEventsSub: nav.setEventsSub,
       }}
     >
-      <AuthenticatedShell
-        registerNavigationGuard={registerNavigationGuard}
-        attemptNavigation={attemptNavigation}
-        root={root}
-        setRoot={setRoot}
-        theme={theme}
-        route={route}
-        setPage={setPage}
-        session={session}
-        inv={inv}
-        brand={brand}
-        operations={operations}
-        perform={perform}
-      />
-    </SessionRoute.Provider>
+      <SessionRoute.Provider
+        value={{
+          active: nav.sessionActive,
+          target: nav.sessionActive ? nav.selectedSession : undefined,
+          returnOrigin: nav.returnOrigin,
+          consumeReturnOrigin: nav.consumeReturnOrigin,
+          open: nav.openSession,
+          back: nav.history.back,
+          leave: nav.leaveSession,
+        }}
+      >
+        <AuthenticatedShell
+          registerNavigationGuard={registerNavigationGuard}
+          attemptNavigation={attemptNavigation}
+          root={root}
+          setRoot={setRoot}
+          theme={theme}
+          route={route}
+          eventsSub={nav.sub.eventsSub}
+          setPage={setPage}
+          session={session}
+          inv={inv}
+          brand={brand}
+          operations={operations}
+          perform={perform}
+        />
+      </SessionRoute.Provider>
+    </NavigationControlsContext.Provider>
   );
 }

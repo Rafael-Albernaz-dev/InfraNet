@@ -4,7 +4,6 @@ import { WorkspaceTitle } from '../../shared/ui/WorkspaceTitle';
 import { useContext, useEffect, useLayoutEffect, useState } from 'react';
 import { PPP_SCREENS } from './ppp-columns';
 import { PPPCatalogPanel } from './ppp-catalog-panel';
-import { PPPHistoryPanel } from './ppp-history-panel';
 import { usePPPCatalogRefresh } from './use-ppp-catalog-refresh';
 import { SessionRoute } from '../equipment/session-navigation';
 import { equipmentAPI, type Device } from '../equipment/equipment-api';
@@ -20,10 +19,12 @@ type Props = {
 };
 export function PPPMenu(p: Props) {
   const menu = useContext(PPPMenuNavigation);
-  const screen = menu?.screen || 'sessions';
+  const screens = PPP_SCREENS.filter(([key]) => key !== 'history');
+  const screen =
+    menu?.screen && menu.screen !== 'history' ? menu.screen : 'sessions';
   const navigation = useContext(SessionRoute);
   const catalog = usePPPCatalogRefresh(p);
-  const screenLabel = PPP_SCREENS.find(([key]) => key === screen)?.[1] || '';
+  const screenLabel = screens.find(([key]) => key === screen)?.[1] || '';
   return (
     <>
       <div className="ppp-menu" hidden={navigation?.active}>
@@ -38,27 +39,17 @@ export function PPPMenu(p: Props) {
           Todos os concentradores cadastrados. Para ver um só, use o filtro
           Concentrador ou a aba PPP da ficha dele.
         </p>
-        {PPP_SCREENS.map(([key]) => (
+        {screens.map(([key]) => (
           <div key={key} hidden={key !== screen}>
-            {key === 'history' ? (
-              <PPPHistoryPanel
-                profile={p.profile}
-                activation={p.activation}
-                active={screen === 'history' && !navigation?.active}
-                devices={p.devices}
-                refresh={catalog.refresh}
-              />
-            ) : (
-              <PPPCatalogPanel
-                profile={p.profile}
-                activation={p.activation}
-                screen={key}
-                active={key === screen && !navigation?.active}
-                devices={p.devices}
-                openEquipment={p.openEquipment}
-                refresh={catalog.refresh}
-              />
-            )}
+            <PPPCatalogPanel
+              profile={p.profile}
+              activation={p.activation}
+              screen={key}
+              active={key === screen && !navigation?.active}
+              devices={p.devices}
+              openEquipment={p.openEquipment}
+              refresh={catalog.refresh}
+            />
           </div>
         ))}
         {catalog.error && <p role="alert">{catalog.error}</p>}

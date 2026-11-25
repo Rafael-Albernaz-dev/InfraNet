@@ -126,3 +126,99 @@ it('preserves the stack through an intermediate list and a successful asynchrono
   press('Backspace');
   expect(screen.getByRole('status')).toHaveTextContent('overview:');
 });
+
+it('walks back and forward across sheet tabs, sub-tabs, mouse side buttons and Alt+Arrow keys', () => {
+  function TabHarness() {
+    const [root, setRoot] = useState<HTMLElement | null>(null);
+    const [step, setStep] = useState<NavigationStep>({
+      route: 'equipment',
+      device: 'dev-1',
+      tab: 'IP',
+      subTab: 'Endereços',
+    });
+    const nav = useNavigationHistory({
+      root,
+      scope: 'company|activation',
+      authenticated: true,
+      blocked: false,
+      step,
+      restore: setStep,
+    });
+    return (
+      <main ref={setRoot}>
+        <p role="status">
+          {step.route}:{step.device}:{step.tab}:{step.subTab}
+        </p>
+        <Button disabled={!nav.canBack} onClick={nav.back}>
+          ←
+        </Button>
+        <Button disabled={!nav.canForward} onClick={nav.forward}>
+          →
+        </Button>
+        <Button
+          onClick={() =>
+            setStep({
+              route: 'equipment',
+              device: 'dev-1',
+              tab: 'IP',
+              subTab: 'Serviços',
+            })
+          }
+        >
+          IP Serviços
+        </Button>
+        <Button
+          onClick={() =>
+            setStep({
+              route: 'equipment',
+              device: 'dev-1',
+              tab: 'PPP',
+              subTab: 'sessions',
+            })
+          }
+        >
+          Aba PPP
+        </Button>
+      </main>
+    );
+  }
+  render(<TabHarness />);
+  fireEvent.click(screen.getByRole('button', { name: 'IP Serviços' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Aba PPP' }));
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'equipment:dev-1:PPP:sessions',
+  );
+  fireEvent.click(screen.getByRole('button', { name: '←' }));
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'equipment:dev-1:IP:Serviços',
+  );
+  fireEvent.click(screen.getByRole('button', { name: '←' }));
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'equipment:dev-1:IP:Endereços',
+  );
+  const doc = screen.getByRole('main').ownerDocument;
+  fireEvent.keyDown(doc, { key: 'ArrowRight', altKey: true });
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'equipment:dev-1:IP:Serviços',
+  );
+  const mouseBack = new MouseEvent('mousedown', {
+    button: 3,
+    bubbles: true,
+    cancelable: true,
+  });
+  fireEvent(doc, mouseBack);
+  expect(mouseBack.defaultPrevented).toBe(true);
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'equipment:dev-1:IP:Endereços',
+  );
+  const mouseForward = new MouseEvent('mousedown', {
+    button: 4,
+    bubbles: true,
+    cancelable: true,
+  });
+  fireEvent(doc, mouseForward);
+  expect(mouseForward.defaultPrevented).toBe(true);
+  expect(screen.getByRole('status')).toHaveTextContent(
+    'equipment:dev-1:IP:Serviços',
+  );
+});

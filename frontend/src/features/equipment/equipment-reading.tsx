@@ -144,6 +144,7 @@ function Interfaces({ device }: { device: Device }) {
 export function EquipmentReading({
   device,
   section = 'summary',
+  before,
   statistics,
   status,
 }: {
@@ -152,11 +153,17 @@ export function EquipmentReading({
   section?: 'summary' | 'interfaces';
   separate?: boolean;
   openPPPoE?: () => void;
+  before?: ReactNode;
   statistics?: ReactNode;
   status?: ReadingUpdateStatus;
 }) {
   return section === 'summary' ? (
-    <Summary device={device} statistics={statistics} status={status} />
+    <Summary
+      device={device}
+      before={before}
+      statistics={statistics}
+      status={status}
+    />
   ) : (
     <Interfaces device={device} />
   );

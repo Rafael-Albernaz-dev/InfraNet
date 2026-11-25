@@ -5,6 +5,7 @@ export type PPPoESessionDetailProps = {
   selected: PPRow;
   current: PPObservation;
   reconnectNotice?: string;
+  embedded?: boolean;
   detailHeadingRef: React.RefObject<HTMLHeadingElement | null>;
   detailTab: 'traffic' | 'information' | 'link' | 'history';
   setDetailTab: (t: 'traffic' | 'information' | 'link' | 'history') => void;

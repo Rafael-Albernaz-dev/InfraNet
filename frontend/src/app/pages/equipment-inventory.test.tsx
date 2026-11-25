@@ -159,9 +159,7 @@ it('full detail interfaces survive a subsequent list projection and a new contex
   );
   await openDeviceSheet('Router X');
   fireEvent.click(screen.getByRole('tab', { name: 'Resumo' }));
-  fireEvent.click(
-    await screen.findByRole('tab', { name: 'Interfaces e saúde' }),
-  );
+  fireEvent.click(await screen.findByRole('tab', { name: 'Interfaces' }));
   await screen.findByText('ether1');
   fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
   fireEvent.change(screen.getByLabelText('Buscar em todas as colunas'), {
@@ -178,14 +176,14 @@ it('full detail interfaces survive a subsequent list projection and a new contex
     ),
   );
   await openDeviceSheet('Router X');
-  fireEvent.click(screen.getByRole('tab', { name: 'Interfaces e saúde' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Interfaces' }));
   expect(await screen.findByText('ether1')).toBeInTheDocument();
   let resolve!: (r: EquipmentResult) => void;
   vi.mocked(api.get).mockImplementationOnce(
     () => new Promise((r) => (resolve = r)),
   );
   fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
-  fireEvent.click(screen.getByRole('cell', { name: 'Router X' }));
+  fireEvent.doubleClick(screen.getByRole('cell', { name: 'Router X' }));
   vi.mocked(api.list).mockResolvedValue(data([]));
   view.rerender(<Equipment key="Y" profile="Y" activation="b" connected />);
   await screen.findByText('Nenhum equipamento cadastrado');
@@ -214,7 +212,7 @@ it('late detail cannot restore an old selected device', async () => {
   fireEvent.click(screen.getByRole('tab', { name: 'Resumo' }));
   if (screen.queryByRole('button', { name: 'Voltar' }))
     fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
-  fireEvent.click(screen.getByRole('row', { name: /Router B/ }));
+  fireEvent.doubleClick(screen.getByRole('row', { name: /Router B/ }));
   await act(async () =>
     resolve({ ...data(), data: { ...data().data!, device } }),
   );
