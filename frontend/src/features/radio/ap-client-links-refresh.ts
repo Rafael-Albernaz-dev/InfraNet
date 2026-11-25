@@ -1,8 +1,28 @@
 import { useEffect } from 'react';
 import type { RefObject } from 'react';
-import { radioAPI } from '../equipment/radio-api';
+import { radioAPI, type RadioReading } from '../equipment/radio-api';
 import type { RadioEquipmentState } from './radio-equipment-state';
 import { useLatestRef } from '../../shared/hooks/use-latest-ref';
+
+function foregroundRead({ radio }: RadioEquipmentState) {
+  return radio.busy && !radio.background;
+}
+
+function registrationTime(reading?: RadioReading) {
+  return (
+    Date.parse(reading?.registration_at || reading?.observed_at || '') || 0
+  );
+}
+
+function ownsAPPage(
+  current: RadioEquipmentState,
+  offset: number,
+  owner: number,
+) {
+  if (foregroundRead(current) || current.offset !== offset) return false;
+  return current.radio.background || current.radio.owner() === owner;
+}
+
 // Refresh the local projection while background enrollment completes; this
 // never starts an SSH read and never replaces a foreground operation's result.
 export function useAPClientLinksRefresh(
@@ -20,20 +40,22 @@ export function useAPClientLinksRefresh(
       const current = latest.current;
       if (
         pending ||
-        current.radio.busy ||
+        foregroundRead(current) ||
         root.current?.ownerDocument.visibilityState === 'hidden'
       )
         return;
       pending = true;
       const owner = current.radio.owner();
+      const offset = current.offset;
       try {
-        const r = await radioAPI.current(profile, activation, device.id);
-        if (
-          !alive ||
-          latest.current.radio.busy ||
-          latest.current.radio.owner() !== owner
-        )
-          return;
+        const r = await radioAPI.current(
+          profile,
+          activation,
+          device.id,
+          '',
+          offset,
+        );
+        if (!alive || !ownsAPPage(latest.current, offset, owner)) return;
         if (
           r.code !== 'OK' ||
           r.profile_id !== profile ||
@@ -42,18 +64,23 @@ export function useAPClientLinksRefresh(
         )
           return;
         const reading = r.data.reading;
-        latest.current.radio.setView((old) =>
-          old
-            ? { ...old, reading, ap_map_divergence: r.data?.ap_map_divergence }
-            : r.data,
-        );
+        latest.current.radio.setView((old) => {
+          if (!old) return r.data;
+          if (registrationTime(old.reading) > registrationTime(reading))
+            return old;
+          return {
+            ...old,
+            reading,
+            ap_map_divergence: r.data?.ap_map_divergence,
+          };
+        });
       } catch {
         // The last reading stays visible; the existing explicit refresh reports failures.
       } finally {
         pending = false;
       }
     };
-    const timer = setInterval(() => void read(), 5000);
+    const timer = setInterval(() => void read(), 2000);
     return () => {
       alive = false;
       clearInterval(timer);

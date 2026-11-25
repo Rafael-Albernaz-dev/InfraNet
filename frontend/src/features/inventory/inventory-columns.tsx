@@ -7,11 +7,13 @@ import { equipmentType } from '../equipment/equipment-layout';
 import {
   latestSavedReading,
   liveReading,
+  routerDurationSeconds,
 } from '../equipment/equipment-reading-format';
 import {
   formatDate,
   formatDuration,
   formatMetric,
+  uptimeTitle,
 } from '../equipment/network-format';
 
 type Context = { device: Device; now: number; credentials: Credential[] };
@@ -20,6 +22,15 @@ type Column = {
   label: string;
   cell: (c: Context) => React.ReactNode;
 };
+export function inventoryModelLabel(device: Device) {
+  return (
+    device.model_label ||
+    device.result?.board ||
+    device.radio_summary?.model ||
+    ''
+  );
+}
+
 const metric = (v: number | undefined, unit: string) =>
   v === undefined ? '—' : formatMetric(v, unit);
 const latest = (d: Device) => {
@@ -51,6 +62,63 @@ function onlineClients(device: Device, now = Date.now()) {
     liveReading(device, now)?.clients ??
     device.pppoe?.online ??
     device.radio_summary?.clients
+  );
+}
+function uptimeCandidates(device: Device) {
+  const { live, radio_summary: radio, result } = device;
+  const monitoring = device.monitoring?.uptime;
+  return [
+    { at: live?.at, seconds: live?.uptime_seconds, exact: undefined },
+    {
+      at: radio?.observed_at,
+      seconds: routerDurationSeconds(radio?.uptime),
+      exact: radio?.uptime,
+    },
+    {
+      at: device.monitoring_at,
+      seconds: monitoring?.known ? monitoring.min / 1e9 : undefined,
+      exact: monitoring?.known ? uptimeTitle(monitoring) : undefined,
+    },
+    {
+      at: result?.observed_at,
+      seconds: routerDurationSeconds(result?.uptime),
+      exact: result?.uptime,
+    },
+  ];
+}
+function latestInventoryUptime(device: Device) {
+  let latest: { at: string; seconds: number; exact?: string } | undefined;
+  let latestTime = -Infinity;
+  for (const { at, seconds, exact } of uptimeCandidates(device)) {
+    if (
+      !at ||
+      seconds === undefined ||
+      !Number.isFinite(seconds) ||
+      seconds < 0
+    )
+      continue;
+    const time = Date.parse(at);
+    if (!Number.isFinite(time) || time <= latestTime) continue;
+    latest = { at, seconds, exact };
+    latestTime = time;
+  }
+  return latest;
+}
+function uptimeCell({ device, now }: Context) {
+  const sample = latestInventoryUptime(device);
+  if (!sample)
+    return latestSavedReading(device, now).at
+      ? 'Não informado nesta leitura'
+      : '—';
+  const duration =
+    sample.seconds > 0 && sample.seconds < 1
+      ? formatMetric(sample.seconds * 1000, 'ms')
+      : formatDuration(sample.seconds);
+  return (
+    <>
+      <span title={sample.exact}>{duration}</span> ·{' '}
+      <time dateTime={sample.at}>{formatDate(sample.at)}</time>
+    </>
   );
 }
 export const columns: Column[] = [
@@ -95,8 +163,7 @@ export const columns: Column[] = [
   {
     id: 'model',
     label: 'Modelo',
-    cell: ({ device }) =>
-      device.result?.board || device.radio_summary?.model || '—',
+    cell: ({ device }) => inventoryModelLabel(device) || '—',
   },
   { id: 'address', label: 'Endereço', cell: ({ device }) => device.address },
   {
@@ -112,10 +179,7 @@ export const columns: Column[] = [
   {
     id: 'uptime',
     label: 'Uptime',
-    cell: ({ device }) => {
-      const s = latestSavedReading(device);
-      return s.at ? <span title={s.exactUptime}>{s.uptime}</span> : '—';
-    },
+    cell: uptimeCell,
   },
   {
     id: 'cpu',
@@ -233,7 +297,7 @@ const sortMetrics: Record<string, (c: Context) => number | string> = {
   cpu: (c) => latestSavedReading(c.device, c.now).cpu ?? '',
   online: ({ device, now }) => onlineClients(device, now) ?? '',
   offline: ({ device }) => device.pppoe?.offline ?? '',
-  uptime: (c) => durationSeconds(latestSavedReading(c.device, c.now).uptime),
+  uptime: ({ device }) => latestInventoryUptime(device)?.seconds ?? '',
   temperature: ({ device }) =>
     latest(device).radio?.temperature ??
     latest(device).monitoring?.temperature ??
@@ -257,22 +321,4 @@ export function inventorySortValue(
 ): number | string | undefined {
   return sortMetrics[id]?.(c);
 }
-function durationSeconds(text: string): number | string {
-  const units: Record<string, number> = {
-    w: 604800,
-    d: 86400,
-    h: 3600,
-    min: 60,
-    m: 60,
-    s: 1,
-  };
-  const values = [...text.matchAll(/(\d[\d.,]*)\s*(min|[wdhms])/g)];
-  if (!values.length) return '';
-  return values.reduce(
-    (sum, m) =>
-      sum + Number(m[1].replace(/\./g, '').replace(',', '.')) * units[m[2]],
-    0,
-  );
-}
-
 export { equipmentPulseState } from '../equipment/equipment-reading-format';

@@ -18,20 +18,10 @@ func validateInventoryFilters(q Command) Code {
 	return OK
 }
 
-func inventoryModel(d Device) string {
-	if d.Result != nil && d.Result.Board != "" {
-		return d.Result.Board
-	}
-	if d.RadioSummary != nil {
-		return d.RadioSummary.Model
-	}
-	return ""
-}
-
 func inventoryModels(devices []Device) []string {
 	models := map[string]bool{}
 	for _, d := range devices {
-		if model := inventoryModel(d); model != "" {
+		if model := equipment.DeviceModelLabel(d); model != "" {
 			models[model] = true
 		}
 	}
@@ -54,6 +44,7 @@ func filterDevices(devices []Device, q Command) []Device {
 		if !inventoryMatches(d, q, needle) || !pulseMatches(d, q.State) {
 			continue
 		}
+		d.ModelLabel = equipment.DeviceModelLabel(d)
 		if d.Result != nil {
 			summary := *d.Result
 			summary.Interfaces = nil
@@ -68,7 +59,7 @@ func inventoryMatches(d Device, q Command, needle string) bool {
 	if q.Inactive && d.Active || !q.Inactive && !q.IncludeInactive && !d.Active {
 		return false
 	}
-	if q.Role != "" && q.Role != d.Role || q.Model != "" && q.Model != inventoryModel(d) {
+	if q.Role != "" && q.Role != d.Role || q.Model != "" && q.Model != equipment.DeviceModelLabel(d) {
 		return false
 	}
 	return strings.Contains(strings.ToLower(d.Name+" "+d.Address), needle)

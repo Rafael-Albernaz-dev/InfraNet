@@ -9,6 +9,8 @@ import { RadioCPEClient } from './radio-cpe-client';
 import type { RefreshOpeningRef } from '../equipment/use-refresh-on-open';
 import {
   useAPRegistrationRefresh,
+  useCPEReadingRefresh,
+  useRadioHeaderReading,
   useRadioTabRefresh,
 } from './automatic-tab-refresh';
 import { equipmentRadioError } from './radio-equipment-status';
@@ -243,16 +245,21 @@ function RadioPrimaryAction({
     </Button>
   );
 }
+
+function canPollAPClientLinks(props: RadioEquipmentViewProps) {
+  return (
+    props.refreshAvailable === true &&
+    props.device.role === RadioRoles.ap &&
+    (props.tab === 'Clientes' || props.tab === 'Resumo')
+  );
+}
+
 export function RadioEquipment(props: RadioEquipmentViewProps) {
   const { rootRef, ...state } = useRadioEquipmentState(props);
   useStoredEquipmentRadio(state);
   useCompletedEquipmentRefresh(state);
-  useAPClientLinksRefresh(
-    state,
-    (props.tab === 'Clientes' || props.tab === 'Resumo') &&
-      props.device.role === RadioRoles.ap,
-    rootRef,
-  );
+  useRadioHeaderReading(state.reading, props.onReading);
+  useAPClientLinksRefresh(state, canPollAPClientLinks(props), rootRef);
   const { radio } = state;
   const registration =
     props.tab === 'Clientes' &&
@@ -287,6 +294,12 @@ export function RadioEquipment(props: RadioEquipmentViewProps) {
     props.refreshAvailable === true,
     start,
     props.refreshDecision,
+  );
+  useCPEReadingRefresh(
+    state,
+    props.refreshAvailable === true,
+    props.tab,
+    rootRef,
   );
   const primary = <RadioPrimaryAction state={state} start={start} />;
   return (

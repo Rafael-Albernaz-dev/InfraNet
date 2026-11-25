@@ -127,7 +127,7 @@ func readingWithRadioLinks(reading *RadioReading, links []RadioLink, devices []D
 	copy.Clients = append([]RadioClient{}, reading.Clients...)
 	for i := range copy.Clients {
 		client := &copy.Clients[i]
-		client.CPE = ""
+		client.CPE, client.CPEModel = "", ""
 		matches := map[string]bool{}
 		for _, link := range links {
 			if confirmedRadioClientLink(copy.DeviceID, *client, link, devices) {
@@ -142,15 +142,23 @@ func readingWithRadioLinks(reading *RadioReading, links []RadioLink, devices []D
 						client.Login = link.Login
 					}
 				}
-				for _, d := range devices {
-					if d.ID == id && d.CPELogin != nil {
-						client.Origin = d.CPELogin.Origin
-					}
-				}
+				assignRadioClientModel(client, devices, id)
 			}
 		}
 	}
 	return &copy
+}
+
+func assignRadioClientModel(client *RadioClient, devices []Device, id string) {
+	for _, d := range devices {
+		if d.ID == id {
+			client.CPEModel = equipment.DeviceModelLabel(d)
+			if d.CPELogin != nil {
+				client.Origin = d.CPELogin.Origin
+			}
+			return
+		}
+	}
 }
 
 func confirmedRadioClientLink(ap string, client RadioClient, link RadioLink, devices []Device) bool {
@@ -215,7 +223,7 @@ func (s *Service) markMountingCPEs(reading *RadioReading, profile string) {
 		for i := range reading.Clients {
 			client := &reading.Clients[i]
 			observed, valid := RadioMAC(client.MAC)
-			if valid && observed == mac {
+			if valid && observed == mac && client.CPE == "" {
 				client.Creating, client.Login = true, v.Login
 			}
 		}

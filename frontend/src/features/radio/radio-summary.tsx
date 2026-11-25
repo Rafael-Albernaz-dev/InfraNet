@@ -121,7 +121,6 @@ function RadioSummaryIdentity({ state, age }: { state: Ready; age: string }) {
         ],
         ['Visto online por último', radioLastSeen(d)],
         ['Grupo', d.group_path || 'Sem grupo'],
-        ...cpeOriginRows(d),
       ]}
     />
   );
@@ -135,7 +134,7 @@ function radioLastSeen(d: Ready['device']) {
 
 function radioSummaryStatus(state: Ready) {
   return {
-    refreshing: state.radio.busy,
+    refreshing: state.radio.busy && !state.radio.background,
     error: state.radio.error ? equipmentRadioError(state) : undefined,
     code: state.radio.error ? equipmentRadioTechnical(state) : undefined,
     retry: () =>
@@ -161,18 +160,4 @@ function RadioSummaryWireless({ state, age }: { state: Ready; age: string }) {
       ]}
     />
   );
-}
-
-function cpeOriginRows(d: Ready['device']): [string, React.ReactNode][] {
-  if (!d.cpe_login) return [];
-  const origin =
-    d.cpe_login.origin === 'enlace'
-      ? 'Criada pelo Enlace em ' +
-        formatDate(d.cpe_login.created_at) +
-        ' · segue o login'
-      : 'Segue o login';
-  return [
-    ['Origem', origin],
-    ['Leitura', 'Ronda leve a cada 15–30 min; completa ao abrir o cliente'],
-  ];
 }

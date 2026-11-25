@@ -164,13 +164,15 @@ func persistBoundCPE(ctx context.Context, tx *sql.Tx, effect equipment.CPEBindEf
 func prepareBoundCPE(ctx context.Context, tx *sql.Tx, d *equipment.Device) equipment.Code {
 	var revision uint64
 	var active bool
-	const current = "SELECT revision,active FROM devices WHERE id=? AND address=? AND role='cpe'"
-	err := tx.QueryRowContext(ctx, current, d.ID, d.Address).Scan(&revision, &active)
+	var group string
+	const current = "SELECT revision,active,group_id FROM devices WHERE id=? AND address=? AND role='cpe'"
+	err := tx.QueryRowContext(ctx, current, d.ID, d.Address).Scan(&revision, &active, &group)
 	if err == nil {
 		if revision != d.Revision || !active {
 			return equipment.Revision
 		}
 		d.Revision++
+		d.GroupID = group
 		return equipment.OK
 	}
 	if err != sql.ErrNoRows || d.Revision != 1 {

@@ -18,6 +18,7 @@ export type RadioClient = {
   origin?: string;
   creating?: boolean;
   cpe_id?: string;
+  cpe_model?: string;
   session?: {
     concentrator_id: string;
     observation_id: string;

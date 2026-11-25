@@ -2,9 +2,50 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { SessionEnlace } from './enlace-session';
 import { radioAPI, pppCatalogAPI } from '../../platform/wails/presentation';
-import type { Device } from '../equipment/equipment-api';
+import { equipmentAPI, type Device } from '../equipment/equipment-api';
 const scope = { profile_id: 'synthetic', activation_id: 'active' };
 afterEach(() => vi.restoreAllMocks());
+it('keeps the AP sighting in the summary when CPE access fails without a VLAN map', async () => {
+  vi.spyOn(equipmentAPI, 'get').mockResolvedValue({
+    ...scope,
+    code: 'NOT_FOUND',
+  });
+  vi.spyOn(radioAPI, 'enlace').mockResolvedValue({
+    ...scope,
+    code: 'OK',
+    data: {
+      total: 0,
+      more: false,
+      next_offset: 0,
+      enlace: {
+        state: 'failed',
+        stage: 3,
+        interface: 'vlan1004',
+        login: 'client',
+        address: '192.0.2.5',
+        ap_ids: ['north'],
+        choices: [{ ap_id: 'north', name: 'AP-NORTE', signal: '-61 dBm' }],
+        reason: 'DEADLINE_EXCEEDED',
+      },
+    },
+  });
+  render(
+    <SessionEnlace
+      profile="synthetic"
+      activation="active"
+      device={{ id: 'concentrator', name: 'Concentrador' } as Device}
+      observation="observation"
+      row="row"
+      pppoeUptime="1 h"
+      blocked={false}
+      compact
+    />,
+  );
+  expect(await screen.findByText('Visto no AP AP-NORTE')).toBeVisible();
+  expect(screen.getByText(/-61 dBm/)).toBeVisible();
+  expect(screen.getByRole('alert')).toBeVisible();
+});
+
 it('waits for the operator to choose the AP with its signal before mounting', async () => {
   vi.spyOn(pppCatalogAPI, 'list').mockResolvedValue({
     ...scope,

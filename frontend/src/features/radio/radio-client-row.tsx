@@ -3,6 +3,7 @@ import type { KeyboardEvent, ReactNode } from 'react';
 import { formatMetric } from '../equipment/network-format';
 import { radioMetric, radioRatePair } from './radio-table-format';
 import { Button } from '../../shared/ui/Button';
+import { FieldValue } from '../../shared/format/field-value';
 export function RadioClientRow({
   client,
   name,
@@ -52,6 +53,12 @@ export function RadioClientRow({
         />
         {cpeRefused && <span className="st-aviso"> · sem acesso</span>}
         {bind && <> {bind}</>}
+      </td>
+      <td data-value={client.cpe_model || ''}>
+        <FieldValue
+          value={client.cpe_model}
+          reason={client.cpe_id ? undefined : 'Sem CPE vinculada'}
+        />
       </td>
       {renderClientMetric(client, 'signal')}
       {renderClientMetric(client, 'ccq', 'ccq_tx')}

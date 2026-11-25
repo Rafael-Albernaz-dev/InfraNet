@@ -2,6 +2,7 @@ package radio
 
 import (
 	"context"
+	"strings"
 
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/inventory"
@@ -71,6 +72,9 @@ func (s *Service) runCPEBind(ctx context.Context, job *runningJob, plan cpeBindP
 			DeviceRevision: plan.Device.Revision, CredentialRevision: plan.CredentialRevision}
 	}
 	if code != OK && job.RadioInput.Bind.RefusedJob == "" {
+		if code == RadioCodeUnsupported && plan.firmware != "" {
+			s.publishOnceRadioView(job, RadioView{CPENote: plan.firmware})
+		}
 		return
 	}
 	if code = guard(); code != OK {
@@ -129,23 +133,50 @@ func (s *Service) readVerifiedCPE(ctx context.Context, profile, readingID string
 	}
 	r, code := remote.ReadRadio(ctx, *d, cr.Metadata.User, secret, equipment.RadioStandalone, guard)
 	secret = ""
+	return acceptCPERead(plan, r, code, readingID, verifyWLAN)
+}
+
+func acceptCPERead(plan *cpeBindPlan, r *RadioReading, code Code, readingID string, verifyWLAN func()) Code {
+	if code == RadioCodeUnsupported || (code == OK && missingCPEWirelessIdentity(r)) {
+		plan.firmware = identifiedCPEFirmware(r)
+		return RadioCodeUnsupported
+	}
 	if code != OK {
 		return code
 	}
 	if verifyWLAN != nil {
 		verifyWLAN()
 	}
-	if r == nil || !equipment.AutoTrustConfirmed(plan.Link.MAC, r.WirelessMAC) {
+	if !equipment.AutoTrustConfirmed(plan.Link.MAC, r.WirelessMAC) {
 		return equipment.RadioCodeCPELinkMismatch
 	}
 	r.ID = readingID
 	plan.Reading = r
-	d.LastAttempt = nil
+	plan.Device.LastAttempt = nil
 	plan.Link.Evidence = "MAC WLAN e Registration conferem"
 	if plan.Link.Scope == PPScope {
 		plan.Link.Evidence = "MAC WLAN, caller-id e Registration conferem"
 	}
 	return OK
+}
+
+func missingCPEWirelessIdentity(r *RadioReading) bool {
+	if r == nil {
+		return true
+	}
+	// ignored: the normalized address is only needed after the identity is verified.
+	_, valid := RadioMAC(r.WirelessMAC)
+	return !valid
+}
+
+func identifiedCPEFirmware(r *RadioReading) string {
+	if r == nil || r.Family == equipment.RadioUnsupported {
+		return ""
+	}
+	if r.Family == equipment.RadioIntelbrasWOM && r.Model == "" {
+		return "Intelbras WOM"
+	}
+	return strings.TrimSpace(strings.Join([]string{r.Manufacturer, r.Model, r.Version}, " "))
 }
 
 func (s *Service) proveCPEBindRegistration(ctx context.Context, q Command, job *runningJob, plan *cpeBindPlan, guard func() Code) Code {

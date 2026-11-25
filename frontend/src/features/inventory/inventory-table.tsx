@@ -4,6 +4,7 @@ import type { InventoryState } from './inventory-selection-state';
 import {
   columns,
   defaultColumns,
+  inventoryModelLabel,
   inventorySortValue,
 } from './inventory-columns';
 import { inventoryFilters } from './inventory-table-filters';
@@ -107,7 +108,7 @@ function renderInventoryRow({
       data-pulse={equipmentDisplayState(d, p.displayNow) || '—'}
       data-role={d.role}
       data-group={d.group_id || ''}
-      data-model={d.result?.board || d.radio_summary?.model || ''}
+      data-model={inventoryModelLabel(d)}
       className={opening ? 'click opening' : 'click'}
       tabIndex={0}
       onClick={() => openDevice(d)}
@@ -128,9 +129,6 @@ function renderInventoryRow({
       </td>
       <td>
         {d.name}
-        {d.cpe_login?.origin === 'enlace' && (
-          <span className="muted"> · criada pelo Enlace</span>
-        )}
         {!d.active && <span className="muted"> (inativo)</span>}
         {opening && <span className="state"> · Abrindo…</span>}
       </td>

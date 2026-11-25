@@ -30,7 +30,7 @@ func (s *Service) startAPRegistration(ctx context.Context, q Command, in RadioIn
 	if job, code := s.existingRadioJobLocked(q, plan); job != nil || code != OK {
 		return job, code
 	}
-	previous := s.completedAPRegistrationLocked(q, d.ID)
+	previous := s.completedRadioRefreshLocked(q, d.ID, in.Mode)
 	if s.radioJobCapacityLocked(len(previous)) != OK {
 		return nil, access.Busy
 	}
@@ -51,10 +51,10 @@ func (s *Service) startAPRegistration(ctx context.Context, q Command, in RadioIn
 	return copyJob(job), OK
 }
 
-func (s *Service) completedAPRegistrationLocked(q Command, deviceID string) []string {
+func (s *Service) completedRadioRefreshLocked(q Command, deviceID string, mode RadioMode) []string {
 	var ids []string
 	for id, job := range s.Jobs {
-		if job.Released && job.RadioInput.Mode == equipment.RadioModeRegistration &&
+		if job.Released && job.RadioInput.Mode == mode &&
 			job.Device.ID == deviceID && sameScope(q, job.Command) {
 			ids = append(ids, id)
 		}

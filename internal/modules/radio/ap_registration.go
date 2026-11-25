@@ -60,6 +60,9 @@ func (s *Service) refreshAPRegistration(ctx context.Context, profile, ap string,
 	r, code := s.readIsolatedAPRegistration(readCtx, target, cr.Metadata.User, secret, guard)
 	secret = ""
 	if code != OK {
+		if code == RadioCodeRemoteAuthFailed || code == TrustChanged {
+			s.RecordAttempt(ctx, profile, target, cr.Metadata.Revision, "", code)
+		}
 		return nil, equipment.APRegistrationFailure(code)
 	}
 	if !equipment.IsAPRegistration(r) {
@@ -68,14 +71,20 @@ func (s *Service) refreshAPRegistration(ctx context.Context, profile, ap string,
 	if code = guard(); code != OK {
 		return nil, code
 	}
+	return s.saveAPRegistration(ctx, profile, target, cr.Metadata.Revision, r)
+}
+
+func (s *Service) saveAPRegistration(
+	ctx context.Context, profile string, target Device, revision uint64, r *RadioReading,
+) (*RadioReading, Code) {
 	id, code := s.IDs.ID()
 	if code != OK {
 		return nil, code
 	}
 	r.ID = id
-	StampRadio(r, target, cr.Metadata.Revision, s.Now())
+	StampRadio(r, target, revision, s.Now())
 	if store, ok := s.Store.(equipment.RadioRegistrationStore); ok {
-		return store.SaveAPRegistration(ctx, profile, target, cr.Metadata.Revision, r)
+		return store.SaveAPRegistration(ctx, profile, target, revision, r)
 	}
 	return r, OK
 }

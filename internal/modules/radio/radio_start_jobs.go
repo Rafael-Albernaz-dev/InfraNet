@@ -31,7 +31,7 @@ func (s *Service) existingRadioJobLocked(q Command, plan radioStartPlan) (*Job, 
 }
 
 func persistentRadioMode(mode RadioMode) bool {
-	return mode != RadioOnce && mode != equipment.RadioModeRegistration
+	return mode != RadioOnce && mode != equipment.RadioModeRegistration && mode != equipment.RadioModeCPERefresh
 }
 
 func sameRadioStartRequest(q Command, in RadioInput, job *runningJob) bool {

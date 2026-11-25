@@ -4,6 +4,7 @@ import type { RadioLink } from '../equipment/radio-api';
 import type { RadioEquipmentState } from './radio-equipment-state';
 import { SwitchCPELogin } from './cpe-switch-login';
 import { DropCPELink } from './drop-cpe-link';
+import { formatDate } from '../equipment/network-format';
 
 export function CPELinkBanner({
   state,
@@ -99,20 +100,10 @@ export function CPELinkBanner({
 }
 
 function linkOrigin(link: RadioLink) {
-  if (link.origin === 'enlace') {
-    const at = new Date(link.confirmed_at);
-    if (!Number.isFinite(at.getTime())) return 'pelo Enlace';
-    return (
-      'pelo Enlace em ' +
-      at
-        .toLocaleString('pt-BR', {
-          day: '2-digit',
-          month: '2-digit',
-          hour: '2-digit',
-          minute: '2-digit',
-        })
-        .replace(',', '')
-    );
-  }
-  return link.origin === 'manual' ? 'vinculada agora' : 'confirmado pelo MAC';
+  let origin = 'confirmado pelo MAC';
+  if (link.origin === 'enlace') origin = 'pelo Enlace';
+  if (link.origin === 'manual') origin = 'vínculo manual';
+  return Number.isFinite(Date.parse(link.confirmed_at))
+    ? origin + ' em ' + formatDate(link.confirmed_at, true)
+    : origin;
 }

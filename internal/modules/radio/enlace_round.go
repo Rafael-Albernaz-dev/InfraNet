@@ -121,6 +121,9 @@ func (s *Service) enlaceWork(ctx context.Context, profile string, sessions []equ
 		return nil
 	}
 	devices, revisions := enlaceDeviceDirectories(state)
+	if active() {
+		s.inheritLinkedCPEGroups(ctx, profile, links, devices)
+	}
 	blocks, code := s.enlaceLinkBlocks(ctx, profile)
 	if code != OK {
 		return nil

@@ -105,6 +105,9 @@ func writeRadioLinkEffect(ctx context.Context, tx *sql.Tx, link equipment.RadioL
 	if _, err := tx.ExecContext(ctx, insert, link.Concentrator, link.Scope, storedRadioLinkKey(link), string(body)); err != nil {
 		return equipment.Unavailable
 	}
+	if code := inheritCPEGroup(ctx, tx, link); code != equipment.OK {
+		return code
+	}
 	// ignored: Only the SQL error is needed; no result value is consumed.
 	if _, err := tx.ExecContext(ctx, "INSERT INTO equipment_operations VALUES(?,?,?)", operation, stamp, link.AP); err != nil {
 		return equipment.Unavailable

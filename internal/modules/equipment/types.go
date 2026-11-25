@@ -150,6 +150,7 @@ type Device struct {
 	CPELogin        *CPELogin        `json:"cpe_login,omitempty"`
 	LastReboot      string           `json:"last_reboot,omitempty"`
 	GroupPath       string           `json:"group_path"`
+	ModelLabel      string           `json:"model_label,omitempty"`
 	Identity        string           `json:"identity"`
 	GroupID         string           `json:"group_id"`
 	Live            *LiveReading     `json:"live,omitempty"`

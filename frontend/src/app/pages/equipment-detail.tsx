@@ -11,6 +11,7 @@ import {
   EquipmentSecondaryActions,
 } from '../../features/equipment/equipment-access';
 import type { Device } from '../../features/equipment/equipment-api';
+import type { RadioReading } from '../../features/equipment/radio-api';
 import { EquipmentChain } from '../../features/equipment/equipment-chain';
 import { EquipmentInsights } from './equipment-insights';
 import { EquipmentReading } from '../../features/equipment/equipment-reading';
@@ -267,6 +268,19 @@ function SheetAccessNotice({
   );
 }
 
+function headerReadingProps(p: Props, read?: RadioReading): Props {
+  const device = p.selected;
+  if (read?.device_id !== device.id || read.revision !== device.revision)
+    return p;
+  return {
+    ...p,
+    selected: {
+      ...device,
+      radio_summary: { observed_at: read.observed_at, version: read.version },
+    },
+  };
+}
+
 export function EquipmentDetailPane(p: Props) {
   const sessionRoute = useContext(SessionRoute);
   const [pppTab, setPPPTab] =
@@ -281,6 +295,7 @@ export function EquipmentDetailPane(p: Props) {
   const [radioActions, setRadioActions] = useState<HTMLDivElement | null>(null);
   const [chainHost, setChainHost] = useState<HTMLDivElement | null>(null);
   const [linkHost, setLinkHost] = useState<HTMLDivElement | null>(null);
+  const [headerReading, setHeaderReading] = useState<RadioReading>();
   const device = p.selected,
     role = device.role || 'other';
   const isRadio = [RadioRoles.ap, RadioRoles.cpe, RadioRoles.ptp].some(
@@ -303,7 +318,7 @@ export function EquipmentDetailPane(p: Props) {
         <div hidden={sessionRoute?.active}>
           <WorkspaceTitle title={device.name} />
           <EquipmentSheetHeader
-            p={p}
+            p={headerReadingProps(p, headerReading)}
             tab={tab}
             isRadio={isRadio}
             back={back}
@@ -342,6 +357,7 @@ export function EquipmentDetailPane(p: Props) {
               actionHost={radioActions}
               chainHost={chainHost}
               linkHost={linkHost}
+              onReading={role === RadioRoles.cpe ? setHeaderReading : undefined}
               devices={p.devices}
               onAccess={() => setTab('Acesso')}
               openEquipment={p.openById}

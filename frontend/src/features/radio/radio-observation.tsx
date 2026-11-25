@@ -189,6 +189,7 @@ function createRadioPoll(
   operation: string,
 ) {
   const owned: RadioPoll = { alive: true };
+  let timeouts = 0;
   async function poll() {
     try {
       const result = await api.status(
@@ -203,6 +204,14 @@ function createRadioPoll(
         state.operation.current !== operation
       )
         return;
+      // Recover the existing receipt after a transient IPC timeout. Do not
+      // start another read while the daemon could still be running this one.
+      if (result.code === 'DEADLINE_EXCEEDED' && timeouts < 2) {
+        timeouts++;
+        owned.timer = setTimeout(() => void poll(), 200);
+        return;
+      }
+      timeouts = 0;
       if (result.code !== 'OK') {
         state.setError(radioMessage(result.code));
         return;
@@ -262,8 +271,12 @@ function radioStartInput(
 }
 
 function radioStartErrorMessage(mode: string, code: string) {
-  // A competing job can release its slot before the next Clientes interval.
-  if (mode === RadioModes.registration && code === 'BUSY') return '';
+  // A competing job can release its slot before the next refresh interval.
+  if (
+    code === 'BUSY' &&
+    (mode === RadioModes.registration || mode === RadioModes.cpeRefresh)
+  )
+    return '';
   return radioMessage(code);
 }
 

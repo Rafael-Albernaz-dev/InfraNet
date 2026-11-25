@@ -1,11 +1,37 @@
-import { useEffect, useEffectEvent, type RefObject } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  type RefObject,
+} from 'react';
 import type { RefreshOpeningRef } from '../equipment/use-refresh-on-open';
 import type { RadioEquipmentState } from './radio-equipment-state';
 import { useRefreshOnOpen } from '../equipment/use-refresh-on-open';
 import { useRefreshAttempt } from '../equipment/use-refresh-attempt';
-import { isWebRadioReading } from './radio-reading-source';
+import type { RadioReading } from '../equipment/radio-api';
+import {
+  RadioCodes,
+  RadioFamilies,
+  RadioModes,
+  RadioRoles,
+} from '../equipment/radio-contract';
 
 export const AP_REGISTRATION_INTERVAL_SECONDS = 2;
+
+export function useRadioHeaderReading(
+  reading: RadioReading | undefined,
+  publish?: (reading: RadioReading | undefined) => void,
+) {
+  useLayoutEffect(() => publish?.(reading), [publish, reading]);
+}
+
+function radioSheetVisible(panel: HTMLElement | null) {
+  return Boolean(
+    panel &&
+    !panel.closest('[hidden]') &&
+    panel.ownerDocument.visibilityState !== 'hidden',
+  );
+}
 
 export function useRadioTabRefresh(
   state: RadioEquipmentState,
@@ -34,15 +60,6 @@ export function useRadioTabRefresh(
     },
     refresh,
   });
-  useWebRadioRefresh(
-    tab === 'Resumo' &&
-      available &&
-      !state.blocked &&
-      !state.radio.busy &&
-      !state.radio.error &&
-      isWebRadioReading(state.reading),
-    refresh,
-  );
 }
 
 export function useAPRegistrationRefresh(
@@ -52,18 +69,12 @@ export function useAPRegistrationRefresh(
   refresh: () => void,
 ) {
   const attempt = useEffectEvent(() => {
-    const panel = root.current;
-    if (
-      !panel ||
-      panel.closest('[hidden]') ||
-      panel.ownerDocument.visibilityState === 'hidden'
-    )
-      return;
+    if (!radioSheetVisible(root.current)) return;
     if (
       state.blocked ||
       state.loading ||
       state.radio.busy ||
-      state.radio.error ||
+      (state.radio.error && !retryableRegistration(state)) ||
       state.credentialRefused ||
       state.reading?.perspective === 'CPE'
     )
@@ -80,11 +91,67 @@ export function useAPRegistrationRefresh(
   }, [enabled, state.device.id, state.profile, state.activation]);
 }
 
-function useWebRadioRefresh(enabled: boolean, refresh: () => void) {
-  const attempt = useEffectEvent(refresh);
+function retryableRegistration(state: RadioEquipmentState) {
+  const code = state.radio.view?.job?.code;
+  return (
+    state.radio.background &&
+    (code === RadioCodes.AP_REGISTRATION_TIMEOUT ||
+      code === RadioCodes.AP_REGISTRATION_UNREACHABLE ||
+      code === RadioCodes.RADIO_WINDOW_ENDED)
+  );
+}
+
+export function useCPEReadingRefresh(
+  state: RadioEquipmentState,
+  available: boolean,
+  tab: string | undefined,
+  root: RefObject<HTMLElement | null>,
+) {
+  const enabled =
+    available &&
+    state.device.role === RadioRoles.cpe &&
+    (tab === 'Resumo' || tab === 'Enlace');
+  const attempt = useEffectEvent(() => {
+    if (!radioSheetVisible(root.current)) return;
+    const { radio, currentDevice } = state;
+    if (
+      state.blocked ||
+      state.loading ||
+      radio.busy ||
+      (radio.error && !retryableCPERefresh(state)) ||
+      state.credentialRefused
+    )
+      return;
+    const previous = currentDevice.last_attempt;
+    if (
+      previous?.device_revision === currentDevice.revision &&
+      (previous.code === RadioCodes.REMOTE_AUTH_FAILED ||
+        previous.code === RadioCodes.TRUST_CHANGED)
+    )
+      return;
+    if (currentDevice.role === RadioRoles.cpe && currentDevice.fingerprint)
+      void radio.start(
+        RadioModes.cpeRefresh,
+        RadioFamilies.standalone,
+        'background',
+      );
+  });
   useEffect(() => {
     if (!enabled) return;
-    const timer = setTimeout(() => attempt(), 60_000);
-    return () => clearTimeout(timer);
-  }, [enabled]);
+    const timer = setInterval(() => attempt(), 2000);
+    return () => clearInterval(timer);
+  }, [enabled, state.device.id, state.profile, state.activation]);
+}
+
+function retryableCPERefresh({ radio }: RadioEquipmentState) {
+  const code = radio.view?.ap_code || radio.view?.job?.code;
+  return (
+    radio.background &&
+    [
+      'DEADLINE_EXCEEDED',
+      'CONNECT_FAILED',
+      RadioCodes.SSH_CONNECTION_LOST,
+      RadioCodes.RADIO_WINDOW_ENDED,
+    ].includes(code || '')
+  );
 }

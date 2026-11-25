@@ -3,14 +3,19 @@ import { PPPExportActions } from './ppp-export-actions';
 import { usePPPPageSamples } from './ppp-page-samples';
 import type { Device } from '../equipment/equipment-api';
 import { PPPServerPolicy } from './ppp-server-policy';
-import { cloneElement, useContext, useState } from 'react';
+import { cloneElement, useContext, useState, type ReactNode } from 'react';
 import { SessionRoute } from '../equipment/session-navigation';
 import { Button } from '../../shared/ui/Button';
 import type { DataState } from '../../shared/ui/DataBlock';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
 import type { PPPEntry } from '../../platform/wails/ppp-catalog';
-import { PPP_SCREENS, PPP_SESSIONS_FOOTER, pppValue } from './ppp-columns';
+import {
+  PPP_SCREENS,
+  PPP_SESSIONS_FOOTER,
+  pppServerMissingValue,
+  pppValue,
+} from './ppp-columns';
 import {
   pppBlockAge,
   pppReadingDates,
@@ -138,6 +143,10 @@ function renderPPPTableRow({
   policy: { threshold: number; minimum: number };
   triggerOpen: (e: PPPEntry) => void;
 }) {
+  const savedCatalog = table.result?.data || table.previous?.data;
+  const completeCatalog =
+    Boolean(savedCatalog?.catalog_dates?.[entry.device_id]) &&
+    !savedCatalog?.catalog_limited;
   const rowKey = entry.device_id + entry.id;
   const clickable = canOpenPPPEntry(entry);
   const inactive = isInactivePPPEntry(entry);
@@ -172,6 +181,10 @@ function renderPPPTableRow({
             opening={opening}
             policy={policy}
             open={triggerOpen}
+            unavailable={
+              !p.linkageOnly &&
+              pppServerMissingValue(entry, c.id, completeCatalog)
+            }
           />
         </td>
       ))}
@@ -385,6 +398,7 @@ function PPPTableCell({
   opening,
   policy,
   open,
+  unavailable,
 }: {
   context: CatalogPanelInput;
   changed: () => void;
@@ -394,7 +408,9 @@ function PPPTableCell({
   opening?: boolean;
   policy: { threshold: number; minimum: number };
   open: (e: PPPEntry) => void;
+  unavailable?: ReactNode;
 }) {
+  if (unavailable) return unavailable;
   if (primary && canOpenPPPEntry(entry)) {
     return (
       <>

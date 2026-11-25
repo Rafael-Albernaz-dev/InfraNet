@@ -46,19 +46,32 @@ func (s *Service) startRadio(ctx context.Context, q Command, in RadioInput) (*Jo
 	if job, code := s.existingRadioJobLocked(q, plan); job != nil || code != OK {
 		return job, code
 	}
-	if code = s.radioJobCapacityLocked(0); code != OK {
+	var previous []string
+	if in.Mode == equipment.RadioModeCPERefresh {
+		previous = s.completedRadioRefreshLocked(q, in.DeviceID, in.Mode)
+	}
+	if code = s.radioJobCapacityLocked(len(previous)); code != OK {
 		return nil, code
 	}
 	key := radioKey(q, plan.link, plan.devices, plan.revisions)
 	if code = s.radioStartCostLocked(plan, key); code != OK {
 		return nil, code
 	}
-	return s.launchRadioJobLocked(q, plan, key)
+	job, code := s.launchRadioJobLocked(q, plan, key)
+	if code == OK {
+		for _, id := range previous {
+			delete(s.Jobs, id)
+		}
+	}
+	return job, code
 }
 
 func validRadioStartInput(in RadioInput) bool {
 	if !access.ValidCompanyID(in.Operation) || !access.ValidCompanyID(in.DeviceID) {
 		return false
+	}
+	if in.Mode == equipment.RadioModeCPERefresh {
+		return in.RowID == "" && in.Session == nil
 	}
 	return in.Mode == RadioOnce || in.Mode == RadioMeasure || in.Mode == RadioLive
 }
@@ -77,6 +90,15 @@ func (s *Service) prepareRadioStart(ctx context.Context, q Command, in RadioInpu
 	if code != OK {
 		return plan, code
 	}
+	if in.Mode == equipment.RadioModeCPERefresh {
+		d := plan.target.Device
+		if d.Role != RoleCPE || d.Fingerprint == "" {
+			return plan, TrustRequired
+		}
+		if stoppedRadioRefresh(d, plan.target.Credential.Metadata.Revision) {
+			return plan, d.LastAttempt.Code
+		}
+	}
 	plan.devices, plan.revisions, code = s.radioStartDevices(ctx, q, plan.target, plan.link)
 	if code != OK {
 		return plan, code
@@ -94,7 +116,7 @@ func (s *Service) prepareRadioStart(ctx context.Context, q Command, in RadioInpu
 
 func (s *Service) resolveRadioStartLink(ctx context.Context, q Command, in RadioInput, row *PPRow) (*RadioLink, string, Code) {
 	if row == nil {
-		if in.Mode != RadioOnce {
+		if in.Mode != RadioOnce && in.Mode != equipment.RadioModeCPERefresh {
 			return nil, "", Invalid
 		}
 		return nil, in.DeviceID, OK

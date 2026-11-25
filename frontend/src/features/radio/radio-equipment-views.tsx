@@ -313,6 +313,9 @@ function radioBlockHeader(state: Ready, tab: string, now: number) {
   return {
     title,
     source: 'SSH',
-    age: readingAge(state.reading.observed_at, now),
+    age: readingAge(
+      state.reading.observed_at,
+      state.device.role === RadioRoles.cpe ? Date.now() : now,
+    ),
   };
 }

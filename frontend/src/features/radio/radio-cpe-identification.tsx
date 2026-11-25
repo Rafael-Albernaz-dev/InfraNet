@@ -6,6 +6,7 @@ import { RadioFamilies } from '../equipment/radio-contract';
 import { formatRouterDuration } from '../equipment/network-format';
 import type { ReadingUpdateStatus } from '../equipment/reading-update-state';
 import { radioReadingSource } from './radio-reading-source';
+import { FieldValue } from '../../shared/format/field-value';
 
 const missingValue = 'Não informado nesta leitura';
 const families: Record<string, string> = {
@@ -28,15 +29,28 @@ function radioIdentityRows(
     [
       'Modelo',
       <span className="technical-detail">
-        {modelAndFirmware || missingValue}
+        <FieldValue value={modelAndFirmware} />
       </span>,
     ],
     ['Família', families[reading?.family ?? ''] || missingValue],
-    ['Modo de rede', networkModes[reading?.network_mode ?? ''] || missingValue],
+    [
+      'Modo de rede',
+      <FieldValue value={networkModes[reading?.network_mode ?? '']} />,
+    ],
     ['Modo sem fio', reading?.mode || missingValue],
     ['MAC WLAN', reading?.wireless_mac || missingValue],
     ['Ligado há', formatRouterDuration(reading?.device_uptime)],
   ];
+}
+
+function cpeOrigin(device: Device): [string, string][] {
+  const association = device.cpe_login;
+  if (!association) return [];
+  if (association.origin === 'enlace')
+    return [['Origem', 'Criada pelo Enlace']];
+  if (association.origin === 'mac')
+    return [['Origem', 'Vinculada pelo Enlace']];
+  return [];
 }
 
 export function RadioCPEIdentification({
@@ -65,6 +79,7 @@ export function RadioCPEIdentification({
         ['Estado', <EquipmentStateLabel device={device} />],
         ['IP de gerência', device.address],
         ['Lida por', source ?? missingValue],
+        ...cpeOrigin(device),
       ]}
     />
   );

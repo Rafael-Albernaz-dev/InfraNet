@@ -3,7 +3,55 @@ package radio
 import (
 	"context"
 	"testing"
+	"time"
+
+	"infradesktop/internal/modules/equipment"
 )
+
+type mountingMACStore struct {
+	Store
+	enlaceMACStore
+	onRead func()
+}
+
+func (s mountingMACStore) ReadEquipment(context.Context, string) (State, Code) {
+	s.onRead()
+	return State{}, Revision
+}
+
+func TestMACEnlaceProjectsCreationWhileResolvingCPE(t *testing.T) {
+	const profile = "profile"
+	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	ap := RadioReading{
+		DeviceID: "ap", At: PPTime(now), Clients: []RadioClient{
+			{MAC: "02:00:00:00:00:01", BSSID: "02:00:00:00:00:02", Interface: "wlan1"},
+		},
+	}
+	row := PPRow{Login: "client", Caller: ap.Clients[0].MAC, Address: "192.0.2.1"}
+	session := equipment.EnlaceSession{Concentrator: "conc", Row: row}
+	s := NewWithInventory(radioLiveAuth{}, nil, radioLiveVault{}, nil, radioLiveIDs{}, func() time.Time { return now })
+	t.Cleanup(s.Close)
+	calls := 0
+	s.Store = mountingMACStore{onRead: func() {
+		calls++
+		current := ap
+		current.Clients = append([]RadioClient{}, ap.Clients...)
+		s.markMountingCPEs(&current, profile)
+		if !current.Clients[0].Creating || current.Clients[0].Login != row.Login {
+			t.Fatal("the AP row must show creation while the MAC match is being verified")
+		}
+	}}
+	readings := enlaceMACReadings{byMAC: map[string][]APSighting{}, byAP: map[string]*RadioReading{}}
+	readings.add(&ap, now)
+	work, ready := s.prepareMACEnlaceWork(profile, session, readings)
+	if !ready {
+		t.Fatal("the registration should match the caller MAC")
+	}
+	s.mountMACEnlace(context.Background(), profile, work, func() bool { return true })
+	if calls != 1 {
+		t.Fatalf("expected startup to reach the CPE target lookup, got %d", calls)
+	}
+}
 
 func TestRadioClientIDRequiresConfirmedMACInterfaceAndBSSID(t *testing.T) {
 	ap, cpe := radioLiveUUID(), radioLiveUUID()
@@ -75,12 +123,18 @@ func TestRadioCurrentProjectsConfirmedInventoryLink(t *testing.T) {
 	link.Concentrator = store.conc
 	link.Origin = "manual"
 	link.At = "2026-11-04T12:00:00Z"
+	cpe := store.devices[link.CPE]
+	cpe.RadioSummary = &equipment.RadioSummary{Family: equipment.RadioIntelbrasWOM}
+	store.devices[link.CPE] = cpe
 	service.Store = radioDeviceLinkFixture{radioLiveStore: store, links: []RadioLink{link},
 		reading: &RadioReading{DeviceID: link.AP, Clients: []RadioClient{{MAC: link.MAC, Interface: link.Interface, BSSID: link.BSSID}}}}
 	q.Op = "radio.current"
 	view, c := service.HandleRadio(context.Background(), q, RadioInput{DeviceID: link.AP})
 	if c != OK || view.Reading.Clients[0].CPE != link.CPE {
 		t.Fatal("current lost verified CPE", c, view)
+	}
+	if got := view.Reading.Clients[0].CPEModel; got != "Intelbras WOM (família)" {
+		t.Fatal("the AP row should show the linked CPE's known family", got)
 	}
 	fixture := service.Store.(radioDeviceLinkFixture)
 	fixture.reading = &RadioReading{DeviceID: link.CPE}

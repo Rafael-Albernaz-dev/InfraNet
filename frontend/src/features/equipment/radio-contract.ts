@@ -15,6 +15,7 @@ export const RadioModes = {
   live: 'live',
   index: 'index',
   registration: 'registration',
+  cpeRefresh: 'cpe-refresh',
 } as const;
 export const RadioTransports = { ssh: 'ssh' } as const;
 export const RadioCodes = {
@@ -24,7 +25,12 @@ export const RadioCodes = {
   REMOTE_AUTH_FAILED: 'REMOTE_AUTH_FAILED',
   SSH_AUTH_METHOD_UNSUPPORTED: 'SSH_AUTH_METHOD_UNSUPPORTED',
   SSH_NEGOTIATION_FAILED: 'SSH_NEGOTIATION_FAILED',
+  SSH_CONNECTION_LOST: 'SSH_CONNECTION_LOST',
   UNSUPPORTED: 'UNSUPPORTED',
+  TRUST_CHANGED: 'TRUST_CHANGED',
+  AP_REGISTRATION_TIMEOUT: 'AP_REGISTRATION_TIMEOUT',
+  AP_REGISTRATION_UNREACHABLE: 'AP_REGISTRATION_UNREACHABLE',
+  RADIO_WINDOW_ENDED: 'RADIO_WINDOW_ENDED',
 } as const;
 
 export const automaticMACTrust = 'automatic-mac-proof';

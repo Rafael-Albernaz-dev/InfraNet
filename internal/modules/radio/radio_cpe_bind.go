@@ -11,7 +11,8 @@ import (
 
 type cpeBindPlan struct {
 	equipment.CPEBindEffect
-	row PPRow
+	row      PPRow
+	firmware string
 }
 
 func (s *Service) startCPEBind(ctx context.Context, q Command, in RadioInput) (*Job, Code) {

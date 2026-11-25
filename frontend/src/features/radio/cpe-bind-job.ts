@@ -16,6 +16,7 @@ type Result = {
   operation: string;
   stage?: CPEBindStage;
   error?: string;
+  firmwareError?: string;
   sshHelp?: boolean;
   refused?: string;
   linked?: string;
@@ -79,19 +80,9 @@ function watchCPEBind(
         return;
       }
       finished = true;
-      const linked = result.data?.link?.cpe_id;
-      if (status.code === 'OK' && linked) {
-        setResult({ operation: input.operation_id, stage, linked });
-      } else {
-        setResult({
-          operation: input.operation_id,
-          stage,
-          error: bindMessage(status.code, stage),
-          sshHelp: stage === 'cpe_read' && isSSHUnavailable(status.code),
-          refused:
-            status.code === RadioCodes.REMOTE_AUTH_FAILED ? job : undefined,
-        });
-      }
+      setResult(
+        finishBind(result, input.operation_id, status.code, job, stage),
+      );
     } catch (error) {
       fail(error);
     }
@@ -115,6 +106,29 @@ function watchCPEBind(
   };
 }
 
+function finishBind(
+  result: RadioResult,
+  operation: string,
+  code: string,
+  job: string,
+  stage?: CPEBindStage,
+): Result {
+  const linked = result.data?.link?.cpe_id;
+  if (code === 'OK' && linked) return { operation, stage, linked };
+  const error = bindMessage(code, stage, result.data?.cpe_note);
+  return {
+    operation,
+    stage,
+    error,
+    firmwareError:
+      stage === 'cpe_read' && code === RadioCodes.UNSUPPORTED
+        ? error
+        : undefined,
+    sshHelp: stage === 'cpe_read' && isSSHUnavailable(code),
+    refused: code === RadioCodes.REMOTE_AUTH_FAILED ? job : undefined,
+  };
+}
+
 function bindStage(value?: string): CPEBindStage | undefined {
   switch (value) {
     case 'ap_registration':
@@ -133,7 +147,11 @@ function isSSHUnavailable(code: string) {
   ].includes(code);
 }
 
-function bindMessage(code: string, stage?: CPEBindStage) {
+function bindMessage(code: string, stage?: CPEBindStage, firmware?: string) {
+  if (code === RadioCodes.UNSUPPORTED && stage === 'cpe_read')
+    return firmware
+      ? `Firmware não suportado pelo InfraNet: ${firmware}`
+      : 'Firmware não suportado pelo InfraNet';
   if (code === RadioCodes.CPE_LINK_MISMATCH)
     return 'O MAC da WLAN lido na CPE difere do MAC visto no AP. Confira o IP de gerência da antena.';
   if (stage === 'cpe_read' && isSSHUnavailable(code)) {

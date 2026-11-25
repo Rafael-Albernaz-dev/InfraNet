@@ -6,7 +6,7 @@ import (
 )
 
 func (s *Service) runRadio(ctx context.Context, j *runningJob, link *RadioLink, revisions []uint64, key string) {
-	if j.RadioInput.Mode != RadioOnce {
+	if persistentRadioMode(j.RadioInput.Mode) {
 		s.runRadioPersistent(ctx, j, link, revisions, key)
 		return
 	}

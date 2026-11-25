@@ -2,6 +2,7 @@ package composition
 
 import (
 	"context"
+	"log"
 	"time"
 
 	"infradesktop/internal/adapters/importfile"
@@ -47,8 +48,15 @@ func composeEquipment(
 		server.StartBackground(func(ctx context.Context) {
 			rad.RunEnlace(ctx, func() (string, bool) { return service.ActiveProfile(ctx) })
 		})
+		server.StartBackground(func(ctx context.Context) {
+			rad.RunAPRegistration(ctx, func() (string, bool) { return service.ActiveProfile(ctx) }, logScheduledAPRegistration)
+		})
 	}
 	ppp := pppoe.New(inv, mon)
 	ppp.APRegistration = rad.EnsureAPRegistration
 	return &equipment.Service{Handler: radio.NewComposite(inv, ppp, rad, mon)}
+}
+
+func logScheduledAPRegistration(device string, duration time.Duration, code equipment.Code) {
+	log.Printf("radio event=scheduled_registration device=%s duration_ms=%d code=%s", device, duration.Milliseconds(), code)
 }

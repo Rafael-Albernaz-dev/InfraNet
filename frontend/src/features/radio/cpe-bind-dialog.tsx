@@ -245,6 +245,7 @@ function BindFields({
           stage={s.result?.stage}
           withoutEntry={Boolean(s.input?.bind?.refused_job_id)}
           busy={s.busy}
+          firmwareError={s.result?.firmwareError}
         />
       )}
       <BindFailure result={s.result} credentialError={s.credentials.error} />
@@ -259,7 +260,7 @@ function BindFailure({
   result: ReturnType<typeof useCPEBindJob>['result'];
   credentialError: string;
 }) {
-  const error = result?.error || credentialError;
+  const error = (result?.firmwareError ? '' : result?.error) || credentialError;
   if (!error) return null;
   return (
     <div role="alert">
@@ -297,6 +298,7 @@ function BindSteps(p: {
   withoutEntry: boolean;
   busy: boolean;
   complete?: boolean;
+  firmwareError?: string;
 }) {
   const steps: CPEBindStage[] = p.withoutEntry
     ? ['ap_registration', 'save_link']
@@ -316,6 +318,10 @@ function BindSteps(p: {
           <span className={index === current && p.busy ? 'spin' : undefined}>
             {bindStepLabels[step]}
           </span>
+          {index === current && p.firmwareError && (
+            <p role="alert">{p.firmwareError}</p>
+          )}
+          {index > current && p.firmwareError && <span> · Não executada</span>}
         </li>
       ))}
     </ol>

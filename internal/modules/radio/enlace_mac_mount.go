@@ -32,7 +32,7 @@ func (s *Service) mountMACEnlace(ctx context.Context, profile string, work enlac
 		view.Choices = []equipment.EnlaceChoice{{AP: choice.AP, Signal: choice.Signal}}
 	}
 	view.APs = []string{choice.AP}
-	view.Stage = 3
+	view.State, view.Stage = "mounting", 3
 	s.setEnlaceView(key, view)
 	link, code := s.verifyMACEnlace(ctx, profile, session, work.mac.byAP[choice.AP], choice, active)
 	switch code {

@@ -81,6 +81,7 @@ type RadioClient struct {
 	Origin       string              `json:"origin,omitempty"`
 	Creating     bool                `json:"creating,omitempty"`
 	CPE          string              `json:"cpe_id,omitempty"`
+	CPEModel     string              `json:"cpe_model,omitempty"`
 	Counters     map[string]string   `json:"counters,omitempty"`
 	MAC          string              `json:"mac"`
 	Name         string              `json:"name"`
@@ -183,7 +184,10 @@ type RadioLink struct {
 	ConfirmedNow bool    `json:"confirmed_now"`
 }
 
-const RadioModeRegistration RadioMode = "registration"
+const (
+	RadioModeRegistration RadioMode = "registration"
+	RadioModeCPERefresh   RadioMode = "cpe-refresh"
+)
 
 type RadioInput struct {
 	Session       *SessionIdentity `json:"session_identity,omitempty"`

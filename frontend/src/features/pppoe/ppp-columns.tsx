@@ -3,6 +3,7 @@ import { appliedSpeed, sessionPlan } from './pppoe-plan';
 import { formatInstantRate } from './live-rate-cache';
 import { formatDate } from '../equipment/network-format';
 import { formatPPUptime } from '../equipment/pppoe-format';
+import { FieldValue } from '../../shared/format/field-value';
 export const PPP_SESSIONS_FOOTER =
   'OFFLINE fica com os últimos dados enquanto o login tiver cadastro no ' +
   'concentrador, mesmo desativado. Sem cadastro no roteador (só RADIUS), ' +
@@ -113,14 +114,34 @@ export function pppValue(e: PPPEntry, key: string): string | number {
   if (key === 'last_logged_out')
     return e.last_logged_out || 'Não informado nesta leitura';
   if (key === 'aps') return e.aps?.join(', ') || '—';
-  if (key === 'drop')
-    return e.drop === undefined ? '—' : e.drop.toFixed(0) + '%';
   if (key === 'registration') return registration(e);
   if (e.session) {
     const value = sessionValue(e, key);
     if (value !== undefined) return value;
   }
   if (key === 'state') return entryState(e);
+  return catalogValue(e, key);
+}
+
+export function pppServerMissingValue(
+  e: PPPEntry,
+  key: string,
+  completeCatalog: boolean,
+) {
+  if (e.kind !== 'server') return null;
+  if (key === 'peak' && e.peak == null)
+    return <FieldValue reason="Sem amostra nos últimos 7 dias" />;
+  if (key === 'drop' && e.drop == null)
+    return <FieldValue reason="Sem amostra para calcular a queda" />;
+  if (key === 'vlan' && e.vlan == null && completeCatalog && e.interface)
+    return <FieldValue reason="Não se aplica: interface sem VLAN" />;
+  return null;
+}
+
+function catalogValue(e: PPPEntry, key: string) {
+  if (key === 'drop')
+    return e.drop === undefined ? '—' : e.drop.toFixed(0) + '%';
+  if (e.kind === 'server' && key === 'peak') return e.peak ?? '—';
   const value = e[key as keyof PPPEntry];
   if (typeof value === 'number') return value;
   if (typeof value === 'string') return value || 'Não informado nesta leitura';

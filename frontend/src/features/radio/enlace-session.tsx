@@ -18,10 +18,7 @@ export function SessionEnlace(p: RadioLinkPanelProps) {
   const [manual, setManual] = useState(false);
   const v = state.view;
   if (p.compact) return <SessionEnlaceSummary panel={p} state={state} />;
-  const shown =
-    v &&
-    (v.link ||
-      (v.choices?.length === 1 && ['suggested', 'failed'].includes(v.state)));
+  const shown = v && (v.link || observedSingleAP(v));
   const content = (
     <EnlaceSessionBody
       panel={p}
@@ -34,7 +31,11 @@ export function SessionEnlace(p: RadioLinkPanelProps) {
     <section aria-label="Enlace rádio">
       {shown ? (
         <EnlaceObservedStation panel={p} view={v} refresh={state.refresh}>
-          <SessionBindCPE panel={p} view={v} />
+          {v.state === 'mounting' ? (
+            content
+          ) : (
+            <SessionBindCPE panel={p} view={v} />
+          )}
         </EnlaceObservedStation>
       ) : (
         <DataBlock
@@ -67,6 +68,13 @@ export function SessionEnlace(p: RadioLinkPanelProps) {
         />
       )}
     </section>
+  );
+}
+
+function observedSingleAP(view: EnlaceView) {
+  return (
+    view.choices?.length === 1 &&
+    ['suggested', 'mounting', 'failed'].includes(view.state)
   );
 }
 
@@ -137,6 +145,16 @@ function SessionEnlaceSummary({
 }) {
   const view = state.view;
   const [modal, setModal] = useState(false);
+  if (view && !view.link && observedSingleAP(view))
+    return (
+      <EnlaceObservedStation panel={panel} view={view} refresh={state.refresh}>
+        {view.state === 'mounting' ? (
+          <span className="spin">Criando a CPE…</span>
+        ) : (
+          <SessionBindCPE panel={panel} view={view} />
+        )}
+      </EnlaceObservedStation>
+    );
   if (!view || !['suggested', 'unlinked'].includes(view.state)) return null;
   return (
     <>

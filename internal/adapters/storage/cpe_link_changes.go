@@ -155,6 +155,9 @@ func (s *Store) CorrectCPELink(ctx context.Context, company string, request equi
 			next.Concentrator, next.Scope, next.Login, string(body)); err != nil {
 			return equipment.Unavailable
 		}
+		if code := inheritCPEGroup(ctx, tx, next); code != equipment.OK {
+			return code
+		}
 		if request.ManualOperation != "" {
 			const receipt = "INSERT INTO equipment_operations VALUES(?,?,?)"
 			// ignored: text operation ID supplied by the user action.

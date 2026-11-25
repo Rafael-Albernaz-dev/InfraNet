@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { equipmentAPI } from '../equipment/equipment-api';
 import { radioAPI } from '../equipment/radio-api';
+import { RadioCodes } from '../equipment/radio-contract';
 import { BindCPE } from './cpe-bind-dialog';
 import { response } from '../../shared/testing/radio-test-fixtures';
 
@@ -46,6 +47,45 @@ const target = {
   observation: 'original',
   row: 'old-row',
 };
+
+it('reports unsupported firmware in the SSH step and leaves the later steps unexecuted', async () => {
+  mockSavedCredential();
+  vi.mocked(radioAPI.start).mockResolvedValue(
+    response({ job: { id: 'bind', state: 'RUNNING', code: 'OK' } }),
+  );
+  vi.mocked(radioAPI.status).mockResolvedValue(
+    response({
+      job: {
+        id: 'bind',
+        state: 'FAILED',
+        code: RadioCodes.UNSUPPORTED,
+        cpe_bind_stage: 'cpe_read',
+      },
+      cpe_note: 'Intelbras WOM',
+    }),
+  );
+  const openEquipment = vi.fn();
+  render(
+    <BindCPE
+      profile="company"
+      activation="active"
+      target={target}
+      openEquipment={openEquipment}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Vincular' }));
+  const submit = screen.getByRole('button', { name: 'Vincular e abrir a CPE' });
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+  const failure = await screen.findByRole('alert');
+  expect(failure).toHaveTextContent(
+    'Firmware não suportado pelo InfraNet: Intelbras WOM',
+  );
+  expect(failure.closest('li')).toHaveAttribute('aria-current', 'step');
+  expect(screen.getAllByText(/Não executada/)).toHaveLength(2);
+  expect(openEquipment).not.toHaveBeenCalled();
+  expect(radioAPI.start).toHaveBeenCalledTimes(1);
+});
 
 it('links from a dialog kept open for three minutes using session identity', async () => {
   const now = vi.spyOn(Date, 'now').mockReturnValue(10_000);
