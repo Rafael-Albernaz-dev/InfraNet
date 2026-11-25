@@ -28,8 +28,11 @@ var inspectCommands = map[string]string{
 }
 
 func InspectProbeNames() []string {
-	names := make([]string, 0, len(inspectCommands))
+	names := make([]string, 0, len(inspectCommands)+len(inspectInventoryCommands))
 	for name := range inspectCommands {
+		names = append(names, name)
+	}
+	for name := range inspectInventoryCommands {
 		names = append(names, name)
 	}
 	slices.Sort(names)
@@ -37,9 +40,9 @@ func InspectProbeNames() []string {
 }
 
 func IsInspectProbe(name string) bool {
-	// ignored: command text is needed only by the runner.
-	_, ok := inspectCommands[name]
-	return ok
+	// ignored: sampling mode is only needed by the runner.
+	command, _ := inspectCommand(name)
+	return command != ""
 }
 
 type ProbeResult struct {
@@ -48,6 +51,8 @@ type ProbeResult struct {
 	CommandMS   int64          `json:"command_ms"`
 	Reason      string         `json:"reason,omitempty"`
 	FirstByteMS *int64         `json:"first_byte_ms"`
+	CPUBefore   *int           `json:"cpu_before,omitempty"`
+	CPUDuring   *int           `json:"cpu_during,omitempty"`
 	Bytes       int            `json:"bytes"`
 	Text        string         `json:"text,omitempty"`
 }
@@ -57,8 +62,8 @@ func (r *Registry) InspectProbe(ctx context.Context, target equipment.PPTarget, 
 ) (result ProbeResult) {
 	started := time.Now()
 	defer func() { result.TotalMS = time.Since(started).Milliseconds() }()
-	command, ok := inspectCommands[name]
-	if !ok {
+	command, inventory := inspectCommand(name)
+	if command == "" {
 		return ProbeResult{Code: equipment.Invalid}
 	}
 	d := target.Device
@@ -79,6 +84,9 @@ func (r *Registry) InspectProbe(ctx context.Context, target equipment.PPTarget, 
 	}
 	if code = check(); code != equipment.OK {
 		return ProbeResult{Code: code}
+	}
+	if inventory {
+		return runInventoryProbe(ctx, mc, name, command, started)
 	}
 	return runInspectProbe(ctx, mc, name, command, started)
 }
@@ -126,7 +134,11 @@ func runInspectProbe(ctx context.Context, mc *managedConn, name, command string,
 		}
 	}
 	if canInspectProbeText(result.Code) {
-		result.Text = radioparse.AnonymizeInspectProbe(name, out)
+		if inspectInventoryCommands[name] != "" {
+			result.Text = radioparse.AnonymizeInventoryProbe(out, name)
+		} else {
+			result.Text = radioparse.AnonymizeInspectProbe(name, out)
+		}
 	}
 	return result
 }
