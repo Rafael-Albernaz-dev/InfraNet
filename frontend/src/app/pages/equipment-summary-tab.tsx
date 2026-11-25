@@ -1,3 +1,4 @@
+import { EquipmentLinkedCard } from '../../features/equipment/equipment-linked-card';
 import { SummaryAccess } from '../../features/equipment/equipment-summary-common';
 import { ConfigSummary } from '../../features/equipment/config-backup';
 import type { Props } from './equipment-detail';
@@ -30,11 +31,23 @@ export function SummaryTab({
         }}
       />
     );
+  const linkedCard =
+    p.selected.role === 'concentrator' ? (
+      <EquipmentLinkedCard
+        profile={p.profile}
+        activation={p.activation}
+        device={p.selected}
+        devices={p.devices}
+        openEquipment={p.openById}
+        onViewCPEs={() => onSessions?.()}
+      />
+    ) : undefined;
   return p.selected.result ? (
     <EquipmentReading
       device={p.selected}
       focus={false}
       section="summary"
+      before={linkedCard}
       status={{
         refreshing: p.job?.state === 'RUNNING' || p.busy,
         error: queryFailureOwnsDetail(p) ? p.error : undefined,

@@ -298,7 +298,7 @@ it('fields, offline reason and previous page use stored data', async () => {
     screen.getByText('Duração da última sessão').nextElementSibling,
   ).toHaveTextContent('1 s');
   expect(screen.getByText('Há quanto tempo (pelo menos)')).toBeInTheDocument();
-  expect(screen.getByText(/1 min 30 s/)).toBeInTheDocument();
+  expect(screen.getAllByText(/1 min 30 s/).length).toBeGreaterThanOrEqual(1);
   clock.mockRestore();
   expect(
     screen.queryByRole('button', { name: 'Ping' }),

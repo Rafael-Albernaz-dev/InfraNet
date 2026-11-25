@@ -4,7 +4,12 @@ import { createRoot } from 'react-dom/client';
 import { AccessScreen } from '../src/features/access/access-screen';
 import type { Page } from '../src/app/desktop';
 import { Desktop } from '../src/app/desktop';
+import {
+  NavigationControlsContext,
+  type EventsSubPage,
+} from '../src/app/navigation-controls';
 import { Equipment } from '../src/app/pages/equipment';
+import { EventsPage } from '../src/app/pages/events-page';
 import { Chart } from '../src/shared/ui/Chart';
 import type { DataState } from '../src/shared/ui/DataBlock';
 import { DataBlock } from '../src/shared/ui/DataBlock';
@@ -234,12 +239,19 @@ export function Scene() {
                 ? 'pppoe'
                 : 'equipment',
   );
+  const [sheetTab, setSheetTab] = useState('');
+  const [sheetSubTab, setSheetSubTab] = useState('');
+  const [eventsSub, setEventsSub] = useState<EventsSubPage>('general');
   useEffect(() => {
     if (scene !== 'ppp-historico-rev9a') return;
-    const link = document.querySelector<HTMLAnchorElement>(
-      'a[href="#ppp/history"]',
-    );
-    link?.click();
+    const eventos =
+      document.querySelector<HTMLAnchorElement>('a[href="#eventos"]');
+    eventos?.click();
+    requestAnimationFrame(() => {
+      document
+        .querySelector<HTMLAnchorElement>('a[href="#eventos/quedas"]')
+        ?.click();
+    });
   }, []);
   const equipmentId = sceneEquipmentId(scene);
   return (
@@ -260,45 +272,69 @@ export function Scene() {
           submit={noop}
         />
       ) : (
-        <Desktop
-          page={page}
-          navigate={setPage}
-          brand={{ name: 'Empresa-0001', accent: 'teal', logo: '' }}
-          account="Administrador"
-          theme={theme}
-          setTheme={setTheme}
-          connected
-          busy={false}
-          companies={[
-            { id: 'visual', name: 'Empresa-0001', count: 5 },
-            { id: 'other', name: 'Empresa-0002', count: 0 },
-          ]}
-          activeProfile="visual"
-          create={noop}
-          enter={noop}
-          logout={noop}
-          unavailable={noop}
-          security={noop}
-          changePassword={async () => true}
-          inventory={
-            scene === 'vitrine' ? (
-              <Vitrine />
-            ) : (
-              <Equipment
+        <NavigationControlsContext.Provider
+          value={{
+            back: noop,
+            forward: noop,
+            canBack: false,
+            canForward: false,
+            sheetTab,
+            sheetSubTab,
+            setSheetTab,
+            setSheetSubTab,
+            eventsSub,
+            setEventsSub,
+          }}
+        >
+          <Desktop
+            page={page}
+            navigate={setPage}
+            brand={{ name: 'Empresa-0001', accent: 'teal', logo: '' }}
+            account="Administrador"
+            theme={theme}
+            setTheme={setTheme}
+            connected
+            busy={false}
+            companies={[
+              { id: 'visual', name: 'Empresa-0001', count: 5 },
+              { id: 'other', name: 'Empresa-0002', count: 0 },
+            ]}
+            activeProfile="visual"
+            create={noop}
+            enter={noop}
+            logout={noop}
+            unavailable={noop}
+            security={noop}
+            changePassword={async () => true}
+            events={
+              <EventsPage
                 profile="visual"
                 activation="fixture"
                 connected
-                credentialsPage={page === 'credentials'}
-                groupsPage={page === 'grupos'}
-                pppPage={page === 'pppoe'}
-                addPage={page === 'adicionar'}
-                onAdd={() => setPage('adicionar')}
-                onAddBack={() => setPage('equipment')}
-                targetID={equipmentId}
+                sub={eventsSub}
+                openEquipment={noop}
               />
-            )
-          }
-        />
+            }
+            inventory={
+              scene === 'vitrine' ? (
+                <Vitrine />
+              ) : (
+                <Equipment
+                  profile="visual"
+                  activation="fixture"
+                  connected
+                  credentialsPage={page === 'credentials'}
+                  groupsPage={page === 'grupos'}
+                  pppPage={page === 'pppoe'}
+                  addPage={page === 'adicionar'}
+                  onAdd={() => setPage('adicionar')}
+                  onAddBack={() => setPage('equipment')}
+                  targetID={equipmentId}
+                />
+              )
+            }
+          />
+        </NavigationControlsContext.Provider>
       )}
     </div>
   );

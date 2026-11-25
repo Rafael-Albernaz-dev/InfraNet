@@ -71,7 +71,7 @@ describe('Adicionar equipamentos', () => {
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Continuar editando' }));
     expect(navigate).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+    act(() => s.navigate(s.back));
     fireEvent.click(
       screen.getByRole('button', { name: 'Descartar alterações' }),
     );
@@ -108,7 +108,7 @@ describe('Adicionar equipamentos', () => {
         },
       }),
     );
-    setup();
+    const s = setup();
     fireEvent.click(screen.getByRole('tab', { name: 'Importar arquivo' }));
     fireEvent.click(screen.getByRole('button', { name: 'Escolher arquivo' }));
     const table = await screen.findByRole('table', {
@@ -129,7 +129,7 @@ describe('Adicionar equipamentos', () => {
     await waitFor(() =>
       expect(within(table).getByText('Pendente')).toBeInTheDocument(),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+    act(() => s.navigate(s.back));
     expect(
       screen.getByRole('dialog', { name: 'Descartar alterações?' }),
     ).toBeInTheDocument();

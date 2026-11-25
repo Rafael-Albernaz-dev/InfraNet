@@ -73,6 +73,8 @@ type CPEEventProof struct {
 }
 
 type LogRow struct {
+	DeviceID string `json:"device_id,omitempty"`
+	Device   string `json:"device,omitempty"`
 	At       string `json:"at"`
 	LastAt   string `json:"last_at"`
 	Category string `json:"category"`
@@ -86,15 +88,17 @@ type LogQuery struct {
 	DeviceID string `json:"device_id,omitempty"`
 	Category string `json:"category,omitempty"`
 	Problems bool   `json:"problems,omitempty"`
+	Login    string `json:"login,omitempty"`
 	From     string `json:"from,omitempty"`
 	Offset   int    `json:"offset,omitempty"`
 	Limit    int    `json:"limit,omitempty"`
 }
 
 type LogInput struct {
-	DeviceID string `json:"device_id"`
+	DeviceID string `json:"device_id,omitempty"`
 	Category string `json:"category,omitempty"`
 	Problems bool   `json:"problems,omitempty"`
+	Login    string `json:"login,omitempty"`
 	Period   string `json:"period,omitempty"`
 	Offset   int    `json:"offset,omitempty"`
 	Limit    int    `json:"limit,omitempty"`

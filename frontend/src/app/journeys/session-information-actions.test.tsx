@@ -1,10 +1,18 @@
 import { RadioModes } from '../../features/equipment/radio-contract';
 import type { PPRow } from '../../platform/wails/presentation';
 import { createRef } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PPPoESessionDetail } from '../../features/pppoe/pppoe-session-screen';
 import {
+  deviceLogAPI,
+  pppoeAPI,
   pppoeDiagnosticAPI,
   pppoeReadAPI,
   radioAPI,
@@ -20,7 +28,13 @@ vi.mock('../../platform/wails/presentation', async (importOriginal) =>
         await importOriginal<Record<string, Record<string, unknown>>>(),
       ).filter(
         ([name]) =>
-          !['pppoeDiagnosticAPI', 'pppoeReadAPI', 'radioAPI'].includes(name),
+          ![
+            'deviceLogAPI',
+            'pppoeAPI',
+            'pppoeDiagnosticAPI',
+            'pppoeReadAPI',
+            'radioAPI',
+          ].includes(name),
       ),
     ),
   ),
@@ -71,6 +85,12 @@ function renderInformation() {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(deviceLogAPI.list).mockResolvedValue(
+    response({ rows: [], total: 0 }) as never,
+  );
+  vi.mocked(pppoeAPI.history).mockResolvedValue(
+    response({ history: [], total: 0 }) as never,
+  );
   vi.mocked(radioAPI.link).mockResolvedValue(response() as never);
   vi.mocked(pppoeDiagnosticAPI.current).mockResolvedValue(response() as never);
   vi.mocked(pppoeDiagnosticAPI.list).mockResolvedValue(response() as never);
@@ -99,7 +119,7 @@ it('reopens stored ping and cancels the exact terminal after an uncertain poll',
     expect(pppoeDiagnosticAPI.current).toHaveBeenCalledTimes(2),
   );
   fireEvent.click(screen.getByRole('button', { name: 'Ping' }));
-  await screen.findByRole('dialog');
+  const dialog = await screen.findByRole('dialog');
   await waitFor(() =>
     expect(pppoeReadAPI.start).toHaveBeenCalledWith(
       'company',
@@ -112,7 +132,7 @@ it('reopens stored ping and cancels the exact terminal after an uncertain poll',
       1,
     ),
   );
-  await screen.findByRole('alert');
+  await within(dialog).findByRole('alert');
   expect(
     vi
       .mocked(pppoeReadAPI.status)
@@ -129,7 +149,7 @@ it('reopens stored ping and cancels the exact terminal after an uncertain poll',
   expect(pppoeDiagnosticAPI.ping).not.toHaveBeenCalled();
 });
 
-it('starts log and secret evidence from the new session screen for its selected row', async () => {
+it('loads PPP log table automatically and starts secret evidence from the session screen', async () => {
   vi.mocked(pppoeReadAPI.start).mockImplementation(
     async (...args) =>
       response({
@@ -141,7 +161,18 @@ it('starts log and secret evidence from the new session screen for its selected 
       response({ job: { id, state: 'RUNNING', code: 'OK' } }) as never,
   );
   renderInformation();
-  fireEvent.click(await screen.findByRole('button', { name: 'Log PPP' }));
+  await waitFor(() =>
+    expect(deviceLogAPI.list).toHaveBeenCalledWith('company', 'active', {
+      device_id: 'router-fixture',
+      category: 'ppp',
+      login: 'usuario sintético',
+      period: '7d',
+      limit: 100,
+    }),
+  );
+  expect(
+    screen.queryByRole('button', { name: 'Log PPP' }),
+  ).not.toBeInTheDocument();
   fireEvent.click(
     screen.getByRole('button', { name: 'Ver evidência do secret' }),
   );
@@ -150,13 +181,12 @@ it('starts log and secret evidence from the new session screen for its selected 
       vi
         .mocked(pppoeReadAPI.start)
         .mock.calls.filter((args) => args[4] !== RadioModes.live),
-    ).toHaveLength(2),
+    ).toHaveLength(1),
   );
   const calls = vi
     .mocked(pppoeReadAPI.start)
     .mock.calls.filter((args) => args[4] !== RadioModes.live);
   expect(calls.map((args) => args.slice(4, 8))).toEqual([
-    ['log', 'obs-fixture', ['row-fixture'], 1],
     ['secret', 'obs-fixture', ['row-fixture'], 1],
   ]);
 });

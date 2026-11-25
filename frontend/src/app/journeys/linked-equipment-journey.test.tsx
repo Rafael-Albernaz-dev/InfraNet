@@ -7,7 +7,7 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { Equipment } from '../pages/equipment';
+import { Equipment } from '../test-equipment-shell';
 import { RadioEquipment } from '../../features/radio/radio';
 import { RadioRoles } from '../../features/equipment/radio-contract';
 import {
@@ -119,7 +119,7 @@ it('Cliente da CPE lê o login na última observação e abre a tela da sessão 
     name: 'Detalhes da sessão',
   });
   expect(panel).toHaveTextContent('X');
-  fireEvent.click(within(panel).getByRole('button', { name: 'Voltar' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
   expect(
     await screen.findByRole('heading', { name: 'Concentrador sintético' }),
   ).toBeVisible();
@@ -188,7 +188,7 @@ it('abre a CPE pelo nome, linha e teclado e abre Cliente no AP quando não há v
   const linked = await screen.findByRole('link', { name: 'CPE cadastrada' });
   fireEvent.click(linked);
   expect(open).toHaveBeenCalledOnce();
-  fireEvent.click(linked.closest('tr')!);
+  fireEvent.doubleClick(linked.closest('tr')!);
   fireEvent.keyDown(linked.closest('tr')!, { key: 'Enter' });
   expect(open).toHaveBeenCalledTimes(3);
   expect(open).toHaveBeenLastCalledWith('verified-cpe');
@@ -196,7 +196,7 @@ it('abre a CPE pelo nome, linha e teclado e abre Cliente no AP quando não há v
     .getByRole('cell', { name: 'Login não achado' })
     .closest('tr')!;
   expect(within(unbound).queryByRole('link')).not.toBeInTheDocument();
-  fireEvent.click(unbound);
+  fireEvent.doubleClick(unbound);
   expect(
     await screen.findByRole('region', { name: 'Cliente no AP' }),
   ).toBeVisible();

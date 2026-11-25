@@ -30,6 +30,7 @@ export type HistoryData = {
   next: string;
   total: number;
   dropsToday?: number;
+  at?: string;
   error?: string;
 };
 
@@ -124,6 +125,10 @@ export function historyFilters(
   return filters;
 }
 
+function readDropsToday(sum?: PPResult): number | undefined {
+  return sum?.code === 'OK' ? sum.data?.summary?.drops_today : undefined;
+}
+
 function toHistoryData(
   queryKey: string,
   profile: string,
@@ -135,8 +140,7 @@ function toHistoryData(
     hist.code === 'OK' &&
     hist.profile_id === profile &&
     hist.activation_id === activation;
-  const dropsToday =
-    sum?.code === 'OK' ? sum.data?.summary?.drops_today : undefined;
+  const dropsToday = readDropsToday(sum);
   if (!ok) {
     return {
       key: queryKey,
@@ -153,6 +157,7 @@ function toHistoryData(
     next: hist.data?.next_cursor || '',
     total: hist.data?.total || 0,
     dropsToday,
+    at: new Date().toISOString(),
   };
 }
 

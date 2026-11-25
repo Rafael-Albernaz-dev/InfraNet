@@ -1,7 +1,10 @@
 import { PPPMenuLinks } from '../features/pppoe/ppp-menu-links';
 import { NetworkBadge } from '../features/equipment/network-pulse';
-import { useEffect, useRef, useState } from 'react';
-import { DesktopBreadcrumbs } from './desktop-breadcrumbs';
+import { useContext, useEffect, useRef, useState } from 'react';
+import {
+  NavigationControlsContext,
+  type EventsSubPage,
+} from './navigation-controls';
 import type { DesktopProps, RouteName } from '../features/access/desktop-model';
 import { DesktopProfileMenu } from './desktop-profile-menu';
 import { Button } from '../shared/ui/Button';
@@ -71,41 +74,8 @@ export function Sidebar({
       >
         Equipamentos
       </a>
-      {expanded && (
-        <div className="subm">
-          <a
-            href="#equipamentos"
-            className={
-              route === 'equipment' ||
-              route === 'adicionar' ||
-              route === 'sessao'
-                ? 'on'
-                : ''
-            }
-            aria-current={route === 'equipment' ? 'page' : undefined}
-            onClick={(e) => navigateTo(e, 'equipment')}
-          >
-            Lista
-          </a>
-          <a
-            href="#grupos"
-            className={route === 'grupos' ? 'on' : ''}
-            aria-current={route === 'grupos' ? 'page' : undefined}
-            onClick={(e) => navigateTo(e, 'grupos')}
-          >
-            Grupos
-          </a>
-          <a
-            href="#credenciais"
-            className={route === 'credentials' ? 'on' : ''}
-            aria-current={route === 'credentials' ? 'page' : undefined}
-            onClick={(e) => navigateTo(e, 'credentials')}
-          >
-            Credenciais
-          </a>
-        </div>
-      )}
-      <EventsMenuLink route={route} navigate={(e) => navigateTo(e, 'events')} />
+      {expanded && <EquipmentSubMenu route={route} navigateTo={navigateTo} />}
+      <EventsMenuLink route={route} open={() => p.navigate('events')} />
       <PPPMenuLink
         route={route}
         navigate={(e) => navigateTo(e, 'pppoe')}
@@ -114,6 +84,45 @@ export function Sidebar({
     </nav>
   );
 }
+function EquipmentSubMenu({
+  route,
+  navigateTo,
+}: {
+  route: RouteName;
+  navigateTo: (event: React.MouseEvent, next: RouteName) => void;
+}) {
+  const listOn =
+    route === 'equipment' || route === 'adicionar' || route === 'sessao';
+  return (
+    <div className="subm">
+      <a
+        href="#equipamentos"
+        className={listOn ? 'on' : ''}
+        aria-current={route === 'equipment' ? 'page' : undefined}
+        onClick={(e) => navigateTo(e, 'equipment')}
+      >
+        Lista
+      </a>
+      <a
+        href="#grupos"
+        className={route === 'grupos' ? 'on' : ''}
+        aria-current={route === 'grupos' ? 'page' : undefined}
+        onClick={(e) => navigateTo(e, 'grupos')}
+      >
+        Grupos
+      </a>
+      <a
+        href="#credenciais"
+        className={route === 'credentials' ? 'on' : ''}
+        aria-current={route === 'credentials' ? 'page' : undefined}
+        onClick={(e) => navigateTo(e, 'credentials')}
+      >
+        Credenciais
+      </a>
+    </div>
+  );
+}
+
 function equipmentGroupClasses(expanded: boolean, current: boolean) {
   if (expanded) return 'grp open';
   return current ? 'grp on' : 'grp';
@@ -125,7 +134,8 @@ type TopbarProps = {
   detailTitle?: string;
   trail?: DetailTrail;
 };
-export function Topbar({ p, route, detailTitle, trail }: TopbarProps) {
+export function Topbar({ p }: TopbarProps) {
+  const nav = useContext(NavigationControlsContext);
   const [menu, setMenu] = useState('');
   const profileTrigger = useRef<HTMLButtonElement>(null);
   const profileMenu = useRef<HTMLDivElement>(null);
@@ -155,12 +165,24 @@ export function Topbar({ p, route, detailTitle, trail }: TopbarProps) {
         }
       }}
     >
-      <DesktopBreadcrumbs
-        p={p}
-        route={route}
-        detailTitle={detailTitle}
-        trail={trail}
-      />
+      <nav className="nav12" aria-label="Navegação">
+        <Button
+          disabled={!nav?.canBack}
+          title="Voltar (Alt+←, botão lateral do mouse)"
+          aria-label="Voltar"
+          onClick={() => nav?.back()}
+        >
+          ←
+        </Button>
+        <Button
+          disabled={!nav?.canForward}
+          title="Avançar (Alt+→)"
+          aria-label="Avançar"
+          onClick={() => nav?.forward()}
+        >
+          →
+        </Button>
+      </nav>
       <div className="wrap">
         <Button
           className="ib"
@@ -209,22 +231,56 @@ function SidebarBrand({ connected }: { connected: boolean }) {
   );
 }
 
+const EVENTS_SUB_ITEMS: readonly [EventsSubPage, string, string][] = [
+  ['general', '#eventos', 'Eventos gerais'],
+  ['drops', '#eventos/quedas', 'Quedas PPP'],
+  ['logs', '#eventos/logs', 'Logs'],
+];
+
 function EventsMenuLink({
   route,
-  navigate,
+  open,
 }: {
   route: RouteName;
-  navigate: (event: React.MouseEvent) => void;
+  open: () => void;
 }) {
+  const nav = useContext(NavigationControlsContext);
+  const expanded = route === 'events';
+  const current = nav?.eventsSub || 'general';
   return (
-    <a
-      href="#eventos"
-      className={route === 'events' ? 'on' : ''}
-      aria-current={route === 'events' ? 'page' : undefined}
-      onClick={navigate}
-    >
-      Eventos
-    </a>
+    <>
+      <a
+        href="#eventos"
+        className={'grp ' + (expanded ? 'open' : '')}
+        aria-expanded={expanded}
+        onClick={(e) => {
+          e.preventDefault();
+          nav?.setEventsSub('general');
+          open();
+        }}
+      >
+        Eventos
+      </a>
+      {expanded && (
+        <div className="subm">
+          {EVENTS_SUB_ITEMS.map(([sub, href, label]) => (
+            <a
+              key={sub}
+              href={href}
+              className={current === sub ? 'on' : ''}
+              aria-current={current === sub ? 'page' : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                nav?.setEventsSub(sub);
+                open();
+              }}
+            >
+              {label}
+            </a>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 

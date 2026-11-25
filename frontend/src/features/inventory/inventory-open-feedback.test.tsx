@@ -32,6 +32,8 @@ it('shows Abrindo on the clicked equipment row and clears when returning from de
   const view = render(<InventoryTable p={baseState} />);
   const row = screen.getByText('RB4011-TQ').closest('tr')!;
   fireEvent.click(row);
+  expect(openDevice).not.toHaveBeenCalled();
+  fireEvent.doubleClick(row);
   expect(openDevice).toHaveBeenCalledWith(device);
   expect(row).toHaveClass('opening');
   expect(screen.getByText(/Abrindo…/)).toBeVisible();

@@ -119,7 +119,7 @@ it('equipment summary and interfaces are separate, with a visible PPPoE path', a
       .getAllByRole('button')
       .filter((button) => button.classList.contains('primary')),
   ).toHaveLength(1);
-  fireEvent.click(screen.getByRole('tab', { name: 'Interfaces e saúde' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Interfaces' }));
   expect(await screen.findByText('ether1')).toBeVisible();
   expect(screen.queryByText('Observed router')).not.toBeInTheDocument();
   expect(screen.queryByText('VLAN100')).not.toBeInTheDocument();
@@ -153,13 +153,10 @@ it('list reads the normal company inventory and reopens its full detail', async 
     brand: { name: '', accent: 'teal', logo: '' },
   } as Awaited<ReturnType<typeof access.getBrand>>);
   render(<App />);
-  fireEvent.click(await screen.findByText('Company X'));
+  fireEvent.doubleClick(await screen.findByText('Company X'));
   fireEvent.click(await screen.findByRole('link', { name: 'Equipamentos' }));
   await openDeviceSheet('Saved router');
-  await openDeviceSheet('Saved router');
-  fireEvent.click(
-    await screen.findByRole('tab', { name: 'Interfaces e saúde' }),
-  );
+  fireEvent.click(await screen.findByRole('tab', { name: 'Interfaces' }));
   expect(await screen.findByText('ether1')).toBeVisible();
   expect(api.get).toHaveBeenCalledWith('X', 'a', 'router');
 });
@@ -184,9 +181,7 @@ it('successful query automatically opens full result without a second action', a
     screen.getByRole('button', { name: /^(Atualizar|Consultar)$/ }),
   );
   await waitFor(() => expect(api.get).toHaveBeenCalled());
-  fireEvent.click(
-    await screen.findByRole('tab', { name: 'Interfaces e saúde' }),
-  );
+  fireEvent.click(await screen.findByRole('tab', { name: 'Interfaces' }));
   expect(await screen.findByText('ether1')).toBeVisible();
   expect(
     screen.queryByRole('button', { name: 'Ver resultado' }),
@@ -271,9 +266,7 @@ it('registration returns the read identity and later failed refresh preserves sa
   expect(api.confirm).not.toHaveBeenCalled();
   expect(api.start).not.toHaveBeenCalled();
   fireEvent.click(await findDevicePrimary(view.container, device.name));
-  fireEvent.click(
-    await screen.findByRole('tab', { name: 'Interfaces e saúde' }),
-  );
+  fireEvent.click(await screen.findByRole('tab', { name: 'Interfaces' }));
   expect(await screen.findByText('ether1')).toBeVisible();
   expect(api.start).toHaveBeenCalledTimes(1);
   expect(api.save).toHaveBeenCalledTimes(1);
@@ -335,23 +328,21 @@ it('overview and list navigation retain saved data while Back exposes the list',
     brand: { name: '', accent: 'teal', logo: '' },
   } as Awaited<ReturnType<typeof access.getBrand>>);
   render(<App />);
-  fireEvent.click(await screen.findByText('Company X'));
+  fireEvent.doubleClick(await screen.findByText('Company X'));
   fireEvent.click(await screen.findByRole('link', { name: 'Equipamentos' }));
   await openDeviceSheet('Saved router');
-  await openDeviceSheet('Saved router');
+  fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
   fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
   expect(
     await screen.findByLabelText('Buscar em todas as colunas'),
   ).toBeVisible();
   expect(
-    screen.queryByRole('button', { name: 'Voltar' }),
+    screen.queryByRole('region', { name: 'Ficha do equipamento' }),
   ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('link', { name: 'Visão geral' }));
   fireEvent.click(screen.getByRole('link', { name: 'Equipamentos' }));
   await openDeviceSheet('Saved router');
-  fireEvent.click(
-    await screen.findByRole('tab', { name: 'Interfaces e saúde' }),
-  );
+  fireEvent.click(await screen.findByRole('tab', { name: 'Interfaces' }));
   expect(await screen.findByText('ether1')).toBeVisible();
 });
 
@@ -367,7 +358,7 @@ it('inventory read error offers retry without claiming an empty inventory', asyn
     return result();
   });
   render(<App />);
-  fireEvent.click(await screen.findByText('Company X'));
+  fireEvent.doubleClick(await screen.findByText('Company X'));
   fireEvent.click(await screen.findByRole('link', { name: 'Equipamentos' }));
   await screen.findByRole('alert');
   expect(

@@ -6,6 +6,7 @@ import { equipmentAPI } from './equipment-api';
 import type { EquipmentResult, Device } from './equipment-api';
 import type { useEquipmentState } from './equipment-state';
 import { inventoryImportAPI } from '../../platform/wails/presentation';
+import { NavigationGuard } from '../../shared/navigation-guard';
 import { pendingEnrollments } from '../access/equipment-receipts';
 
 function result(
@@ -45,14 +46,28 @@ function mountRegistration() {
     perform: async (call: () => Promise<EquipmentResult>) => call(),
   } as unknown as ReturnType<typeof useEquipmentState>;
   const back = vi.fn();
+  let guard: ((action: () => void) => void) | undefined;
   const mounted = render(
-    <AddEquipment
-      s={state}
-      profile="fixture"
-      activation="active"
-      locked={false}
-      back={back}
-    />,
+    <NavigationGuard.Provider
+      value={(value) => {
+        guard = value;
+      }}
+    >
+      <button
+        type="button"
+        aria-label="Voltar"
+        onClick={() => (guard ? guard(back) : back())}
+      >
+        ←
+      </button>
+      <AddEquipment
+        s={state}
+        profile="fixture"
+        activation="active"
+        locked={false}
+        back={back}
+      />
+    </NavigationGuard.Provider>,
   );
   return { ...mounted, back };
 }
@@ -245,7 +260,7 @@ it('updates the open sheet name from the next inventory read without starting an
   const { baseElement } = render(
     <Equipment profile="fixture" activation="active" connected />,
   );
-  fireEvent.click(
+  fireEvent.doubleClick(
     await screen.findByRole('cell', { name: 'Identidade antiga' }),
   );
   await screen.findByRole('heading', { name: 'Identidade antiga' });

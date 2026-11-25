@@ -1,6 +1,5 @@
 import { AddEquipmentBody } from './add-equipment-body';
 import type { useEquipmentState } from './equipment-state';
-import { Button } from '../../shared/ui/Button';
 import { Tabs } from '../../shared/ui/Tabs';
 import { useAddEquipmentPage } from './use-add-equipment-page';
 
@@ -14,12 +13,11 @@ export type AddEquipmentProps = {
 
 export function AddEquipment(p: AddEquipmentProps) {
   const model = useAddEquipmentPage(p),
-    { tab, s, guard, back, changeTab } = model;
+    { tab, s, guard, changeTab } = model;
   return (
     <section className="add-equipment">
       <div className="head">
         <h1 className="grow">Adicionar equipamento</h1>
-        <Button onClick={back}>Voltar</Button>
       </div>
       <Tabs
         label="Adicionar equipamento"

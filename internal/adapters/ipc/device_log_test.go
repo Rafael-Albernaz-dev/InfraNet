@@ -125,6 +125,43 @@ func verifyDeviceLogListAndRead(
 	if readResp.Code != foundation.OK || reader.calledDevice != fx.concID {
 		t.Fatalf("log.read failed: code=%s called=%s", readResp.Code, reader.calledDevice)
 	}
+	verifyDeviceLogAllAndLoginFilter(t, ctx, fx)
+}
+
+func verifyDeviceLogAllAndLoginFilter(t *testing.T, ctx context.Context, fx *inspectFixture) {
+	t.Helper()
+	allResp := fx.uiClient.Call(ctx, Request{
+		Op:                 "log.list",
+		ExpectedProfile:    fx.uiClient.profile,
+		ExpectedActivation: fx.uiClient.activation,
+		DeviceLog:          &equipment.LogInput{Period: equipment.LogPeriod24h},
+	})
+	if allResp.Code != foundation.OK || allResp.Data == nil || allResp.Data.DeviceLog == nil {
+		t.Fatalf("log.list all devices failed: code=%s data=%+v", allResp.Code, allResp.Data)
+	}
+	allView := allResp.Data.DeviceLog
+	if allView.Total != 4 || allView.Rows[0].DeviceID != fx.concID || allView.Rows[0].Device == "" {
+		t.Fatalf("unexpected all-device log rows: %+v", allView)
+	}
+	loginResp := fx.uiClient.Call(ctx, Request{
+		Op:                 "log.list",
+		ExpectedProfile:    fx.uiClient.profile,
+		ExpectedActivation: fx.uiClient.activation,
+		DeviceLog:          &equipment.LogInput{DeviceID: fx.concID, Login: "cliente-0042", Period: equipment.LogPeriod24h},
+	})
+	if loginResp.Code != foundation.OK || loginResp.Data == nil || loginResp.Data.DeviceLog == nil ||
+		loginResp.Data.DeviceLog.Total != 1 || !strings.Contains(loginResp.Data.DeviceLog.Rows[0].Message, "cliente-0042") {
+		t.Fatalf("log.list login filter failed: code=%s data=%+v", loginResp.Code, loginResp.Data)
+	}
+	emptyRead := fx.uiClient.Call(ctx, Request{
+		Op:                 "log.read",
+		ExpectedProfile:    fx.uiClient.profile,
+		ExpectedActivation: fx.uiClient.activation,
+		DeviceLog:          &equipment.LogInput{},
+	})
+	if emptyRead.Code != foundation.Invalid {
+		t.Fatalf("log.read with empty device_id must fail with INVALID_REQUEST, got %s", emptyRead.Code)
+	}
 }
 
 func verifyInspectorLogAndEventsMasking(t *testing.T, ctx context.Context, fx *inspectFixture) {

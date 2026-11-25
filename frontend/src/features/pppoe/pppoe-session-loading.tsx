@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Button } from '../../shared/ui/Button';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { Tabs } from '../../shared/ui/Tabs';
 
@@ -32,7 +31,6 @@ export function SessionLoading(p: {
             {!p.error && <span className="state">Abrindo…</span>}
           </div>
         </div>
-        <Button onClick={p.back}>Voltar</Button>
       </div>
       {!p.error && (
         <>

@@ -11,6 +11,7 @@ import type { TablePreference, TableFilter, TableRow } from './table-model';
 import { useTablePreference } from './table-preferences';
 import { TableControls, TablePager } from './TableControls';
 import { Button } from './Button';
+import { buildRowInteractions, useTableHorizontalDrag } from './use-table-pan';
 import './table.css';
 export type TableService = {
   total: number;
@@ -150,6 +151,8 @@ function nextTableSort(
 type Controller = ReturnType<typeof useTableController>;
 function InteractiveTable(p: Props) {
   const c = useTableController(p);
+  const [selectedRowId, setSelectedRowId] = useState('');
+  const drag = useTableHorizontalDrag();
   const {
     model,
     defaults,
@@ -183,7 +186,11 @@ function InteractiveTable(p: Props) {
       />
       <TableOrder p={p} c={c} />
       {error && <p role="status">{error}</p>}
-      <div className="rolavel">
+      <div
+        className="rolavel"
+        onMouseDown={drag.onMouseDown}
+        onContextMenu={(e) => e.preventDefault()}
+      >
         <table {...display}>
           <TableHead p={p} c={c} />
           <tbody>
@@ -196,6 +203,9 @@ function InteractiveTable(p: Props) {
                 state,
                 change,
                 all: model.rows,
+                selectedRowId,
+                onSelectRow: setSelectedRowId,
+                consumeSuppressedClick: drag.consumeSuppressedClick,
               }),
             )}
             <EmptyTableRows p={p} c={c} />
@@ -236,8 +246,22 @@ type RowProps = {
   state: TablePreference;
   change: (p: TablePreference) => void;
   all: TableRow[];
+  selectedRowId: string;
+  onSelectRow: (id: string) => void;
+  consumeSuppressedClick: () => boolean;
 };
-function renderRow({ p, row, index, columns, state, change, all }: RowProps) {
+function renderRow({
+  p,
+  row,
+  index,
+  columns,
+  state,
+  change,
+  all,
+  selectedRowId,
+  onSelectRow,
+  consumeSuppressedClick,
+}: RowProps) {
   const id = rowID(row, index),
     cells = rowCells(row);
   const manual = p.manual && !state.sort;
@@ -251,10 +275,22 @@ function renderRow({ p, row, index, columns, state, change, all }: RowProps) {
     order.splice(at, 0, id);
     change({ ...state, manual: order });
   };
+  const interactions = buildRowInteractions({
+    id,
+    selected: selectedRowId === id,
+    className: row.props.className,
+    onOpen: row.props.onClick,
+    onDoubleClick: row.props.onDoubleClick,
+    onKeyDown: row.props.onKeyDown,
+    onContextMenu: row.props.onContextMenu,
+    onSelect: onSelectRow,
+    consumeSuppressedClick,
+  });
   return cloneElement(
     row,
     {
       key: id,
+      ...interactions,
       draggable: manual,
       onDragStart: manual
         ? (e) => {

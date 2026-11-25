@@ -8,15 +8,18 @@ import type { equipment } from '../../../wailsjs/go/models';
 export type LogPeriod = '1h' | '24h' | '7d' | '30d' | '90d';
 
 export type DeviceLogInput = {
-  device_id: string;
+  device_id?: string;
   category?: string;
   problems?: boolean;
+  login?: string;
   period?: LogPeriod;
   offset?: number;
   limit?: number;
 };
 
 export type LogRow = {
+  device_id?: string;
+  device?: string;
   at: string;
   last_at: string;
   category: string;

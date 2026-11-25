@@ -133,6 +133,32 @@ export function resolveVisualLiveRows(
     }));
 }
 
+function buildFixtureHistory(
+  wfSessions: ReturnType<typeof createWireframePPPSessions>,
+  time: number,
+) {
+  return wfSessions
+    .filter((_, i) => i % 3 === 0)
+    .map((s, idx) => ({
+      id: idx + 1,
+      kind: 'drop',
+      device_id: s.concentrator,
+      login: s.login,
+      connected_at: new Date(time - (idx + 2) * 3600e3).toISOString(),
+      disconnected_at: new Date(
+        2026,
+        10,
+        18,
+        16 - Math.floor(idx / 2),
+        50 - ((idx * 13) % 50),
+      ).toISOString(),
+      outage_seconds: idx === 1 ? undefined : [180, 41, 7800, 720][idx % 4],
+      still_out: idx === 1,
+      reason: REASONS[idx % REASONS.length],
+      row: s,
+    }));
+}
+
 export function pppFixtureOperations(
   result: (data: object) => unknown,
   visualScene: string,
@@ -159,25 +185,7 @@ export function pppFixtureOperations(
         session: s,
       }))
     : [];
-  const history = wfSessions
-    .filter((_, i) => i % 3 === 0)
-    .map((s, idx) => ({
-      id: idx + 1,
-      kind: 'drop',
-      device_id: s.concentrator,
-      login: s.login,
-      connected_at: new Date(time - (idx + 2) * 3600e3).toISOString(),
-      disconnected_at: new Date(
-        2026,
-        10,
-        18,
-        16 - Math.floor(idx / 2),
-        50 - ((idx * 13) % 50),
-      ).toISOString(),
-      outage_seconds: [180, 41, 7800, 720][idx % 4],
-      reason: REASONS[idx % REASONS.length],
-      row: s,
-    }));
+  const history = buildFixtureHistory(wfSessions, time);
   return {
     ListPPP: async () =>
       result({
@@ -230,6 +238,7 @@ export function pppFixtureOperations(
       result({
         history: rev9a ? history : [],
         total: rev9a ? history.length : 0,
+        at: rev9a ? at : undefined,
       }),
   };
 }

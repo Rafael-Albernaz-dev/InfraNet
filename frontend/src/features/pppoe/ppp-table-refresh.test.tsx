@@ -167,7 +167,7 @@ it('opens clickable session rows from any cell and omits hover highlight where t
   const ipCell = await screen.findByText('198.51.100.1');
   const sessionRow = ipCell.closest('tr')!;
   expect(sessionRow).toHaveClass('click');
-  fireEvent.click(ipCell);
+  fireEvent.doubleClick(ipCell);
   expect(open).toHaveBeenCalledWith(
     expect.objectContaining({ device: 'd1', row: 'r1', login: 'cliente01' }),
   );

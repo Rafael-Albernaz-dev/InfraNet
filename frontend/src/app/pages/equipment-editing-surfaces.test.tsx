@@ -159,7 +159,9 @@ for (const path of ['target', 'detail']) {
         };
         const view = render(<Equipment {...props} />);
         if (path === 'detail')
-          fireEvent.click(await screen.findByRole('row', { name: /Router X/ }));
+          fireEvent.doubleClick(
+            await screen.findByRole('row', { name: /Router X/ }),
+          );
         await waitFor(() => expect(api.get).toHaveBeenCalledTimes(1));
         if (changed) {
           view.rerender(<Equipment {...props} addPage />);

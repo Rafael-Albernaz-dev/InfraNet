@@ -73,7 +73,7 @@ it('a valid company selection still opens its workspace after the service change
     const { container } = render(<App />);
     await act(async () => {});
     expect(screen.getByRole('heading', { name: 'Empresas' })).toBeVisible();
-    fireEvent.click(screen.getByRole('cell', { name: 'Audit Company' }));
+    fireEvent.doubleClick(screen.getByRole('cell', { name: 'Audit Company' }));
     await act(async () => {});
     expect(screen.getByRole('link', { name: 'Visão geral' })).toHaveAttribute(
       'aria-current',

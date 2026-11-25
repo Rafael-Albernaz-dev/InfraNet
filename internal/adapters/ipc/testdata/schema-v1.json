@@ -887,5 +887,19 @@
     "expected_profile",
     "expected_activation",
     "config"
-  ]
+  ],
+  "device_log_operations": {
+    "log.list": [
+      "device_id",
+      "category",
+      "problems",
+      "login",
+      "period",
+      "offset",
+      "limit"
+    ],
+    "log.read": [
+      "device_id"
+    ]
+  }
 }

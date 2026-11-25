@@ -493,18 +493,16 @@ describe('App navigation to Eventos', () => {
       ]),
     );
     render(<App />);
-    fireEvent.click(await screen.findByText('Empresa Exemplo'));
+    fireEvent.doubleClick(await screen.findByText('Empresa Exemplo'));
     await screen.findByRole('heading', { name: 'Visão geral' });
     const menu = screen.getByRole('navigation', { name: 'Menu' });
     fireEvent.click(within(menu).getByRole('link', { name: 'Eventos' }));
     expect(
-      await screen.findByRole('heading', { name: 'Eventos' }),
+      await screen.findByRole('heading', { name: 'Eventos gerais' }),
     ).toBeVisible();
     const win = screen.getByRole('main').ownerDocument.defaultView!;
     expect(win.location.hash).toBe('#eventos');
-    expect(
-      screen.getByRole('navigation', { name: 'Caminho' }),
-    ).toHaveTextContent('Eventos');
+    expect(screen.getByRole('navigation', { name: 'Navegação' })).toBeVisible();
     fireEvent.click(await screen.findByRole('button', { name: 'CCR-CENTRO' }));
     expect(
       await screen.findByRole('region', { name: 'Ficha do equipamento' }),
@@ -512,7 +510,7 @@ describe('App navigation to Eventos', () => {
     win.location.hash = '#eventos';
     fireEvent(win, new Event('hashchange'));
     expect(
-      await screen.findByRole('heading', { name: 'Eventos' }),
+      await screen.findByRole('heading', { name: 'Eventos gerais' }),
     ).toBeVisible();
   });
 });

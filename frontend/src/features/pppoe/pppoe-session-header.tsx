@@ -3,20 +3,20 @@ import { formatInstantRate } from './live-rate-cache';
 import type { PPReadRow } from '../../platform/wails/presentation';
 import { formatPPUptime } from '../equipment/pppoe-format';
 import type { PPPoESessionDetailProps } from './pppoe-session-props';
-import { Button } from '../../shared/ui/Button';
 export function SessionHeader(
-  p: PPPoESessionDetailProps & { sample?: PPReadRow },
+  p: PPPoESessionDetailProps & { sample?: PPReadRow; embedded?: boolean },
 ) {
-  const { selected, device, detailIntentRef, select, detailHeadingRef } = p;
+  const { selected, device, detailHeadingRef, embedded } = p;
+  const Heading = embedded ? 'h2' : 'h1';
   return (
     <div className="head">
       <div className="grow">
-        <h1 tabIndex={-1} ref={detailHeadingRef}>
+        <Heading tabIndex={-1} ref={detailHeadingRef}>
           {selected.login}
           {selected.client && (
             <span className="detail-client-name"> · {selected.client}</span>
           )}
-        </h1>
+        </Heading>
         <div className="meta">
           Sessão PPPoE · {device.name} ·{' '}
           <span className={selected.state === 'OFFLINE' ? undefined : 'st-on'}>
@@ -33,15 +33,6 @@ export function SessionHeader(
           )}
         </div>
       </div>
-      <Button
-        onClick={() => {
-          ++detailIntentRef.current;
-          select(undefined);
-          p.back();
-        }}
-      >
-        Voltar
-      </Button>
     </div>
   );
 }

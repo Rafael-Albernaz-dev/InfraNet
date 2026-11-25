@@ -118,10 +118,11 @@ it('troca diretamente Sessões → Serviços → Sessões com conteúdo e subaba
   expect(
     await screen.findByRole('tab', { name: 'Sessões PPPoE' }),
   ).toHaveAttribute('aria-selected', 'true');
-  fireEvent.click(screen.getByRole('tab', { name: 'Serviços' }));
-  expect(
-    await screen.findByRole('tab', { name: 'VLANs e serviços' }),
-  ).toHaveAttribute('aria-selected', 'true');
+  fireEvent.click(screen.getByRole('tab', { name: 'IP' }));
+  expect(await screen.findByRole('tab', { name: 'Endereços' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
   fireEvent.click(screen.getByRole('tab', { name: 'PPP' }));
   expect(
     await screen.findByRole('tab', { name: 'Sessões PPPoE' }),

@@ -11,7 +11,7 @@ import (
 )
 
 var deviceLogFields = map[string][]string{
-	"log.list": {"device_id", "category", "problems", "period", "offset", "limit"},
+	"log.list": {"device_id", "category", "problems", "login", "period", "offset", "limit"},
 	"log.read": {"device_id"},
 }
 
@@ -51,16 +51,28 @@ func validateDeviceLog(b []byte, q Request, fields map[string]json.RawMessage) (
 }
 
 func validDeviceLogInput(op string, in equipment.LogInput) bool {
-	if !access.ValidCompanyID(in.DeviceID) {
+	if op == "log.read" {
+		return access.ValidCompanyID(in.DeviceID)
+	}
+	if in.DeviceID != "" && !access.ValidCompanyID(in.DeviceID) {
 		return false
 	}
-	if op == "log.read" {
-		return true
-	}
-	if !validLogPeriod(in.Period) || !validLogCategory(in.Category) {
+	if !validLogPeriod(in.Period) || !validLogCategory(in.Category) || !validLogLogin(in.Login) {
 		return false
 	}
 	return in.Offset >= 0 && in.Limit >= 0 && in.Limit <= equipment.LogMaxLimit
+}
+
+func validLogLogin(login string) bool {
+	if len(login) > 128 {
+		return false
+	}
+	for _, r := range login {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
 }
 
 func validLogPeriod(period string) bool {
@@ -180,6 +192,7 @@ func (s *Server) loadDeviceLogView(
 		DeviceID: in.DeviceID,
 		Category: in.Category,
 		Problems: in.Problems,
+		Login:    in.Login,
 		From:     equipment.PPTime(logPeriodFrom(now, in.Period)),
 		Offset:   in.Offset,
 		Limit:    limit,

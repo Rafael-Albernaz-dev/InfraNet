@@ -9,6 +9,7 @@ import {
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Equipment } from '../pages/equipment';
 import { Equipment as TestEquipment } from '../test-equipment-shell';
+import { NavigationGuard } from '../../shared/navigation-guard';
 import { RadioTransports } from '../../features/equipment/radio-contract';
 import { equipmentAPI as api } from '../../features/equipment/equipment-api';
 import type { EquipmentResult } from '../../features/equipment/equipment-api';
@@ -28,14 +29,28 @@ beforeEach(() => {
 });
 const back = vi.fn();
 async function open(profile: string) {
+  let guard: ((action: () => void) => void) | undefined;
   const view = render(
-    <Equipment
-      profile={profile}
-      activation="a"
-      connected
-      addPage
-      onAddBack={back}
-    />,
+    <NavigationGuard.Provider
+      value={(value) => {
+        guard = value;
+      }}
+    >
+      <button
+        type="button"
+        aria-label="Voltar"
+        onClick={() => (guard ? guard(back) : back())}
+      >
+        ←
+      </button>
+      <Equipment
+        profile={profile}
+        activation="a"
+        connected
+        addPage
+        onAddBack={back}
+      />
+    </NavigationGuard.Provider>,
   );
   await screen.findByRole('button', { name: 'Salvar' });
   return view;
@@ -168,38 +183,33 @@ it.each([
   },
 );
 
-it.each(['Voltar', 'Cancelar'])(
-  'protects a dirty draft when leaving by %s',
-  async (button) => {
-    back.mockClear();
-    await open('dirty-page-' + button);
-    fill();
-    fireEvent.click(screen.getByRole('button', { name: button }));
-    const confirm = screen.getByRole('dialog', {
-      name: 'Descartar alterações?',
-    });
-    fireEvent.click(confirm.parentElement!);
-    expect(confirm).toBeInTheDocument();
-    fireEvent.click(
-      within(confirm).getByRole('button', { name: 'Continuar editando' }),
-    );
-    expect(screen.queryByLabelText('Nome')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('IP de gerenciamento')).toHaveValue(
-      '10.0.0.1',
-    );
-    expect(screen.getByLabelText('Usuário')).toHaveValue('reader');
-    expect(screen.getByLabelText('Porta SSH')).toHaveValue(22);
-    expect(screen.getByLabelText('Senha')).toHaveValue('  synthetic secret  ');
-    fireEvent.click(screen.getByRole('button', { name: button }));
-    fireEvent.click(
-      within(
-        screen.getByRole('dialog', { name: 'Descartar alterações?' }),
-      ).getByRole('button', { name: 'Descartar alterações' }),
-    );
-    expect(back).toHaveBeenCalledOnce();
-    expect(api.save).not.toHaveBeenCalled();
-  },
-);
+it('protects a dirty draft when leaving by Cancelar', async () => {
+  back.mockClear();
+  await open('dirty-page-Cancelar');
+  fill();
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+  const confirm = screen.getByRole('dialog', {
+    name: 'Descartar alterações?',
+  });
+  fireEvent.click(confirm.parentElement!);
+  expect(confirm).toBeInTheDocument();
+  fireEvent.click(
+    within(confirm).getByRole('button', { name: 'Continuar editando' }),
+  );
+  expect(screen.queryByLabelText('Nome')).not.toBeInTheDocument();
+  expect(screen.getByLabelText('IP de gerenciamento')).toHaveValue('10.0.0.1');
+  expect(screen.getByLabelText('Usuário')).toHaveValue('reader');
+  expect(screen.getByLabelText('Porta SSH')).toHaveValue(22);
+  expect(screen.getByLabelText('Senha')).toHaveValue('  synthetic secret  ');
+  fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+  fireEvent.click(
+    within(
+      screen.getByRole('dialog', { name: 'Descartar alterações?' }),
+    ).getByRole('button', { name: 'Descartar alterações' }),
+  );
+  expect(back).toHaveBeenCalledOnce();
+  expect(api.save).not.toHaveBeenCalled();
+});
 
 it('blocks leaving during send and reconciles an uncertain receipt on reopening', async () => {
   back.mockClear();

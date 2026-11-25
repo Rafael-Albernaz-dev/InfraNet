@@ -398,7 +398,7 @@ it('preauth theme survives service failure/reconnect/modes and keyboard, account
     'data-theme',
     'light',
   );
-  fireEvent.click(screen.getByText('Audit Company'));
+  fireEvent.doubleClick(screen.getByText('Audit Company'));
   await act(async () => {});
   fireEvent.click(screen.getByRole('button', { name: /Conta:/ }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Sair da conta' }));

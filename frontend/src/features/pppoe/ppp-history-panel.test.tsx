@@ -126,10 +126,12 @@ it('loads drops today, changes Período to 7 dias calling pppoe.session-history,
   expect(within(table).getByText('Não informado nesta leitura')).toBeVisible();
   expect(
     screen.getByText(
-      'Quedas vistas pelo coletor e motivo lido do log do concentrador. Mantidas por 1 ano.',
+      /Só quedas: a sessão que ainda está aberta não entra.*As de um concentrador só: ficha dele › PPP › Histórico\./,
     ),
   ).toBeVisible();
-  expect(screen.getByText('Histórico de quedas')).toBeVisible();
+  expect(
+    screen.getByText('Quedas PPP de todos os concentradores'),
+  ).toBeVisible();
 
   fireEvent.change(screen.getByLabelText('Período'), {
     target: { value: '24h' },
@@ -163,7 +165,7 @@ it('loads drops today, changes Período to 7 dias calling pppoe.session-history,
     ),
   );
 
-  fireEvent.click(within(table).getByText('Maria Silva').closest('tr')!);
+  fireEvent.doubleClick(within(table).getByText('Maria Silva').closest('tr')!);
   expect(open).toHaveBeenCalledWith({
     device: 'ccr1',
     observation: '',
@@ -247,4 +249,46 @@ it('resets to page 1 when second page returns CURSOR_INVALID', async () => {
     '',
     'today',
   );
+});
+
+it('shows distinct title/footer per mode and opens concentrator sheet on link click', async () => {
+  const { hist, sum } = historyResult(1);
+  vi.mocked(pppoeAPI.history).mockResolvedValue(hist);
+  vi.mocked(pppCatalogAPI.summary).mockResolvedValue(sum);
+  const openEquipment = vi.fn();
+
+  const { rerender } = render(
+    <PPPHistoryPanel
+      profile="p"
+      activation="a"
+      devices={devices}
+      openEquipment={openEquipment}
+      active
+    />,
+  );
+  expect(
+    await screen.findByText('Quedas PPP de todos os concentradores'),
+  ).toBeVisible();
+  expect(
+    screen.getByText(
+      /As de um concentrador só: ficha dele › PPP › Histórico\./,
+    ),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'CCR-CENTRO' }));
+  expect(openEquipment).toHaveBeenCalledWith('ccr1');
+
+  rerender(
+    <PPPHistoryPanel
+      profile="p"
+      activation="a"
+      device="ccr1"
+      devices={devices}
+      openEquipment={openEquipment}
+      active
+    />,
+  );
+  expect(await screen.findByText('Histórico de quedas')).toBeVisible();
+  expect(
+    screen.getByText(/Todas as quedas da rede: Eventos › Quedas PPP\./),
+  ).toBeVisible();
 });

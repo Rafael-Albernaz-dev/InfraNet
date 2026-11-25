@@ -46,12 +46,14 @@ export type EventsViewProps = {
   activation: string;
   connected: boolean;
   openEquipment: (id: string) => void;
+  deviceId?: string;
 };
 
 function renderEventRow(
   row: EventRow,
   index: number,
   openEquipment: (id: string) => void,
+  singleDevice?: boolean,
 ) {
   const key = eventRowKey(row, index);
   const stamp = eventTimestamp(row);
@@ -69,18 +71,20 @@ function renderEventRow(
       <td data-number={Number.isFinite(stampMs) ? stampMs : ''}>
         {eventWhenText(row)}
       </td>
-      <td data-value={row.device || row.device_id || ''}>
-        {row.device_id ? (
-          <Button
-            className="link-control"
-            onClick={() => openEquipment(row.device_id)}
-          >
-            {row.device || row.device_id}
-          </Button>
-        ) : (
-          '—'
-        )}
-      </td>
+      {!singleDevice && (
+        <td data-value={row.device || row.device_id || ''}>
+          {row.device_id ? (
+            <Button
+              className="link-control"
+              onClick={() => openEquipment(row.device_id)}
+            >
+              {row.device || row.device_id}
+            </Button>
+          ) : (
+            '—'
+          )}
+        </td>
+      )}
       <td data-value={kindLabel}>
         {row.kind === 'OFFLINE' ? (
           <span className="st-off">OFFLINE</span>
@@ -149,6 +153,7 @@ function EventsTableContent({
   busy,
   onOffset,
   openEquipment,
+  singleDevice,
 }: {
   data: EventsViewData;
   preference: ReturnType<typeof useTablePreference>;
@@ -157,6 +162,7 @@ function EventsTableContent({
   busy: boolean;
   onOffset: (next: number) => void;
   openEquipment: (id: string) => void;
+  singleDevice?: boolean;
 }) {
   const rows = (data.rows || []).slice(0, EVENTS_PAGE_LIMIT);
   return (
@@ -170,8 +176,8 @@ function EventsTableContent({
         onOffset={onOffset}
       />
       <DataTable
-        tableId="events"
-        aria-label="Eventos"
+        tableId={singleDevice ? 'device-events-history' : 'events'}
+        aria-label={singleDevice ? 'Histórico do equipamento' : 'Eventos'}
         preference={preference}
         filters={filters}
         ready={!busy}
@@ -180,7 +186,7 @@ function EventsTableContent({
         <thead>
           <tr>
             <th data-column="when">Quando</th>
-            <th data-column="device">Equipamento</th>
+            {!singleDevice && <th data-column="device">Equipamento</th>}
             <th data-column="kind">Tipo</th>
             <th data-column="subject">Assunto</th>
             <th data-column="detail">Detalhe</th>
@@ -189,10 +195,16 @@ function EventsTableContent({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, index) => renderEventRow(row, index, openEquipment))}
+          {rows.map((row, index) =>
+            renderEventRow(row, index, openEquipment, singleDevice),
+          )}
         </tbody>
       </DataTable>
-      <p className="muted">{EVENTS_FOOTER}</p>
+      <p className="muted">
+        {singleDevice
+          ? 'Os eventos deste equipamento: os mesmos de Eventos, já filtrados por ele. Inclui vínculo, desvínculo e senha recusada.'
+          : EVENTS_FOOTER}
+      </p>
     </>
   );
 }
@@ -230,8 +242,9 @@ function eventsBlockState(p: {
 
 function buildEventFilters(
   deviceOptions: { value: string; label: string }[],
+  singleDevice?: boolean,
 ): TableFilter[] {
-  return [
+  const filters: TableFilter[] = [
     {
       id: 'kind',
       label: 'Tipo',
@@ -239,20 +252,23 @@ function buildEventFilters(
       matches: (row, value) =>
         matchesEventKindFilter(String(row.props['data-kind'] || ''), value),
     },
-    {
+  ];
+  if (!singleDevice) {
+    filters.push({
       id: 'device',
       label: 'Equipamento',
       options: deviceOptions,
       matches: (row, value) =>
         String(row.props['data-device-id'] || '') === value,
-    },
-    {
-      id: 'source',
-      label: 'Fonte',
-      options: EVENT_SOURCE_OPTIONS,
-      matches: (row, value) => String(row.props['data-source'] || '') === value,
-    },
-  ];
+    });
+  }
+  filters.push({
+    id: 'source',
+    label: 'Fonte',
+    options: EVENT_SOURCE_OPTIONS,
+    matches: (row, value) => String(row.props['data-source'] || '') === value,
+  });
+  return filters;
 }
 
 function activeEventQuery(
@@ -267,32 +283,70 @@ function activeEventQuery(
   return { kind, deviceId, source, hasFilter };
 }
 
+function EventsPageHeader({
+  period,
+  onPeriod,
+}: {
+  period: EventPeriod;
+  onPeriod: (next: EventPeriod) => void;
+}) {
+  return (
+    <>
+      <PageHeader title="Eventos gerais">
+        <label>
+          Período{' '}
+          <Select
+            aria-label="Período"
+            value={period}
+            onChange={(e) => onPeriod(e.target.value as EventPeriod)}
+          >
+            {EVENT_PERIODS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </Select>
+        </label>
+      </PageHeader>
+      <div className="sp10" />
+    </>
+  );
+}
+
 export function EventsView({
   profile,
   activation,
   connected,
   openEquipment,
+  deviceId: fixedDeviceId,
 }: EventsViewProps) {
+  const singleDevice = Boolean(fixedDeviceId);
   const [period, setPeriod] = useState<EventPeriod>('24h');
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const preference = useTablePreference('events', {
-    columns: DEFAULT_EVENT_COLUMNS,
-    filters: {},
-    search: '',
-    sort: null,
-    manual: [],
-    page_size: 50,
-  });
+  const preference = useTablePreference(
+    singleDevice ? 'device-events-history' : 'events',
+    {
+      columns: singleDevice
+        ? DEFAULT_EVENT_COLUMNS.filter((c) => c !== 'device')
+        : DEFAULT_EVENT_COLUMNS,
+      filters: {},
+      search: '',
+      sort: null,
+      manual: [],
+      page_size: 50,
+    },
+  );
   const baseQuery = activeEventQuery(
     preference.state.filters,
     preference.state.search,
     0,
   );
+  const effectiveDeviceId = fixedDeviceId || baseQuery.deviceId;
   const filterKey = [
     profile,
     activation,
     period,
-    baseQuery.deviceId,
+    effectiveDeviceId,
     baseQuery.kind,
     baseQuery.source,
   ].join('|');
@@ -306,7 +360,7 @@ export function EventsView({
     connected,
     loaded: preference.loaded,
     period,
-    deviceId: baseQuery.deviceId,
+    deviceId: effectiveDeviceId,
     kind: baseQuery.kind,
     source: baseQuery.source,
     offset,
@@ -317,8 +371,9 @@ export function EventsView({
     () =>
       buildEventFilters(
         eventDeviceOptions(activeData?.devices, activeData?.rows || []),
+        singleDevice,
       ),
-    [activeData?.devices, activeData?.rows],
+    [activeData?.devices, activeData?.rows, singleDevice],
   );
   const hasFilter = baseQuery.hasFilter || offset > 0;
   const content = activeData ? (
@@ -330,29 +385,16 @@ export function EventsView({
       busy={!current}
       onOffset={setOffset}
       openEquipment={openEquipment}
+      singleDevice={singleDevice}
     />
   ) : undefined;
   return (
     <div ref={setContainer}>
-      <PageHeader title="Eventos">
-        <label>
-          Período{' '}
-          <Select
-            aria-label="Período"
-            value={period}
-            onChange={(e) => setPeriod(e.target.value as EventPeriod)}
-          >
-            {EVENT_PERIODS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </Select>
-        </label>
-      </PageHeader>
-      <div className="sp10" />
+      {!singleDevice && (
+        <EventsPageHeader period={period} onPeriod={setPeriod} />
+      )}
       <DataBlock
-        title="Eventos da rede"
+        title={singleDevice ? 'Histórico do equipamento' : 'Eventos da rede'}
         source="coleta local"
         age={eventBlockAge(activeData?.at)}
         data={eventsBlockState({

@@ -16,6 +16,7 @@ const PPPOE_TABS: readonly [PPPoETab, string][] = [
 ];
 type WorkspaceProps = Parameters<typeof PPPoETabContent>[0] & {
   section: 'sessions' | 'services';
+  onTabChange?: (tab: PPPoETab) => void;
 };
 function ObservationBlock(p: WorkspaceProps) {
   const {
@@ -85,7 +86,7 @@ export function PPPoEWorkspace(p: WorkspaceProps) {
       aria-label="Diagnóstico PPPoE"
       tabIndex={0}
     >
-      <PPPoEHeader s={s} section={section} />
+      <PPPoEHeader s={s} section={section} onTabChange={p.onTabChange} />
       <PPPoEStatusBanners s={s} />
       {s.tab === 'history' && (
         <PPPHistoryPanel

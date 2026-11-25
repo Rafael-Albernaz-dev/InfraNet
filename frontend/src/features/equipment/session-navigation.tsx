@@ -7,6 +7,7 @@ export type SessionRouteTarget = {
   login: string;
   originDevice?: string;
   originPPP?: boolean;
+  inSheet?: boolean;
 };
 export type SessionNavigation = {
   active: boolean;
