@@ -111,6 +111,16 @@ it('reopens stored ping and cancels the exact terminal after an uncertain poll',
       job: { id: job, state: 'SUCCEEDED', code: 'OK' },
     }) as never;
   });
+  vi.mocked(pppoeDiagnosticAPI.current).mockResolvedValue(
+    response({
+      diagnostic: {
+        diagnostic_id: 'diag-ping',
+        source_observation: 'obs-fixture',
+        source_row: 'row-fixture',
+        provenance: { ended_at: '2026-11-06T00:00:00Z' },
+      },
+    }) as never,
+  );
   renderInformation();
   fireEvent.click(
     await screen.findByRole('button', { name: 'Reabrir sondagem armazenada' }),
@@ -118,7 +128,9 @@ it('reopens stored ping and cancels the exact terminal after an uncertain poll',
   await waitFor(() =>
     expect(pppoeDiagnosticAPI.current).toHaveBeenCalledTimes(2),
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Ping' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Ping pelo concentrador' }),
+  );
   const dialog = await screen.findByRole('dialog');
   await waitFor(() =>
     expect(pppoeReadAPI.start).toHaveBeenCalledWith(

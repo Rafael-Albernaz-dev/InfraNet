@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
+import { Button } from '../../shared/ui/Button';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import type { DataState } from '../../shared/ui/DataBlock';
 import { InterfaceAPDialog } from '../equipment/interface-aps';
@@ -44,15 +45,23 @@ export function SessionEnlace(p: RadioLinkPanelProps) {
           data={enlaceData(state, content)}
         />
       )}
-      <details
-        className="det enlace-special-cases"
-        onToggle={(e) => setManual(e.currentTarget.open)}
-      >
-        <summary>
-          VLANs do concentrador e vínculo manual (casos especiais)
-        </summary>
-        {manual && <EnlaceManual panel={p} interfaceName={v?.interface} />}
-      </details>
+      <div className="sp10" />
+      <PPPCatalogPanel
+        profile={p.profile}
+        activation={p.activation}
+        device={p.device.id}
+        screen="servers"
+        openEquipment={p.onOpenEquipment}
+        concentratorName={p.device.name}
+        highlightInterface={v?.interface}
+        linkageOnly
+      />
+      <div className="actions enlace-special-cases">
+        <Button onClick={() => setManual((open) => !open)}>
+          Vínculo manual (casos especiais)
+        </Button>
+      </div>
+      {manual && <StoredRadioLinkPanel {...p} manual session={false} />}
       {modal && v && (
         <InterfaceAPDialog
           profile={p.profile}
@@ -103,36 +112,60 @@ function EnlaceSessionBody({
   );
 }
 
-function EnlaceManual({
-  panel: p,
-  interfaceName,
-}: {
-  panel: RadioLinkPanelProps;
-  interfaceName?: string;
-}) {
-  return (
-    <>
-      <PPPCatalogPanel
-        profile={p.profile}
-        activation={p.activation}
-        device={p.device.id}
-        screen="servers"
-        openEquipment={p.onOpenEquipment}
-        concentratorName={p.device.name}
-        highlightInterface={interfaceName}
-        linkageOnly
-      />
-      <StoredRadioLinkPanel {...p} manual session={false} />
-    </>
-  );
-}
-
 function EnlaceUnavailableAPs({ view }: { view?: EnlaceView }) {
   if (!view?.failed?.length) return null;
   return (
     <p role="status">
       APs que não responderam: {view.failed.join(', ')}. Os outros continuam.
     </p>
+  );
+}
+
+function CompactObservedEnlace({
+  panel,
+  view,
+}: {
+  panel: RadioLinkPanelProps;
+  view: EnlaceView;
+}) {
+  const choice = view.choices?.[0];
+  return (
+    <DataBlock
+      title="Enlace"
+      source="local"
+      age="há 2 min"
+      data={{
+        state: 'ready',
+        content: (
+          <>
+            <p>
+              Visto no{' '}
+              {choice?.ap_id && panel.onOpenEquipment ? (
+                <Button
+                  className="link-control"
+                  onClick={() => panel.onOpenEquipment?.(choice.ap_id)}
+                >
+                  {choice.name}
+                </Button>
+              ) : (
+                choice?.name || 'AP'
+              )}{' '}
+              pelo MAC · sem CPE vinculada.
+            </p>
+            {view.state === 'failed' && view.reason && (
+              <p role="alert">{equipmentMessage(view.reason)}</p>
+            )}
+            <div className="actions">
+              {view.state === 'mounting' ? (
+                <span className="spin">Criando a CPE…</span>
+              ) : (
+                <SessionBindCPE panel={panel} view={view} />
+              )}
+            </div>
+          </>
+        ),
+      }}
+    />
   );
 }
 
@@ -145,16 +178,9 @@ function SessionEnlaceSummary({
 }) {
   const view = state.view;
   const [modal, setModal] = useState(false);
-  if (view && !view.link && observedSingleAP(view))
-    return (
-      <EnlaceObservedStation panel={panel} view={view} refresh={state.refresh}>
-        {view.state === 'mounting' ? (
-          <span className="spin">Criando a CPE…</span>
-        ) : (
-          <SessionBindCPE panel={panel} view={view} />
-        )}
-      </EnlaceObservedStation>
-    );
+  if (view && !view.link && observedSingleAP(view)) {
+    return <CompactObservedEnlace panel={panel} view={view} />;
+  }
   if (!view || !['suggested', 'unlinked'].includes(view.state)) return null;
   return (
     <>

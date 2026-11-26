@@ -1,14 +1,21 @@
 import type { RadioClient } from '../equipment/radio-api';
-import type { KeyboardEvent, ReactNode } from 'react';
-import { formatMetric } from '../equipment/network-format';
+import type { ReactNode } from 'react';
+import { formatMetric, formatVolume } from '../equipment/network-format';
 import { radioMetric, radioRatePair } from './radio-table-format';
-import { Button } from '../../shared/ui/Button';
 import { FieldValue } from '../../shared/format/field-value';
+
+function clientLinkState(client: RadioClient): string {
+  if (client.cpe_id) return 'linked';
+  if (client.creating) return 'creating';
+  return 'unlinked';
+}
+
 export function RadioClientRow({
   client,
   name,
   open,
   openClient,
+  openSession,
   cpeName,
   cpeRefused,
   bind,
@@ -17,22 +24,21 @@ export function RadioClientRow({
   name: string;
   open?: (id: string) => void;
   openClient?: () => void;
+  openSession?: () => void;
   cpeName?: string;
   cpeRefused?: boolean;
   bind?: ReactNode;
 }) {
-  const navigate = () => {
-    if (client.cpe_id && open) open(client.cpe_id);
+  const openRow = () => {
+    if (client.login && openSession) openSession();
     else openClient?.();
   };
+  const openCPE = () => {
+    if (client.cpe_id && open) open(client.cpe_id);
+  };
+  const linkState = clientLinkState(client);
   return (
-    <tr
-      className="click"
-      data-link={client.cpe_id ? 'linked' : 'unlinked'}
-      tabIndex={0}
-      onClick={navigate}
-      onKeyDown={(event) => activateRadioRow(event, navigate)}
-    >
+    <tr className="click" data-link={linkState} tabIndex={0} onClick={openRow}>
       <td
         data-value={name}
         aria-label={name}
@@ -42,23 +48,17 @@ export function RadioClientRow({
             : 'Nome observado; sem vínculo confirmado'
         }
       >
-        {renderClientRowName({ client, name, navigate })}
+        {renderClientRowName({ client, name, openRow })}
       </td>
       <td data-value={cpeName}>
         <CPECell
           client={client}
           linked={Boolean(client.cpe_id && open)}
           name={cpeName}
-          navigate={navigate}
+          openCPE={openCPE}
         />
         {cpeRefused && <span className="st-aviso"> · sem acesso</span>}
         {bind && <> {bind}</>}
-      </td>
-      <td data-value={client.cpe_model || ''}>
-        <FieldValue
-          value={client.cpe_model}
-          reason={client.cpe_id ? undefined : 'Sem CPE vinculada'}
-        />
       </td>
       {renderClientMetric(client, 'signal')}
       {renderClientMetric(client, 'ccq', 'ccq_tx')}
@@ -66,47 +66,62 @@ export function RadioClientRow({
         {radioRatePair(client.metrics)}
       </td>
       <td>{client.wireless_uptime || 'Não informado nesta leitura'}</td>
-      <td>{client.last_ip || client.session?.address || '—'}</td>
+      <td>
+        <FieldValue
+          value={client.last_ip || client.session?.address}
+          reason="Sem sessão PPPoE com este MAC"
+        />
+      </td>
       <td>{client.mac}</td>
+      {renderClientMetric(client, 'snr')}
+      {renderClientMetric(client, 'noise')}
+      {renderClientMetric(client, 'distance')}
+      <td>{clientBytesPair(client)}</td>
       <td>{client.name || 'Não informado nesta leitura'}</td>
+      <td data-value={client.cpe_model || ''}>
+        <FieldValue
+          value={client.cpe_model}
+          reason={client.cpe_id ? undefined : 'Sem CPE vinculada'}
+        />
+      </td>
     </tr>
   );
 }
 
-function activateRadioRow(
-  event: KeyboardEvent<HTMLTableRowElement>,
-  navigate: () => void,
-) {
-  if (
-    event.target !== event.currentTarget ||
-    !['Enter', ' '].includes(event.key)
-  )
-    return;
-  event.preventDefault();
-  navigate();
+function clientBytesPair(client: RadioClient): string {
+  if (client.counters?.bytes) return client.counters.bytes;
+  const tx = radioMetric(client.metrics, 'bytes_tx');
+  const rx = radioMetric(client.metrics, 'bytes_rx');
+  if (!tx || !rx) return 'Não informado nesta leitura';
+  return `${formatVolume(tx.value)} / ${formatVolume(rx.value)}`;
 }
 
 function renderClientRowName({
   client,
   name,
-  navigate,
+  openRow,
 }: {
   client: RadioClient;
   name: string;
-  navigate: () => void;
+  openRow: () => void;
 }) {
+  const href = client.login
+    ? '#sessao/' + encodeURIComponent(client.login)
+    : '#cliente-ap/' + encodeURIComponent(client.mac);
   return (
     <>
-      <Button
+      <a
+        href={href}
         aria-label={name}
         className={client.login ? 'link-control' : 'link-control muted'}
         onClick={(event) => {
+          event.preventDefault();
           event.stopPropagation();
-          navigate();
+          openRow();
         }}
       >
-        {client.login || name}
-      </Button>
+        {client.login || <span className="muted">{name}</span>}
+      </a>
       {client.login && client.session?.client && (
         <span className="muted"> · {client.session.client}</span>
       )}
@@ -118,19 +133,25 @@ function CPECell({
   client,
   linked,
   name,
-  navigate,
+  openCPE,
 }: {
   client: RadioClient;
   linked: boolean;
   name?: string;
-  navigate: () => void;
+  openCPE: () => void;
 }) {
-  if (!linked)
-    return client.creating ? (
-      <span className="spin">Criando a CPE…</span>
-    ) : (
-      <span className="muted">Sem vínculo</span>
-    );
+  if (!linked) {
+    if (client.creating) {
+      const stage = client.creating_stage || 2;
+      return (
+        <>
+          <span className="spin">Criando a CPE…</span>{' '}
+          <span className="muted">· pelo MAC, etapa {stage} de 4</span>
+        </>
+      );
+    }
+    return <span className="muted">Sem vínculo</span>;
+  }
   return (
     <a
       href={'#ficha/' + encodeURIComponent(client.cpe_id || '')}
@@ -138,7 +159,7 @@ function CPECell({
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        navigate();
+        openCPE();
       }}
     >
       {name || client.cpe_id || 'Abrir CPE'}

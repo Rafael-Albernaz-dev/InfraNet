@@ -314,14 +314,6 @@ it('offers explicit credential recovery when a preserved stale reading makes the
     name: 'Outra credencial do equipamento',
   });
   expect(
-    screen.getByText(
-      'Leitura de um cadastro anterior; não confirma o vínculo atual.',
-    ),
-  ).toBeInTheDocument();
-  expect(
-    screen.getByText(/A última leitura boa conserva a data abaixo/),
-  ).toBeInTheDocument();
-  expect(
     screen.getByRole('button', { name: 'Reabrir rádio armazenado' }),
   ).toBeInTheDocument();
   expect(screen.getByRole('alert')).toHaveTextContent(

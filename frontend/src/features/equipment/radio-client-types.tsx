@@ -17,6 +17,7 @@ export type RadioClient = {
   login?: string;
   origin?: string;
   creating?: boolean;
+  creating_stage?: number;
   cpe_id?: string;
   cpe_model?: string;
   session?: {

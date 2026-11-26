@@ -1,5 +1,6 @@
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
+import { FieldValue } from '../../shared/format/field-value';
 import { equipmentMessage } from '../equipment/equipment-api';
 export { RadioIndexCredentialErrors } from './radio-link-credential-errors';
 import { Button } from '../../shared/ui/Button';
@@ -77,7 +78,15 @@ export function RadioIndexTable({ state }: { state: RadioLinkState }) {
               {Object.entries(index.targets).map(([id, code]) => (
                 <tr key={id}>
                   <td>{index.labels?.[id] || id}</td>
-                  <td>{code === 'OK' ? 'Não informado nesta leitura' : '—'}</td>
+                  <td>
+                    <FieldValue
+                      reason={
+                        code === 'OK'
+                          ? undefined
+                          : 'Leitura do AP não concluída'
+                      }
+                    />
+                  </td>
                   <td className={code === 'OK' ? undefined : 'diverge'}>
                     {code === 'OK' ? `há ${age} min` : equipmentMessage(code)}
                   </td>

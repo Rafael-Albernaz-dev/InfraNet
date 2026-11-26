@@ -28,6 +28,37 @@ const CPES: Record<number, string> = {
   12: 'CPE-0007',
 };
 
+function buildSessionContext(
+  plan: (typeof PLANS)[number],
+  blocked: boolean,
+  diverge: boolean,
+  isAnchorClient: boolean,
+) {
+  const anchorOverrides = isAnchorClient
+    ? {
+        vlan: 1005,
+        service: 'service14',
+        interface: '<pppoe-cliente-0016>',
+        delegated_prefix: '2001:db8:100::/56',
+      }
+    : {
+        vlan: 100,
+        service: 'pppoe-0001',
+        interface: 'ether1',
+        delegated_prefix: undefined,
+      };
+  return {
+    association: 'associated',
+    profile: blocked ? 'Bloqueados' : plan[0],
+    secret_state: 'active',
+    ...anchorOverrides,
+    profile_download_limit: blocked ? '1000000' : plan[1],
+    profile_upload_limit: blocked ? '1000000' : plan[2],
+    download_limit: diverge ? '1000000' : plan[1],
+    upload_limit: diverge ? '1000000' : plan[2],
+  };
+}
+
 function buildWireframeSession(i: number, time: number) {
   const n = String(i + 1).padStart(4, '0');
   const conc = i < 60 ? 'CCR-CENTRO' : 'CCR-NORTE';
@@ -35,8 +66,9 @@ function buildWireframeSession(i: number, time: number) {
   const off = (i + 1) % 7 === 0;
   const blocked = i === 5 || i === 61;
   const diverge = i === 4 || blocked;
-  const dl = +(2 + ((i * 7.3) % 95)).toFixed(1);
-  const ul = +(0.3 + ((i * 1.7) % 18)).toFixed(1);
+  const isAnchorClient = i === 15;
+  const dl = isAnchorClient ? 16.5 : +(2 + ((i * 7.3) % 95)).toFixed(1);
+  const ul = isAnchorClient ? 7.8 : +(0.3 + ((i * 1.7) % 18)).toFixed(1);
   const upSec = UPTIMES[i % 3] * 1e9;
   const speed = (v: number) =>
     off ? undefined : { min: v * 1e6, max: v * 1e6 };
@@ -50,6 +82,7 @@ function buildWireframeSession(i: number, time: number) {
     client: `Cliente ${n}`,
     address: `198.51.100.${10 + i}`,
     caller_id: `02:00:5E:00:${n.slice(0, 2)}:${n.slice(2)}`,
+    encoding: isAnchorClient ? 'RADIUS' : undefined,
     state: off ? 'OFFLINE' : 'ONLINE',
     blocked,
     absent_end: off
@@ -60,18 +93,7 @@ function buildWireframeSession(i: number, time: number) {
     linked_device_name: CPES[i] || '',
     download: speed(dl),
     upload: speed(ul),
-    context: {
-      association: 'associated',
-      profile: blocked ? 'Bloqueados' : plan[0],
-      secret_state: 'active',
-      vlan: 100,
-      service: 'pppoe-0001',
-      interface: 'ether1',
-      profile_download_limit: blocked ? '1000000' : plan[1],
-      profile_upload_limit: blocked ? '1000000' : plan[2],
-      download_limit: diverge ? '1000000' : plan[1],
-      upload_limit: diverge ? '1000000' : plan[2],
-    },
+    context: buildSessionContext(plan, blocked, diverge, isAnchorClient),
   };
 }
 
@@ -82,6 +104,8 @@ export function createWireframePPPSessions(time: number) {
 export function isRev9aScene(visualScene: string) {
   return (
     visualScene === 'ficha-ccr-centro-sesso-es' ||
+    visualScene === 'ficha-ap-norte-cliente-rev11' ||
+    visualScene === 'sessao-enlace-rev11' ||
     visualScene.startsWith('ppp-')
   );
 }
@@ -112,15 +136,22 @@ export function resolveVisualLiveRows(
   sessions: ReturnType<typeof resolveVisualSessions>,
 ) {
   if (isRev9aScene(visualScene)) {
-    return sessions
-      .filter((r) => r.state !== 'OFFLINE')
-      .map((r) => ({
-        kind: 'session',
-        row_id: r.row_id,
-        login: r.login,
-        download: r.download,
-        upload: r.upload,
-      }));
+    const active = sessions.filter((r) => r.state !== 'OFFLINE');
+    const ordered =
+      visualScene === 'ficha-ap-norte-cliente-rev11' ||
+      visualScene === 'sessao-enlace-rev11'
+        ? [
+            ...active.filter((r) => r.row_id === 'row-15'),
+            ...active.filter((r) => r.row_id !== 'row-15'),
+          ]
+        : active;
+    return ordered.map((r) => ({
+      kind: 'session',
+      row_id: r.row_id,
+      login: r.login,
+      download: r.download,
+      upload: r.upload,
+    }));
   }
   const rows = liveSessionRows();
   if (visualScene !== 'sessao-enlace-rev11') return rows;
@@ -154,9 +185,137 @@ function buildFixtureHistory(
       ).toISOString(),
       outage_seconds: idx === 1 ? undefined : [180, 41, 7800, 720][idx % 4],
       still_out: idx === 1,
-      reason: REASONS[idx % REASONS.length],
+      reason:
+        s.login === 'cliente-0016'
+          ? 'Reinício do roteador'
+          : REASONS[idx % REASONS.length],
       row: s,
     }));
+}
+
+function buildFixtureServers(at: string) {
+  return [
+    {
+      id: 'srv-1',
+      kind: 'server',
+      device_id: 'CCR-CENTRO',
+      concentrator: 'CCR-CENTRO',
+      name: 'service14',
+      service: 'service14',
+      interface: 'vlan1005-p05',
+      vlan: 1005,
+      online: 17,
+      registrations: 0,
+      aps: ['AP-NORTE'],
+      ap_devices: { 'AP-NORTE': 'AP-NORTE' },
+      at,
+    },
+    {
+      id: 'srv-2',
+      kind: 'server',
+      device_id: 'CCR-CENTRO',
+      concentrator: 'CCR-CENTRO',
+      name: 'service8',
+      service: 'service8',
+      interface: 'vlan1001-painel01',
+      vlan: 1001,
+      online: 17,
+      registrations: 0,
+      aps: [],
+      at,
+    },
+    {
+      id: 'srv-3',
+      kind: 'server',
+      device_id: 'CCR-CENTRO',
+      concentrator: 'CCR-CENTRO',
+      name: 'service1',
+      service: 'service1',
+      interface: 'ether7-switch-centro',
+      online: 18,
+      registrations: 0,
+      aps: ['AP-NORTE', 'MikroTik (192.0.2.90)'],
+      ap_devices: {
+        'AP-NORTE': 'AP-NORTE',
+        'MK-90': 'MikroTik (192.0.2.90)',
+      },
+      at,
+    },
+    {
+      id: 'srv-4',
+      kind: 'server',
+      device_id: 'CCR-CENTRO',
+      concentrator: 'CCR-CENTRO',
+      name: 'service2',
+      service: 'service2',
+      interface: 'ether6-gerencia',
+      invalid: true,
+      online: 0,
+      registrations: 0,
+      aps: [],
+      at,
+    },
+  ];
+}
+
+function buildFixtureDeviceLogs() {
+  return [
+    {
+      device_id: 'CCR-CENTRO',
+      device: 'CCR-CENTRO',
+      at: '2026-11-18T19:52:00Z',
+      last_at: '2026-11-18T19:52:00Z',
+      category: 'ppp',
+      severity: 'info',
+      message: 'cliente-0016 logged in, 198.51.100.25',
+      event: '',
+      repeat: 1,
+    },
+    {
+      device_id: 'CCR-CENTRO',
+      device: 'CCR-CENTRO',
+      at: '2026-11-18T19:50:00Z',
+      last_at: '2026-11-18T19:50:00Z',
+      category: 'ppp',
+      severity: 'info',
+      message: 'cliente-0016 logged out, Reinício do roteador',
+      event: '',
+      repeat: 1,
+    },
+    {
+      device_id: 'CCR-CENTRO',
+      device: 'CCR-CENTRO',
+      at: '2026-11-18T01:14:00Z',
+      last_at: '2026-11-18T01:14:00Z',
+      category: 'ppp',
+      severity: 'info',
+      message: 'cliente-0016 logged in, 198.51.100.25',
+      event: '',
+      repeat: 1,
+    },
+  ];
+}
+
+function buildFixtureEntries(
+  wfSessions: ReturnType<typeof createWireframePPPSessions>,
+  at: string,
+) {
+  return wfSessions.slice(0, 50).map((s) => ({
+    id: s.row_id,
+    kind: 'session',
+    device_id: s.concentrator,
+    concentrator: s.concentrator,
+    name: s.login,
+    observation_id: 'observation',
+    client: s.client,
+    profile: s.context.profile,
+    state: s.state,
+    blocked: s.blocked,
+    online: s.state === 'ONLINE' ? 1 : 0,
+    registrations: 0,
+    at,
+    session: s,
+  }));
 }
 
 export function pppFixtureOperations(
@@ -167,56 +326,59 @@ export function pppFixtureOperations(
   const wfSessions = createWireframePPPSessions(time);
   const rev9a = isRev9aScene(visualScene);
   const at = new Date(time - 12000).toISOString();
-  const entries = rev9a
-    ? wfSessions.slice(0, 50).map((s) => ({
-        id: s.row_id,
-        kind: 'session',
-        device_id: s.concentrator,
-        concentrator: s.concentrator,
-        name: s.login,
-        observation_id: 'observation',
-        client: s.client,
-        profile: s.context.profile,
-        state: s.state,
-        blocked: s.blocked,
-        online: s.state === 'ONLINE' ? 1 : 0,
-        registrations: 0,
-        at,
-        session: s,
-      }))
-    : [];
+  const entries = rev9a ? buildFixtureEntries(wfSessions, at) : [];
   const history = buildFixtureHistory(wfSessions, time);
+  const serverEntries = buildFixtureServers(at);
   return {
-    ListPPP: async () =>
+    ListDeviceLog: async () =>
       result({
-        entries,
-        total: rev9a ? wfSessions.length : 0,
-        next_cursor: rev9a ? '50' : '',
-        counts: rev9a ? { ONLINE: 62, OFFLINE: 10, BLOCKED: 2 } : undefined,
-        sources: rev9a
-          ? [
-              {
-                device_id: 'CCR-CENTRO',
-                name: 'CCR-CENTRO',
-                read_at: at,
-                fresh: true,
-              },
-              {
-                device_id: 'CCR-NORTE',
-                name: 'CCR-NORTE',
-                read_at: at,
-                fresh: true,
-              },
-            ]
-          : undefined,
-        options: rev9a
-          ? {
-              state: ['ONLINE', 'OFFLINE', 'Bloqueado'],
-              concentrator: ['CCR-CENTRO', 'CCR-NORTE'],
-            }
-          : undefined,
-        catalog_dates: { 'CCR-CENTRO': at },
+        rows: buildFixtureDeviceLogs(),
+        total: 3,
+        more: false,
+        at: new Date(time - 60000).toISOString(),
       }),
+    ListPPP: async (
+      _p: string,
+      _a: string,
+      _d: string,
+      q?: { screen?: string },
+    ) =>
+      q?.screen === 'servers'
+        ? result({
+            entries: serverEntries,
+            total: serverEntries.length,
+            next_cursor: '',
+            catalog_dates: { 'CCR-CENTRO': at },
+          })
+        : result({
+            entries,
+            total: rev9a ? wfSessions.length : 0,
+            next_cursor: rev9a ? '50' : '',
+            counts: rev9a ? { ONLINE: 62, OFFLINE: 10, BLOCKED: 2 } : undefined,
+            sources: rev9a
+              ? [
+                  {
+                    device_id: 'CCR-CENTRO',
+                    name: 'CCR-CENTRO',
+                    read_at: at,
+                    fresh: true,
+                  },
+                  {
+                    device_id: 'CCR-NORTE',
+                    name: 'CCR-NORTE',
+                    read_at: at,
+                    fresh: true,
+                  },
+                ]
+              : undefined,
+            options: rev9a
+              ? {
+                  state: ['ONLINE', 'OFFLINE', 'Bloqueado'],
+                  concentrator: ['CCR-CENTRO', 'CCR-NORTE'],
+                }
+              : undefined,
+            catalog_dates: { 'CCR-CENTRO': at },
+          }),
     GetPPPSummary: async (_p: string, _a: string, device: string) =>
       result({
         total: 0,
@@ -234,12 +396,22 @@ export function pppFixtureOperations(
           unlinked_servers: 0,
         },
       }),
-    PPPoESessionHistory: async () =>
-      result({
-        history: rev9a ? history : [],
-        total: rev9a ? history.length : 0,
-        at: rev9a ? at : undefined,
-      }),
+    PPPoESessionHistory: async (
+      _p: string,
+      _a: string,
+      _d: string,
+      query?: { login?: string },
+    ) => {
+      const login = query?.login;
+      const filtered = login
+        ? history.filter((h) => h.login === login)
+        : history;
+      return result({
+        history: rev9a ? filtered : [],
+        total: rev9a ? filtered.length : 0,
+        at: rev9a ? new Date(time - 60000).toISOString() : undefined,
+      });
+    },
   };
 }
 

@@ -188,19 +188,18 @@ it('abre a CPE pelo nome, linha e teclado e abre Cliente no AP quando não há v
   const linked = await screen.findByRole('link', { name: 'CPE cadastrada' });
   fireEvent.click(linked);
   expect(open).toHaveBeenCalledOnce();
-  fireEvent.doubleClick(linked.closest('tr')!);
-  fireEvent.keyDown(linked.closest('tr')!, { key: 'Enter' });
-  expect(open).toHaveBeenCalledTimes(3);
   expect(open).toHaveBeenLastCalledWith('verified-cpe');
   const unbound = screen
     .getByRole('cell', { name: 'Login não achado' })
     .closest('tr')!;
-  expect(within(unbound).queryByRole('link')).not.toBeInTheDocument();
+  expect(
+    within(unbound).queryByRole('link', { name: 'CPE cadastrada' }),
+  ).not.toBeInTheDocument();
   fireEvent.doubleClick(unbound);
   expect(
     await screen.findByRole('region', { name: 'Cliente no AP' }),
   ).toBeVisible();
-  await waitFor(() => expect(open).toHaveBeenCalledTimes(3));
+  await waitFor(() => expect(open).toHaveBeenCalledOnce());
 });
 
 it('o login exato da CPE é localizado mesmo depois de outros resultados por prefixo', async () => {

@@ -88,13 +88,13 @@ function PingTrigger({
       )}
       <div className={p.compact ? undefined : 'actions'}>
         <Button
-          kind={p.compact ? undefined : 'primary'}
+          kind={!p.compact || p.triggerLabel ? 'primary' : undefined}
           disabled={p.blocked || !p.device.active || !p.device.fingerprint}
           onClick={open}
         >
           {p.triggerLabel || 'Ping'}
         </Button>
-        {details && <StoredSessionPing {...p} />}
+        {!p.pingAP && <StoredSessionPing {...p} onlyWhenStored={p.compact} />}
       </div>
       {details && (
         <p className="muted">Não responder não significa estar offline.</p>

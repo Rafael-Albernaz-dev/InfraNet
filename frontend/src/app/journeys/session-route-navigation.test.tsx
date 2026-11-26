@@ -352,11 +352,7 @@ it('keeps link review and manual fields available in the session screen', async 
   fireEvent.click(screen.getByRole('button', { name: /Detalhar primeiro/ }));
   await screen.findByRole('heading', { name: 'primeiro' });
   fireEvent.click(screen.getByRole('tab', { name: 'Enlace' }));
-  fireEvent.click(
-    screen.getByText(
-      'VLANs do concentrador e vínculo manual (casos especiais)',
-    ),
-  );
+  fireEvent.click(screen.getByText('Vínculo manual (casos especiais)'));
   fireEvent.click(
     await screen.findByRole('button', { name: 'Revisar vínculo' }),
   );
@@ -420,11 +416,7 @@ it('pages the AP index for the exact session without a new remote read', async (
   });
   await openFirstSession();
   fireEvent.click(screen.getByRole('tab', { name: 'Enlace' }));
-  fireEvent.click(
-    screen.getByText(
-      'VLANs do concentrador e vínculo manual (casos especiais)',
-    ),
-  );
+  fireEvent.click(screen.getByText('Vínculo manual (casos especiais)'));
   await screen.findByRole('group', { name: 'Tabela de AP' });
   const table = within(screen.getByRole('group', { name: 'Tabela de AP' }));
   fireEvent.change(
@@ -446,7 +438,9 @@ it('runs ping only for the selected session from the information tab', async () 
   );
   const session = await openFirstSession();
   fireEvent.click(within(session).getByRole('tab', { name: 'Resumo' }));
-  const ping = await screen.findByRole('button', { name: 'Ping' });
+  const ping = await screen.findByRole('button', {
+    name: 'Ping pelo concentrador',
+  });
   await waitFor(() => expect(ping).toBeEnabled());
   fireEvent.click(ping);
   await screen.findByRole('dialog');

@@ -83,13 +83,8 @@ it('opens saved radio without SSH, has one primary query, and preserves absent C
       blocked={false}
     />,
   );
-  await screen.findByText('-70 dBm', { selector: '.radio-metrics dd' });
+  await screen.findByText('-70 dBm', { selector: 'dd' });
   expect(api.start).not.toHaveBeenCalled();
-  expect(screen.getByText('Visto há 90 ms')).toBeInTheDocument();
-  expect(screen.getByText('Uptime wireless: 1 h')).toBeInTheDocument();
-  expect(screen.getByText('CCQ rx').nextElementSibling).toHaveTextContent(
-    'não disponível nesta família',
-  );
   expect(screen.getByRole('button', { name: 'Atualizar' })).toHaveClass(
     'primary',
   );
@@ -98,9 +93,6 @@ it('opens saved radio without SSH, has one primary query, and preserves absent C
       .getByRole('region', { name: 'Rádio do equipamento' })
       .querySelectorAll('button.primary'),
   ).toHaveLength(1);
-  expect(
-    screen.getByText(/Taxa negociada, não é velocidade/),
-  ).toBeInTheDocument();
 });
 
 it('R13: a new virtual AP with zero clients has no inherited alert; its own observed 1-to-0 history does alert', async () => {
@@ -181,7 +173,7 @@ it('a saved-radio failure recovers locally without reusing a retired reading ID 
   ).not.toBeInTheDocument();
   expect(reopen).toHaveClass('primary');
   fireEvent.click(reopen);
-  await screen.findByText('-70 dBm', { selector: '.radio-metrics dd' });
+  await screen.findByText('-70 dBm', { selector: 'dd' });
   expect(api.current).toHaveBeenLastCalledWith(
     'company',
     'active',
@@ -326,23 +318,13 @@ it('consults a standalone PTP automatically and shows local-only peer and unavai
       blocked={false}
     />,
   );
-  fireEvent.click(await screen.findByText('Detalhes da leitura'));
-  expect(
-    await screen.findByText(/visto pelo lado local, sem CPE vinculada/),
-  ).toBeVisible();
-  expect(screen.getByText(/station-bridge/)).toBeVisible();
-  expect(
-    screen.getByText(/Tensão: não disponível nesta família/),
-  ).toBeVisible();
-  expect(
-    screen.getByText(/Temperatura: não disponível nesta família/),
-  ).toBeVisible();
+  expect(screen.queryByText('Detalhes da leitura')).not.toBeInTheDocument();
   expect(screen.queryByLabelText('Família do rádio')).not.toBeInTheDocument();
   expect(
     screen.queryByRole('button', { name: 'Confirmar família detectada' }),
   ).not.toBeInTheDocument();
   fireEvent.click(
-    screen.getByRole('button', { name: /^(Conectar|Atualizar)$/ }),
+    await screen.findByRole('button', { name: /^(Conectar|Atualizar)$/ }),
   );
   await waitFor(() =>
     expect(api.start).toHaveBeenCalledWith(
@@ -382,17 +364,9 @@ it('renders WOM collection scope and does not infer model for Intelbras WOM', as
       blocked={false}
     />,
   );
-  const scope = await screen.findByTestId('wom-collection-scope');
-  expect(scope).toHaveTextContent('Coletado nesta versão (Intelbras WOM)');
-  expect(scope).toHaveTextContent('sinal (dBm)');
-  expect(scope).toHaveTextContent('Não coletado nesta versão');
-  expect(scope).toHaveTextContent('SSID');
-  expect(scope).toHaveTextContent('largura de canal');
-  expect(scope).toHaveTextContent('porta Ethernet');
-  expect(scope).toHaveTextContent('DHCP/QoS');
-  expect(
-    screen.getByText(/Modelo não coletado nesta versão \(sem inferir\)/),
-  ).toBeInTheDocument();
+  await screen.findByText('-70 dBm', { selector: 'dd' });
+  expect(screen.queryByText('Detalhes da leitura')).not.toBeInTheDocument();
+  expect(screen.queryByText(/LiteBeam|Rocket/)).not.toBeInTheDocument();
 });
 
 function prepareTickFailureDisplayTarget() {

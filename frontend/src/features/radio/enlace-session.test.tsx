@@ -41,8 +41,7 @@ it('keeps the AP sighting in the summary when CPE access fails without a VLAN ma
       compact
     />,
   );
-  expect(await screen.findByText('Visto no AP AP-NORTE')).toBeVisible();
-  expect(screen.getByText(/-61 dBm/)).toBeVisible();
+  expect(await screen.findByText(/Visto no AP-NORTE pelo MAC/)).toBeVisible();
   expect(screen.getByRole('alert')).toBeVisible();
 });
 
@@ -129,10 +128,8 @@ it('waits for the operator to choose the AP with its signal before mounting', as
     screen.queryByRole('button', { name: 'Confirmar AP' }),
   ).not.toBeInTheDocument();
   expect(
-    screen
-      .getByText('VLANs do concentrador e vínculo manual (casos especiais)')
-      .closest('details'),
-  ).not.toHaveAttribute('open');
+    screen.getByRole('button', { name: 'Vínculo manual (casos especiais)' }),
+  ).toBeVisible();
 });
 
 it('shows how to link the VLAN in the session summary when the daemon returns null APs', async () => {

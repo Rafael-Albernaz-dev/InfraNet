@@ -8,7 +8,14 @@ import { Field } from '../../shared/ui/Field';
 import { KeyValues } from '../../shared/ui/KeyValues';
 import { Select } from '../../shared/ui/Select';
 import type { CPEBindTarget } from './cpe-bind-target';
-import { useCPEBindJob } from './cpe-bind-job';
+import {
+  BIND_STEP_LABELS,
+  BIND_STEP_ORDER,
+  useCPEBindJob,
+} from './cpe-bind-job';
+import { BindWhyFailedDialog, InlineNewCredential } from './cpe-bind-extras';
+
+const NEW_CREDENTIAL_VALUE = '__nova';
 
 type BindProps = {
   profile: string;
@@ -59,6 +66,7 @@ function useBindCredentials(profile: string, activation: string) {
   const [credentials, setCredentials] = useState<Credential[]>([]);
   const [selected, select] = useState('');
   const [error, setError] = useState('');
+  const [creating, setCreating] = useState(false);
   useEffect(() => {
     let alive = true;
     void equipmentAPI
@@ -83,18 +91,31 @@ function useBindCredentials(profile: string, activation: string) {
       alive = false;
     };
   }, [profile, activation]);
-  return { credentials, selected, select, error };
+  const addAndSelect = (created: Credential) => {
+    setCredentials((prev) =>
+      prev.some((c) => c.id === created.id) ? prev : [...prev, created],
+    );
+    select(created.id);
+    setCreating(false);
+  };
+  return {
+    credentials,
+    selected,
+    select,
+    error,
+    creating,
+    setCreating,
+    addAndSelect,
+  };
 }
 
 function useBindDialog(p: DialogProps) {
   const [input, setInput] = useState<RadioInput>();
   const [address, setAddress] = useState(p.target.address);
+  const [showWhy, setShowWhy] = useState(false);
   const credentials = useBindCredentials(p.profile, p.activation);
   const job = useCPEBindJob(
-    {
-      profile: p.profile,
-      activation: p.activation,
-    },
+    { profile: p.profile, activation: p.activation },
     input,
   );
   const refusal = job.result?.refused;
@@ -102,6 +123,7 @@ function useBindDialog(p: DialogProps) {
   const sameForm = sameCredential && input?.bind?.address === address;
   function submit(withoutEntry: boolean) {
     const t = p.target;
+    setShowWhy(false);
     setInput({
       device_id: t.concentrator,
       operation_id: crypto.randomUUID(),
@@ -132,8 +154,26 @@ function useBindDialog(p: DialogProps) {
     refusal,
     sameForm,
     sameCredential,
+    showWhy,
+    setShowWhy,
     submit,
   };
+}
+
+function bindPermissions(
+  s: ReturnType<typeof useBindDialog>,
+  t: CPEBindTarget,
+) {
+  const valid =
+    !!s.address.trim() &&
+    !!s.credentials.selected &&
+    !s.busy &&
+    !s.credentials.creating;
+  const canRead = valid && !(s.refusal && s.sameCredential);
+  const canLinkWithoutAccess = Boolean(
+    t.row && s.refusal && s.sameForm && valid,
+  );
+  return { canRead, canLinkWithoutAccess };
 }
 
 function BindCPEDialog(p: DialogProps) {
@@ -150,9 +190,17 @@ function BindCPEDialog(p: DialogProps) {
         }}
       />
     );
-  const valid = !!s.address.trim() && !!s.credentials.selected && !s.busy;
-  const canRead = valid && !(s.refusal && s.sameCredential);
-  const canLinkWithoutAccess = Boolean(t.row && s.refusal && s.sameForm);
+  if (s.showWhy && s.result?.error)
+    return (
+      <BindWhyFailedDialog
+        target={t}
+        stage={s.result.stage}
+        error={s.result.error}
+        kind={s.result.failureKind || 'other'}
+        back={() => s.setShowWhy(false)}
+      />
+    );
+  const { canRead, canLinkWithoutAccess } = bindPermissions(s, t);
   return (
     <Dialog
       title={t.login ? `Vincular a CPE de ${t.login}` : 'Vincular a CPE'}
@@ -168,13 +216,21 @@ function BindCPEDialog(p: DialogProps) {
           if (canRead) s.submit(false);
         }}
       >
-        <BindFields target={t} state={s} />
+        <BindFields
+          target={t}
+          state={s}
+          profile={p.profile}
+          activation={p.activation}
+        />
         <BindActions
           close={p.close}
           submit={s.submit}
           canRead={canRead}
-          canLinkWithoutAccess={canLinkWithoutAccess && valid}
+          canLinkWithoutAccess={canLinkWithoutAccess}
           refused={Boolean(s.refusal)}
+          sameCredential={s.sameCredential}
+          hasError={Boolean(s.result?.error)}
+          onWhy={() => s.setShowWhy(true)}
           busy={s.busy}
         />
       </form>
@@ -204,9 +260,13 @@ function BindSuccess(p: { withoutEntry: boolean; close: () => void }) {
 function BindFields({
   target: t,
   state: s,
+  profile,
+  activation,
 }: {
   target: CPEBindTarget;
   state: ReturnType<typeof useBindDialog>;
+  profile: string;
+  activation: string;
 }) {
   return (
     <>
@@ -228,9 +288,15 @@ function BindFields({
         <span>Credencial</span>
         <Select
           value={s.credentials.selected}
-          onChange={(event) => s.credentials.select(event.target.value)}
+          onChange={(event) => {
+            if (event.target.value === NEW_CREDENTIAL_VALUE) {
+              s.credentials.setCreating(true);
+            } else {
+              s.credentials.select(event.target.value);
+            }
+          }}
           required
-          disabled={s.busy}
+          disabled={s.busy || s.credentials.creating}
         >
           <option value="">Selecione</option>
           {s.credentials.credentials.map((c) => (
@@ -238,92 +304,86 @@ function BindFields({
               {c.alias}
             </option>
           ))}
+          <option value={NEW_CREDENTIAL_VALUE}>+ Nova credencial…</option>
         </Select>
       </label>
-      {(s.busy || s.result) && (
-        <BindSteps
-          stage={s.result?.stage}
-          withoutEntry={Boolean(s.input?.bind?.refused_job_id)}
-          busy={s.busy}
-          firmwareError={s.result?.firmwareError}
+      {s.credentials.creating && (
+        <InlineNewCredential
+          profile={profile}
+          activation={activation}
+          disabled={s.busy}
+          onCancel={() => s.credentials.setCreating(false)}
+          onCreated={s.credentials.addAndSelect}
         />
       )}
-      <BindFailure result={s.result} credentialError={s.credentials.error} />
+      <BindSteps
+        stage={s.result?.stage}
+        withoutEntry={Boolean(s.input?.bind?.refused_job_id)}
+        busy={s.busy}
+        started={Boolean(s.busy || s.result)}
+        error={s.result?.error}
+      />
+      {s.credentials.error && <p role="alert">{s.credentials.error}</p>}
+      {s.result?.error && s.result.failureKind !== 'mac' && (
+        <p className="muted">
+          "Vincular sem entrar" grava o vínculo pelo MAC visto no AP; a CPE fica
+          "Sem acesso" e o app só tenta de novo quando você trocar a credencial.
+        </p>
+      )}
     </>
   );
 }
-
-function BindFailure({
-  result,
-  credentialError,
-}: {
-  result: ReturnType<typeof useCPEBindJob>['result'];
-  credentialError: string;
-}) {
-  const error = (result?.firmwareError ? '' : result?.error) || credentialError;
-  if (!error) return null;
-  return (
-    <div role="alert">
-      <p>{error}</p>
-      {result?.sshHelp && (
-        <ul>
-          <li>
-            Confira o endereço de gerência e se a rede ou VPN alcança a porta
-            SSH.
-          </li>
-          <li>
-            O acesso web pode funcionar com SSH desligado. Na Intelbras WOM,
-            confira Sistema › Gerenciamento de Acesso › Gerenciamento via
-            Terminal (SSH2).
-          </li>
-          <li>
-            Reabra a tentativa após confirmar o acesso de gerenciamento. O
-            vínculo depende da leitura do MAC da WLAN.
-          </li>
-        </ul>
-      )}
-    </div>
-  );
-}
-
-const bindStepLabels: Record<CPEBindStage, string> = {
-  ap_registration: 'Confirmar a estação na Registration do AP',
-  cpe_read: 'Conectar por SSH e ler modelo, firmware e sinal',
-  wlan_check: 'Conferir o MAC da WLAN com o MAC visto no AP',
-  save_link: 'Salvar o vínculo no InfraNet',
-};
 
 function BindSteps(p: {
   stage?: CPEBindStage;
   withoutEntry: boolean;
   busy: boolean;
+  started?: boolean;
   complete?: boolean;
-  firmwareError?: string;
+  error?: string;
 }) {
-  const steps: CPEBindStage[] = p.withoutEntry
+  const steps: readonly CPEBindStage[] = p.withoutEntry
     ? ['ap_registration', 'save_link']
-    : ['ap_registration', 'cpe_read', 'wlan_check', 'save_link'];
+    : BIND_STEP_ORDER;
+  const active = Boolean(p.started || p.complete);
   const current = p.complete
     ? steps.length
     : steps.indexOf(p.stage || 'ap_registration');
   return (
     <ol className="fases" aria-label="Etapas do vínculo" aria-live="polite">
-      {steps.map((step, index) => (
-        <li
-          key={step}
-          className={index < current ? 'feito' : undefined}
-          aria-current={index === current ? 'step' : undefined}
-        >
-          {index < current && <span aria-hidden="true">✓ </span>}
-          <span className={index === current && p.busy ? 'spin' : undefined}>
-            {bindStepLabels[step]}
-          </span>
-          {index === current && p.firmwareError && (
-            <p role="alert">{p.firmwareError}</p>
-          )}
-          {index > current && p.firmwareError && <span> · Não executada</span>}
-        </li>
-      ))}
+      {steps.map((step, index) => {
+        if (!active) return <li key={step}>{BIND_STEP_LABELS[step]}</li>;
+        if (p.error && index === current) {
+          return (
+            <li key={step} className="erro111" aria-current="step">
+              <span aria-hidden="true">✗ </span>
+              <span>{BIND_STEP_LABELS[step]}</span>
+              <span className="passo12" role="alert">
+                {p.error}
+              </span>
+            </li>
+          );
+        }
+        if (p.error && index > current) {
+          return (
+            <li key={step} className="muted">
+              {BIND_STEP_LABELS[step]} · não executada
+            </li>
+          );
+        }
+        return (
+          <li
+            key={step}
+            className={index < current ? 'feito' : undefined}
+            aria-current={index === current ? 'step' : undefined}
+          >
+            {index < current && <span aria-hidden="true">✓ </span>}
+            <span className={index === current && p.busy ? 'spin' : undefined}>
+              {BIND_STEP_LABELS[step]}
+            </span>
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -334,18 +394,32 @@ function BindActions(p: {
   canRead: boolean;
   canLinkWithoutAccess: boolean;
   refused: boolean;
+  sameCredential: boolean;
+  hasError: boolean;
+  onWhy: () => void;
   busy: boolean;
 }) {
-  const readyLabel = p.refused ? 'Tentar de novo' : 'Vincular e abrir a CPE';
+  const readyLabel =
+    p.refused || p.hasError ? 'Tentar de novo' : 'Vincular e abrir a CPE';
+  const refusedTitle =
+    p.refused && p.sameCredential
+      ? 'Escolha ou crie outra credencial: esta foi recusada'
+      : undefined;
   return (
     <div className="actions bind-dialog-actions">
       <Button onClick={p.close}>Cancelar</Button>
-      <Button kind="primary" type="submit" disabled={!p.canRead}>
-        {p.busy ? 'Vinculando…' : readyLabel}
-      </Button>
+      {p.hasError && <Button onClick={p.onWhy}>Por que falhou?</Button>}
       {p.canLinkWithoutAccess && (
         <Button onClick={() => p.submit(true)}>Vincular sem entrar</Button>
       )}
+      <Button
+        kind="primary"
+        type="submit"
+        disabled={!p.canRead}
+        title={refusedTitle}
+      >
+        {p.busy ? 'Vinculando…' : readyLabel}
+      </Button>
     </div>
   );
 }

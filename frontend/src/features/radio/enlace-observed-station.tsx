@@ -57,7 +57,7 @@ export function EnlaceObservedStation(p: Props) {
     <DataBlock
       title={stationTitle(view, apName)}
       source={`SSH (${apName})`}
-      age="a cada 60 s"
+      age="a cada 2 s"
       data={{
         state: 'ready',
         content: view.link ? (
@@ -71,7 +71,7 @@ export function EnlaceObservedStation(p: Props) {
 }
 
 function stationTitle(view: EnlaceView, apName: string) {
-  if (!view.link) return 'Visto no AP ' + apName;
+  if (!view.link) return 'Visto no ' + apName;
   return view.link.origin === 'mac'
     ? 'CPE vinculada pelo MAC'
     : 'CPE vinculada';

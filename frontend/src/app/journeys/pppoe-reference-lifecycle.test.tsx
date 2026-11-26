@@ -292,7 +292,6 @@ it('fields, offline reason and previous page use stored data', async () => {
   expect(screen.getByText('Caller ID').nextElementSibling).toHaveTextContent(
     '02:00:00:00:00:01',
   );
-  fireEvent.click(screen.getByText(/Mais informações/));
   expect(screen.getByText('Offline desde (intervalo)')).toBeInTheDocument();
   expect(
     screen.getByText('Duração da última sessão').nextElementSibling,
@@ -301,7 +300,7 @@ it('fields, offline reason and previous page use stored data', async () => {
   expect(screen.getAllByText(/1 min 30 s/).length).toBeGreaterThanOrEqual(1);
   clock.mockRestore();
   expect(
-    screen.queryByRole('button', { name: 'Ping' }),
+    screen.queryByRole('button', { name: 'Ping pelo concentrador' }),
   ).not.toBeInTheDocument();
   expect(
     screen.queryByText(/Identidade local da linha/),

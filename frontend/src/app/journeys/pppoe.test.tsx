@@ -43,12 +43,12 @@ const obs = {
   provenance: { ended_at: '2026-10-25T00:00:00Z' },
   quality: { status: 'complete' },
 };
-const rows: PPRow[] = ['row-1', 'row-2'].map((row_id) => ({
+const rows: PPRow[] = ['row-1', 'row-2'].map((row_id, idx) => ({
   row_id,
   remote_id: row_id,
   session_id: row_id,
   login: 'duplicado',
-  address: '198.51.100.1',
+  address: `198.51.100.${idx + 1}`,
   caller_id: '02:00:00:00:00:01',
   uptime: { min: 1000000000, max: 1999999999, known: true },
   duplicates: 2,
@@ -134,7 +134,6 @@ it('budget-omitted context preserves sessions, explains detail and avoids unknow
   );
   await waitForSessionReady();
   fireEvent.click(await screen.findByRole('tab', { name: 'Resumo' }));
-  fireEvent.click(screen.getByText(/Mais informações/));
   await screen.findByText(
     'Contexto não incluído por limite. VLAN, IPv6 e plano indisponíveis nesta leitura.',
   );
@@ -209,7 +208,7 @@ it('A-H01: returning and changing the filter invalidates a pending detail, while
   );
   await waitForSessionReady();
   fireEvent.click(await screen.findByRole('tab', { name: 'Resumo' }));
-  expect(await waitForSessionReady()).toHaveTextContent('row-2');
+  expect(await waitForSessionReady()).toHaveTextContent('198.51.100.2');
 });
 it.each(['loading', 'reject'] as const)(
   'A-H02: %s page cannot retain a sessions count or actionable cursor',
@@ -274,11 +273,11 @@ it('A-H01: newer detail wins when two queries resolve in reverse order', async (
   fireEvent.click(await screen.findByRole('tab', { name: 'Resumo' }));
   expect(
     screen.getByRole('region', { name: 'Detalhes da sessão' }),
-  ).toHaveTextContent('row-2');
+  ).toHaveTextContent('198.51.100.2');
   await act(async () => first.resolve(result({ rows: [rows[0]], total: 1 })));
   expect(
     screen.getByRole('region', { name: 'Detalhes da sessão' }),
-  ).toHaveTextContent('row-2');
+  ).toHaveTextContent('198.51.100.2');
 });
 it('opens stored reading without collection and preserves duplicate rows', async () => {
   render(

@@ -50,7 +50,7 @@ it('shows the linked CPE model beside its link in AP Clients', async () => {
   );
   const table = await screen.findByRole('table');
   expect(
-    within(table).getByRole('columnheader', { name: /Modelo da CPE/ }),
+    await within(table).findByRole('columnheader', { name: /Modelo da CPE/ }),
   ).toBeVisible();
   const linked = within(table).getByRole('row', { name: /WOM 5A MiMo/ });
   expect(
@@ -69,7 +69,7 @@ async function loadPreviousAPColumns(
 ): Promise<TablePreference | undefined> {
   if (id !== 'radio-tables') return undefined;
   return {
-    columns: ['column-1', 'column-2'],
+    columns: ['column-1', 'cpe-model', 'column-2'],
     manual: [],
     filters: {},
     search: '',

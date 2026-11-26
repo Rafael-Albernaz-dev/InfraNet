@@ -22,6 +22,8 @@ export function apRegistrationFixture(metric: Metric): RadioClient[] {
     const address = ip ? `198.51.100.${ip}` : undefined;
     return {
       cpe_id: cpe ? `CPE-${cpe}` : undefined,
+      creating: id === '0015',
+      creating_stage: id === '0015' ? 2 : undefined,
       login: id ? `cliente-${id}` : undefined,
       name: id ? `LiteBeam-${id}` : '',
       mac: `02:00:5E:00:00:${mac}`,
