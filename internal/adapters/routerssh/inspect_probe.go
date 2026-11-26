@@ -113,7 +113,7 @@ func (e *deviceConnEntry) reserveInspectProbe(ctx context.Context) (func(), equi
 }
 
 func runInspectProbe(ctx context.Context, mc *managedConn, name, command string, started time.Time) ProbeResult {
-	cmdCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	cmdCtx, cancel := context.WithTimeout(ctx, inspectProbeTimeout(name))
 	defer cancel()
 	budget := &outputBudget{limit: equipment.PPWireBytes, measureFirst: true}
 	commandStart := time.Now()
@@ -142,6 +142,13 @@ func runInspectProbe(ctx context.Context, mc *managedConn, name, command string,
 		}
 	}
 	return result
+}
+
+func inspectProbeTimeout(name string) time.Duration {
+	if name == "cpu-profile" {
+		return 9 * time.Second
+	}
+	return 3 * time.Second
 }
 
 func inspectCommandCode(out, stderr string, code equipment.Code, err error, overflow bool) equipment.Code {

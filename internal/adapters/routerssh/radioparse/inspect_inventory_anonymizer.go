@@ -39,20 +39,34 @@ const inspectInventoryFields = "accept accepts accounting accounting-port active
 	"bootloader copyright platform sfp-supply-voltage sfp-tx-bias-current sfp-wavelength " +
 	"bad-replies channels current-antenna rx-ccq tx-ccq wmm-support wps-mode"
 
+const inventoryShapeFields = "action age bad-blocks bits board bridge-port bytes by chain class client-id " +
+	"comment cpu current current-tagged current-untagged device dhcp-option dhcp-option-set disabled " +
+	"dns-server duration expires-after features flags host-name info irq key-owner key-type lease-time level mac-address " +
+	"max-mtu memory module nlevel no-ping-delay number packets poe-out poe-out-current poe-out-power poe-out-status poe-out-voltage " +
+	"ping-start-after-boot policy prefix product status software-id speed tagged time total usage untagged vendor vlan-ids " +
+	"watch-address watchdog-timer write-sect-since-reboot write-sect-total"
+
 func AnonymizeInventoryProbe(raw, name string) string {
+	if shape, handled := inventoryProbeShape(raw, name); handled {
+		return shape
+	}
 	count := strings.HasSuffix(name, "-count") || name == "ipv4-pool-counts"
-	known := strings.Fields(inspectInventoryFields)
+	known := strings.Fields(inspectInventoryFields + " " + inventoryShapeFields)
 	var safe []string
 	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r", ""), "\n") {
-		if name == "users" {
+		if name == "users" || strings.HasSuffix(name, "-stats") {
 			prefix := inspectRow.FindString(line)
 			if strings.HasPrefix(strings.TrimSpace(line[len(prefix):]), ";;;") {
-				safe = append(safe, prefix+"comment=[anonimizado]")
+				safe = append(safe, safeInventoryPrefix(line)+"comment=[anonimizado]")
 				continue
 			}
 		}
-		if row := inspectInventoryLine(line, known, count); row != "" {
+		if header := inventoryColumnShape(line, known); header != "" {
+			safe = append(safe, header)
+		} else if row := inspectInventoryLine(line, known, count); row != "" {
 			safe = append(safe, row)
+		} else if inventoryHasTabularRows(name) && inspectRow.MatchString(line) {
+			safe = append(safe, "row=[anonimizado]")
 		}
 	}
 	return strings.Join(safe, "\n")
@@ -80,5 +94,14 @@ func inspectInventoryLine(line string, known []string, count bool) string {
 	if len(fields) == 0 {
 		return ""
 	}
-	return inspectRow.FindString(line) + strings.Join(fields, " ")
+	return safeInventoryPrefix(line) + strings.Join(fields, " ")
+}
+
+func safeInventoryPrefix(line string) string {
+	prefix := inspectRow.FindString(line)
+	fields := strings.Fields(prefix)
+	if len(fields) == 2 && !slices.Contains(strings.Fields("X I D A H R S U F * XI IX XD DX"), fields[1]) {
+		return fields[0] + " "
+	}
+	return prefix
 }
