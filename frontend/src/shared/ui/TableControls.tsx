@@ -88,6 +88,16 @@ function TableColumns(p: Props) {
 }
 export function TableControls(p: Props) {
   const search = useRef<HTMLInputElement>(null);
+  const visible = p.filters.filter((f) => !f.hidden);
+  const hasFilter = visible.some((f) => Boolean(p.state.filters[f.id]));
+  const clearFilters = () => {
+    const visibleIds = new Set(visible.map((f) => f.id));
+    const kept = Object.fromEntries(
+      Object.entries(p.state.filters).filter(([id]) => !visibleIds.has(id)),
+    );
+    p.change({ ...p.state, search: '', filters: kept });
+    search.current?.focus();
+  };
   return (
     <div className="tb-tools">
       <input
@@ -99,7 +109,7 @@ export function TableControls(p: Props) {
         maxLength={160}
         onChange={(e) => p.change({ ...p.state, search: e.target.value })}
       />
-      {p.filters
+      {visible
         .filter((f) => !f.checkbox)
         .map((f) => (
           <Select
@@ -121,7 +131,8 @@ export function TableControls(p: Props) {
             ))}
           </Select>
         ))}
-      {p.filters
+      {p.extra}
+      {visible
         .filter((f) => f.checkbox)
         .map((f) => (
           <label key={f.id}>
@@ -140,16 +151,8 @@ export function TableControls(p: Props) {
             {f.label}
           </label>
         ))}
-      {p.extra}
-      {(p.state.search || Object.values(p.state.filters).some(Boolean)) && (
-        <Button
-          onClick={() => {
-            p.change({ ...p.state, search: '', filters: {} });
-            search.current?.focus();
-          }}
-        >
-          Limpar filtros
-        </Button>
+      {(p.state.search || hasFilter) && (
+        <Button onClick={clearFilters}>Limpar filtros</Button>
       )}
       <span className="grow" />
       <TableColumns {...p} />

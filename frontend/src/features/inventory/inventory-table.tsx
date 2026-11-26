@@ -1,4 +1,10 @@
-import { useState } from 'react';
+import {
+  useCallback,
+  useMemo,
+  useState,
+  type ReactNode,
+  type SetStateAction,
+} from 'react';
 import type { Device } from '../equipment/equipment-api';
 import type { InventoryState } from './inventory-selection-state';
 import {
@@ -7,20 +13,133 @@ import {
   inventoryModelLabel,
   inventorySortValue,
 } from './inventory-columns';
-import { inventoryFilters } from './inventory-table-filters';
+import {
+  HIDE_CPES_FILTER,
+  inventoryFilters,
+  isHideCPEs,
+  normalizeInventoryPreference,
+  withHideCPEs,
+} from './inventory-table-filters';
 import { Checkbox } from '../../shared/ui/Checkbox';
 import { DataTable } from '../../shared/ui/DataTable';
-import { equipmentDisplayState } from '../equipment/equipment-access-state';
-import type { useTablePreference } from '../../shared/ui/table-preferences';
+import {
+  filterTableRows,
+  type TableColumn,
+  type TablePreference,
+} from '../../shared/ui/table-model';
+import {
+  equipmentDisplayState,
+  noAccessState,
+} from '../equipment/equipment-access-state';
+import { RadioRoles } from '../equipment/radio-contract';
+import { useTablePreference } from '../../shared/ui/table-preferences';
+
+const HIDE_CPE_TOOLTIP =
+  'As CPEs continuam cadastradas, coletadas e acessíveis pela ficha do AP › Clientes e pela sessão PPPoE';
+
+const inventoryTableColumns: TableColumn[] = [
+  { id: 'column-0', label: '', index: 0, fixed: true },
+  { id: 'equipment', label: 'Equipamento', index: 1, fixed: true },
+  ...columns.map((column, i) => ({
+    id: column.id,
+    label: column.label,
+    index: i + 2,
+    fixed: false,
+  })),
+];
+
+function useInventoryPreference(
+  preference?: ReturnType<typeof useTablePreference>,
+) {
+  const local = useTablePreference(preference ? '' : 'equipment', {
+    columns: defaultColumns.slice(1),
+    filters: {},
+    search: '',
+    sort: null,
+    manual: [],
+    page_size: 50,
+  });
+  const basePref = preference || local;
+  const baseChange = basePref.change;
+  const change = useCallback(
+    (next: SetStateAction<TablePreference>) => {
+      baseChange((prev) =>
+        normalizeInventoryPreference(
+          prev,
+          typeof next === 'function' ? next(prev) : next,
+        ),
+      );
+    },
+    [baseChange],
+  );
+  return useMemo(() => ({ ...basePref, change }), [basePref, change]);
+}
+
+function HideCPEsControl({
+  checked,
+  count,
+  onToggle,
+}: {
+  checked: boolean;
+  count: number;
+  onToggle: (next: boolean) => void;
+}) {
+  return (
+    <label title={HIDE_CPE_TOOLTIP}>
+      <Checkbox
+        checked={checked}
+        onChange={(e) => onToggle(e.target.checked)}
+      />
+      {`Ocultar CPEs (${count})`}
+    </label>
+  );
+}
+
+function HiddenCPEsNotice({ count }: { count: number }) {
+  return (
+    <p className="muted">
+      {count === 1
+        ? '1 CPE oculta desta lista. Ela continua sendo coletada e abre pela ficha do AP › Clientes ou pela sessão PPPoE.'
+        : `${count} CPEs ocultas desta lista. Elas continuam sendo coletadas e abrem pela ficha do AP › Clientes ou pela sessão PPPoE.`}
+    </p>
+  );
+}
+
+function inventoryRowCounts(
+  rows: ReturnType<typeof renderInventoryRow>[],
+  state: TablePreference,
+  filters: ReturnType<typeof inventoryFilters>,
+) {
+  const otherFilters = filters.filter((f) => f.id !== HIDE_CPES_FILTER);
+  const matchedBase = filterTableRows(
+    rows,
+    inventoryTableColumns,
+    state,
+    otherFilters,
+  );
+  const hideCPEs = isHideCPEs(state.filters);
+  const cpeCount = matchedBase.filter(
+    (r) => r.props['data-role'] === RadioRoles.cpe,
+  ).length;
+  const visibleRows = hideCPEs
+    ? matchedBase.filter((r) => r.props['data-role'] !== RadioRoles.cpe)
+    : matchedBase;
+  const noAccessCount = visibleRows.filter(
+    (r) => r.props['data-pulse'] === noAccessState,
+  ).length;
+  return { hideCPEs, cpeCount, noAccessCount };
+}
 
 export function InventoryTable({
   p,
   preference,
+  topNotice,
 }: {
   p: InventoryState;
   preference?: ReturnType<typeof useTablePreference>;
+  topNotice?: (noAccessCount: number) => ReactNode;
 }) {
-  const definitions = columns;
+  const activePref = useInventoryPreference(preference);
   const [openingId, setOpeningId] = useState('');
   const [wasOpen, setWasOpen] = useState(p.detailOpen);
   if (p.detailOpen !== wasOpen) {
@@ -38,51 +157,76 @@ export function InventoryTable({
       else delete next[d.id];
       return next;
     });
+  const rows = p.devices.map((d) =>
+    renderInventoryRow({
+      d,
+      p,
+      opening: openingId === d.id,
+      openDevice,
+      setOne,
+    }),
+  );
+  const filters = inventoryFilters(p);
+  const { hideCPEs, cpeCount, noAccessCount } = inventoryRowCounts(
+    rows,
+    activePref.state,
+    filters,
+  );
   return (
-    <div className="inventory-standard">
-      {p.total >= 5000 && <p role="status">Limite de 5.000 equipamentos</p>}
-      <DataTable
-        tableId="equipment"
-        preference={preference}
-        emptyMessage={emptyInventoryMessage}
-        manual
-        ready={p.ready}
-        defaultColumns={defaultColumns.slice(1)}
-        filters={inventoryFilters(p)}
-        selection={inventorySelection(p)}
-        aria-label="Lista de equipamentos"
-      >
-        <thead>
-          <tr>
-            <th className="inventory-check"></th>
-            <th data-column="equipment">Equipamento</th>
-            {definitions.map((column) => (
-              <th key={column.id} data-column={column.id}>
-                {column.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {p.devices.map((d) =>
-            renderInventoryRow({
-              d,
-              p,
-              opening: openingId === d.id,
-              openDevice,
-              setOne,
-            }),
-          )}
-          {p.ready && !p.listError && !p.devices.length && (
+    <>
+      {topNotice?.(noAccessCount)}
+      <div className="inventory-standard">
+        {p.total >= 5000 && <p role="status">Limite de 5.000 equipamentos</p>}
+        <DataTable
+          tableId="equipment"
+          preference={activePref}
+          emptyMessage={(state, hasRows) =>
+            emptyInventoryMessage(state, hasRows, cpeCount)
+          }
+          manual
+          ready={p.ready}
+          defaultColumns={defaultColumns.slice(1)}
+          filters={filters}
+          extra={
+            <HideCPEsControl
+              checked={hideCPEs}
+              count={cpeCount}
+              onToggle={(checked) =>
+                activePref.change((old) => ({
+                  ...old,
+                  filters: withHideCPEs(old.filters, checked),
+                }))
+              }
+            />
+          }
+          selection={inventorySelection(p)}
+          aria-label="Lista de equipamentos"
+        >
+          <thead>
             <tr>
-              <td colSpan={definitions.length + 2}>
-                Nenhum equipamento cadastrado
-              </td>
+              <th className="inventory-check"></th>
+              <th data-column="equipment">Equipamento</th>
+              {columns.map((column) => (
+                <th key={column.id} data-column={column.id}>
+                  {column.label}
+                </th>
+              ))}
             </tr>
-          )}
-        </tbody>
-      </DataTable>
-    </div>
+          </thead>
+          <tbody>
+            {rows}
+            {p.ready && !p.listError && !p.devices.length && (
+              <tr>
+                <td colSpan={columns.length + 2}>
+                  Nenhum equipamento cadastrado
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </DataTable>
+        {hideCPEs && cpeCount > 0 && <HiddenCPEsNotice count={cpeCount} />}
+      </div>
+    </>
   );
 }
 
@@ -153,12 +297,18 @@ function renderInventoryRow({
 }
 
 function emptyInventoryMessage(
-  state: import('../../shared/ui/table-model').TablePreference,
+  state: TablePreference,
   hasRows: boolean,
+  hiddenCPEs: number,
 ) {
-  if (state.search || Object.values(state.filters).some(Boolean))
-    return 'Nenhum equipamento encontrado';
-  return hasRows ? 'Nenhum equipamento ativo' : 'Nenhum equipamento cadastrado';
+  const hasVisibleFilter = Object.entries(state.filters).some(
+    ([id, value]) => id !== HIDE_CPES_FILTER && Boolean(value),
+  );
+  if (state.search || hasVisibleFilter) return 'Nenhum equipamento encontrado';
+  if (!hasRows) return 'Nenhum equipamento cadastrado';
+  return isHideCPEs(state.filters) && hiddenCPEs > 0
+    ? 'Nenhum equipamento encontrado'
+    : 'Nenhum equipamento ativo';
 }
 
 function inventorySelection(p: InventoryState) {

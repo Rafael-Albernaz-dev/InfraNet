@@ -43,6 +43,9 @@ it('shows the same age in the CPE sheet header as in the radio cards', async () 
     activation_id: 'a',
   });
   render(<Equipment profile="X" activation="a" connected />);
+  fireEvent.click(
+    await screen.findByRole('checkbox', { name: 'Ocultar CPEs (1)' }),
+  );
   await openDeviceSheet(cpe.name);
   fireEvent.click(screen.getByRole('tab', { name: 'Resumo' }));
   expect(await screen.findByText(/atualizado há 4 s/)).toBeVisible();
@@ -73,6 +76,9 @@ it('shows an identified CPE family in the inventory without an origin badge', as
     ]),
   );
   render(<Equipment profile="X" activation="a" connected />);
+  fireEvent.click(
+    await screen.findByRole('checkbox', { name: 'Ocultar CPEs (1)' }),
+  );
   const row = await screen.findByRole('row', { name: /Antena de teste/ });
   expect(row).toHaveTextContent('Intelbras WOM (família)');
   expect(row).not.toHaveTextContent('criada pelo Enlace');

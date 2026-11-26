@@ -329,6 +329,7 @@ it('shows session-derived CPE presence and last online through renewals and stat
   vi.mocked(equipmentAPI.list).mockResolvedValue(response);
   open();
   await flush();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Ocultar CPEs (1)' }));
   expect(cpe.pulse).toBeUndefined();
   const row = () => screen.getByText(device.name).closest('tr')!;
   expect(within(row()).getByText('Nunca respondeu')).toBeVisible();
