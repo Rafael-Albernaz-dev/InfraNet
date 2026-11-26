@@ -139,25 +139,25 @@ it('renders Session Summary with PPP log table automatically without a Log PPP b
   ).toBeVisible();
 });
 
-it('shows unbuilt L-CONC-B state for concentrator Sistema and IP sub-tabs without example data', () => {
+it('passes the concentrator access state to Sistema and IP sub-tabs', () => {
   const stub = {
     profile: 'company',
     activation: 'active',
-    selected: { ...device, role: 'concentrator' },
+    selected: { ...device, role: 'concentrator', credential_id: '' },
     connected: true,
     locked: false,
     vault: true,
     busy: false,
   } as unknown as Props;
   const { rerender } = render(
-    <ConcentratorSistemaTab subTab="Recursos" onSubTab={() => {}} />,
+    <ConcentratorSistemaTab p={stub} subTab="Recursos" onSubTab={() => {}} />,
   );
-  expect(screen.getByText('Ainda não existe (L-CONC-B)')).toBeVisible();
+  expect(screen.getByText('Selecione uma credencial em Acesso.')).toBeVisible();
   expect(screen.queryByText(/512 MiB/)).not.toBeInTheDocument();
 
   const onSub = vi.fn();
   rerender(<ConcentratorIPTab p={stub} subTab="Serviços" onSubTab={onSub} />);
-  expect(screen.getByText('Ainda não existe (L-CONC-B)')).toBeVisible();
+  expect(screen.getByText('Selecione uma credencial em Acesso.')).toBeVisible();
   fireEvent.click(screen.getByRole('tab', { name: 'Rotas' }));
   expect(onSub).toHaveBeenCalledWith('Rotas');
 });

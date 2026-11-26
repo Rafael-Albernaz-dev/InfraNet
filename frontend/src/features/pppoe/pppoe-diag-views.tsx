@@ -1,3 +1,5 @@
+import { ConcentratorRead } from './pppoe-diag-concentrator-read';
+import { ConcentratorRadius } from './pppoe-diag-radius';
 import { useState } from 'react';
 import type { Device } from '../equipment/equipment-api';
 import { readingAge } from '../equipment/equipment-reading-format';
@@ -93,7 +95,22 @@ type PPPoEDiagnosticsProps = {
   scope: 'catalog' | 'radius';
   blocked: boolean;
 };
-export function PPPoEDiagnostics({
+export function PPPoEDiagnostics(p: PPPoEDiagnosticsProps) {
+  if (p.scope === 'radius' && p.device.role === 'concentrator')
+    return (
+      <ConcentratorRead
+        {...p}
+        scope="conc-radius-config"
+        secondary="conc-radius-live"
+        title="RADIUS"
+      >
+        {(result, live) => <ConcentratorRadius result={result} live={live} />}
+      </ConcentratorRead>
+    );
+  return <StoredPPPoEDiagnostics {...p} />;
+}
+
+function StoredPPPoEDiagnostics({
   profile,
   activation,
   device,

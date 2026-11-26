@@ -10,12 +10,20 @@ import (
 )
 
 func ParseSummary(identity, resource string) (*equipment.Observation, equipment.Code) {
-	o := &equipment.Observation{Interfaces: []equipment.InterfaceReading{}}
 	ids := routeros.Lines(identity)
 	if len(ids) != 1 || !routeros.Clean(ids[0], 128) {
 		return nil, equipment.Partial
 	}
+	o, code := ParseResources(resource)
+	if code != equipment.OK {
+		return nil, code
+	}
 	o.Identity = ids[0]
+	return o, equipment.OK
+}
+
+func ParseResources(resource string) (*equipment.Observation, equipment.Code) {
+	o := &equipment.Observation{Interfaces: []equipment.InterfaceReading{}}
 	fields, ok := extractSummaryResourceFields(resource)
 	if !ok {
 		return nil, equipment.Partial

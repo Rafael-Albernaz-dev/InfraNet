@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -13,7 +14,10 @@ import type {
   Device,
   DeviceInput,
 } from '../../features/equipment/equipment-api';
-import { RadioTransports } from '../../features/equipment/radio-contract';
+import {
+  RadioModes,
+  RadioTransports,
+} from '../../features/equipment/radio-contract';
 function testDevice() {
   const stamp = new Date().toISOString();
   return {
@@ -162,49 +166,65 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 it('edits only the concentrator group, reopens saved sessions and measures bandwidth on the page', async () => {
-  const { inventory, sessions, reads } = fixture();
-  render(<Equipment profile="company" activation="active" connected />);
-  await openDeviceSheet('Concentrador de teste');
-  fireEvent.click(screen.getByRole('button', { name: 'Editar equipamento' }));
-  fireEvent.change(
-    within(
-      screen.getByRole('dialog', { name: 'Editar equipamento' }),
-    ).getByLabelText('Grupo'),
-    {
-      target: { value: '22222222-2222-4222-8222-222222222222' },
-    },
-  );
-  fireEvent.click(screen.getByRole('button', { name: 'Salvar equipamento' }));
-  await waitFor(() =>
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
-  );
-  expect(inventory.SaveEquipment).toHaveBeenCalledExactlyOnceWith(
-    'company',
-    'active',
-    expect.objectContaining({
-      group_id: '22222222-2222-4222-8222-222222222222',
-      revision: 1,
-      id: 'synthetic-concentrator',
-    }),
-  );
-  expect(
-    screen.getByRole('region', { name: 'Ficha do equipamento' }),
-  ).toHaveTextContent('Torre Sul');
-  fireEvent.click(screen.getByRole('tab', { name: 'PPP' }));
-  expect(await screen.findByText('cliente-sintetico')).toBeVisible();
-  const result = within(screen.getByRole('table', { name: 'Sessões PPPoE' }));
-  expect(await result.findByText('2 Mbps')).toBeVisible();
-  expect(result.getByText('500 Kbps')).toBeVisible();
-  expect(reads.StartPPPoERead).toHaveBeenCalledExactlyOnceWith(
-    'company',
-    'active',
-    'synthetic-concentrator',
-    expect.any(String),
-    'live',
-    'saved-before-block',
-    ['saved-row'],
-    1,
-  );
-  expect(sessions.StartPPPoECollection).not.toHaveBeenCalled();
-  expect(inventory.StartQuery).not.toHaveBeenCalled();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const { inventory, sessions, reads } = fixture();
+    render(<Equipment profile="company" activation="active" connected />);
+    await openDeviceSheet('Concentrador de teste');
+    fireEvent.click(screen.getByRole('button', { name: 'Editar equipamento' }));
+    fireEvent.change(
+      within(
+        screen.getByRole('dialog', { name: 'Editar equipamento' }),
+      ).getByLabelText('Grupo'),
+      {
+        target: { value: '22222222-2222-4222-8222-222222222222' },
+      },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar equipamento' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    expect(inventory.SaveEquipment).toHaveBeenCalledExactlyOnceWith(
+      'company',
+      'active',
+      expect.objectContaining({
+        group_id: '22222222-2222-4222-8222-222222222222',
+        revision: 1,
+        id: 'synthetic-concentrator',
+      }),
+    );
+    expect(
+      screen.getByRole('region', { name: 'Ficha do equipamento' }),
+    ).toHaveTextContent('Torre Sul');
+    fireEvent.click(screen.getByRole('tab', { name: 'PPP' }));
+    expect(await screen.findByText('cliente-sintetico')).toBeVisible();
+    const result = within(screen.getByRole('table', { name: 'Sessões PPPoE' }));
+    expect(await result.findByText('2 Mbps')).toBeVisible();
+    expect(result.getByText('500 Kbps')).toBeVisible();
+    const calls = (scope: string) =>
+      reads.StartPPPoERead.mock.calls.filter(
+        (args: readonly unknown[]) => args[4] === scope,
+      );
+    const traffic = [
+      'company',
+      'active',
+      'synthetic-concentrator',
+      expect.any(String),
+      RadioModes.live,
+      'saved-before-block',
+      ['saved-row'],
+      1,
+    ] as const;
+    expect(calls(traffic[4])).toEqual([traffic]);
+    const summaryBefore = calls('conc-summary').length;
+    expect(summaryBefore).toBeGreaterThan(0);
+    await act(() => vi.advanceTimersByTimeAsync(2100));
+    expect(calls('conc-summary')).toHaveLength(summaryBefore);
+    expect(calls(traffic[4])).toHaveLength(1);
+    expect(reads.StartPPPoERead.mock.calls).toHaveLength(summaryBefore + 1);
+    expect(sessions.StartPPPoECollection).not.toHaveBeenCalled();
+    expect(inventory.StartQuery).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });

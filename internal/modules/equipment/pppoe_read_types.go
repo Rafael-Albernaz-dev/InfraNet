@@ -137,6 +137,7 @@ type PPSecretEvidence struct {
 }
 
 type PPReadRow struct {
+	Conc       *ConcentratorData      `json:"concentrator,omitempty"`
 	Entry      *PPPEntry              `json:"entry,omitempty"`
 	Duplicate  *PPCrossDuplicate      `json:"duplicate,omitempty"`
 	Port       *DevicePort            `json:"port,omitempty"`

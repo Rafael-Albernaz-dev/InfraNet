@@ -1,0 +1,214 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  pppoeReadAPI as api,
+  type PPReadResult,
+  type PPResult,
+} from '../../platform/wails/presentation';
+import { ppReadMessage } from './pppoe-context-actions';
+
+export type ConcRequest = {
+  profile: string;
+  activation: string;
+  deviceId: string;
+  revision: number;
+  scope: string;
+};
+
+type Ticket = ConcRequest & { operation: string };
+type Reading =
+  | { state: 'loading' }
+  | { state: 'ready'; result: PPReadResult }
+  | { state: 'failed'; code: string; reason?: string };
+
+function ownResponse(request: Ticket, response: PPResult) {
+  return (
+    response.profile_id === request.profile &&
+    response.activation_id === request.activation
+  );
+}
+
+async function release(request: Ticket) {
+  // The bridge can throw synchronously while the window is disconnecting.
+  await (async () => {
+    await api.cancelOperation(
+      request.profile,
+      request.activation,
+      request.deviceId,
+      request.operation,
+    );
+  })().catch(() => {});
+}
+
+function failed(code: string, reason?: string): Reading {
+  return { state: 'failed', code, reason };
+}
+
+async function waitForStatus(signal: AbortSignal) {
+  if (signal.aborted) return;
+  await new Promise<void>((resolve) => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, 350);
+    signal.addEventListener('abort', done, { once: true });
+  });
+}
+
+async function status(
+  request: Ticket,
+  id: string,
+  signal: AbortSignal,
+): Promise<Reading> {
+  while (!signal.aborted) {
+    const response = await api.status(request.profile, request.activation, id);
+    if (!ownResponse(request, response)) return failed('PROFILE_CHANGED');
+    const job = response.data?.job;
+    if (response.code !== 'OK' || !job)
+      return failed(response.code, response.error?.reason);
+    if (job.state === 'RUNNING') {
+      await waitForStatus(signal);
+      continue;
+    }
+    if (job.state !== 'SUCCEEDED' || job.code !== 'OK')
+      return failed(job.code, response.error?.reason);
+    const result = response.data?.read;
+    if (result?.scope !== request.scope) return failed('SERVICE_UNAVAILABLE');
+    return { state: 'ready', result };
+  }
+  return failed('CANCELLED');
+}
+
+async function start(request: Ticket, signal: AbortSignal): Promise<Reading> {
+  const response = await api.start(
+    request.profile,
+    request.activation,
+    request.deviceId,
+    request.operation,
+    request.scope,
+    '',
+    [],
+    request.revision,
+  );
+  if (signal.aborted) {
+    await release(request);
+    return failed('CANCELLED');
+  }
+  if (!ownResponse(request, response)) return failed('PROFILE_CHANGED');
+  const id = response.data?.job?.id;
+  if (response.code !== 'OK' || !id)
+    return failed(response.code, response.error?.reason);
+  return status(request, id, signal);
+}
+
+type Samples = Record<string, Reading & { previous?: PPReadResult }>;
+
+function interval(scope: string) {
+  return [
+    'conc-health',
+    'conc-summary',
+    'conc-resources',
+    'conc-radius-live',
+    'conc-users-live',
+  ].includes(scope)
+    ? 2000
+    : 10000;
+}
+
+type Schedule = { scope: string; due: number };
+
+function watchConcentrator(
+  doc: Document,
+  request: ConcRequest,
+  secondary: string | undefined,
+  receive: (scope: string, value: Reading) => void,
+) {
+  const controller = new AbortController();
+  const queue: Schedule[] = [
+    request.scope,
+    ...(secondary ? [secondary] : []),
+  ].map((scope) => ({ scope, due: Date.now() }));
+  let current: Ticket | undefined;
+  let timer: ReturnType<typeof setTimeout>;
+  const schedule = () => {
+    clearTimeout(timer);
+    if (
+      current ||
+      controller.signal.aborted ||
+      doc.visibilityState === 'hidden'
+    )
+      return;
+    queue.sort((a, b) => a.due - b.due);
+    const next = queue[0];
+    timer = setTimeout(
+      () => {
+        void read(next);
+      },
+      Math.max(0, next.due - Date.now()),
+    );
+  };
+  const read = async (next: Schedule) => {
+    const ticket = {
+      ...request,
+      scope: next.scope,
+      operation: crypto.randomUUID(),
+    };
+    current = ticket;
+    const result = await start(ticket, controller.signal).catch(() =>
+      failed('SERVICE_UNAVAILABLE'),
+    );
+    if (controller.signal.aborted) return;
+    receive(ticket.scope, result);
+    next.due = Date.now() + interval(ticket.scope);
+    await release(ticket);
+    current = undefined;
+    schedule();
+  };
+  schedule();
+  doc.addEventListener('visibilitychange', schedule);
+  return {
+    refresh() {
+      for (const item of queue)
+        if (item.scope !== current?.scope) item.due = Date.now();
+      schedule();
+    },
+    stop() {
+      doc.removeEventListener('visibilitychange', schedule);
+      clearTimeout(timer);
+      controller.abort();
+      if (current) void release(current);
+    },
+  };
+}
+
+export function useConcentratorJob(
+  { profile, activation, deviceId, revision, scope }: ConcRequest,
+  secondary?: string,
+) {
+  const [samples, setSamples] = useState<Samples>({});
+  const root = useRef<HTMLDivElement>(null);
+  const refreshRef = useRef<() => void>(undefined);
+  useEffect(() => {
+    const doc = root.current?.ownerDocument;
+    if (!doc) return;
+    const watcher = watchConcentrator(
+      doc,
+      { profile, activation, deviceId, revision, scope },
+      secondary,
+      (key, reading) =>
+        setSamples((current) => {
+          const old = current[key];
+          const previous = old?.state === 'ready' ? old.result : old?.previous;
+          return { ...current, [key]: { ...reading, previous } };
+        }),
+    );
+    refreshRef.current = watcher.refresh;
+    return watcher.stop;
+  }, [profile, activation, deviceId, revision, scope, secondary]);
+  return { root, samples, refresh: () => refreshRef.current?.() };
+}
+
+export function concentratorFailure(code: string) {
+  return ppReadMessage(code);
+}

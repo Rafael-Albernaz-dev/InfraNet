@@ -64,3 +64,22 @@ func TestPPPoEServerProbeKeepsMRRUAndDropsUnknownText(t *testing.T) {
 		t.Fatalf("unexpected sanitized PPPoE fields: %q", got)
 	}
 }
+
+func TestInspectHealthTableKeepsNamedTemperatureAndVoltageReadings(t *testing.T) {
+	const raw = "Columns: NAME, VALUE, TYPE\n" +
+		"0 temperature 38 C\n1 voltage 25.8 V\n2 confidential 45 V\n"
+	got := AnonymizeInspectProbe("health", raw)
+	if !strings.Contains(got, "temperature: 38C") || !strings.Contains(got, "voltage: 25.8V") ||
+		strings.Contains(got, "confidential") || strings.Contains(got, "45V") {
+		t.Fatal("health probe changed the readings or exposed an unclassified row")
+	}
+}
+
+func TestInspectRadiusPrintKeepsOnlyRowNumbersAndDisabledFlags(t *testing.T) {
+	const raw = "Flags: X - disabled\n" +
+		"0 X ppp 192.0.2.10 confidential-token\n1 login 192.0.2.12 confidential-token\n"
+	got := AnonymizeInspectProbe("radius-flags", raw)
+	if got != "0: disabled=true\n1: disabled=false" {
+		t.Fatal("RADIUS probe must return only row numbers and flags")
+	}
+}

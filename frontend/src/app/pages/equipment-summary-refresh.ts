@@ -1,3 +1,8 @@
+import {
+  RadioRoles,
+  RadioTransports,
+} from '../../features/equipment/radio-contract';
+import type { Device } from '../../features/equipment/equipment-api';
 import type { Props } from './equipment-detail';
 import { pppoeAPI } from '../../platform/wails/presentation';
 import { refreshAttemptInProgress } from '../../shared/hooks/refresh-attempt-order';
@@ -13,6 +18,18 @@ export async function refreshUnlessCollecting(
     if (r.code !== 'OK' || refreshAttemptInProgress(r.data?.attempt)) return;
   }
   if (current()) await p.startOperation('query', p.selected);
+}
+
+export function hasLiveSummaryResources(device: Device) {
+  if (
+    Object.values(RadioRoles).some((role) => role === device.role) ||
+    device.role === 'station'
+  )
+    return false;
+  return (
+    device.transport === RadioTransports.ssh &&
+    (device.result?.family === 'v6' || device.result?.family === 'v7')
+  );
 }
 
 export function useSummaryRefresh(p: Props, tab: string, isRadio: boolean) {

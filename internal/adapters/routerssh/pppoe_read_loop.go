@@ -52,6 +52,10 @@ func (a Adapter) dispatchDirectReadScope(
 	ctx context.Context, options ppReadOptions, check func() equipment.Code,
 ) (bool, *equipment.PPReadResult, equipment.Code) {
 	d, user, secret, scope, target := options.device, options.user, options.secret, options.scope, options.target
+	if equipment.IsConcentratorRead(scope) {
+		res, code := a.readConcentrator(ctx, options, check)
+		return true, res, code
+	}
 	options.secret = ""
 	switch scope {
 	case equipment.PPPCatalogScope:

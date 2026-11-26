@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"infradesktop/internal/adapters/routerssh/deviceparse"
 	"infradesktop/internal/adapters/routerssh/radioparse"
 	"os"
 	"path/filepath"
@@ -15,6 +16,8 @@ import (
 // the RouterOS syntax guard, radio commands included.
 func TestEveryExportedCollectorHasDiagnostic(t *testing.T) {
 	commands := diagnosticCommands(t)
+	commands["ConcVersionCommand"] = deviceparse.ConcVersionCommand
+	commands["ConcSummaryCommand"] = deviceparse.ConcSummaryCommand
 	for name, body := range radioDiagnosticCommands() {
 		commands[name] = body
 	}

@@ -1,6 +1,9 @@
 import { EquipmentLinkedCard } from '../../features/equipment/equipment-linked-card';
 import { SummaryAccess } from '../../features/equipment/equipment-summary-common';
 import { ConfigSummary } from '../../features/equipment/config-backup';
+import { ConcentratorRead } from '../../features/pppoe/pppoe-diag-concentrator-read';
+import { ConcentratorSummaryResources } from '../../features/concentrator/concentrator-summary-resources';
+import { hasLiveSummaryResources } from './equipment-summary-refresh';
 import type { Props } from './equipment-detail';
 import { EquipmentReading } from '../../features/equipment/equipment-reading';
 import { queryFailureOwnsDetail } from '../../features/equipment/equipment-query-failure';
@@ -48,6 +51,11 @@ export function SummaryTab({
       focus={false}
       section="summary"
       before={linkedCard}
+      resources={
+        hasLiveSummaryResources(p.selected) ? (
+          <LiveResources p={p} />
+        ) : undefined
+      }
       status={{
         refreshing: p.job?.state === 'RUNNING' || p.busy,
         error: queryFailureOwnsDetail(p) ? p.error : undefined,
@@ -99,5 +107,21 @@ export function SummaryTab({
         />
       </div>
     </>
+  );
+}
+
+function LiveResources({ p }: { p: Props }) {
+  return (
+    <ConcentratorRead
+      profile={p.profile}
+      activation={p.activation}
+      device={p.selected}
+      scope="conc-summary"
+      title="Recursos"
+      blocked={!p.ready || !p.connected || equipmentReadBlocked(p)}
+      embedded
+    >
+      {(result) => <ConcentratorSummaryResources result={result} />}
+    </ConcentratorRead>
   );
 }

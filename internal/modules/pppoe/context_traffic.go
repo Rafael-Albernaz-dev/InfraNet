@@ -74,6 +74,9 @@ func applyUniqueTunnelContexts(rows []PPRow, tunnels []PPTunnel, matches, uses [
 }
 
 func PPReadScope(scope string) bool {
+	if equipment.IsConcentratorRead(scope) {
+		return true
+	}
 	switch scope {
 	case equipment.PingWindowScope, "ppp-catalog", "traffic", "operations", "bandwidth", "live", "top", "log", "health", "secret":
 		return true

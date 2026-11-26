@@ -180,7 +180,8 @@ func validatePPReadStart(
 	if input.PingAP != "" && input.Scope != equipment.PingWindowScope {
 		return nil, false
 	}
-	if input.Scope == "top" || input.Scope == "health" || input.Scope == "operations" || input.Scope == equipment.PPPCatalogScope {
+	if input.Scope == "top" || input.Scope == "health" || input.Scope == "operations" || input.Scope == equipment.PPPCatalogScope ||
+		equipment.IsConcentratorRead(input.Scope) {
 		// ignored: Only the SQL error is consumed; the result carries no required domain value.
 		_, hasRows := raw["row_ids"]
 		_, hasObs := raw["observation_id"]

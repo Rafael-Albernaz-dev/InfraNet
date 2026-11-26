@@ -18,11 +18,13 @@ import type { ReadingUpdateStatus } from './reading-update-state';
 export function Summary({
   device,
   before,
+  resources,
   statistics,
   status,
 }: {
   device: Device;
   before?: ReactNode;
+  resources?: ReactNode;
   statistics?: ReactNode;
   status?: ReadingUpdateStatus;
 }) {
@@ -60,35 +62,48 @@ export function Summary({
           status,
         )}
       />
-      <DataBlock
-        title="Recursos"
-        source="SSH"
-        age={stamp(device)}
-        data={readingUpdateState(
-          <dl className="kv">
-            <dt>CPU</dt>
-            <dd>{formatMetric(r.cpu_percent, '%')}</dd>
-            <dt>Memória em uso</dt>
-            <dd
-              title={`${exactVolume(r.free_memory_bytes)} / ${exactVolume(r.total_memory_bytes)}`}
-            >
-              {formatVolumePair(
-                Math.max(0, r.total_memory_bytes - r.free_memory_bytes),
-                r.total_memory_bytes,
-              )}
-            </dd>
-            <dt>Temperatura</dt>
-            <dd>{formatMetric(device.monitoring?.temperature, '°C')}</dd>
-            <dt>Tensão</dt>
-            <dd>{formatMetric(device.monitoring?.voltage, 'V')}</dd>
-            <dt>Latência / perda</dt>
-            <dd title="Do ping do coletor">{collectorMetricText(device)}</dd>
-          </dl>,
-          status && { ...status, error: undefined },
-        )}
-      />
+      {resources ?? <SavedResources device={device} status={status} />}
       {statistics}
     </div>
+  );
+}
+
+function SavedResources({
+  device,
+  status,
+}: {
+  device: Device;
+  status?: ReadingUpdateStatus;
+}) {
+  const r = device.result!;
+  return (
+    <DataBlock
+      title="Recursos"
+      source="SSH"
+      age={stamp(device)}
+      data={readingUpdateState(
+        <dl className="kv">
+          <dt>CPU</dt>
+          <dd>{formatMetric(r.cpu_percent, '%')}</dd>
+          <dt>Memória em uso</dt>
+          <dd
+            title={`${exactVolume(r.free_memory_bytes)} / ${exactVolume(r.total_memory_bytes)}`}
+          >
+            {formatVolumePair(
+              Math.max(0, r.total_memory_bytes - r.free_memory_bytes),
+              r.total_memory_bytes,
+            )}
+          </dd>
+          <dt>Temperatura</dt>
+          <dd>{formatMetric(device.monitoring?.temperature, '°C')}</dd>
+          <dt>Tensão</dt>
+          <dd>{formatMetric(device.monitoring?.voltage, 'V')}</dd>
+          <dt>Latência / perda</dt>
+          <dd title="Do ping do coletor">{collectorMetricText(device)}</dd>
+        </dl>,
+        status && { ...status, error: undefined },
+      )}
+    />
   );
 }
 

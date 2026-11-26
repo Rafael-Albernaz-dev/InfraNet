@@ -13,6 +13,7 @@ import (
 var inspectCommands = map[string]string{
 	"resource":     "/system resource print",
 	"health":       "/system health print",
+	"radius-flags": "/radius print without-paging",
 	"identity":     "/system identity print",
 	"registration": "/interface wireless registration-table print stats detail without-paging",
 	"wireless":     "/interface wireless print detail without-paging",

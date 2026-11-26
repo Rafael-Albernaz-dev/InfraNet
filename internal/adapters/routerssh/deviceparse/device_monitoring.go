@@ -28,8 +28,8 @@ func deviceValue(menu, property string) string {
 		name +
 		`); `
 }
-func deviceHealthProbe(metric, varName, fallback string) string {
-	singleton := `:return ("=".[/system health get ` + metric + `])`
+func deviceHealthProbe(metric, varName, fallback, singletonPrefix string) string {
+	singleton := `:return ("` + singletonPrefix + `".[/system health get ` + metric + `])`
 	return `:local ` + varName + ` "?"; :do {:local ppOpF [:parse ` +
 		routeros.Literal(singleton) +
 		`]; :set ` + varName + ` [$ppOpF]} on-error={:do {:local ppOpF [:parse ` +
@@ -37,24 +37,28 @@ func deviceHealthProbe(metric, varName, fallback string) string {
 		`]; :set ` + varName + ` [$ppOpF]} on-error={}}; :put ("R\t` +
 		metric + `\t".$` + varName + `); `
 }
-func buildDeviceOperationalCommand() string {
-	s := routeros.EscapeScript + `; :local up [/system resource get uptime]; :put ("O\t1\t".[/system resource get version]."\t".$up); `
-	for _, property := range []string{"cpu-load", "free-memory", "total-memory", "uptime", "version"} {
-		s += deviceValue("/system resource", property)
-	}
+func deviceHealthReadings(voltageSingletonPrefix string) string {
 	// Both firmware grammars must be deferred: either parser rejects the other
 	// version's health menu before an enclosing on-error could execute.
-	temperatureFallback := `:local ppOpSensors [/system health find where name="temperature"` +
+	const temperatureFallback = `:local ppOpSensors [/system health find where name="temperature"` +
 		`]; :if ([:len $ppOpSensors]=1) do={:return ("=".[/system health ` +
 		`get [:pick $ppOpSensors 0] value])}; :return "?"`
-	voltageFallback := `:local ppOpSensors [/system health find where name="voltage"` +
+	const voltageFallback = `:local ppOpSensors [/system health find where name="voltage"` +
 		`]; :if ([:len $ppOpSensors]=1) do={:return ("=".[/system health ` +
 		`get [:pick $ppOpSensors 0] value])}; :foreach ppOpS in=[/system` +
 		` health find where type="V"] do={:local ppOpV [/system health g` +
 		`et $ppOpS value]; :if (([:len $ppOpV]>0)&&($ppOpV!="0")&&($ppOp` +
 		`V!="0V")) do={:return ("=".$ppOpV)}}; :return "?"`
-	s += deviceHealthProbe("temperature", "ppOpTemp", temperatureFallback)
-	s += deviceHealthProbe("voltage", "ppOpVolt", voltageFallback)
+	return deviceHealthProbe("temperature", "ppOpTemp", temperatureFallback, "=") +
+		deviceHealthProbe("voltage", "ppOpVolt", voltageFallback, voltageSingletonPrefix)
+}
+
+func buildDeviceOperationalCommand() string {
+	s := routeros.EscapeScript + `; :local up [/system resource get uptime]; :put ("O\t1\t".[/system resource get version]."\t".$up); `
+	for _, property := range []string{"cpu-load", "free-memory", "total-memory", "uptime", "version"} {
+		s += deviceValue("/system resource", property)
+	}
+	s += deviceHealthReadings("=")
 	s += deviceClockProjection
 	s += `:local ppOpErrors "?"; :do {:set ppOpErrors ("=".[/log print cou` +
 		`nt-only where topics~"error"])} on-error={}; :put ("R\terror-cou` +

@@ -197,7 +197,7 @@ function SheetContent({
     return <ConcentratorIPTab p={p} subTab={subTab} onSubTab={onSubTab} />;
   if (tab === 'Firewall') return <ConcentratorFirewallTab />;
   if (tab === 'Sistema')
-    return <ConcentratorSistemaTab subTab={subTab} onSubTab={onSubTab} />;
+    return <ConcentratorSistemaTab p={p} subTab={subTab} onSubTab={onSubTab} />;
   if (tab === 'Monitoramento') return <ConcentratorMonitoringTab p={p} />;
   if (tab === 'PPP')
     return (

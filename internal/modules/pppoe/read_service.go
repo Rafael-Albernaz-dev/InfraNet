@@ -35,17 +35,16 @@ func (s *Service) cancelPPReadByOperation(q Command, in PPInput, v *PPView) Code
 	}
 	s.inv.Mu.Lock()
 	defer s.inv.Mu.Unlock()
-	for _, j := range s.inv.Jobs {
-		if j.Command.Op == "pppoe.read-start" &&
-			inventory.SameScope(q, j.Command) &&
-			ppReadSourceDevice(j) == in.DeviceID &&
-			j.Command.Operation == in.Operation {
+	for id, j := range s.inv.Jobs {
+		if j.Command.Op == "pppoe.read-start" && j.Command.Operation == in.Operation &&
+			inventory.SameScope(q, j.Command) && ppReadSourceDevice(j) == in.DeviceID {
 			j.Read = nil
 			if j.Finished.IsZero() {
 				j.Cancel()
-				j.View.State = "CANCELLED"
-				j.View.Code = Cancelled
+				j.View.State, j.View.Code = "CANCELLED", Cancelled
 				v.Job = inventory.CopyJob(j)
+			} else if equipment.IsConcentratorRead(j.PPInput.Scope) && j.Released {
+				delete(s.inv.Jobs, id)
 			}
 		}
 	}
@@ -141,7 +140,8 @@ func (s *Service) preparePPRead(
 		ping.FromAP = in.PingAP != ""
 		return &PPReadTarget{Ping: ping, Prepared: time.Now()}, OK
 	}
-	if in.Scope == "top" || in.Scope == "health" || in.Scope == "operations" || in.Scope == equipment.PPPCatalogScope {
+	if in.Scope == "top" || in.Scope == "health" || in.Scope == "operations" || in.Scope == equipment.PPPCatalogScope ||
+		equipment.IsConcentratorRead(in.Scope) {
 		if in.ObservationID != "" || len(in.RowIDs) != 0 {
 			return nil, Invalid
 		}

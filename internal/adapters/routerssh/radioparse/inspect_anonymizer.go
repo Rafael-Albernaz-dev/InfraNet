@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"infradesktop/internal/modules/equipment"
@@ -12,6 +13,9 @@ import (
 
 var (
 	inspectColon       = regexp.MustCompile(`^([ \t]*)([A-Za-z][A-Za-z0-9 -]{0,48}):[ \t]*(.*)$`)
+	inspectHealthTable = regexp.MustCompile(`^\s*[0-9]+\s+(temperature|voltage|cpu-temperature|board-temperature)` +
+		`\s+(-?[0-9]+(?:\.[0-9]+)?)\s+([CV])\s*$`)
+	inspectRadiusFlag  = regexp.MustCompile(`^\s{0,3}([0-9]+)\s+(?:([A-Z]+)\s+)?\S`)
 	inspectRow         = regexp.MustCompile(`^[ \t]*[0-9]{1,4}(?:[ \t]+[A-Z*]+)?[ \t]+`)
 	inspectNum         = regexp.MustCompile(`^-?[0-9]{1,12}(?:\.[0-9]{1,6})?(?:[%CFV]| ?(?:MiB|KiB|GiB|MHz|GHz|Mbps|mbps|dBm|dB))?$`)
 	inspectUptime      = regexp.MustCompile(`^(?:[0-9]{1,8}[wdhms]){1,5}$`)
@@ -33,12 +37,31 @@ func AnonymizeInspectProbe(name, raw string) string {
 		return a.wom(raw)
 	case "status":
 		return a.airStatus(raw)
+	case "radius-flags":
+		return inspectRadiusFlags(raw)
 	}
 	lines := strings.Split(strings.ReplaceAll(raw, "\r", ""), "\n")
 	for i, line := range lines {
+		if name == "health" {
+			if fields := inspectHealthTable.FindStringSubmatch(line); fields != nil {
+				// The table has no key/value delimiters. Only known numeric sensors are safe here.
+				lines[i] = fields[1] + ": " + fields[2] + fields[3]
+				continue
+			}
+		}
 		lines[i] = a.routerLine(line)
 	}
 	return strings.Join(lines, "\n")
+}
+
+func inspectRadiusFlags(raw string) string {
+	var rows []string
+	for _, line := range strings.Split(raw, "\n") {
+		if record := inspectRadiusFlag.FindStringSubmatch(line); record != nil {
+			rows = append(rows, record[1]+": disabled="+strconv.FormatBool(strings.Contains(record[2], "X")))
+		}
+	}
+	return strings.Join(rows, "\n")
 }
 
 func (a inspectAliases) routerLine(line string) string {
