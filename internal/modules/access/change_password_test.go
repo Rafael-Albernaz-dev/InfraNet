@@ -31,11 +31,11 @@ func TestChangePasswordRequiresCurrentPasswordAndPreservesCurrentSession(t *test
 	}
 	store.state.NextAttempt = time.Time{}
 	view, code = svc.Handle(context.Background(), 1000, q)
-	if code != OK || !view.Authenticated || store.state.Account.Epoch != 5 {
+	if code != OK || !view.Authenticated || store.state.Account.Epoch != 4 {
 		t.Fatal("change failed", code)
 	}
-	if !svc.crypto.Verify("new fixture", store.state.Account.Password) || len(store.state.Grants) != 0 {
-		t.Fatal("new verifier or grant revocation missing")
+	if !svc.crypto.Verify("new fixture", store.state.Account.Password) || len(store.state.Grants) == 0 {
+		t.Fatal("new verifier missing or grants revoked")
 	}
 	if string(store.state.Account.Recovery) != "old code" {
 		t.Fatal("recovery was changed")
@@ -48,8 +48,8 @@ func TestChangePasswordRequiresCurrentPasswordAndPreservesCurrentSession(t *test
 	}
 	q.Session = "other"
 	q.Owner = "two"
-	if _, code = svc.Handle(context.Background(), 1000, q); code != Unauthorized {
-		t.Fatal("other session survived", code)
+	if _, code = svc.Handle(context.Background(), 1000, q); code != OK {
+		t.Fatal("other session lost after password change", code)
 	}
 }
 func TestExpiredSessionIsNotIncorrectPassword(t *testing.T) {

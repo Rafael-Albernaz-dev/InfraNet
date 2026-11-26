@@ -2,9 +2,34 @@ package ipc
 
 import (
 	"context"
+	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/foundation"
 	"os"
 )
+
+func (c *AccountClient) resumeFromGrant(ctx context.Context) (Response, bool) {
+	if safeDir(c.dir, c.transport.uid) != nil {
+		return Response{}, false
+	}
+	token, e := readPrivateToken(c.dir, c.transport.uid)
+	if e != nil {
+		if !os.IsNotExist(e) {
+			return Response{Code: foundation.Unavailable}, true
+		}
+		return Response{}, false
+	}
+	r := c.exchange(ctx, Request{Op: "access.resume", Grant: token})
+	if r.Code == foundation.OK {
+		c.accept(r)
+		// ignored: grant file already holds the resumed token; rewriting refreshes its mtime.
+		_ = c.saveGrant(token)
+		return r, true
+	}
+	if r.Code != foundation.Unauthenticated {
+		return r, true
+	}
+	return Response{}, false
+}
 
 func (c *AccountClient) bootstrap(ctx context.Context, q Request) Response {
 	if c.session != "" {
@@ -18,21 +43,61 @@ func (c *AccountClient) bootstrap(ctx context.Context, q Request) Response {
 		c.session = ""
 	}
 	// A token is read only from an owner-only regular file after directory validation.
-	if safeDir(c.dir, c.transport.uid) == nil {
-		if token, e := readPrivateToken(c.dir, c.transport.uid); e == nil {
-			r := c.exchange(ctx, Request{Op: "access.resume", Grant: token})
-			if r.Code == foundation.OK {
-				c.accept(r)
-				return r
-			}
-			if r.Code != foundation.Unauthenticated {
-				return r
-			}
-		} else if !os.IsNotExist(e) {
-			return Response{Code: foundation.Unavailable}
-		}
+	if r, handled := c.resumeFromGrant(ctx); handled {
+		return r
 	}
 	return c.exchange(ctx, q)
+}
+
+func (c *AccountClient) retryAfterResume(
+	ctx context.Context, q Request, prevActivation string, r Response,
+) Response {
+	if r.Code != foundation.Unauthenticated || preAuthOperation(q.Op) {
+		return r
+	}
+	if r.ErrorDetail != nil && r.ErrorDetail.Reason == access.WrongPasswordReason {
+		return r
+	}
+	resumed, ok := c.resumeFromGrant(ctx)
+	if !ok || resumed.Code != foundation.OK || !retryableAfterResume(q) {
+		return r
+	}
+	q.Session = c.session
+	q.Profile = c.profile
+	q.Activation = c.activation
+	if q.ExpectedProfile != "" && q.ExpectedProfile == c.profile &&
+		q.ExpectedActivation != "" && q.ExpectedActivation == prevActivation {
+		q.ExpectedActivation = c.activation
+	}
+	return c.exchange(ctx, q)
+}
+
+func retryableAfterResume(q Request) bool {
+	switch q.Op {
+	case "access.snapshot", "company.brand-get",
+		"inventory.list", "inventory.get", "inventory.groups",
+		"inventory.register-status", "inventory.enroll-status",
+		"inventory.import-status", "inventory.table-preference-get",
+		"credential.list",
+		"device.query-start", "device.query-status", "device.query-cancel",
+		"pppoe.collect-start", "pppoe.collect-status", "pppoe.collect-cancel",
+		"pppoe.current", "pppoe.observation-get", "pppoe.sessions-list",
+		"pppoe.session-get", "pppoe.reference-list", "pppoe.compare",
+		"pppoe.export-page", "pppoe.diagnostic-start", "pppoe.diagnostic-status",
+		"pppoe.diagnostic-cancel", "pppoe.diagnostic-current", "pppoe.diagnostic-list",
+		"pppoe.context-counts", "pppoe.read-start", "pppoe.read-status",
+		"pppoe.read-cancel", "pppoe.read-page", "pppoe.monitor-current",
+		"pppoe.read-stop", "pppoe.session-history", "pppoe.ppp-list", "pppoe.summary",
+		"radio.current", "radio.status", "radio.cancel",
+		"radio.link-current", "radio.index-current", "radio.interface-aps", "radio.enlace",
+		"config.list", "config.compare", "config.download",
+		"events.list", "log.list", "log.read":
+		return true
+	case "radio.start":
+		return q.Radio != nil && q.Radio.Bind == nil
+	default:
+		return false
+	}
 }
 func preAuthOperation(op string) bool {
 	switch op {

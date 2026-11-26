@@ -96,7 +96,9 @@ func loadGrants(ctx context.Context, q queryer, st *access.State) error {
 		if err = rows.Scan(&g.Digest, &g.Epoch, &expiry); err != nil {
 			return err
 		}
-		g.Expires = time.Unix(0, expiry)
+		if expiry > 0 {
+			g.Expires = time.Unix(0, expiry)
+		}
 		st.Grants = append(st.Grants, g)
 	}
 	return rows.Err()
@@ -181,8 +183,12 @@ func persistAccessCatalog(ctx context.Context, tx *sql.Tx, st access.State) erro
 		}
 	}
 	for _, g := range st.Grants {
+		expiry := int64(0)
+		if !g.Expires.IsZero() {
+			expiry = g.Expires.UnixNano()
+		}
 		if _, err := tx.ExecContext(ctx, "INSERT INTO grants(digest,epoch,expires) VALUES(?,?,?)",
-			g.Digest, g.Epoch, g.Expires.UnixNano()); err != nil {
+			g.Digest, g.Epoch, expiry); err != nil {
 			return err
 		}
 	}

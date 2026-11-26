@@ -87,7 +87,7 @@ func (s *Service) commitOpenSession(
 	st.NextAttempt = time.Time{}
 	live := st.Grants[:0]
 	for _, g := range st.Grants {
-		if s.now().Before(g.Expires) && g.Epoch == st.Account.Epoch {
+		if g.Epoch == st.Account.Epoch {
 			live = append(live, g)
 		}
 	}
@@ -101,7 +101,7 @@ func (s *Service) commitOpenSession(
 		}
 		st.Grants = append(
 			st.Grants,
-			Grant{s.crypto.Digest(grant), st.Account.Epoch, s.now().Add(GrantTTL)},
+			Grant{Digest: s.crypto.Digest(grant), Epoch: st.Account.Epoch},
 		)
 	case keepGrants:
 		// Session-only login (infranet-inspect): the GUI's remembered login survives.
@@ -247,10 +247,9 @@ func (s *Service) handleResume(ctx context.Context, uid uint32, q Command) (View
 		id = existing
 	}
 	s.sessions[id] = session{
-		Owner:   q.Owner,
-		UID:     uid,
-		Epoch:   st.Account.Epoch,
-		Expires: s.now().Add(SessionTTL),
+		Owner: q.Owner,
+		UID:   uid,
+		Epoch: st.Account.Epoch,
 	}
 	v := s.view(st)
 	v.Session = id
@@ -261,9 +260,7 @@ func (s *Service) handleResume(ctx context.Context, uid uint32, q Command) (View
 func (s *Service) validResumeGrant(st State, grant string) bool {
 	digest := s.crypto.Digest(grant)
 	for _, g := range st.Grants {
-		if s.crypto.Equal(digest, g.Digest) &&
-			g.Epoch == st.Account.Epoch &&
-			s.now().Before(g.Expires) {
+		if s.crypto.Equal(digest, g.Digest) && g.Epoch == st.Account.Epoch {
 			return true
 		}
 	}
@@ -272,7 +269,7 @@ func (s *Service) validResumeGrant(st State, grant string) bool {
 
 func (s *Service) pruneExpiredSessions() {
 	for k, v := range s.sessions {
-		if !s.now().Before(v.Expires) {
+		if expired(s.now(), v.Expires) {
 			delete(s.sessions, k)
 		}
 	}

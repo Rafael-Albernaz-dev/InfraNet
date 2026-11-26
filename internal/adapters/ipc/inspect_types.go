@@ -6,10 +6,7 @@ import (
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
-	"time"
 )
-
-const InspectSessionTTL = 8 * time.Hour
 
 var inspectFields = map[string][]string{
 	"inspect.status":              {},
