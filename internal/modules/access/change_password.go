@@ -43,8 +43,6 @@ func (s *Service) changePassword(ctx context.Context, uid uint32, q Command) (Vi
 			return Unauthorized
 		}
 		current.Account.Password = verifier
-		current.Account.Epoch++
-		current.Grants = nil
 		current.Failures = 0
 		current.NextAttempt = time.Time{}
 		st = *current
@@ -53,10 +51,6 @@ func (s *Service) changePassword(ctx context.Context, uid uint32, q Command) (Vi
 	if code != OK {
 		return View{}, code
 	}
-	currentSession := s.sessions[q.Session]
-	currentSession.Epoch = st.Account.Epoch
-	s.sessions = map[string]session{q.Session: currentSession}
-	s.authorizationVersion++
 	v := s.view(st)
 	v.Authenticated = true
 	return v, OK

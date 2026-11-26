@@ -132,6 +132,7 @@ func (c *AccountClient) Call(ctx context.Context, q Request) Response {
 		}
 		q.Operation = c.pendingCreation
 	}
+	prevActivation := c.activation
 	q.Session = c.session
 	q.Profile = c.profile
 	q.Activation = c.activation
@@ -140,6 +141,9 @@ func (c *AccountClient) Call(ctx context.Context, q Request) Response {
 		q.Session, q.Profile, q.Activation = "", "", ""
 	}
 	r := c.exchange(ctx, q)
+	if r.Code == foundation.Unauthenticated {
+		r = c.retryAfterResume(ctx, q, prevActivation, r)
+	}
 	if r.Code != foundation.OK {
 		return r
 	}

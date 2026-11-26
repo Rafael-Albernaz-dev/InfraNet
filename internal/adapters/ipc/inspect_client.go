@@ -12,14 +12,13 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
-	"time"
 )
 
 type storedInspectSession struct {
 	Session    string `json:"session"`
 	Profile    string `json:"profile_id"`
 	Activation string `json:"activation_id"`
-	ExpiresAt  string `json:"expires_at"`
+	ExpiresAt  string `json:"expires_at,omitempty"`
 }
 
 type InspectDeviceSummary struct {
@@ -149,15 +148,6 @@ func (c *InspectClient) loadSavedSession() bool {
 	if json.NewDecoder(f).Decode(&saved) != nil || saved.Session == "" {
 		return false
 	}
-	exp, err := time.Parse(time.RFC3339Nano, saved.ExpiresAt)
-	now := time.Now().UTC()
-	if err != nil || !now.Before(exp) || exp.Sub(now) > InspectSessionTTL+time.Minute {
-		if !c.terminalSessionOnly {
-			// ignored: best-effort cleanup of expired session file.
-			_ = os.Remove(p)
-		}
-		return false
-	}
 	c.session, c.profile, c.activation, c.expiresAt = saved.Session, saved.Profile, saved.Activation, saved.ExpiresAt
 	return true
 }
@@ -167,9 +157,6 @@ func (c *InspectClient) saveSessionFile(r Response) error {
 		return errUnsafe
 	}
 	exp := r.Data.Expires
-	if exp == "" {
-		exp = time.Now().UTC().Add(InspectSessionTTL).Format(time.RFC3339Nano)
-	}
 	body, err := json.Marshal(storedInspectSession{
 		Session: r.Data.Session, Profile: r.Data.Profile, Activation: r.Data.Activation, ExpiresAt: exp,
 	})
@@ -188,9 +175,6 @@ func (c *InspectClient) saveUpdatedSession(profile, activation string) error {
 		return errUnsafe
 	}
 	exp := c.expiresAt
-	if exp == "" {
-		exp = time.Now().UTC().Add(InspectSessionTTL).Format(time.RFC3339Nano)
-	}
 	if c.sessionDir != "" && !c.terminalSessionOnly {
 		body, err := json.Marshal(storedInspectSession{
 			Session: c.session, Profile: profile, Activation: activation, ExpiresAt: exp,
@@ -240,6 +224,10 @@ func (c *InspectClient) ensureAuth(ctx context.Context) foundation.Code {
 	if c.session != "" || c.loadSavedSession() {
 		return foundation.OK
 	}
+	return c.resumeFromGrant(ctx)
+}
+
+func (c *InspectClient) resumeFromGrant(ctx context.Context) foundation.Code {
 	if c.terminalSessionOnly {
 		return foundation.Unauthenticated
 	}
@@ -262,6 +250,11 @@ func (c *InspectClient) ensureAuth(ctx context.Context) foundation.Code {
 		return foundation.Unavailable
 	}
 	return foundation.OK
+}
+
+func (c *InspectClient) clearAndResume(ctx context.Context) bool {
+	c.session, c.profile, c.activation, c.expiresAt = "", "", "", ""
+	return c.resumeFromGrant(ctx) == foundation.OK
 }
 
 func (c *InspectClient) refreshSession(ctx context.Context) bool {
@@ -293,6 +286,11 @@ func (c *InspectClient) authCallWithRetry(ctx context.Context, q Request, retry 
 	q.ExpectedProfile = c.profile
 	q.ExpectedActivation = c.activation
 	r := c.exchange(ctx, q)
+	if r.Code == foundation.Unauthenticated && c.clearAndResume(ctx) {
+		q.Session, q.Profile, q.Activation = c.session, c.profile, c.activation
+		q.ExpectedProfile, q.ExpectedActivation = c.profile, c.activation
+		r = c.exchange(ctx, q)
+	}
 	if r.Code == foundation.ProfileChanged && c.refreshSession(ctx) && retry {
 		q.Profile, q.Activation = c.profile, c.activation
 		q.ExpectedProfile, q.ExpectedActivation = c.profile, c.activation
@@ -338,6 +336,9 @@ func (c *InspectClient) Status(ctx context.Context) (InspectStatus, foundation.C
 	// ignored: status works with or without an active inspector session.
 	_ = c.ensureAuth(ctx)
 	r := c.exchange(ctx, Request{Op: "inspect.status", Session: c.session, Inspect: &InspectInput{}})
+	if r.Code == foundation.OK && r.Data != nil && !r.Data.Authenticated && c.clearAndResume(ctx) {
+		r = c.exchange(ctx, Request{Op: "inspect.status", Session: c.session, Inspect: &InspectInput{}})
+	}
 	if r.Code != foundation.OK || r.Data == nil || r.Data.Inspect == nil || r.Data.Inspect.Status == nil {
 		return InspectStatus{Service: "unavailable"}, r.Code
 	}

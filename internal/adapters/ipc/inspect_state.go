@@ -24,7 +24,6 @@ type inspectSession struct {
 	owner      string
 	profile    string
 	activation string
-	expires    time.Time
 }
 
 type inspectState struct {

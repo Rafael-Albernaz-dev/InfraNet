@@ -140,9 +140,13 @@ func (s *Service) reserve(ctx context.Context) Code {
 		return OK
 	})
 }
+func expired(now, expires time.Time) bool {
+	return !expires.IsZero() && !now.Before(expires)
+}
 func (s *Service) authorized(st State, uid uint32, q Command) Code {
 	v, ok := s.sessions[q.Session]
-	if !ok || uid != s.uid || v.UID != uid || v.Owner != q.Owner || st.Account == nil || v.Epoch != st.Account.Epoch || !s.now().Before(v.Expires) {
+	if !ok || uid != s.uid || v.UID != uid || v.Owner != q.Owner ||
+		st.Account == nil || v.Epoch != st.Account.Epoch || expired(s.now(), v.Expires) {
 		return Unauthorized
 	}
 	if q.Profile != st.Account.Profile || q.Activation != s.activation {
@@ -190,10 +194,9 @@ func (s *Service) open(
 		id = existing
 	}
 	s.sessions[id] = session{
-		Owner:   owner,
-		UID:     uid,
-		Epoch:   state.Account.Epoch,
-		Expires: s.now().Add(SessionTTL),
+		Owner: owner,
+		UID:   uid,
+		Epoch: state.Account.Epoch,
 	}
 	v := s.view(state)
 	v.Authenticated = true
@@ -218,7 +221,7 @@ func (s *Service) Reap(alive func(string) bool) {
 		}
 	}
 	for id, v := range s.sessions {
-		if !s.now().Before(v.Expires) || !alive(v.Owner) {
+		if expired(s.now(), v.Expires) || !alive(v.Owner) {
 			delete(s.sessions, id)
 			delete(s.pendingRecovery, id)
 		}

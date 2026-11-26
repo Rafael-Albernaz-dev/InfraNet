@@ -21,10 +21,6 @@ func (s *Server) resolveInspectOwner(q Request, peer string) string {
 	if !ok {
 		return peer
 	}
-	if !time.Now().Before(sess.expires) {
-		delete(st.sessions, q.Session)
-		return peer
-	}
 	return sess.owner
 }
 
@@ -35,12 +31,7 @@ func (s *Server) isOwnerAlive(owner string) bool {
 	st := s.ensureInspect()
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	now := time.Now()
-	for k, v := range st.sessions {
-		if !now.Before(v.expires) {
-			delete(st.sessions, k)
-			continue
-		}
+	for _, v := range st.sessions {
 		if v.owner == owner {
 			return true
 		}
@@ -109,12 +100,6 @@ func (s *Server) captureAccountMetadataLocked(st *inspectState, q Request, r Res
 	}
 	if q.Op == "access.logout" || q.Op == "access.recover" || q.Op == "access.reset-complete" {
 		st.sessions = map[string]inspectSession{}
-	} else if q.Op == "access.change-password" {
-		for k := range st.sessions {
-			if k != q.Session {
-				delete(st.sessions, k)
-			}
-		}
 	}
 }
 
@@ -241,10 +226,6 @@ func (s *Server) lookupInspectSession(st *inspectState, sessionID string) (inspe
 	defer st.mu.Unlock()
 	sess, ok := st.sessions[sessionID]
 	if !ok {
-		return inspectSession{}, "", false
-	}
-	if !time.Now().Before(sess.expires) {
-		delete(st.sessions, sessionID)
 		return inspectSession{}, "", false
 	}
 	activation := st.currentActivation
@@ -374,7 +355,6 @@ func (s *Server) handleInspectResume(ctx context.Context, uid uint32, q Request)
 }
 
 func (s *Server) storeInspectSession(st *inspectState, reqID, owner string, v access.View) Response {
-	expires := time.Now().UTC().Add(InspectSessionTTL)
 	st.mu.Lock()
 	if v.Name != "" {
 		st.accountName = v.Name
@@ -386,12 +366,12 @@ func (s *Server) storeInspectSession(st *inspectState, reqID, owner string, v ac
 		st.currentActivation = v.Activation
 	}
 	st.sessions[v.Session] = inspectSession{
-		owner: owner, profile: v.Profile, activation: v.Activation, expires: expires,
+		owner: owner, profile: v.Profile, activation: v.Activation,
 	}
 	st.mu.Unlock()
 	d := accessData(v, s.identity.Instance, int64(time.Since(s.started)/time.Second))
 	d.Grant = ""
-	d.Expires = expires.Format(time.RFC3339Nano)
+	d.Expires = ""
 	return Response{Version: 1, RequestID: reqID, Code: foundation.OK, Data: d}
 }
 

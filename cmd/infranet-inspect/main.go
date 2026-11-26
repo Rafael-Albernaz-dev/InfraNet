@@ -254,7 +254,7 @@ func runLoginCmd(ctx context.Context, client *ipc.InspectClient, args []string, 
 	if opts.jsonOut {
 		return writeJSON(opts.stdout, map[string]any{"code": foundation.OK, "authenticated": true})
 	}
-	fmt.Fprintln(opts.stdout, "login OK (valid for 8h)")
+	fmt.Fprintln(opts.stdout, "login OK")
 	return 0
 }
 
