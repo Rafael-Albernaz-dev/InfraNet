@@ -94,5 +94,5 @@ td.lin-menu {
   user-select: none;
 }
 tr.sel12 > td {
-  box-shadow: inset 0 -2px 0 currentColor;
+  background: var(--acento-suave);
 }

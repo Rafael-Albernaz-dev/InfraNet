@@ -6,14 +6,13 @@ import {
   reading,
   response,
 } from '../../shared/testing/radio-test-fixtures';
-import { SessionRoute } from '../equipment/session-navigation';
 import { RadioEquipment } from './radio-equipment-panel';
 
 vi.mock('../../platform/wails/presentation', async () =>
   (await import('../../shared/testing/presentation-mock')).presentationMock(),
 );
 
-it('selects on single click and opens PPPoE session on double click for a client with login', async () => {
+it('selects on single click and opens PPPoE session on login click or row double click', async () => {
   const openSession = vi.fn();
   const openEquipment = vi.fn();
   vi.mocked(radioAPI.current).mockResolvedValue(
@@ -38,23 +37,15 @@ it('selects on single click and opens PPPoE session on double click for a client
     }),
   );
   render(
-    <SessionRoute.Provider
-      value={{
-        active: false,
-        open: openSession,
-        back: vi.fn(),
-        leave: vi.fn(),
-      }}
-    >
-      <RadioEquipment
-        profile="company"
-        activation="active"
-        device={device}
-        tab="Clientes"
-        blocked={false}
-        openEquipment={openEquipment}
-      />
-    </SessionRoute.Provider>,
+    <RadioEquipment
+      profile="company"
+      activation="active"
+      device={device}
+      tab="Clientes"
+      blocked={false}
+      openEquipment={openEquipment}
+      openSession={openSession}
+    />,
   );
   const table = await screen.findByRole('table');
   const row = within(table).getByRole('row', { name: /cliente-0001/ });
@@ -62,13 +53,18 @@ it('selects on single click and opens PPPoE session on double click for a client
   expect(row).toHaveAttribute('data-selected', 'true');
   expect(openSession).not.toHaveBeenCalled();
 
-  fireEvent.doubleClick(row);
-  expect(openSession).toHaveBeenCalledWith({
-    device: 'CCR-CENTRO',
+  const expected = {
+    deviceID: 'CCR-CENTRO',
     observation: 'obs-1',
     row: 'row-1',
     login: 'cliente-0001',
-  });
+  };
+  fireEvent.click(within(table).getByRole('link', { name: /cliente-0001/ }));
+  expect(openSession).toHaveBeenCalledWith(expected);
+
+  fireEvent.doubleClick(row);
+  expect(openSession).toHaveBeenCalledTimes(2);
+  expect(openSession).toHaveBeenLastCalledWith(expected);
 });
 
 it('opens Client in AP on double click when client has no login and renders FieldValue for missing IP', async () => {

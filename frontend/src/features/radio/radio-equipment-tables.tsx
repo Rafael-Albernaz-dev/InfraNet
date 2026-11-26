@@ -11,7 +11,6 @@ import { DataTable } from '../../shared/ui/DataTable';
 import { TablePreferences } from '../../shared/ui/table-preferences';
 import type { TableFilter } from '../../shared/ui/table-model';
 import { APClientRoute } from './ap-client-route';
-import { SessionRoute } from '../equipment/session-navigation';
 import { cpeBindTarget } from './cpe-bind-target';
 import { BindCPE } from './cpe-bind-dialog';
 import { RadioCodes } from '../equipment/radio-contract';
@@ -105,7 +104,6 @@ function RadioClientTable({
   select: (client: RadioClient) => void;
 }) {
   const preferences = useAPClientTablePreferences();
-  const sessionRoute = useContext(SessionRoute);
   return (
     <TablePreferences.Provider value={preferences}>
       <DataTable
@@ -138,10 +136,12 @@ function RadioClientTable({
               (device) => device.id === client.cpe_id,
             );
             const openSession =
-              client.login && client.session?.concentrator_id && sessionRoute
+              client.login &&
+              client.session?.concentrator_id &&
+              state.openSession
                 ? () =>
-                    sessionRoute.open({
-                      device: client.session!.concentrator_id,
+                    state.openSession!({
+                      deviceID: client.session!.concentrator_id,
                       observation: client.session!.observation_id || '',
                       row: client.session!.row_id || '',
                       login: client.login!,
