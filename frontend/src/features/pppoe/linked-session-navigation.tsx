@@ -15,7 +15,7 @@ export function useOpenLinkedSession(
   const open = useEffectEvent(() => {
     const observation = s.current?.observation_id;
     if (!target || !observation || target.deviceID !== s.device.id) return;
-    const refreshed = observation !== target.observation;
+    const refreshed = observation !== target.observation || !target.row;
     if (refreshed && !target.login) return;
     if (!refreshed) s.setDetailTab('information');
     void s.runDetail(
