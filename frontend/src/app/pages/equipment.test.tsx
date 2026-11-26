@@ -6,6 +6,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { Equipment } from '../test-equipment-shell';
 
 import { equipmentAPI as api } from '../../features/equipment/equipment-api';
+import { RadioRoles } from '../../features/equipment/radio-contract';
 
 import type { EquipmentResult } from '../../features/equipment/equipment-api';
 vi.mock('../../platform/wails/presentation', async () =>
@@ -53,6 +54,11 @@ it.each(['cpe', 'ap', 'concentrator'])(
       },
     });
     render(<Equipment profile="X" activation="a" connected />);
+    if (role === RadioRoles.cpe) {
+      fireEvent.click(
+        await screen.findByRole('checkbox', { name: 'Ocultar CPEs (1)' }),
+      );
+    }
     await openDeviceSheet('Router X');
     fireEvent.click(
       screen.getByRole('button', { name: 'Verificar identidade' }),

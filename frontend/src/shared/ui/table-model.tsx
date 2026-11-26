@@ -33,6 +33,7 @@ export type TableFilter = {
   options: { value: string; label: string }[];
   checkbox?: boolean;
   always?: boolean;
+  hidden?: boolean;
   matches?: (row: TableRow, value: string) => boolean;
 };
 export function elements(
@@ -127,22 +128,18 @@ export function compareTableValues(
       : portuguese.compare(String(a), String(b));
   return compared * (desc ? -1 : 1);
 }
-export function localTableRows(
+export function filterTableRows(
   rows: TableRow[],
   columns: TableColumn[],
-  p: TablePreference,
+  p: Pick<TablePreference, 'search' | 'filters'>,
   filters: TableFilter[],
-) {
-  const ids = rows.map(rowID);
-  const manual = p.manual
-    .filter((id) => ids.includes(id))
-    .concat(ids.filter((id) => !p.manual.includes(id)));
-  const filtered = rows.filter((r) => {
+): TableRow[] {
+  const query = p.search.toLocaleLowerCase('pt-BR');
+  return rows.filter((r) => {
     if (
+      query &&
       !rowCells(r).some((c) =>
-        tableText(c.props.children)
-          .toLocaleLowerCase('pt-BR')
-          .includes(p.search.toLocaleLowerCase('pt-BR')),
+        tableText(c.props.children).toLocaleLowerCase('pt-BR').includes(query),
       )
     )
       return false;
@@ -158,6 +155,19 @@ export function localTableRows(
           ) === p.filters[f.id]),
     );
   });
+}
+
+export function localTableRows(
+  rows: TableRow[],
+  columns: TableColumn[],
+  p: TablePreference,
+  filters: TableFilter[],
+) {
+  const ids = rows.map(rowID);
+  const manual = p.manual
+    .filter((id) => ids.includes(id))
+    .concat(ids.filter((id) => !p.manual.includes(id)));
+  const filtered = filterTableRows(rows, columns, p, filters);
   const column = columns.find((c) => c.id === p.sort?.column);
   return filtered.sort((a, b) =>
     column

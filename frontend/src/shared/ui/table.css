@@ -47,6 +47,11 @@ td.lin-menu {
 .tb-busca {
   width: 260px;
 }
+.inventory-standard .tb-busca {
+  flex: 100 1 140px;
+  min-width: 140px;
+  max-width: 260px;
+}
 .ord-linha {
   display: flex;
   gap: 8px;
