@@ -9,6 +9,7 @@ import { Button } from '../../shared/ui/Button';
 import type { DataState } from '../../shared/ui/DataBlock';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
+import { FieldValue } from '../../shared/format/field-value';
 import type { PPPEntry } from '../../platform/wails/ppp-catalog';
 import {
   PPP_SCREENS,
@@ -306,7 +307,9 @@ function PPPTable({
           <tr>
             {table.columns.map((c) => (
               <th key={c.id} data-column={c.id}>
-                {c.label}
+                {p.screen === 'servers' && c.id === 'online'
+                  ? 'Clientes online'
+                  : c.label}
               </th>
             ))}
           </tr>
@@ -329,6 +332,12 @@ function PPPTable({
       </DataTable>
       {p.screen === 'sessions' && (
         <p className="muted">{PPP_SESSIONS_FOOTER}</p>
+      )}
+      {p.linkageOnly && (
+        <p className="muted">
+          Cada VLAN é ligada aos seus APs uma vez; vale para todos os clientes
+          dela. É a mesma lista de PPP › Servidores PPPoE.
+        </p>
       )}
     </>
   );
@@ -389,6 +398,15 @@ function pppSpecialCell(
   );
 }
 
+function isNonVlanServer(entry: PPPEntry): boolean {
+  return (
+    entry.kind === 'server' &&
+    entry.vlan == null &&
+    Boolean(entry.interface) &&
+    !/^vlan/i.test(entry.interface || '')
+  );
+}
+
 function PPPTableCell({
   context,
   changed,
@@ -434,8 +452,13 @@ function PPPTableCell({
         <b>{value}</b> <span className="muted">· interface deste cliente</span>
       </>
     );
-  if (column === 'aps' && entry.kind === 'server' && entry.invalid !== true)
+  if (column === 'vlan' && isNonVlanServer(entry))
+    return <FieldValue reason="Não se aplica a esta interface" />;
+  if (column === 'aps' && entry.kind === 'server') {
+    if (entry.invalid === true)
+      return <span className="st-off">Servidor inválido</span>;
     return <PPPServerAPs entry={entry} context={context} changed={changed} />;
+  }
   return pppSpecialCell(entry, column, value, policy) ?? value;
 }
 

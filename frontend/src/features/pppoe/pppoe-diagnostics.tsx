@@ -15,7 +15,10 @@ export { PPPoEPing } from './pppoe-ping';
 
 function readAge(props: PPReadPanelProps, s: ReadState) {
   if (props.pageBandwidth) return '—';
-  return readingAge(s.result?.ended_at) || (props.panel ? '—' : '');
+  const age = readingAge(s.result?.ended_at);
+  if (age) return age;
+  if (props.evidence === 'secret') return 'sob pedido';
+  return props.panel ? '—' : '';
 }
 function PPPoEReadContent(props: PPReadPanelProps) {
   const { setRoot, ...s } = usePPReadState(props);
@@ -28,9 +31,7 @@ function PPPoEReadContent(props: PPReadPanelProps) {
       className="pppoe-diagnostics pppoe-read-panel"
       aria-label={heading}
     >
-      {(!props.panel || !props.traffic) && props.healthView !== 'pools' && (
-        <div className="sp10" />
-      )}
+      {!props.panel && props.healthView !== 'pools' && <div className="sp10" />}
       <DataBlock
         title={heading}
         actions={

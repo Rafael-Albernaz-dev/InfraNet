@@ -71,7 +71,7 @@ export function ReadPanelBody({ s, props }: ReadViewProps) {
       {s.result ? (
         <PPReadResultView s={s} pProps={props} />
       ) : (
-        <p>Ainda sem leitura</p>
+        props.evidence !== 'secret' && <p>Ainda sem leitura</p>
       )}
       <PPReadStatusBanners s={s} pProps={props} />
       <div className="actions">
@@ -84,8 +84,7 @@ export function ReadPanelBody({ s, props }: ReadViewProps) {
       )}
       {props.evidence === 'secret' && (
         <p className="muted">
-          Apenas nesta consulta. Não é salva nem exportada, e a senha nunca é
-          exibida.
+          Só nesta consulta. Não é salva nem exportada; a senha nunca é exibida.
         </p>
       )}
     </>

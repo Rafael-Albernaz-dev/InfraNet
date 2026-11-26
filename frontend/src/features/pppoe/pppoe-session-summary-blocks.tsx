@@ -12,6 +12,7 @@ import { Button } from '../../shared/ui/Button';
 import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
 import { KeyValues } from '../../shared/ui/KeyValues';
+import { FieldValue } from '../../shared/format/field-value';
 import type { Device } from '../equipment/equipment-api';
 import {
   logRowKey,
@@ -22,17 +23,17 @@ import { readingAge } from '../equipment/equipment-reading-format';
 import {
   exactRate,
   formatDate,
-  formatRate,
   uptimeTitle,
 } from '../equipment/network-format';
 import { formatPPUptime } from '../equipment/pppoe-format';
 import { formatInstantRate } from './live-rate-cache';
-import { OfflineEvidence, SessionContext } from './pppoe-context';
-import { planDiffers, sessionPlan } from './pppoe-plan';
+import { OfflineEvidence } from './pppoe-context';
+import { appliedSpeed, planDiffers, sessionPlan } from './pppoe-plan';
 import { SessionStateBadge } from './ppp-wallet-ui';
 import { SessionPing } from './session-ping';
 
 const UNKNOWN = 'Não informado nesta leitura';
+const NOT_COLLECTED = 'O app ainda não coleta este dado';
 
 type InfoRows = [string, ReactNode][];
 
@@ -102,35 +103,33 @@ export function SessionCoreBlock(p: {
     ['IP', selected.address || UNKNOWN],
     [
       'Prefixo IPv6 (delegado)',
-      c?.delegated_prefix || <span title="Sem prefixo IPv6 delegado">—</span>,
+      <FieldValue
+        key="ipv6"
+        value={c?.delegated_prefix}
+        reason="Sem prefixo IPv6 delegado"
+      />,
     ],
     ['Caller ID', selected.caller_id || UNKNOWN],
     ['Interface', c?.interface || UNKNOWN],
     ['Serviço · VLAN', formatServiceVlan(selected)],
     ['Concentrador', concentratorCell(device, openEquipment)],
-    [
-      'Autenticação',
-      <details key="auth">
-        <summary>{selected.encoding || UNKNOWN} · Mais informações</summary>
-        <SessionContext
-          row={selected}
-          omitted={current.context_omitted}
-          fastTrack={p.fastTrack}
-        />
-        {offline && <OfflineEvidence row={selected} />}
-      </details>,
-    ],
+    ['Autenticação', selected.encoding || UNKNOWN],
     ['Duplicidade', formatDuplication(selected.duplicates)],
-    ['MTU', selected.mtu ?? UNKNOWN],
-    ['Session ID', selected.session_id || UNKNOWN],
-    ['ID no roteador', selected.remote_id || UNKNOWN],
   ];
   return (
     <DataBlock
       title="Sessão"
       source={`SSH (${device.name})`}
       age={readingAge(current.provenance.ended_at)}
-      data={{ state: 'ready', content: <KeyValues rows={rows} /> }}
+      data={{
+        state: 'ready',
+        content: (
+          <>
+            <KeyValues rows={rows} />
+            {offline && <OfflineEvidence row={selected} />}
+          </>
+        ),
+      }}
     />
   );
 }
@@ -138,10 +137,7 @@ export function SessionCoreBlock(p: {
 function planLimitCell(selected: PPRow, fastTrack?: number): ReactNode {
   const c = selected.context;
   const associated = c?.association === 'associated';
-  const limits =
-    associated && c?.download_limit && c.upload_limit
-      ? `${formatRate(c.download_limit)} / ${formatRate(c.upload_limit)}`
-      : UNKNOWN;
+  const limits = associated ? appliedSpeed(c) : UNKNOWN;
   const title =
     associated && c
       ? `${exactRate(c.download_limit)} download / ${exactRate(c.upload_limit)} upload`
@@ -170,8 +166,9 @@ export function SessionPlanBlock(p: {
   const rows: InfoRows = [
     ['Cliente', selected.client || UNKNOWN],
     ['Plano (ERP)', associated ? sessionPlan(c) : UNKNOWN],
-    ['Velocidade aplicada agora', planLimitCell(selected, fastTrack)],
+    ['Limite aplicado agora', planLimitCell(selected, fastTrack)],
     ['Perfil PPP', verifiedProfile],
+    ['Pool', <FieldValue key="pool" reason={NOT_COLLECTED} />],
     [
       'Situação',
       selected.blocked ? (
@@ -186,7 +183,20 @@ export function SessionPlanBlock(p: {
       title="Plano e cadastro"
       source="SSH"
       age={readingAge(current.provenance.ended_at)}
-      data={{ state: 'ready', content: <KeyValues rows={rows} /> }}
+      data={{
+        state: 'ready',
+        content: (
+          <>
+            <KeyValues rows={rows} />
+            {!c && current.context_omitted && (
+              <p className="muted">
+                Contexto não incluído por limite. VLAN, IPv6 e plano
+                indisponíveis nesta leitura.
+              </p>
+            )}
+          </>
+        ),
+      }}
     />
   );
 }
@@ -202,8 +212,12 @@ export function SessionConsumptionBlock(p: {
   const rows: InfoRows = [
     [
       'Agora',
-      offline ? <span title="Sessão OFFLINE">—</span> : `↓ ${dl} · ↑ ${ul}`,
+      offline ? <FieldValue reason="Sessão OFFLINE" /> : `↓ ${dl} · ↑ ${ul}`,
     ],
+    ['Nesta sessão', <FieldValue key="sess" reason={NOT_COLLECTED} />],
+    ['Hoje', <FieldValue key="today" reason={NOT_COLLECTED} />],
+    ['Últimos 30 dias', <FieldValue key="30d" reason={NOT_COLLECTED} />],
+    ['Pico 24 h', <FieldValue key="peak" reason={NOT_COLLECTED} />],
   ];
   return (
     <DataBlock
@@ -245,8 +259,52 @@ function latestDropCell(
   latest: PPSessionHistory | undefined,
 ): ReactNode {
   if (!loaded) return 'Carregando…';
-  if (!latest) return <span title="Nenhuma queda nos últimos 7 dias">—</span>;
+  if (!latest) return <FieldValue reason="Nenhuma queda nos últimos 7 dias" />;
   return `${formatDate(latest.disconnected_at)} · ${latest.reason || UNKNOWN}`;
+}
+
+function useSessionDropHistory(
+  profile: string,
+  activation: string,
+  deviceId: string,
+  login: string,
+): { rows?: PPSessionHistory[]; at?: string } | undefined {
+  const [historyState, setHistoryState] = useState<{
+    key: string;
+    rows?: PPSessionHistory[];
+    at?: string;
+  }>();
+  const key = `${profile}|${activation}|${deviceId}|${login}`;
+  useEffect(() => {
+    let alive = true;
+    void Promise.resolve()
+      .then(() =>
+        pppoeAPI.history(profile, activation, deviceId, login, '', 7, ''),
+      )
+      .then((res) => {
+        if (!alive || !res) return;
+        if (
+          res.code === 'OK' &&
+          res.profile_id === profile &&
+          res.activation_id === activation
+        ) {
+          const data = res.data as
+            (NonNullable<typeof res.data> & { at?: string }) | undefined;
+          setHistoryState({
+            key,
+            rows: data?.history || [],
+            at: typeof data?.at === 'string' ? data.at : undefined,
+          });
+        }
+      })
+      .catch(() => {
+        // Keep quality block usable even if history fetch fails.
+      });
+    return () => {
+      alive = false;
+    };
+  }, [profile, activation, deviceId, login, key]);
+  return historyState?.key === key ? historyState : undefined;
 }
 
 export function SessionQualityBlock(p: {
@@ -261,56 +319,35 @@ export function SessionQualityBlock(p: {
   afterPing?: () => void;
 }) {
   const { profile, activation, device, selected } = p;
-  const [historyState, setHistoryState] = useState<{
-    key: string;
-    rows?: PPSessionHistory[];
-  }>();
-  const key = `${profile}|${activation}|${device.id}|${selected.login}`;
-  useEffect(() => {
-    let alive = true;
-    void Promise.resolve()
-      .then(() =>
-        pppoeAPI.history(
-          profile,
-          activation,
-          device.id,
-          selected.login,
-          '',
-          7,
-          '',
-        ),
-      )
-      .then((res) => {
-        if (!alive || !res) return;
-        if (
-          res.code === 'OK' &&
-          res.profile_id === profile &&
-          res.activation_id === activation
-        ) {
-          setHistoryState({ key, rows: res.data?.history || [] });
-        }
-      })
-      .catch(() => {
-        // Keep quality block usable even if history fetch fails.
-      });
-    return () => {
-      alive = false;
-    };
-  }, [profile, activation, device.id, selected.login, key]);
-  const loaded = historyState?.key === key ? historyState.rows : undefined;
+  const history = useSessionDropHistory(
+    profile,
+    activation,
+    device.id,
+    selected.login,
+  );
+  const loaded = history?.rows;
   const summary = loaded ? summarizeDrops(loaded) : undefined;
   const isOffline = selected.state === 'OFFLINE';
   const rows: InfoRows = [
+    [
+      'Latência / perda (ping pelo concentrador)',
+      <FieldValue key="lat" reason={NOT_COLLECTED} />,
+    ],
     [
       'Quedas 24 h · 7 dias',
       summary ? `${summary.drops24h} · ${summary.drops7d}` : 'Carregando…',
     ],
     ['Última queda', latestDropCell(loaded, summary?.latest)],
+    [
+      'Disponibilidade 7 dias',
+      <FieldValue key="avail" reason={NOT_COLLECTED} />,
+    ],
   ];
   return (
     <DataBlock
       title="Qualidade"
       source="coleta local"
+      age={readingAge(history?.at)}
       data={{
         state: 'ready',
         content: (
@@ -332,6 +369,8 @@ export function SessionQualityBlock(p: {
                 row={selected.row_id}
                 blocked={p.disabled || isOffline}
                 offline={isOffline}
+                compact
+                triggerLabel="Ping pelo concentrador"
               />
             </div>
             {isOffline && <p className="muted">Sem leitura: sessão OFFLINE</p>}
@@ -366,11 +405,9 @@ function SessionPPPLogTable({ rows }: { rows: LogRow[] }) {
             return (
               <tr key={rowKey} data-row-id={rowKey}>
                 <td data-number={Number.isFinite(stampMs) ? stampMs : ''}>
-                  {logWhenText(row)}
+                  {stamp ? formatDate(stamp) : logWhenText(row)}
                 </td>
-                <td>
-                  <span className="mono">{row.message}</span>
-                </td>
+                <td>{row.message}</td>
               </tr>
             );
           })}
@@ -412,6 +449,7 @@ export function SessionPPPLogBlock(p: {
   const [state, setState] = useState<{
     key: string;
     rows?: LogRow[];
+    at?: string;
     error?: string;
   }>();
   const [reload, bump] = useState(0);
@@ -437,7 +475,7 @@ export function SessionPPPLogBlock(p: {
           res.profile_id === profile &&
           res.activation_id === activation
         ) {
-          setState({ key, rows: res.data.rows || [] });
+          setState({ key, rows: res.data.rows || [], at: res.data.at });
         } else {
           setState({ key, error: res.code });
         }
@@ -454,6 +492,7 @@ export function SessionPPPLogBlock(p: {
     <DataBlock
       title="Log PPP deste login"
       source={`log do ${device.name}`}
+      age={readingAge(current?.at)}
       data={sessionLogBlockState(current, () => bump((n) => n + 1))}
     />
   );

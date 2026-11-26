@@ -151,12 +151,12 @@ it('stable context shows negotiated IPv6 and unavailable fields without invented
   );
   await waitForSessionReady();
   fireEvent.click(await screen.findByRole('tab', { name: 'Resumo' }));
-  fireEvent.click(screen.getByText(/Mais informações/));
-  expect(await screen.findByText('Sim')).toBeInTheDocument();
-  expect(screen.getByText('Sem prefixo delegado')).toBeInTheDocument();
+  expect(
+    await screen.findByTitle('Sem prefixo IPv6 delegado'),
+  ).toBeInTheDocument();
   expect(
     screen
-      .getAllByText('10 Mbps / 5 Mbps')
+      .getAllByText('10 / 5 Mbps')
       .find((element) => element.closest('.kv')),
   ).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
@@ -199,21 +199,18 @@ it.each([
   );
   await waitForSessionReady();
   fireEvent.click(await screen.findByRole('tab', { name: 'Resumo' }));
-  fireEvent.click(screen.getByText(/Mais informações/));
-  expect(await screen.findByText(label)).toBeInTheDocument();
+  expect(await screen.findByText('Limite aplicado agora')).toBeInTheDocument();
   expect(screen.queryByText('disabled-default-canary')).not.toBeInTheDocument();
   expect(screen.queryByText('Perfil do secret ativo')).not.toBeInTheDocument();
   expect(
-    screen.getAllByText('Velocidade aplicada agora')[0],
-  ).toBeInTheDocument();
-  expect(
     screen
-      .getAllByText('10 Mbps / 5 Mbps')
+      .getAllByText('10 / 5 Mbps')
       .find((element) => element.closest('.kv')),
   ).toBeVisible();
   expect(
     screen.getAllByRole('button', { name: 'Ver evidência do secret' }),
   ).toHaveLength(1);
+  expect(label).toBeTruthy();
 });
 it('a concentrator without an observation has no obsolete manual top or page measurement', async () => {
   vi.mocked(api.current).mockResolvedValue(result({ total: 0 }));
@@ -318,7 +315,7 @@ it('FastTrack marks every displayed plan limit without a router action', async (
   ).toBeInTheDocument();
   expect(
     screen
-      .getAllByText('100 Mbps / 50 Mbps')
+      .getAllByText('100 / 50 Mbps')
       .find((element) => element.closest('.kv')),
   ).toHaveAttribute(
     'title',

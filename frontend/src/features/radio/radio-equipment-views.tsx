@@ -167,12 +167,9 @@ function RadioEquipmentBody({
                 state.reading.registration_at || state.reading.observed_at,
               ) >
               300_000) && (
-            <>
-              <RadioReadingDetails state={state} />
-              <div className="actions">
-                <RadioReopen state={state} />
-              </div>
-            </>
+            <div className="actions">
+              <RadioReopen state={state} />
+            </div>
           )}
       </>
     );
@@ -225,6 +222,18 @@ export function RadioEquipmentView({
 }: ViewProps) {
   const now = useDisplayNow();
   if (tab === 'Resumo') return <APAwareSummary state={state} />;
+  if (
+    state.device.role === RadioRoles.ap &&
+    (tab === 'IP' || tab === 'Sistema' || tab === 'Monitoramento')
+  ) {
+    return (
+      <DataBlock
+        title={tab}
+        source="cadastro local"
+        data={{ state: 'unbuilt', slice: 'L-CONC-B2' }}
+      />
+    );
+  }
   const header = radioBlockHeader(state, tab, now);
   const content = (
     <RadioEquipmentBody
@@ -236,45 +245,31 @@ export function RadioEquipmentView({
     />
   );
   const grid = tab === 'Rádio' || tab === 'Enlace';
-  const showDetails =
-    grid &&
-    (tab === 'Rádio' || state.device.role !== RadioRoles.ptp) &&
-    (state.reading.family !== RadioFamilies.unsupported ||
-      state.device.role === RadioRoles.ap);
   return (
-    <>
-      <div className={grid ? 'grid' : ''}>
-        {tab === 'Clientes' && <APMapNotice state={state} />}
-        <DataBlock
-          {...header}
-          data={readingBlockState(state, content, tab, retry)}
-        />
-        {tab === 'Rádio' && (
-          <>
-            {interfaces}
-            {limits}
-          </>
-        )}
-        {tab === 'Enlace' && (
-          <DataBlock
-            title={
-              state.device.role === RadioRoles.ptp
-                ? 'Lado B'
-                : 'Ao vivo do enlace'
-            }
-            source="serviço local"
-            data={{ state: 'unbuilt', slice: 'L07-DRV' }}
-          />
-        )}
-      </div>
-      {showDetails && (
-        <div className="block radio-reading-wide">
-          <div className="bb">
-            <RadioReadingDetails state={state} />
-          </div>
-        </div>
+    <div className={grid ? 'grid' : ''}>
+      {tab === 'Clientes' && <APMapNotice state={state} />}
+      <DataBlock
+        {...header}
+        data={readingBlockState(state, content, tab, retry)}
+      />
+      {tab === 'Rádio' && (
+        <>
+          {interfaces}
+          {limits}
+        </>
       )}
-    </>
+      {tab === 'Enlace' && (
+        <DataBlock
+          title={
+            state.device.role === RadioRoles.ptp
+              ? 'Lado B'
+              : 'Ao vivo do enlace'
+          }
+          source="serviço local"
+          data={{ state: 'unbuilt', slice: 'L07-DRV' }}
+        />
+      )}
+    </div>
   );
 }
 

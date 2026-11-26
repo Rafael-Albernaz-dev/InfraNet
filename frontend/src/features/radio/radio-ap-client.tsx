@@ -377,7 +377,7 @@ function APClientOverview({
       />
       <DataBlock
         title="Ações"
-        source="AP e concentrador · —"
+        source="AP e concentrador"
         data={{
           state: 'ready',
           content: (

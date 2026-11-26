@@ -1,4 +1,5 @@
 import type { RadioReading } from '../equipment/radio-api';
+import { FieldValue } from '../../shared/format/field-value';
 import { readingAge } from '../equipment/equipment-reading-format';
 import { SummaryValues } from '../equipment/equipment-summary-common';
 import { formatMetric } from '../equipment/network-format';
@@ -23,7 +24,7 @@ function metricValue(
 const missing = 'Não informado nesta leitura';
 
 function registrationValue(value: string | number, age: string) {
-  if (!age || value === missing || value === '—') return value;
+  if (!age || value === missing) return value;
   return (
     <>
       {value} <small className="muted">· {age}</small>
@@ -48,7 +49,11 @@ export function APRadioSummary({ reading }: { reading: RadioReading }) {
       rows={[
         [
           'Clientes',
-          registrationValue(ap ? reading.clients.length : '—', registrationAge),
+          ap ? (
+            registrationValue(reading.clients.length, registrationAge)
+          ) : (
+            <FieldValue reason="Não se aplica em modo estação" />
+          ),
         ],
         [
           'Frequência',

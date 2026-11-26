@@ -235,7 +235,9 @@ export function Scene() {
             ? 'overview'
             : scene === 'credenciais' || scene.startsWith('credencial-')
               ? 'credentials'
-              : scene.startsWith('ppp-')
+              : scene.startsWith('ppp-') ||
+                  scene === 'ficha-ap-norte-cliente-rev11' ||
+                  scene === 'sessao-enlace-rev11'
                 ? 'pppoe'
                 : 'equipment',
   );

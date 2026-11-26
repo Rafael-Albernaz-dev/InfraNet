@@ -66,18 +66,17 @@
   },
   {
     "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
-    "route": "ficha",
-    "device": "AP-NORTE",
-    "tab": "Clientes",
+    "route": "pppoe",
+    "device": "PPP · Sessões PPPoE",
     "id": "ficha-ap-norte-cliente-rev11",
     "reference": "02-cliente-sem-vinculo",
     "actions": [
       {
         "role": "button",
-        "name": "cliente-0015 · Cliente 0015"
+        "name": "cliente-0016"
       }
     ],
-    "ready": "Visto pelo AP"
+    "ready": "Log PPP deste login"
   },
   {
     "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
@@ -90,11 +89,7 @@
     "actions": [
       {
         "role": "button",
-        "name": "cliente-0015 · Cliente 0015"
-      },
-      {
-        "role": "button",
-        "name": "Vincular a CPE"
+        "name": "Vincular"
       }
     ],
     "ready": "IP da CPE"
@@ -103,14 +98,13 @@
     "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
     "id": "sessao-enlace-rev11",
     "reference": "11-sessao-enlace-sem-vinculo",
-    "route": "ficha",
+    "route": "pppoe",
     "themes": ["claro"],
-    "device": "CCR-CENTRO",
-    "tab": "PPP",
+    "device": "PPP · Sessões PPPoE",
     "actions": [
       {
         "role": "button",
-        "name": "Detalhar cliente-0015 *14"
+        "name": "cliente-0016"
       },
       {
         "role": "tab",

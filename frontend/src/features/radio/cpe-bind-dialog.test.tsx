@@ -82,7 +82,7 @@ it('reports unsupported firmware in the SSH step and leaves the later steps unex
     'Firmware não suportado pelo InfraNet: Intelbras WOM',
   );
   expect(failure.closest('li')).toHaveAttribute('aria-current', 'step');
-  expect(screen.getAllByText(/Não executada/)).toHaveLength(2);
+  expect(screen.getAllByText(/não executada/i)).toHaveLength(2);
   expect(openEquipment).not.toHaveBeenCalled();
   expect(radioAPI.start).toHaveBeenCalledTimes(1);
 });
@@ -197,12 +197,12 @@ it('shows the live SSH stage and keeps the dialog open on a CPE timeout', async 
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'A CPE demorou a responder por SSH.',
   );
-  expect(screen.getByRole('alert')).toHaveTextContent(
-    'Gerenciamento via Terminal (SSH2)',
-  );
-  expect(screen.getByRole('alert')).toHaveTextContent('leitura do MAC da WLAN');
   expect(screen.getByRole('dialog')).toBeVisible();
-  expect(submit).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Por que falhou?' }));
+  expect(
+    await screen.findByText(/Gerenciamento via Terminal \(SSH2\)/),
+  ).toBeVisible();
   expect(openEquipment).not.toHaveBeenCalled();
 });
 
@@ -294,4 +294,99 @@ it('keeps the running bind open across backdrop clicks and a delayed status repl
   expect(openEquipment).toHaveBeenCalledWith('bound');
   expect(radioAPI.start).toHaveBeenCalledTimes(1);
   expect(radioAPI.status).toHaveBeenCalledTimes(2);
+});
+
+it('creates and selects a new credential inline and clears the secret after saving', async () => {
+  mockSavedCredential();
+  vi.mocked(equipmentAPI.putCredential).mockResolvedValue({
+    code: 'OK',
+    profile_id: 'company',
+    activation_id: 'active',
+    data: {
+      credential: {
+        id: 'cred-new',
+        alias: 'cpe-piloto-02',
+        user: 'admin',
+        revision: 1,
+        links: 0,
+      },
+      devices: [],
+      credentials: [],
+      next_cursor: 0,
+      vault_available: true,
+    },
+  });
+  render(
+    <BindCPE
+      profile="company"
+      activation="active"
+      target={target}
+      openEquipment={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Vincular' }));
+  const select = await screen.findByRole('combobox', { name: 'Credencial' });
+  await waitFor(() => expect(select).toHaveValue('saved'));
+
+  fireEvent.change(select, { target: { value: '__nova' } });
+  fireEvent.change(screen.getByLabelText('Alias'), {
+    target: { value: 'cpe-piloto-02' },
+  });
+  fireEvent.change(screen.getByLabelText('Usuário remoto'), {
+    target: { value: 'admin' },
+  });
+  const secretInput = screen.getByLabelText('Senha remota');
+  fireEvent.change(secretInput, { target: { value: 'segredo-teste-123' } });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Salvar no cofre e usar' }),
+  );
+
+  await waitFor(() => expect(select).toHaveValue('cred-new'));
+  expect(screen.queryByLabelText('Senha remota')).not.toBeInTheDocument();
+  expect(equipmentAPI.putCredential).toHaveBeenCalledTimes(1);
+});
+
+it('blocks retry with the same refused credential and explains the failure in Por que falhou', async () => {
+  mockSavedCredential();
+  vi.mocked(radioAPI.start).mockResolvedValue(
+    response({ job: { id: 'bind-refused', state: 'RUNNING', code: 'OK' } }),
+  );
+  vi.mocked(radioAPI.status).mockResolvedValue(
+    response({
+      job: {
+        id: 'bind-refused',
+        state: 'FAILED',
+        code: RadioCodes.REMOTE_AUTH_FAILED,
+        cpe_bind_stage: 'cpe_read',
+      },
+    }),
+  );
+  render(
+    <BindCPE
+      profile="company"
+      activation="active"
+      target={target}
+      openEquipment={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Vincular' }));
+  const submit = screen.getByRole('button', { name: 'Vincular e abrir a CPE' });
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+
+  await screen.findByRole('alert');
+  expect(screen.getAllByText(/não executada/i)).toHaveLength(2);
+  const retry = screen.getByRole('button', { name: 'Tentar de novo' });
+  expect(retry).toBeDisabled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Por que falhou?' }));
+  expect(
+    await screen.findByText(/Por que o vínculo de cliente-teste falhou/),
+  ).toBeVisible();
+  expect(screen.getByText(/Etapa 2 de 4/)).toBeVisible();
+  expect(screen.getByText(/Nada\. O vínculo só é salvo/)).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Voltar ao vínculo' }));
+  expect(
+    await screen.findByRole('button', { name: 'Tentar de novo' }),
+  ).toBeDisabled();
 });

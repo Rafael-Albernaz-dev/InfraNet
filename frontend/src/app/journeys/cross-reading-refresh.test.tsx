@@ -242,7 +242,7 @@ it('opens the AP client without inventing a CPE when no link exists', () => {
       </tbody>
     </table>,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Login não achado' }));
+  fireEvent.click(screen.getByRole('link', { name: 'Login não achado' }));
   expect(openClient).toHaveBeenCalledOnce();
   expect(openCPE).not.toHaveBeenCalled();
 });

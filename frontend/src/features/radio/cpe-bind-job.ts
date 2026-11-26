@@ -8,6 +8,23 @@ import {
 import { radioMessage } from './radio-messages';
 import { RadioCodes } from '../equipment/radio-contract';
 
+export type CPEBindFailureKind =
+  'senha' | 'firmware' | 'prazo' | 'mac' | 'other';
+
+export const BIND_STEP_ORDER: readonly CPEBindStage[] = [
+  'ap_registration',
+  'cpe_read',
+  'wlan_check',
+  'save_link',
+];
+
+export const BIND_STEP_LABELS: Record<CPEBindStage, string> = {
+  ap_registration: 'Confirmar a estação na Registration do AP',
+  cpe_read: 'Conectar por SSH e ler modelo, firmware e sinal',
+  wlan_check: 'Conferir o MAC da WLAN com o MAC visto no AP',
+  save_link: 'Salvar o vínculo no InfraNet',
+};
+
 type JobProps = {
   profile: string;
   activation: string;
@@ -16,6 +33,7 @@ type Result = {
   operation: string;
   stage?: CPEBindStage;
   error?: string;
+  failureKind?: CPEBindFailureKind;
   firmwareError?: string;
   sshHelp?: boolean;
   refused?: string;
@@ -106,6 +124,18 @@ function watchCPEBind(
   };
 }
 
+function classifyFailure(
+  code: string,
+  stage?: CPEBindStage,
+): CPEBindFailureKind {
+  if (code === RadioCodes.REMOTE_AUTH_FAILED) return 'senha';
+  if (code === RadioCodes.UNSUPPORTED && stage === 'cpe_read')
+    return 'firmware';
+  if (code === RadioCodes.CPE_LINK_MISMATCH) return 'mac';
+  if (stage === 'cpe_read' && isSSHUnavailable(code)) return 'prazo';
+  return 'other';
+}
+
 function finishBind(
   result: RadioResult,
   operation: string,
@@ -120,6 +150,7 @@ function finishBind(
     operation,
     stage,
     error,
+    failureKind: classifyFailure(code, stage),
     firmwareError:
       stage === 'cpe_read' && code === RadioCodes.UNSUPPORTED
         ? error
