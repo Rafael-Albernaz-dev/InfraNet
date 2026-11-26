@@ -1,4 +1,5 @@
 import type { PPReadRow } from '../../platform/wails/presentation';
+import { routerDurationSeconds } from '../../shared/format/network-format-number';
 import type { Device } from './equipment-api';
 import {
   formatDate,
@@ -6,6 +7,7 @@ import {
   formatRouterDuration,
   uptimeTitle,
 } from './network-format';
+export { routerDurationSeconds };
 export const id = () => crypto.randomUUID();
 
 export const readingAge = (at?: string, now = Date.now()) =>
@@ -35,6 +37,8 @@ export function latestSavedReading(d: Device, now = Date.now()) {
   const saved = savedReading(d);
   const live = liveReading(d, now);
   if (!live) return saved;
+  if (d.role === 'concentrator' && Date.parse(saved.at) > Date.parse(live.at!))
+    return saved;
   const uptime = formatDuration(live.uptime_seconds!);
   return { ...saved, at: live.at!, cpu: live.cpu, uptime, exactUptime: uptime };
 }
@@ -92,33 +96,6 @@ export function equipmentPulseState(device: Device, now = Date.now()) {
   const age = (now - Date.parse(at)) / 1000;
   const fresh = device.cpe_login ? age >= 0 && age < 24 * 60 * 60 : age <= 90;
   return Number.isFinite(age) && fresh ? device.pulse?.state || '' : '';
-}
-
-export function routerDurationSeconds(value?: string): number | undefined {
-  if (!value) return;
-  const clean = value.replace(/\s+/g, '');
-  const units: Record<string, number> = {
-    w: 604800,
-    d: 86400,
-    h: 3600,
-    m: 60,
-    s: 1,
-    ms: 0.001,
-  };
-  const matches = [...clean.matchAll(/(\d+(?:\.\d+)?)(ms|w|d|h|m|s)/g)];
-  if (!matches.length || matches.map((m) => m[0]).join('') !== clean) {
-    const clock =
-      /^(?:(\d+)w)?(?:(\d+)d)?(\d+):(\d{2}):(\d{2}(?:\.\d+)?)$/.exec(clean);
-    if (!clock || Number(clock[4]) >= 60 || Number(clock[5]) >= 60) return;
-    return (
-      Number(clock[1] || 0) * 604800 +
-      Number(clock[2] || 0) * 86400 +
-      Number(clock[3]) * 3600 +
-      Number(clock[4]) * 60 +
-      Number(clock[5])
-    );
-  }
-  return matches.reduce((sum, m) => sum + Number(m[1]) * units[m[2]], 0);
 }
 
 type UptimeSample = { seconds: number; at: number };

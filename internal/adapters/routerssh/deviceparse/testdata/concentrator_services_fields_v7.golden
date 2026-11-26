@@ -1,0 +1,23 @@
+B1-SERVICES:ip-services
+0 name=ftp port=21 address= disabled=yes vrf=
+0 name=ssh port=22 address=192.0.2.0/24;2001:db8::/64 disabled=no vrf=main
+B1-SERVICES:snmp
+enabled: yes
+trap-target: 192.0.2.53;2001:db8::53
+B1-SERVICES:mac-telnet
+allowed-interface-list: none
+B1-SERVICES:mac-winbox
+allowed-interface-list: local
+B1-SERVICES:neighbors
+discover-interface-list: local
+B1-SERVICES:bandwidth-server
+enabled: true
+authenticate: true
+B1-SERVICES:proxy
+enabled: no
+port: 8080
+B1-SERVICES:socks
+enabled: no
+port: 1080
+B1-SERVICES:upnp
+enabled: no

@@ -18,6 +18,8 @@ func TestEveryExportedCollectorHasDiagnostic(t *testing.T) {
 	commands := diagnosticCommands(t)
 	commands["ConcVersionCommand"] = deviceparse.ConcVersionCommand
 	commands["ConcSummaryCommand"] = deviceparse.ConcSummaryCommand
+	commands["ConcServicesCommand"] = deviceparse.ConcServicesCommand
+	commands["ConcServicesFieldsCommand"] = deviceparse.ConcServicesFieldsCommand
 	for name, body := range radioDiagnosticCommands() {
 		commands[name] = body
 	}

@@ -35,6 +35,9 @@ func (a Adapter) readConcentrator(
 	if scope == equipment.ConcSummary {
 		return collectSummaryResources(ctx, conn, options.device.Address, origin)
 	}
+	if scope == equipment.ConcServices {
+		return collectConcentratorServices(conn, options.device.Result, origin)
+	}
 	return collectConcentrator(conn, scope, origin)
 }
 
@@ -56,7 +59,7 @@ func allowsConcentratorRead(device equipment.Device, scope string) bool {
 func collectConcentrator(conn *ppConnection, scope string, origin time.Time) (*equipment.PPReadResult, equipment.Code) {
 	version := ""
 	if scope == equipment.ConcRoutes || scope == equipment.ConcHealth || scope == equipment.ConcRadius ||
-		scope == equipment.ConcServices || scope == equipment.ConcClock || scope == equipment.ConcRadiusConfig {
+		scope == equipment.ConcClock || scope == equipment.ConcRadiusConfig {
 		raw, code := conn.run(deviceparse.ConcVersionCommand)
 		if code != equipment.OK {
 			return nil, code
@@ -77,6 +80,33 @@ func collectConcentrator(conn *ppConnection, scope string, origin time.Time) (*e
 	}
 	result.Rows = rows
 	return finishConcentratorRead(conn, result, origin)
+}
+
+func collectConcentratorServices(
+	conn *ppConnection, observation *equipment.Observation, origin time.Time,
+) (*equipment.PPReadResult, equipment.Code) {
+	command, version := deviceparse.ConcServicesCommand, ""
+	if observation != nil && observation.Family == equipment.RouterFamilyV7 {
+		command, version = deviceparse.ConcServicesFieldsCommand, observation.Version
+	}
+	raw, code := conn.run(command)
+	if code != equipment.OK {
+		return nil, code
+	}
+	if field := deviceparse.ConcServicesUnavailableField(raw); field != "" {
+		log.Printf("concentrator services unavailable field=%s", field)
+		return nil, equipment.Partial
+	}
+	rows, code := deviceparse.ParseConcServices(raw, time.Now())
+	if code != equipment.OK {
+		return nil, code
+	}
+	if command == deviceparse.ConcServicesFieldsCommand {
+		deviceparse.NormalizeConcServicesFields(rows)
+	}
+	return finishConcentratorRead(conn, &equipment.PPReadResult{
+		Scope: equipment.ConcServices, Version: version, Started: equipment.PPTime(origin), Rows: rows,
+	}, origin)
 }
 
 func finishConcentratorRead(

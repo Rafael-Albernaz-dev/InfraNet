@@ -121,7 +121,7 @@ func (s *Service) findOrAdmitPPJobLocked(
 	for _, j := range s.inv.Jobs {
 		if !j.Released {
 			active++
-			if inventory.JobUsesEndpoint(j, d) {
+			if inventory.BlocksOperationOnEndpoint(j, d) {
 				return nil, access.Busy
 			}
 		}

@@ -79,7 +79,9 @@ func concPoolProfiles(raw string) ([]equipment.PPReadRow, equipment.Code) {
 }
 
 func concLegacySensors(raw string) ([]equipment.PPReadRow, equipment.Code) {
-	fields := concSettings(raw, "voltage temperature cpu-temperature board-temperature fan1-speed fan2-speed psu1-state psu2-state")
+	const names = "voltage temperature cpu-temperature board-temperature fan1-speed fan2-speed " +
+		"psu1-state psu2-state fan-state fan1-state fan2-state"
+	fields := concSettings(raw, names)
 	var rows []equipment.PPReadRow
 	for key, value := range fields {
 		rows = append(rows, concRow("health-v7", map[string]string{"name": key, "value": value}))

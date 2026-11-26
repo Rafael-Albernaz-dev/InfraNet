@@ -17,11 +17,10 @@ var concDetailFields = map[string]string{
 	"ipv4-pools":    "name ranges next-pool",
 	"ipv6-pools":    "name prefix prefix-length",
 	"ip-services":   "name port address vrf disabled",
-	"cores":         "cpu load irq disk",
-	"health-v7":     "name value type",
+	"health-v7":     "name value type status state",
 	"packages":      "name version build-time",
 	"active-users":  "name via address when since",
-	"users":         "name group address last-logged-in disabled",
+	"users":         "comment name group address last-logged-in disabled",
 }
 
 var concSettingFields = map[string]string{
@@ -35,8 +34,8 @@ var concSettingFields = map[string]string{
 	"proxy":            "enabled port",
 	"socks":            "enabled port",
 	"upnp":             "enabled allow-disable-external-interface show-dummy-rule",
-	"resources": "cpu-load cpu-count cpu-frequency free-memory total-memory free-hdd-space total-hdd-space " +
-		"uptime version architecture-name board-name",
+	"resources": "uptime cpu cpu-count cpu-frequency cpu-load free-memory total-memory free-hdd-space total-hdd-space " +
+		"write-sect-since-reboot write-sect-total bad-blocks architecture-name board-name version build-time factory-software",
 	"board": "routerboard model serial-number factory-firmware current-firmware upgrade-firmware",
 	"clock": "date time time-zone-name gmt-offset",
 	"ntp": "enabled mode status primary-ntp secondary-ntp servers active-server " +

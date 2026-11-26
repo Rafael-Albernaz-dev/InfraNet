@@ -1,6 +1,7 @@
 import { RadioRoles } from '../../features/equipment/radio-contract';
 import { equipmentAPI as api } from '../../features/equipment/equipment-api';
 import { equipmentType } from '../../features/equipment/equipment-layout';
+import { useDisplayNow } from '../../features/equipment/equipment-snapshot';
 import { latestSavedReading } from '../../features/equipment/equipment-reading-format';
 import { driverOwners } from '../../features/equipment/equipment-role-options';
 import { equipmentReadBlocked } from './equipment-query-policy';
@@ -60,17 +61,20 @@ function EquipmentHeaderActions({
     </Button>
   );
 }
-function readingAge(at: string) {
+function readingAge(at: string, now = Date.now()) {
   return at
-    ? `há ${formatDuration(Math.max(0, Date.now() - Date.parse(at)) / 1000)}`
+    ? `há ${formatDuration(Math.max(0, now - Date.parse(at)) / 1000)}`
     : 'Ainda sem leitura';
 }
 export function EquipmentSheetHeader(props: HeaderProps) {
   const { p } = props,
     device = p.selected,
     role = device.role || 'other';
-  const saved = latestSavedReading(device);
-  const age = readingAge(saved.at);
+  const concentrator = role === 'concentrator';
+  const sampledNow = useDisplayNow(concentrator ? 1000 : 0);
+  const now = concentrator ? sampledNow : undefined;
+  const saved = latestSavedReading(device, now);
+  const age = readingAge(saved.at, now);
   const state = equipmentDisplayState(device, p.displayNow);
   return (
     <PageHeader

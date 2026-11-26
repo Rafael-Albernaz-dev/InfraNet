@@ -1,4 +1,9 @@
-import { formatter, digits } from '../../shared/format/network-format-number';
+import {
+  formatter,
+  digits,
+  formatDayClock,
+  routerDurationSeconds,
+} from '../../shared/format/network-format-number';
 import { RadioFamilies, RadioModes, RadioRoles } from './radio-contract';
 import { tickFieldReason } from './radio-tick-reason';
 export { message, recoveryActionMessage } from '../access/microcopy';
@@ -161,36 +166,24 @@ export function uptimeTitle(value: {
     return unavailable;
   return `${exactNumber(value.min / 1e9)}–${exactNumber(value.max / 1e9)} s (intervalo observado)`;
 }
-export function formatRouterDuration(value?: string): string {
+export function formatRouterDuration(
+  value?: string,
+  mode: 'compact' | 'clock' = 'compact',
+): string {
   if (!value) return unavailable;
-  value = value.replace(/\s+/g, '');
-  let seconds = 0;
-  const units: Record<string, number> = {
-    w: 604800,
-    d: 86400,
-    h: 3600,
-    m: 60,
-    s: 1,
-    ms: 0.001,
-  };
-  const matches = [...value.matchAll(/(\d+(?:\.\d+)?)(ms|w|d|h|m|s)/g)];
-  if (!matches.length || matches.map((m) => m[0]).join('') !== value) {
-    const clock =
-      /^(?:(\d+)w)?(?:(\d+)d)?(\d+):(\d{2}):(\d{2}(?:\.\d+)?)$/.exec(value);
-    return clock && Number(clock[4]) < 60 && Number(clock[5]) < 60
-      ? formatDuration(
-          Number(clock[1] || 0) * 604800 +
-            Number(clock[2] || 0) * 86400 +
-            Number(clock[3]) * 3600 +
-            Number(clock[4]) * 60 +
-            Number(clock[5]),
-        )
-      : unavailable;
-  }
-  for (const m of matches) seconds += Number(m[1]) * units[m[2]];
-  if (seconds < 1 && matches.some((m) => m[2] === 'ms'))
+  const seconds = routerDurationSeconds(value);
+  if (seconds === undefined || !Number.isFinite(seconds)) return unavailable;
+  if (mode === 'clock') return formatDayClock(seconds);
+  if (seconds < 1 && /\dms/.test(value.replace(/\s+/g, '')))
     return formatMetric(seconds * 1000, 'ms');
   return formatDuration(seconds);
+}
+
+export function formatRouterSize(raw?: string): string | undefined {
+  const parsed = /^(\d+(?:\.\d+)?)\s*([KMGT]?i?B)$/i.exec(raw || '');
+  return parsed
+    ? `${formatter(1, 1).format(Number(parsed[1]))} ${parsed[2]}`
+    : raw;
 }
 export function formatDate(value?: string, history = false): string {
   if (!value || !Number.isFinite(Date.parse(value))) return unavailable;

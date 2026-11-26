@@ -3,6 +3,7 @@ package inventory
 import (
 	"context"
 	"infradesktop/internal/modules/access"
+	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
 	"strings"
 	"time"
@@ -92,7 +93,7 @@ func (s *Service) findOrAdmitQueryJobLocked(q Command, d Device) (*Job, Code) {
 	active := 0
 	for _, j := range s.Jobs {
 		if !j.Released {
-			if JobUsesEndpoint(j, d) {
+			if BlocksOperationOnEndpoint(j, d) {
 				return nil, access.Busy
 			}
 			active++
@@ -105,6 +106,15 @@ func (s *Service) findOrAdmitQueryJobLocked(q Command, d Device) (*Job, Code) {
 		return nil, Limit
 	}
 	return nil, OK
+}
+
+// Visible inventory reads share the managed SSH connection. They still count
+// towards the service-wide limit, but do not hold the exclusive operation lane.
+func BlocksOperationOnEndpoint(j *RunningJob, d Device) bool {
+	if j.Command.Op == "pppoe.read-start" && equipment.IsConcentratorRead(j.PPInput.Scope) {
+		return false
+	}
+	return JobUsesEndpoint(j, d)
 }
 
 func (s *Service) recordStartedAttempt(ctx context.Context, q Command, id string) Code {

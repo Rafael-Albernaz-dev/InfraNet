@@ -1,3 +1,8 @@
+import type { PPReadResult } from '../../platform/wails/presentation';
+import {
+  formatRouterDuration,
+  formatRouterSize,
+} from '../../features/equipment/network-format';
 import { ConcentratorRead } from '../../features/pppoe/pppoe-diag-concentrator-read';
 import {
   ConcentratorAddresses,
@@ -153,8 +158,20 @@ const concIPViews = {
   Serviços: ['conc-services', ConcentratorServices],
 } as const;
 
+function ConcentratorResourceView({ result }: { result: PPReadResult }) {
+  return (
+    <ConcentratorResources
+      result={result}
+      format={{
+        uptime: (raw) => formatRouterDuration(raw, 'clock'),
+        size: formatRouterSize,
+      }}
+    />
+  );
+}
+
 const concSystemViews = {
-  Recursos: ['conc-resources', ConcentratorResources],
+  Recursos: ['conc-resources', ConcentratorResourceView],
   Saúde: ['conc-health', ConcentratorHealth],
   'RouterBOARD e pacotes': ['conc-board', ConcentratorBoard],
   'Relógio e NTP': ['conc-clock', ConcentratorClock],

@@ -20,6 +20,13 @@ var (
 	inspectNum         = regexp.MustCompile(`^-?[0-9]{1,12}(?:\.[0-9]{1,6})?(?:[%CFV]| ?(?:MiB|KiB|GiB|MHz|GHz|Mbps|mbps|dBm|dB))?$`)
 	inspectUptime      = regexp.MustCompile(`^(?:[0-9]{1,8}[wdhms]){1,5}$`)
 	inspectVersion     = regexp.MustCompile(`^(?:(?:XM|XW)\.v)?[0-9]{1,2}\.[0-9]{1,2}(?:\.[0-9]{1,2})?(?: \((?:stable|long-term|testing)\))?$`)
+	inspectResourceCPU = regexp.MustCompile(
+		`^(ARM(?:64|v[5-9])?|MIPS(?:BE|LE)?|PPC|TILE|x86(?:_64)?|Intel(?:\(R\))? [A-Za-z0-9 .()@-]{1,48})$`,
+	)
+	inspectResourceBoard = regexp.MustCompile(`^(?:RB[0-9A-Za-z+/-]{1,32}|CHR|x86|RouterBOARD)$`)
+	inspectResourceBuild = regexp.MustCompile(
+		`^(?:[A-Z][a-z]{2}/[0-9]{2}/[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}) [0-9]{2}:[0-9]{2}:[0-9]{2}$`,
+	)
 	inspectAssignments = regexp.MustCompile(`(?:^|[ \t,])([A-Za-z0-9_.-]+)=("(?:\\.|[^"\\])*"|[^ \t,]+)`)
 )
 
@@ -165,7 +172,7 @@ func (a inspectAliases) alias(kind, value string) string {
 
 func inspectPublicValue(key, value string) string {
 	switch key {
-	case "version":
+	case "version", "factory-software":
 		if inspectVersion.MatchString(value) {
 			return value
 		}
@@ -176,7 +183,7 @@ func inspectPublicValue(key, value string) string {
 			return value
 		}
 	case "memtotal", "memfree", "cpu-load", "cpu-count", "cpu-frequency", "free-memory", "total-memory", "free-hdd-space",
-		"total-hdd-space", "voltage", "temperature", "signal-strength", "tx-signal-strength", "signal",
+		"total-hdd-space", "bad-blocks", "voltage", "temperature", "signal-strength", "tx-signal-strength", "signal",
 		"noise", "noise-floor", "ccq", "tx-ccq", "rx-ccq", "tx-rate", "rx-rate", "signalstrength",
 		"txrate", "rxrate", "cpuusage", "frequency", "mtu", "actual-mtu", "distance", "connected",
 		"max-mtu", "max-mru", "registered-clients", "overall-tx-ccq", "chains", "chain0signal", "chain1signal", "freq", "chanbw",
@@ -190,12 +197,42 @@ func inspectPublicValue(key, value string) string {
 		}
 	case "mode", "wlanopmode", "cpenetmode", "status", "wireless-protocol", "service", "type", "band":
 		return inspectPublicEnum(value)
-	case "board-name", "model", "platform":
+	case "model", "platform":
 		if inspectModel.MatchString(value) {
 			return value
 		}
 	case "disabled", "running", "dynamic", "authorized", "authenticated", "wds", "bridge":
 		return inspectPublicEnum(value)
+	default:
+		return inspectResourceValue(key, value)
+	}
+	return ""
+}
+
+func inspectResourceValue(key, value string) string {
+	switch key {
+	case "build-time":
+		if inspectResourceBuild.MatchString(value) {
+			return value
+		}
+	case "cpu":
+		if inspectResourceCPU.MatchString(value) {
+			return value
+		}
+	case "architecture-name":
+		switch value {
+		case "arm", "arm64", "mipsbe", "mmips", "smips", "tile", "powerpc", "x86", "x86_64":
+			return value
+		}
+	case "write-sect-since-reboot", "write-sect-total":
+		// ignored: retain the original decimal representation after validating its bounds.
+		if _, err := strconv.ParseUint(value, 10, 64); err == nil {
+			return value
+		}
+	case "board-name":
+		if inspectResourceBoard.MatchString(value) || inspectModel.MatchString(value) {
+			return value
+		}
 	}
 	return ""
 }

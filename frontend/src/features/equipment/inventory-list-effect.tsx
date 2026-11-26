@@ -155,6 +155,18 @@ function pulseEqual(a?: Device['pulse'], b?: Device['pulse']) {
   return pulseFields.every((field) => a?.[field] === b?.[field]);
 }
 
+function liveEqual(previous: Device, latest: Device) {
+  const a = previous.live;
+  const b = latest.live;
+  return (
+    a?.at === b?.at &&
+    a?.cpu === b?.cpu &&
+    a?.clients === b?.clients &&
+    a?.uptime_seconds === b?.uptime_seconds &&
+    a?.fault === b?.fault
+  );
+}
+
 function selectedInventoryLabels(
   previous: Device | undefined,
   devices: Device[],
@@ -165,14 +177,10 @@ function selectedInventoryLabels(
       device.id === previous.id && device.revision === previous.revision,
   );
   if (!latest) return previous;
+  const isConcentrator = previous.role === 'concentrator';
   if (
-    previous.name === latest.name &&
-    previous.identity === latest.identity &&
-    previous.group_id === latest.group_id &&
-    previous.group_path === latest.group_path &&
-    pulseEqual(previous.pulse, latest.pulse) &&
-    previous.access_failure?.code === latest.access_failure?.code &&
-    previous.access_failure?.at === latest.access_failure?.at
+    sameInventoryLabels(previous, latest) &&
+    (!isConcentrator || liveEqual(previous, latest))
   )
     return previous;
   return {
@@ -182,6 +190,19 @@ function selectedInventoryLabels(
     group_id: latest.group_id,
     group_path: latest.group_path,
     pulse: latest.pulse,
+    live: isConcentrator ? latest.live : previous.live,
     access_failure: latest.access_failure,
   };
+}
+
+function sameInventoryLabels(previous: Device, latest: Device) {
+  return (
+    previous.name === latest.name &&
+    previous.identity === latest.identity &&
+    previous.group_id === latest.group_id &&
+    previous.group_path === latest.group_path &&
+    pulseEqual(previous.pulse, latest.pulse) &&
+    previous.access_failure?.code === latest.access_failure?.code &&
+    previous.access_failure?.at === latest.access_failure?.at
+  );
 }

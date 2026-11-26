@@ -2,6 +2,7 @@ import type { PPReadResult } from '../../platform/wails/presentation';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { ConcBlock, ConcSummary, ConcTable } from './concentrator-blocks';
 export { ConcentratorClock } from './concentrator-clock';
+export { ConcentratorResources } from './concentrator-resources';
 import {
   concFields,
   matchingRows,
@@ -19,57 +20,12 @@ function future(title: string) {
   );
 }
 
-function consumption(free?: string, total?: string) {
-  if (!free || !total) return value(total);
-  return value(`${free} livres de ${total}`);
-}
-
-export function ConcentratorResources({ result }: { result: PPReadResult }) {
-  return (
-    <div className="grid">
-      <ConcBlock title="Recursos" result={result}>
-        <ConcSummary
-          fields={concFields(result, 'resources')}
-          columns={[
-            [
-              'CPU',
-              (row) =>
-                value(
-                  [
-                    row['cpu-load'],
-                    row['cpu-count'] && `${row['cpu-count']} núcleos`,
-                    row['cpu-frequency'],
-                  ]
-                    .filter(Boolean)
-                    .join(' · '),
-                ),
-            ],
-            [
-              'Memória',
-              (row) => consumption(row['free-memory'], row['total-memory']),
-            ],
-            [
-              'Disco',
-              (row) =>
-                consumption(row['free-hdd-space'], row['total-hdd-space']),
-            ],
-            ['Ligado há', 'uptime'],
-          ]}
-        />
-      </ConcBlock>
-      <ConcBlock title="CPU por núcleo" result={result}>
-        <ConcTable
-          title="CPU por núcleo"
-          rows={matchingRows(result, 'cores')}
-          columns={[
-            ['Núcleo', 'cpu'],
-            ['Uso', 'load'],
-            ['Interrupções', 'irq'],
-          ]}
-        />
-      </ConcBlock>
-      {future('O que usa a CPU')}
-    </div>
+function sensorStatus(row: Fields) {
+  const reported = row.status || row.state;
+  const stateSensor = row.name && /^(?:psu\d+|fan\d*)-state$/.test(row.name);
+  return value(
+    reported || (stateSensor ? row.value : undefined),
+    'O RouterOS não informa situação para este sensor',
   );
 }
 
@@ -97,7 +53,7 @@ export function ConcentratorHealth({ result }: { result: PPReadResult }) {
         columns={[
           ['Sensor', 'name'],
           ['Valor', sensorValue],
-          ['Situação', (row) => value(row.status)],
+          ['Situação', sensorStatus],
         ]}
       />
     </ConcBlock>
@@ -181,9 +137,13 @@ export function ConcentratorUsers({
           title="Usuários do roteador"
           rows={matchingRows(result, 'users')}
           columns={[
+            ['Comentário', (row) => value(row.comment, 'Sem comentário')],
             ['Usuário', 'name'],
             ['Grupo', 'group'],
-            ['Aceita de', (row) => value(row.address || 'Qualquer endereço')],
+            [
+              'Endereços permitidos',
+              (row) => value(row.address || 'Qualquer endereço'),
+            ],
             [
               'Último acesso',
               (row) => value(row['last-logged-in'], 'Sem acesso registrado'),

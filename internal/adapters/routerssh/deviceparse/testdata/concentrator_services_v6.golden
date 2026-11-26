@@ -1,0 +1,26 @@
+B1-SERVICES:ip-services
+Flags: X - disabled
+0 X name=ftp port=21 address=""
+1 name=ssh port=22 address=192.0.2.0/24
+B1-SERVICES:snmp
+enabled: yes
+trap-target: 192.0.2.53
+contact: maintenance
+trap-community: fixture-community-canary
+B1-SERVICES:mac-telnet
+allowed-interface-list: none
+B1-SERVICES:mac-winbox
+allowed-interface-list: local
+B1-SERVICES:neighbors
+discover-interface-list: local
+B1-SERVICES:bandwidth-server
+enabled: yes
+authenticate: yes
+B1-SERVICES:proxy
+enabled: no
+port: 8080
+B1-SERVICES:socks
+enabled: no
+port: 1080
+B1-SERVICES:upnp
+enabled: no

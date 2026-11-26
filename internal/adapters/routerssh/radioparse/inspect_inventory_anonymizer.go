@@ -44,6 +44,13 @@ func AnonymizeInventoryProbe(raw, name string) string {
 	known := strings.Fields(inspectInventoryFields)
 	var safe []string
 	for _, line := range strings.Split(strings.ReplaceAll(raw, "\r", ""), "\n") {
+		if name == "users" {
+			prefix := inspectRow.FindString(line)
+			if strings.HasPrefix(strings.TrimSpace(line[len(prefix):]), ";;;") {
+				safe = append(safe, prefix+"comment=[anonimizado]")
+				continue
+			}
+		}
 		if row := inspectInventoryLine(line, known, count); row != "" {
 			safe = append(safe, row)
 		}

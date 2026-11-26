@@ -83,3 +83,18 @@ func TestInspectRadiusPrintKeepsOnlyRowNumbersAndDisabledFlags(t *testing.T) {
 		t.Fatal("RADIUS probe must return only row numbers and flags")
 	}
 }
+
+func TestInspectConcentratorProbesKeepPublicResourceFieldsAndMaskUserComments(t *testing.T) {
+	resource := AnonymizeInspectProbe("resource", "cpu: ARMv7\narchitecture-name: arm\nboard-name: RB4011iGS+\n"+
+		"build-time: Apr/19/2024 09:56:07\nwrite-sect-total: 735\npassword: private-canary")
+	for _, field := range []string{"cpu: ARMv7", "architecture-name: arm", "board-name: RB4011iGS+",
+		"build-time: Apr/19/2024 09:56:07", "write-sect-total: 735"} {
+		if !strings.Contains(resource, field) {
+			t.Fatalf("public field missing: %s", field)
+		}
+	}
+	users := AnonymizeInventoryProbe("0 X ;;; private-canary\nname=private-canary password=private-canary", "users")
+	if !strings.Contains(users, "0 X comment=[anonimizado]") || strings.Contains(users+resource, "private-canary") {
+		t.Fatal("user comments must retain only their presence, and confidential values must be removed")
+	}
+}

@@ -21,6 +21,7 @@ import {
   formatRange,
   formatRate,
   formatRouterDuration,
+  formatRouterSize,
   formatTextOrAbsent,
   formatTickReason,
   formatTrustOrigin,
@@ -225,4 +226,15 @@ describe('unified absence, age, metadata and sanitization formatters', () => {
     expect(details).toBeInTheDocument();
     expect(details?.textContent).toContain('tick-parse');
   });
+});
+
+it('formats RouterOS resource uptime and binary capacity like WebFig in pt-BR', () => {
+  expect(formatRouterDuration('33w2d18h25m04s', 'clock')).toBe(
+    '233 d 18:25:04',
+  );
+  expect(formatRouterDuration('1d19:00:04', 'clock')).toBe('1 d 19:00:04');
+  expect(formatRouterDuration('24s', 'clock')).toBe('00:00:24');
+  expect(formatRouterSize('899.8MiB')).toBe('899,8 MiB');
+  expect(formatRouterSize('1024.0 MiB')).toBe('1.024,0 MiB');
+  expect(formatRouterSize('1.5GiB')).toBe('1,5 GiB');
 });

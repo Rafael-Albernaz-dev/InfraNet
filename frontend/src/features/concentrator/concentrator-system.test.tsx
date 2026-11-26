@@ -1,7 +1,11 @@
 import { act, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import type { PPReadResult } from '../../platform/wails/presentation';
-import { ConcentratorClock } from './concentrator-system';
+import {
+  ConcentratorClock,
+  ConcentratorHealth,
+  ConcentratorUsers,
+} from './concentrator-system';
 
 function clock(difference: number): PPReadResult {
   const rows = [
@@ -66,4 +70,54 @@ it('advances the RouterOS wall clock across midnight and shows only the v6 NTP f
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('shows a sensor state only when RouterOS supplies one', () => {
+  const base = clock(0);
+  const row = (name: string, value: string, type?: string) => ({
+    kind: 'health-v7',
+    uptime: { known: false, min: 0, max: 0 },
+    concentrator: { fields: { name, value, type } },
+  });
+  render(
+    <ConcentratorHealth
+      result={{
+        ...base,
+        rows: [row('temperature', '37', 'C'), row('psu1-state', 'ok')],
+      }}
+    />,
+  );
+  expect(
+    screen.getByTitle('O RouterOS não informa situação para este sensor'),
+  ).toHaveTextContent('—');
+  expect(screen.getByRole('row', { name: /psu1-state ok ok/ })).toBeVisible();
+});
+
+it('renders the WebFig user columns and flags the disabled account', () => {
+  const base = clock(0);
+  const rows = [
+    {
+      kind: 'users',
+      uptime: { known: false, min: 0, max: 0 },
+      concentrator: {
+        fields: {
+          name: 'viewer',
+          comment: 'Maintenance',
+          disabled: 'yes',
+          group: 'read',
+          address: '192.0.2.0/24',
+        },
+      },
+    },
+  ];
+  render(<ConcentratorUsers result={{ ...base, rows }} />);
+  expect(
+    screen.getByRole('columnheader', { name: 'Comentário' }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole('columnheader', { name: 'Endereços permitidos' }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole('row', { name: /X Maintenance viewer read/ }),
+  ).toHaveAttribute('data-inativa');
 });

@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react';
 import { deviceMonitoringAPI } from '../../platform/wails/presentation';
 import type { PPReadRow } from '../../platform/wails/presentation';
 
-export function useDisplayNow() {
+export function useDisplayNow(interval = 30000) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 30000);
+    if (interval === 0) return;
+    const timer = setInterval(() => setNow(Date.now()), interval);
     return () => clearInterval(timer);
-  }, []);
+  }, [interval]);
   return now;
 }
 

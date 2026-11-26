@@ -30,9 +30,9 @@ const columns: Column[] = [
     (row) =>
       value(
         row.vrf,
-        row.vrf === undefined && row.legacy
+        row.legacy
           ? 'Este RouterOS v6 não informa VRF em serviços'
-          : undefined,
+          : 'Esta versão do RouterOS não informa a VRF deste serviço',
       ),
   ],
   [
