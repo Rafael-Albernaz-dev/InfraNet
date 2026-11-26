@@ -23,6 +23,8 @@ type Config struct {
 	Stream                      func(string, io.ReadWriteCloser) bool
 	OnHandshake                 func()
 	OnPassword                  func()
+	Profile                     string
+	CommandDelay                func(string) time.Duration
 	Family, Mode                string
 	ServerVersion               string
 	Identity, InterfaceName     string
@@ -41,9 +43,11 @@ type Config struct {
 type Server struct {
 	listener       net.Listener
 	config         Config
+	profile        profileSpec
 	signer         ssh.Signer
 	mu             sync.Mutex
 	conns          map[net.Conn]bool
+	negotiated     ssh.NegotiatedAlgorithms
 	closed         chan struct{}
 	wg             sync.WaitGroup
 	Auth           atomic.Int32
@@ -56,11 +60,14 @@ type Server struct {
 }
 
 func Start(config Config) (*Server, error) {
-	_, key, e := ed25519.GenerateKey(rand.Reader)
+	spec, e := resolveProfile(config.Profile)
 	if e != nil {
 		return nil, e
 	}
-	signer, e := ssh.NewSignerFromKey(key)
+	if spec.slowV6 && config.Family == "" {
+		config.Family = "v6"
+	}
+	signer, e := signerForProfile(spec)
 	if e != nil {
 		return nil, e
 	}
@@ -68,13 +75,21 @@ func Start(config Config) (*Server, error) {
 	if e != nil {
 		return nil, e
 	}
-	s := &Server{listener: l, config: config, signer: signer, conns: map[net.Conn]bool{}, closed: make(chan struct{}), started: time.Now()}
+	s := &Server{
+		listener: l, config: config, profile: spec, signer: signer,
+		conns: map[net.Conn]bool{}, closed: make(chan struct{}), started: time.Now(),
+	}
 	s.wg.Add(1)
 	go s.serve()
 	return s, nil
 }
 func (s *Server) Port() int              { return s.listener.Addr().(*net.TCPAddr).Port }
 func (s *Server) ActiveConnections() int { s.mu.Lock(); defer s.mu.Unlock(); return len(s.conns) }
+func (s *Server) Negotiated() ssh.NegotiatedAlgorithms {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.negotiated
+}
 func (s *Server) Fingerprint() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -122,50 +137,91 @@ func (s *Server) serve() {
 		}()
 	}
 }
+func (s *Server) serverConfig(conn net.Conn) *ssh.ServerConfig {
+	cfg := &ssh.ServerConfig{ServerVersion: s.config.ServerVersion}
+	applyProfileServerConfig(cfg, s.profile)
+	if s.profile.keyboardOnly {
+		cfg.KeyboardInteractiveCallback = func(
+			meta ssh.ConnMetadata, challenge ssh.KeyboardInteractiveChallenge,
+		) (*ssh.Permissions, error) {
+			answers, err := challenge("", "", []string{"Password: "}, []bool{false})
+			if err != nil {
+				return nil, err
+			}
+			var secret string
+			if len(answers) == 1 {
+				secret = answers[0]
+			}
+			return s.authenticate(conn, meta, secret)
+		}
+	} else {
+		cfg.PasswordCallback = func(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
+			return s.authenticate(conn, meta, string(password))
+		}
+	}
+	s.mu.Lock()
+	signer := s.signer
+	s.mu.Unlock()
+	cfg.AddHostKey(signer)
+	return cfg
+}
+
+func (s *Server) authenticate(conn net.Conn, meta ssh.ConnMetadata, secret string) (*ssh.Permissions, error) {
+	s.Auth.Add(1)
+	if s.config.OnPassword != nil {
+		s.config.OnPassword()
+	}
+	if s.config.Mode == "disconnect-auth" {
+		// ignored: test fixture simulates abrupt drop during authentication.
+		_ = conn.Close()
+		return nil, nil
+	}
+	if meta.User() != "reader" || secret != Password || s.config.Mode == "auth" {
+		return nil, fmt.Errorf("denied")
+	}
+	return nil, nil
+}
+
 func (s *Server) handle(conn net.Conn) {
 	if s.config.Mode == "handshake" {
 		<-s.closed
 		return
 	}
-	config := &ssh.ServerConfig{ServerVersion: s.config.ServerVersion, PasswordCallback: func(meta ssh.ConnMetadata, password []byte) (*ssh.Permissions, error) {
-		s.Auth.Add(1)
-		if s.config.OnPassword != nil {
-			s.config.OnPassword()
-		}
-		if s.config.Mode == "disconnect-auth" {
-			conn.Close()
-			return nil, nil
-		}
-		if meta.User() != "reader" || string(password) != Password || s.config.Mode == "auth" {
-			return nil, fmt.Errorf("denied")
-		}
-		return nil, nil
-	}}
-	s.mu.Lock()
-	signer := s.signer
-	s.mu.Unlock()
-	config.AddHostKey(signer)
+	cfg := s.serverConfig(conn)
 	if s.config.OnHandshake != nil {
 		s.config.OnHandshake()
 	}
 	s.Handshakes.Add(1)
-	peer, channels, requests, e := ssh.NewServerConn(conn, config)
+	peer, channels, requests, e := ssh.NewServerConn(conn, cfg)
 	if e != nil {
 		return
 	}
 	defer peer.Close()
+	if meta, ok := peer.Conn.(ssh.AlgorithmsConnMetadata); ok {
+		s.mu.Lock()
+		s.negotiated = meta.Algorithms()
+		s.mu.Unlock()
+	}
+	peerDone := make(chan struct{})
+	go func() {
+		// ignored: wait unblocks when peer disconnects or closes.
+		_ = peer.Wait()
+		close(peerDone)
+	}()
 	go func() {
 		for request := range requests {
 			s.GlobalRequests.Add(1)
 			if s.config.UnimplementedGlobalRequests {
+				// ignored: synthetic peer reply error is irrelevant to the test.
 				_ = sendUnimplemented(peer)
 			} else if !s.config.IgnoreGlobalRequests {
+				// ignored: synthetic peer reply error is irrelevant to the test.
 				_ = request.Reply(false, nil)
 			}
 		}
 	}()
 
-	s.handleChannels(channels)
+	s.handleChannels(channels, peerDone)
 }
 func (s *Server) output(command string) (string, bool) {
 	if s.config.Command != nil {

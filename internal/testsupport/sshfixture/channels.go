@@ -1,43 +1,47 @@
 package sshfixture
 
-import "golang.org/x/crypto/ssh"
+import (
+	"time"
 
-func (s *Server) handleChannels(channels <-chan ssh.NewChannel) {
+	"golang.org/x/crypto/ssh"
+)
+
+func (s *Server) handleChannels(channels <-chan ssh.NewChannel, peerDone <-chan struct{}) {
 	for channel := range channels {
 		if channel.ChannelType() != "session" {
-			channel.Reject(ssh.Prohibited, "only session")
+			// ignored: best-effort rejection of non-session channel in test fixture.
+			_ = channel.Reject(ssh.Prohibited, "only session")
 			continue
 		}
 		ch, reqs, err := channel.Accept()
 		if err != nil {
 			continue
 		}
-		s.handleSession(ch, reqs)
+		s.handleSession(ch, reqs, peerDone)
 	}
 }
-func (s *Server) handleSession(ch ssh.Channel, reqs <-chan *ssh.Request) {
+func (s *Server) handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, peerDone <-chan struct{}) {
 	defer ch.Close()
 	for req := range reqs {
 		if req.Type != "exec" {
-			req.Reply(false, nil)
+			// ignored: fixture rejects non-exec session requests.
+			_ = req.Reply(false, nil)
 			continue
 		}
 		var exec struct{ Command string }
 		if ssh.Unmarshal(req.Payload, &exec) != nil {
-			req.Reply(false, nil)
+			// ignored: malformed exec payload in fixture.
+			_ = req.Reply(false, nil)
 			return
 		}
 		s.Commands.Add(1)
-		req.Reply(true, nil)
+		// ignored: exec reply error stops once session writes fail.
+		_ = req.Reply(true, nil)
 		if s.config.Stream != nil && s.config.Stream(exec.Command, ch) {
 			return
 		}
-		if s.config.Hold != nil {
-			select {
-			case <-s.config.Hold:
-			case <-s.closed:
-				return
-			}
+		if !s.waitForCommand(exec.Command, peerDone) {
+			return
 		}
 		if s.config.DisconnectCommand != nil && s.config.DisconnectCommand(exec.Command) {
 			return
@@ -45,6 +49,29 @@ func (s *Server) handleSession(ch ssh.Channel, reqs <-chan *ssh.Request) {
 		s.writeCommandResult(ch, exec.Command)
 		return
 	}
+}
+func (s *Server) waitForCommand(command string, peerDone <-chan struct{}) bool {
+	if s.config.Hold != nil {
+		select {
+		case <-s.config.Hold:
+		case <-peerDone:
+			return false
+		case <-s.closed:
+			return false
+		}
+	}
+	if delay := s.commandDelay(command); delay > 0 {
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+		case <-peerDone:
+			return false
+		case <-s.closed:
+			return false
+		}
+	}
+	return true
 }
 func (s *Server) writeCommandResult(ch ssh.Channel, command string) {
 	out, ok := s.output(command)
