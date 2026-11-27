@@ -348,6 +348,10 @@ export default function App() {
           theme={theme}
           route={route}
           eventsSub={nav.sub.eventsSub}
+          setEventsSub={nav.setEventsSub}
+          selectedSession={nav.sessionActive ? nav.selectedSession : undefined}
+          openSession={nav.openSession}
+          leaveSession={nav.leaveSession}
           setPage={setPage}
           session={session}
           inv={inv}

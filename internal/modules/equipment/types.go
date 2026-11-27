@@ -144,10 +144,18 @@ type AccessFailure struct {
 	IdentityMismatch string `json:"identity_mismatch,omitempty"`
 }
 
+type Maintenance struct {
+	Until  string `json:"until"`
+	Reason string `json:"reason,omitempty"`
+}
+
 type Device struct {
 	AccessFailure   *AccessFailure   `json:"access_failure,omitempty"`
 	Config          *ConfigSummary   `json:"config,omitempty"`
 	CPELogin        *CPELogin        `json:"cpe_login,omitempty"`
+	Note            string           `json:"note,omitempty"`
+	Maintenance     *Maintenance     `json:"maintenance,omitempty"`
+	TrashedAt       string           `json:"trashed_at,omitempty"`
 	LastReboot      string           `json:"last_reboot,omitempty"`
 	GroupPath       string           `json:"group_path"`
 	ModelLabel      string           `json:"model_label,omitempty"`
@@ -190,6 +198,27 @@ type State struct {
 	Devices               []Device
 	Operations            []Operation
 	PendingEvents         []EventRow `json:"-"`
+}
+
+// CollectionActive reports whether background and on-demand collection may run for d.
+func CollectionActive(d Device) bool {
+	return d.Active && d.TrashedAt == ""
+}
+
+// InMaintenance reports whether d has an active maintenance window at now.
+func InMaintenance(d Device, now time.Time) bool {
+	if d.Maintenance == nil || d.Maintenance.Until == "" {
+		return false
+	}
+	until, err := time.Parse(time.RFC3339Nano, d.Maintenance.Until)
+	if err != nil {
+		return false
+	}
+	return now.Before(until)
+}
+
+type ChainDownstreamStore interface {
+	DownstreamDeviceIDs(context.Context, string, string) ([]string, Code)
 }
 
 type Store interface {
@@ -253,6 +282,7 @@ type View struct {
 	Models               []string          `json:"models,omitempty"`
 	CredentialDefaults   map[string]string `json:"credential_defaults,omitempty"`
 	Total                int               `json:"total_devices"`
+	TrashedCount         int               `json:"trashed_count,omitempty"`
 	OperationState       string            `json:"operation_state,omitempty"`
 	Devices              []Device          `json:"devices"`
 	Credentials          []Credential      `json:"credentials"`

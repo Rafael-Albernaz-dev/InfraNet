@@ -245,12 +245,17 @@ func savePresence(ctx context.Context, tx *sql.Tx, id string, value pulse.Device
 			"','OFFLINE') AND ended_at=''", start, id); err != nil {
 			return err
 		}
+		inMaint := 0
+		if value.State == pulse.Offline && (value.InMaintenance || deviceInMaintenanceSQL(ctx, tx, id, start)) {
+			inMaint = 1
+		}
 		// ignored: Only the SQL error is needed; no result value is consumed.
 		if _, err = tx.ExecContext(ctx,
-			"INSERT INTO device_pulse_events(device_id,kind,started_at) VALUES(?,?,?)",
+			"INSERT INTO device_pulse_events(device_id,kind,started_at,in_maintenance) VALUES(?,?,?,?)",
 			id,
 			value.State,
-			start); err != nil {
+			start,
+			inMaint); err != nil {
 			return err
 		}
 	}
@@ -311,6 +316,56 @@ func pulseHistoryGC(ctx context.Context, tx *sql.Tx, at time.Time) error {
 		return err
 	}
 	// ignored: Only the statement error is relevant to retention.
-	_, err = tx.ExecContext(ctx, "DELETE FROM device_equipment_events WHERE at<?", at.Add(-pulse.HistoryRetention).Unix())
-	return err
+	if _, err = tx.ExecContext(ctx, "DELETE FROM device_equipment_events WHERE at<?", at.Add(-pulse.HistoryRetention).Unix()); err != nil {
+		return err
+	}
+	return purgeExpiredTrashSQL(ctx, tx, at)
+}
+
+func deviceInMaintenanceSQL(ctx context.Context, tx *sql.Tx, id, at string) bool {
+	var until string
+	if err := tx.QueryRowContext(ctx, "SELECT maintenance_until FROM devices WHERE id=?", id).Scan(&until); err != nil {
+		return false
+	}
+	if until == "" {
+		return false
+	}
+	deadline, err := time.Parse(time.RFC3339Nano, until)
+	if err != nil {
+		return false
+	}
+	now, err := time.Parse(time.RFC3339Nano, at)
+	if err != nil {
+		return false
+	}
+	return now.Before(deadline)
+}
+
+func purgeExpiredTrashSQL(ctx context.Context, tx *sql.Tx, at time.Time) error {
+	cut := equipment.PPTime(at.Add(-30 * 24 * time.Hour))
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM devices WHERE purged_at='' AND trashed_at<>'' AND trashed_at<=?", cut)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err = rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	if err = rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	now := equipment.PPTime(at)
+	for _, id := range ids {
+		if err = markDevicePurged(ctx, tx, id, now); err != nil {
+			return err
+		}
+	}
+	return nil
 }

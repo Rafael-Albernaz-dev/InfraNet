@@ -26,7 +26,7 @@ func (s *Service) RecordAttempt(ctx context.Context, profile string, device Devi
 }
 
 func currentAttemptTarget(target *Device, expected Device, cr *SealedCredential, revision uint64) bool {
-	if target == nil || !target.Active || cr == nil || cr.Metadata.Revision != revision ||
+	if target == nil || !CollectionActive(*target) || cr == nil || cr.Metadata.Revision != revision ||
 		target.CredentialID != expected.CredentialID || !sameDeviceEndpoint(*target, expected) {
 		return false
 	}

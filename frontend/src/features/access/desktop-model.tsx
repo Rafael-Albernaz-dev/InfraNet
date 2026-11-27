@@ -9,6 +9,7 @@ export type RouteName =
   | 'sessao'
   | 'vitrine'
   | 'grupos'
+  | 'lixeira'
   | 'credentials'
   | 'pppoe'
   | 'topology'
@@ -32,6 +33,7 @@ const ROUTE_TO_LEGACY: Record<RouteName, LegacyPage> = {
   sessao: 4,
   credentials: 4,
   grupos: 4,
+  lixeira: 4,
   vitrine: 4,
   pppoe: 5,
   topology: 6,

@@ -43,6 +43,7 @@ export type EquipmentResult = {
     next_cursor: number;
     vault_available: boolean;
     total_devices?: number;
+    trashed_count?: number;
     operation_state?: string;
     credential_defaults?: Record<string, string>;
     blocks?: string[];

@@ -56,6 +56,12 @@ func buildMutationStamp(q Command, secretStamp string) string {
 	if q.Role != "" && q.Role != RoleOther {
 		stamp += ";role:" + string(q.Role)
 	}
+	if q.Note != "" || q.Op == "inventory.set-note" {
+		stamp += fmt.Sprintf(";note:%q", q.Note)
+	}
+	if q.MaintenanceUntil != "" || q.MaintenanceReason != "" {
+		stamp += fmt.Sprintf(";maint:%q:%q", q.MaintenanceUntil, q.MaintenanceReason)
+	}
 	return stamp
 }
 
@@ -74,7 +80,7 @@ func (s *Service) mutate(ctx context.Context, q Command, v *View) Code {
 	stamp := buildMutationStamp(q, secretStamp)
 	mutated := false
 	c := s.Store.UpdateEquipment(ctx, q.Scope.Profile, func(st *State) Code {
-		return s.applyMutationState(st, q, &stamp, v, &mutated)
+		return s.applyMutationState(ctx, st, q, &stamp, v, &mutated)
 	})
 	if c == OK && mutated && !mutationKeptRevision(q, v) {
 		s.Invalidate(q.Scope.Profile, q.ID, q.Op == "credential.put" || q.Op == "credential.delete")
@@ -82,7 +88,7 @@ func (s *Service) mutate(ctx context.Context, q Command, v *View) Code {
 	return c
 }
 
-func (s *Service) applyMutationState(st *State, q Command, stamp *string, v *View, mutated *bool) Code {
+func (s *Service) applyMutationState(ctx context.Context, st *State, q Command, stamp *string, v *View, mutated *bool) Code {
 	if replayed, c := checkMutationReplay(st, q, *stamp, v); replayed {
 		return c
 	}
@@ -94,7 +100,7 @@ func (s *Service) applyMutationState(st *State, q Command, stamp *string, v *Vie
 			return code
 		}
 	}
-	if c := s.dispatchMutationOp(st, q, stamp, v); c != OK {
+	if c := s.dispatchMutationOp(ctx, st, q, stamp, v); c != OK {
 		return c
 	}
 	st.Operations = append(st.Operations, Operation{ID: q.Operation, Stamp: *stamp, Entity: q.ID})
@@ -133,7 +139,7 @@ func matchingMutationStamp(recorded, expected, op string) bool {
 	return op == "trust.reset" && strings.HasPrefix(recorded, expected+";previous:")
 }
 
-func (s *Service) dispatchMutationOp(st *State, q Command, stamp *string, v *View) Code {
+func (s *Service) dispatchMutationOp(ctx context.Context, st *State, q Command, stamp *string, v *View) Code {
 	switch q.Op {
 	case "credential.default-set":
 		return mutateCredentialDefault(st, q, v)
@@ -147,6 +153,8 @@ func (s *Service) dispatchMutationOp(st *State, q Command, stamp *string, v *Vie
 		return mutateTrustReset(st, q, stamp, v)
 	case "inventory.create", "inventory.update", "inventory.set-active":
 		return mutateDeviceSave(st, q, v)
+	case "inventory.set-note", "inventory.maintenance-start", "inventory.maintenance-end", "inventory.trash", "inventory.restore":
+		return s.mutateWorkspaceOp(ctx, st, q, v)
 	default:
 		return Invalid
 	}
@@ -214,7 +222,7 @@ func mutateTrustReset(st *State, q Command, stamp *string, v *View) Code {
 	if d == nil || d.Revision != q.Revision {
 		return Revision
 	}
-	if !d.Active {
+	if !CollectionActive(*d) {
 		return Inactive
 	}
 	if d.Fingerprint == "" {
@@ -292,6 +300,9 @@ func prepareDeviceUpdate(old *Device, q Command, d *Device) Code {
 	d.Name = old.Name
 	d.Revision = deviceUpdateRevision(*d, *old, q.Op)
 	d.Active = old.Active
+	d.Note = old.Note
+	d.Maintenance = old.Maintenance
+	d.TrashedAt = old.TrashedAt
 	if q.Op == "inventory.set-active" {
 		*d = *old
 		d.Active = q.Active

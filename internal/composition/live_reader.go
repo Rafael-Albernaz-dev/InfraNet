@@ -65,7 +65,7 @@ func (i liveInventory) eligibleNow(ctx context.Context, profile, id string) bool
 	return false
 }
 func (i liveInventory) eligible(ctx context.Context, profile string, d equipment.Device) bool {
-	if !d.Active || d.Transport != equipment.TransportSSH || d.CredentialID == "" || d.Fingerprint == "" {
+	if !equipment.CollectionActive(d) || d.Transport != equipment.TransportSSH || d.CredentialID == "" || d.Fingerprint == "" {
 		return false
 	}
 	switch d.Role {

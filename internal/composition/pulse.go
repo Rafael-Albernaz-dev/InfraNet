@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/netip"
+	"time"
 
 	"infradesktop/internal/adapters/icmpprobe"
 	"infradesktop/internal/adapters/ipc"
@@ -30,8 +31,13 @@ func (i pulseInventory) Targets(ctx context.Context) (string, []pulse.Target, bo
 	targets := []pulse.Target{}
 	for _, d := range state.Devices {
 		// ignored: Only validation is needed; parsed address is not retained.
-		if _, err := netip.ParseAddr(d.Address); d.Active && err == nil && d.CPELogin == nil {
-			targets = append(targets, pulse.Target{ID: d.ID, Address: d.Address, Edge: d.Role == equipment.RoleEdge})
+		if _, err := netip.ParseAddr(d.Address); equipment.CollectionActive(d) && err == nil && d.CPELogin == nil {
+			var maintUntil time.Time
+			if d.Maintenance != nil && d.Maintenance.Until != "" {
+				// ignored: Invalid stored timestamp falls back to zero (not in maintenance).
+				maintUntil, _ = time.Parse(time.RFC3339Nano, d.Maintenance.Until)
+			}
+			targets = append(targets, pulse.Target{ID: d.ID, Address: d.Address, Edge: d.Role == equipment.RoleEdge, MaintenanceUntil: maintUntil})
 		}
 	}
 	return profile, targets, true

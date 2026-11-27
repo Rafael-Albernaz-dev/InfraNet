@@ -5,6 +5,7 @@ import {
   NavigationControlsContext,
   type EventsSubPage,
 } from './navigation-controls';
+import { useWorkspace } from '../shared/workspace-context';
 import type { DesktopProps, RouteName } from '../features/access/desktop-model';
 import { DesktopProfileMenu } from './desktop-profile-menu';
 import { Button } from '../shared/ui/Button';
@@ -31,7 +32,9 @@ export function Sidebar({
   }>();
   const expanded =
     !trail &&
-    ['equipment', 'credentials', 'grupos', 'adicionar'].includes(route) &&
+    ['equipment', 'credentials', 'grupos', 'lixeira', 'adicionar'].includes(
+      route,
+    ) &&
     (!closedAt ||
       closedAt.request !== expandRequest ||
       closedAt.title !== detailTitle);
@@ -119,7 +122,30 @@ function EquipmentSubMenu({
       >
         Credenciais
       </a>
+      <TrashMenuLink route={route} navigateTo={navigateTo} />
     </div>
+  );
+}
+
+function TrashMenuLink({
+  route,
+  navigateTo,
+}: {
+  route: RouteName;
+  navigateTo: (event: React.MouseEvent, next: RouteName) => void;
+}) {
+  const ws = useWorkspace();
+  const count = ws?.trashedCount ?? 0;
+  return (
+    <a
+      href="#lixeira"
+      className={route === 'lixeira' ? 'on' : ''}
+      aria-current={route === 'lixeira' ? 'page' : undefined}
+      onClick={(e) => navigateTo(e, 'lixeira')}
+    >
+      Lixeira
+      {count > 0 && <span className="subm-count">{count}</span>}
+    </a>
   );
 }
 
@@ -134,7 +160,10 @@ type TopbarProps = {
   detailTitle?: string;
   trail?: DetailTrail;
 };
-export function Topbar({ p }: TopbarProps) {
+export function Topbar({
+  p,
+  secondaryOnly,
+}: TopbarProps & { secondaryOnly?: boolean }) {
   const nav = useContext(NavigationControlsContext);
   const [menu, setMenu] = useState('');
   const profileTrigger = useRef<HTMLButtonElement>(null);
@@ -183,39 +212,43 @@ export function Topbar({ p }: TopbarProps) {
           →
         </Button>
       </nav>
-      <div className="wrap">
-        <Button
-          className="ib"
-          label="Notificações"
-          aria-haspopup="true"
-          aria-expanded={menu === 'notifications'}
-          onClick={() =>
-            setMenu(menu === 'notifications' ? '' : 'notifications')
-          }
-        >
-          <ShellIcon name="bell" />
-        </Button>
-        {menu === 'notifications' && (
-          <div className="dd" role="menu">
-            <div className="dh2">Notificações</div>
-            <div className="empty">Nenhuma notificação</div>
+      {!secondaryOnly && (
+        <>
+          <div className="wrap">
+            <Button
+              className="ib"
+              label="Notificações"
+              aria-haspopup="true"
+              aria-expanded={menu === 'notifications'}
+              onClick={() =>
+                setMenu(menu === 'notifications' ? '' : 'notifications')
+              }
+            >
+              <ShellIcon name="bell" />
+            </Button>
+            {menu === 'notifications' && (
+              <div className="dd" role="menu">
+                <div className="dh2">Notificações</div>
+                <div className="empty">Nenhuma notificação</div>
+              </div>
+            )}
           </div>
-        )}
-      </div>
-      <Button
-        className="ib"
-        label="Configurações"
-        onClick={() => p.navigate('settings')}
-      >
-        <ShellIcon name="gear" />
-      </Button>
-      <DesktopProfileMenu
-        p={p}
-        menu={menu}
-        setMenu={setMenu}
-        profileTrigger={profileTrigger}
-        profileMenu={profileMenu}
-      />
+          <Button
+            className="ib"
+            label="Configurações"
+            onClick={() => p.navigate('settings')}
+          >
+            <ShellIcon name="gear" />
+          </Button>
+          <DesktopProfileMenu
+            p={p}
+            menu={menu}
+            setMenu={setMenu}
+            profileTrigger={profileTrigger}
+            profileMenu={profileMenu}
+          />
+        </>
+      )}
     </header>
   );
 }

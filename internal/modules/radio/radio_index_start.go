@@ -74,7 +74,7 @@ func (s *Service) launchRadioIndexLocked(q Command, in RadioInput, d Device, st 
 			Code:     OK}}
 	j.Command.Operation = in.Operation
 	for _, target := range st.Devices {
-		if target.Active && target.Role == RoleAP {
+		if CollectionActive(target) && target.Role == RoleAP {
 			j.RadioDevices = append(j.RadioDevices, target)
 		}
 	}

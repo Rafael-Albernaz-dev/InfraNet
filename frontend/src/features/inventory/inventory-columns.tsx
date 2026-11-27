@@ -22,6 +22,16 @@ type Column = {
   label: string;
   cell: (c: Context) => React.ReactNode;
 };
+export function isDeviceInMaintenance(
+  device: Device,
+  now = Date.now(),
+): boolean {
+  const until = device.maintenance?.until;
+  if (!until) return false;
+  const ts = Date.parse(until);
+  return Number.isFinite(ts) && now < ts;
+}
+
 export function inventoryModelLabel(device: Device) {
   return (
     device.model_label ||
@@ -253,6 +263,11 @@ export const columns: Column[] = [
     id: 'query',
     label: 'Consulta',
     cell: ({ device }) => device.transport?.toUpperCase() || '—',
+  },
+  {
+    id: 'note',
+    label: 'Observação',
+    cell: ({ device }) => device.note || '—',
   },
 ];
 export const defaultColumns = [

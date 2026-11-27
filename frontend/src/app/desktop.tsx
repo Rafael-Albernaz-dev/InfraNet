@@ -12,7 +12,11 @@ import { CompanyList, Settings } from './desktop-pages';
 import { Sidebar, Topbar } from './desktop-shell';
 import { SessionRoute } from '../features/equipment/session-navigation';
 import { Button } from '../shared/ui/Button';
-import { DetailTitle, type DetailTitleValue } from '../shared/ui/DetailTitle';
+import {
+  DetailTitle,
+  type DetailTitleValue,
+  type DetailTrail,
+} from '../shared/ui/DetailTitle';
 import { ErrorBoundary } from '../shared/ui/ErrorBoundary';
 import { DialogHost } from '../shared/ui/dialog-host';
 export { Logo } from './desktop-controls';
@@ -79,8 +83,65 @@ function CompanyShell({ p }: { p: DesktopProps }) {
     </div>
   );
 }
+function DesktopWorkspace(p: {
+  desktop: DesktopProps & {
+    tabBar?: React.ReactNode;
+    secondaryWindow?: boolean;
+    workspaceNotice?: string;
+  };
+  navigationProps: DesktopProps;
+  route: RouteName;
+  expandRequest: number;
+  detailTitle: string;
+  trail?: DetailTrail;
+}) {
+  const { desktop, navigationProps, route, expandRequest, detailTitle, trail } =
+    p;
+  return (
+    <>
+      {!desktop.secondaryWindow && (
+        <Sidebar
+          key={route}
+          p={navigationProps}
+          route={route}
+          expandRequest={expandRequest}
+          detailTitle={detailTitle}
+          trail={trail}
+        />
+      )}
+      <div className="col">
+        <Topbar
+          p={navigationProps}
+          route={route}
+          detailTitle={detailTitle}
+          trail={trail}
+          secondaryOnly={desktop.secondaryWindow}
+        />
+        <main>
+          {!desktop.secondaryWindow && desktop.tabBar}
+          {desktop.workspaceNotice && (
+            <p className="muted" role="status">
+              {desktop.workspaceNotice}
+            </p>
+          )}
+          <ErrorBoundary screen={route} resetKey={route}>
+            <DesktopMain route={route} p={desktop} />
+          </ErrorBoundary>
+          {desktop.error && <p role="alert">{desktop.error}</p>}
+          <Statusbar connected={desktop.connected} />
+        </main>
+      </div>
+    </>
+  );
+}
+
 export function Desktop(
-  p: DesktopProps & { onRoot?: (root: HTMLDivElement | null) => void },
+  p: DesktopProps & {
+    onRoot?: (root: HTMLDivElement | null) => void;
+    tabBar?: React.ReactNode;
+    secondaryWindow?: boolean;
+    workspaceNotice?: string;
+  },
 ) {
   const session = useDesktopSession();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
@@ -105,7 +166,12 @@ export function Desktop(
     ...p,
     navigate: (page: Page) => {
       const next = normalizeRoute(page);
-      if (next === 'equipment' || next === 'credentials' || next === 'grupos')
+      if (
+        next === 'equipment' ||
+        next === 'credentials' ||
+        next === 'grupos' ||
+        next === 'lixeira'
+      )
         setExpandRequest((n) => n + 1);
       p.navigate(page);
     },
@@ -123,38 +189,21 @@ export function Desktop(
           <DetailTitle value={setDetailTitle}>
             <div
               ref={attachRoot}
-              className="app"
+              className={p.secondaryWindow ? 'app secondary-window' : 'app'}
               data-route={route}
               data-theme={p.theme}
             >
               {route === 'companies' ? (
                 <CompanyShell p={p} />
               ) : (
-                <>
-                  <Sidebar
-                    key={route}
-                    p={navigationProps}
-                    route={route}
-                    expandRequest={expandRequest}
-                    detailTitle={detailTitle}
-                    trail={trail}
-                  />
-                  <div className="col">
-                    <Topbar
-                      p={navigationProps}
-                      route={route}
-                      detailTitle={detailTitle}
-                      trail={trail}
-                    />
-                    <main>
-                      <ErrorBoundary screen={route} resetKey={route}>
-                        <DesktopMain route={route} p={p} />
-                      </ErrorBoundary>
-                      {p.error && <p role="alert">{p.error}</p>}
-                      <Statusbar connected={p.connected} />
-                    </main>
-                  </div>
-                </>
+                <DesktopWorkspace
+                  desktop={p}
+                  navigationProps={navigationProps}
+                  route={route}
+                  expandRequest={expandRequest}
+                  detailTitle={detailTitle}
+                  trail={trail}
+                />
               )}
               <ErrorBoundary screen={route} resetKey={route}>
                 {p.children}

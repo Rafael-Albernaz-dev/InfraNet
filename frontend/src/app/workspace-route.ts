@@ -1,0 +1,124 @@
+import type { RouteName } from '../features/access/desktop-model';
+import type { EventsSubPage } from './navigation-controls';
+
+export type ParsedWorkspaceRoute = {
+  page: RouteName;
+  deviceId?: string;
+  eventsSub?: EventsSubPage;
+  session?: { login: string; device?: string; observation?: string };
+};
+
+export function detectSecondaryWindow(): {
+  isSecondary: boolean;
+  initialRoute: string;
+} {
+  if (typeof window === 'undefined') {
+    return { isSecondary: false, initialRoute: '' };
+  }
+  const hash = window.location.hash || '';
+  if (hash.startsWith('#win:')) {
+    return { isSecondary: true, initialRoute: hash.slice('#win:'.length) };
+  }
+  return { isSecondary: false, initialRoute: '' };
+}
+
+export function parseWorkspaceRoute(raw: string): ParsedWorkspaceRoute {
+  const clean = raw.replace(/^#/, '').replace(/^\/+/, '');
+  const [path, query = ''] = clean.split('?');
+  const [head, arg = ''] = path.split('/');
+  const decoded = arg ? decodeURIComponent(arg) : '';
+  if (head === 'ficha' && decoded) {
+    return { page: 'equipment', deviceId: decoded };
+  }
+  if (head === 'sessao' && decoded) {
+    const params = new URLSearchParams(query);
+    return {
+      page: 'sessao',
+      session: {
+        login: decoded,
+        device: params.get('device') || '',
+        observation: params.get('obs') || '',
+      },
+    };
+  }
+  if (head === 'eventos') {
+    let sub: EventsSubPage = 'general';
+    if (arg === 'quedas') sub = 'drops';
+    else if (arg === 'logs') sub = 'logs';
+    return { page: 'events', eventsSub: sub };
+  }
+  if (head === 'ppp') return { page: 'pppoe' };
+  const map: Record<string, RouteName> = {
+    visao: 'overview',
+    equipamentos: 'equipment',
+    grupos: 'grupos',
+    credenciais: 'credentials',
+    lixeira: 'lixeira',
+    adicionar: 'adicionar',
+    config: 'settings',
+  };
+  return { page: map[head] || 'equipment' };
+}
+
+export function formatWorkspaceRoute(p: {
+  route: RouteName;
+  deviceId?: string;
+  eventsSub?: EventsSubPage;
+  sessionLogin?: string;
+  sessionDevice?: string;
+  sessionObservation?: string;
+}): string {
+  if (p.sessionLogin) {
+    const params = new URLSearchParams();
+    if (p.sessionDevice) params.set('device', p.sessionDevice);
+    if (p.sessionObservation) params.set('obs', p.sessionObservation);
+    const qs = params.toString();
+    return `sessao/${encodeURIComponent(p.sessionLogin)}${qs ? '?' + qs : ''}`;
+  }
+  if (p.route === 'equipment' && p.deviceId) {
+    return `ficha/${encodeURIComponent(p.deviceId)}`;
+  }
+  if (p.route === 'events') {
+    if (p.eventsSub === 'drops') return 'eventos/quedas';
+    if (p.eventsSub === 'logs') return 'eventos/logs';
+    return 'eventos';
+  }
+  const map: Partial<Record<RouteName, string>> = {
+    overview: 'visao',
+    equipment: 'equipamentos',
+    grupos: 'grupos',
+    credentials: 'credenciais',
+    lixeira: 'lixeira',
+    adicionar: 'adicionar',
+    pppoe: 'ppp/sessoes',
+    settings: 'config',
+  };
+  return map[p.route] || 'equipamentos';
+}
+
+export function workspaceRouteLabel(
+  route: string,
+  deviceLabels: Record<string, string>,
+): string {
+  const clean = route.replace(/^#/, '').split('?')[0];
+  const [head, arg = ''] = clean.split('/');
+  const decoded = arg ? decodeURIComponent(arg) : '';
+  if (head === 'ficha') return deviceLabels[decoded] || decoded || 'Ficha';
+  if (head === 'sessao') return decoded || 'Sessão PPPoE';
+  if (head === 'ppp') return 'PPP · Sessões PPPoE';
+  if (head === 'eventos') {
+    if (arg === 'quedas') return 'Eventos · Quedas PPP';
+    if (arg === 'logs') return 'Eventos · Logs';
+    return 'Eventos';
+  }
+  const labels: Record<string, string> = {
+    visao: 'Visão geral',
+    equipamentos: 'Equipamentos',
+    grupos: 'Grupos',
+    credenciais: 'Credenciais',
+    lixeira: 'Lixeira',
+    adicionar: 'Adicionar equipamento',
+    config: 'Configurações',
+  };
+  return labels[head] || head || 'Equipamentos';
+}

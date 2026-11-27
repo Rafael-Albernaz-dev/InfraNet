@@ -15,13 +15,19 @@ import {
   ListCredentials,
   ListEquipment,
   ListEquipmentFiltered,
+  ListTrashedEquipment,
   PutCredential,
   QueryStatus,
   ResetTrust,
+  RestoreEquipment,
   SaveEquipment,
   SetCredentialDefault,
   SetEquipmentActive,
+  SetEquipmentNote,
+  StartEquipmentMaintenance,
   StartQuery,
+  EndEquipmentMaintenance,
+  TrashEquipment,
 } from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
 import type * as equipment from '../../../wailsjs/infradesktop/internal/modules/equipment/models';
 import type * as presentation from '../../../wailsjs/infradesktop/internal/adapters/presentation/models';
@@ -90,6 +96,27 @@ const equipmentBindings = {
   save: (profile: string, activation: string, input: DeviceInput) =>
     SaveEquipment(profile, activation, input as presentation.DeviceInput),
   active: SetEquipmentActive,
+  setNote: SetEquipmentNote,
+  startMaintenance: (
+    profile: string,
+    activation: string,
+    input: {
+      id: string;
+      operation_id: string;
+      revision: number;
+      until: string;
+      reason: string;
+    },
+  ) =>
+    StartEquipmentMaintenance(
+      profile,
+      activation,
+      input as presentation.MaintenanceInput,
+    ),
+  endMaintenance: EndEquipmentMaintenance,
+  trash: TrashEquipment,
+  restore: RestoreEquipment,
+  listTrashed: ListTrashedEquipment,
   credentials: ListCredentials,
   deleteCredential: DeleteCredential,
   setDefault: SetCredentialDefault,

@@ -27,7 +27,8 @@ type Command struct {
 	Role                                                            Role
 	Revision                                                        uint64
 	Port                                                            int
-	Active, Inactive, IncludeInactive, BlockEmpty                   bool
+	Active, Inactive, IncludeInactive, BlockEmpty, Trashed          bool
+	Note, MaintenanceUntil, MaintenanceReason                       string
 	Cursor, Affected                                                int
 	State, Search, Block, Model                                     string
 	JobID, Fingerprint                                              string

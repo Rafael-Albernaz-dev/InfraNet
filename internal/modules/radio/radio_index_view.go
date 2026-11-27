@@ -64,7 +64,7 @@ func (s *Service) radioProposalForEntry(q Command, row *PPRow, st State, e Radio
 		Evidence:  "Índice registration-table: MAC/interface/BSSID; confirmado pelo técnico"}
 	family := RadioAuto
 	for _, d := range st.Devices {
-		if d.Active && d.Role == RoleCPE && d.Address == row.Address {
+		if CollectionActive(d) && d.Role == RoleCPE && d.Address == row.Address {
 			if choice.CPE != "" {
 				return nil, "Mais de uma CPE no mesmo IP. Use o vínculo manual."
 			}

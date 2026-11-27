@@ -93,7 +93,7 @@ func (s *Service) validatePPTargetDevice(t PPTarget, revision uint64) Code {
 	if d.Revision != revision {
 		return Revision
 	}
-	if !d.Active {
+	if !inventory.CollectionActive(d) {
 		return Inactive
 	}
 	if d.Fingerprint == "" {

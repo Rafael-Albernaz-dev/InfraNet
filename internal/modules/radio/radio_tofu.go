@@ -27,7 +27,7 @@ func (s *Service) pinRadioTOFU(ctx context.Context, q Command, d Device) (Device
 }
 
 func sameRadioTarget(current *Device, expected Device) bool {
-	return current != nil && current.Active && current.Revision == expected.Revision &&
+	return current != nil && CollectionActive(*current) && current.Revision == expected.Revision &&
 		PPConnection(*current) == PPConnection(expected)
 }
 

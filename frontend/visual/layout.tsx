@@ -16,6 +16,7 @@ import { DataBlock } from '../src/shared/ui/DataBlock';
 import '../src/shared/ui/kit.css';
 import '../src/shared/ui/tokens.css';
 import { credentialSceneReady, installFixture } from './layout-fixture';
+import { WorkspaceScene } from './workspace-scenes';
 const query = new URLSearchParams(location.search),
   scene = query.get('scene') || 'login';
 installFixture();
@@ -256,6 +257,13 @@ export function Scene() {
     });
   }, []);
   const equipmentId = sceneEquipmentId(scene);
+  if (scene.startsWith('ws-')) {
+    return (
+      <div data-layout-ready={ready || undefined}>
+        <WorkspaceScene scene={scene} theme={theme} />
+      </div>
+    );
+  }
   return (
     <div data-layout-ready={ready || undefined}>
       {['login', 'criar', 'recuperar', 'redefinir', 'codigo'].includes(

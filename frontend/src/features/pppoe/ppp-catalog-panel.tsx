@@ -6,6 +6,14 @@ import { PPPServerPolicy } from './ppp-server-policy';
 import { cloneElement, useContext, useState, type ReactNode } from 'react';
 import { SessionRoute } from '../equipment/session-navigation';
 import { Button } from '../../shared/ui/Button';
+import {
+  useWorkspace,
+  type WorkspaceActions,
+} from '../../shared/workspace-context';
+import {
+  handlePPPRowClick,
+  handlePPPRowContextMenu,
+} from './ppp-row-workspace';
 import type { DataState } from '../../shared/ui/DataBlock';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
@@ -136,6 +144,7 @@ function renderPPPTableRow({
   openingId,
   policy,
   triggerOpen,
+  ws,
 }: {
   entry: PPPEntry;
   p: CatalogPanelInput;
@@ -143,6 +152,7 @@ function renderPPPTableRow({
   openingId: string;
   policy: { threshold: number; minimum: number };
   triggerOpen: (e: PPPEntry) => void;
+  ws?: WorkspaceActions;
 }) {
   const savedCatalog = table.result?.data || table.previous?.data;
   const completeCatalog =
@@ -159,16 +169,14 @@ function renderPPPTableRow({
       data-row-id={rowKey}
       data-inativa={inactive ? '' : undefined}
       className={rowClass}
+      tabIndex={clickable ? 0 : undefined}
       onClick={
         clickable
-          ? (ev) => {
-              if (
-                (ev.target as HTMLElement).closest('button, a, input, select')
-              )
-                return;
-              triggerOpen(entry);
-            }
+          ? (ev) => handlePPPRowClick(ev, entry, triggerOpen, ws)
           : undefined
+      }
+      onContextMenu={
+        clickable ? (ev) => handlePPPRowContextMenu(ev, entry, ws) : undefined
       }
     >
       {table.columns.map((c, i) => (
@@ -261,6 +269,7 @@ function PPPTable({
   open: (e: PPPEntry) => void;
 }) {
   const [policy, setPolicy] = useState({ threshold: 50, minimum: 5 });
+  const ws = useWorkspace();
   const [openingId, setOpeningId] = useState('');
   const data = table.result?.data || table.previous?.data;
   const filters = pppFilters(p.screen, p.linkageOnly);
@@ -324,16 +333,29 @@ function PPPTable({
                 openingId,
                 policy,
                 triggerOpen,
+                ws,
               }),
               { key: e.device_id + e.id },
             ),
           )}
         </tbody>
       </DataTable>
-      {p.screen === 'sessions' && (
-        <p className="muted">{PPP_SESSIONS_FOOTER}</p>
-      )}
-      {p.linkageOnly && (
+      <PPPTableFooter screen={p.screen} linkageOnly={p.linkageOnly} />
+    </>
+  );
+}
+
+function PPPTableFooter({
+  screen,
+  linkageOnly,
+}: {
+  screen: string;
+  linkageOnly?: boolean;
+}) {
+  return (
+    <>
+      {screen === 'sessions' && <p className="muted">{PPP_SESSIONS_FOOTER}</p>}
+      {linkageOnly && (
         <p className="muted">
           Cada VLAN é ligada aos seus APs uma vez; vale para todos os clientes
           dela. É a mesma lista de PPP › Servidores PPPoE.

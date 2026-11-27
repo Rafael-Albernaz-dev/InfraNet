@@ -314,6 +314,9 @@ const LOG_DETAIL_FORMATTERS: Record<string, (row: EventRow) => string> = {
 };
 
 function baseEventDetail(row: EventRow): string {
+  if (row.kind === 'OFFLINE' && row.reason === 'in_maintenance') {
+    return 'Em manutenção';
+  }
   if (row.kind in STATIC_DETAILS) return STATIC_DETAILS[row.kind];
   if (row.kind === 'PPP_SESSION') {
     return row.reason.trim() || 'Não informado nesta leitura';

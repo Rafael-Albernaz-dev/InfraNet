@@ -66,7 +66,8 @@ func (s *Store) ListEventDevices(ctx context.Context, company string) ([]equipme
 		return nil, equipment.Unavailable
 	}
 	rows, err := s.unit.QueryContext(ctx,
-		"SELECT id,COALESCE(NULLIF(identity,''),NULLIF(name,''),address,'') AS label FROM devices ORDER BY label COLLATE NOCASE,id")
+		"SELECT id,COALESCE(NULLIF(identity,''),NULLIF(name,''),address,'') AS label "+
+			"FROM devices WHERE purged_at='' AND trashed_at='' ORDER BY label COLLATE NOCASE,id")
 	if err != nil {
 		return nil, equipment.Unavailable
 	}

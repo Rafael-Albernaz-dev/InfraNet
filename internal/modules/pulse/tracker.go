@@ -44,8 +44,10 @@ func (t *Tracker) Sync(targets []Target) {
 	next := make(map[string]*observation, len(targets))
 	for _, target := range targets {
 		old := t.devices[target.ID]
-		if old == nil || old.target != target {
+		if old == nil || old.target.ID != target.ID || old.target.Address != target.Address || old.target.Edge != target.Edge {
 			old = &observation{target: target}
+		} else {
+			old.target.MaintenanceUntil = target.MaintenanceUntil
 		}
 		next[target.ID] = old
 	}
@@ -60,7 +62,7 @@ func (t *Tracker) Record(target Target, outcome Outcome, now time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	d := t.devices[target.ID]
-	if d == nil || d.target != target {
+	if d == nil || d.target.Address != target.Address {
 		return
 	}
 	network := t.network(now)
@@ -123,7 +125,7 @@ func (t *Tracker) Snapshot(now time.Time) Snapshot {
 	for id, d := range t.devices {
 		status := t.deviceStatus(d, now, snap.Network)
 		snap.Devices[id] = status
-		if status.State == Offline && d.repliedNow {
+		if status.State == Offline && d.repliedNow && !status.InMaintenance {
 			offline = append(offline, offlineMember{id: id, firstFailure: d.firstFailure})
 		}
 	}
@@ -238,6 +240,7 @@ func (t *Tracker) networkSince(net Network) time.Time {
 func (t *Tracker) deviceStatus(d *observation, now time.Time, network Network) DeviceStatus {
 	status := d.status
 	status.Address = d.target.Address
+	status.InMaintenance = d.target.InMaintenance(now)
 	if d.outcome == ProbeUnavailable || stale(status.CheckedAt, now) || network == NoResponse || network == ProbeBlocked {
 		status.State = Unknown
 	} else if network == EdgeUnreachable {

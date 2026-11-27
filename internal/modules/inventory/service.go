@@ -148,7 +148,7 @@ func (s *Service) handleReadOp(ctx context.Context, q Command, v *View) Code {
 	v.Groups = st.Groups
 	v.CredentialDefaults = st.CredentialDefaults
 	v.VaultAvailable = s.VaultReady(&st)
-	v.Total = len(st.Devices)
+	v.Total, v.TrashedCount = countInventoryDevices(st.Devices)
 	switch q.Op {
 	case "inventory.enroll-status":
 		return s.readEnrollStatus(&st, q, v)
@@ -226,7 +226,7 @@ func (s *Service) listDevices(st *State, q Command, v *View) Code {
 	devices := s.withPulse(st.Devices, q.Scope.Profile, v)
 	devices = s.withLive(devices, st.Credentials, q.Scope.Profile)
 	if q.All {
-		all := filterDevices(devices, Command{IncludeInactive: true})
+		all := filterDevices(devices, Command{IncludeInactive: true, Trashed: q.Trashed})
 		start := min(q.Cursor, len(all))
 		end := min(start+500, len(all))
 		v.Devices = all[start:end]

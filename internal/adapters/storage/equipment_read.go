@@ -47,7 +47,8 @@ func loadEquipmentCredentials(ctx context.Context, q queryer, st *equipment.Stat
 
 const equipmentDeviceQuery = `SELECT d.id,d.name,d.address,d.port,d.transport,COALESCE(d.credential_id,''),
  d.revision,d.active,d.fingerprint,d.trust_origin,d.observation,d.trust_acceptance,d.last_attempt,
- COALESCE(extra.role,radio.role,d.role),d.block,d.group_id,d.identity,h.health_json,h.stamp,o.meta_json,r.body,
+ COALESCE(extra.role,radio.role,d.role),d.block,d.group_id,d.identity,d.note,d.maintenance_until,d.maintenance_reason,d.trashed_at,
+ h.health_json,h.stamp,o.meta_json,r.body,
  (SELECT json_object('state',
 '',
 'since',
@@ -64,6 +65,7 @@ p.last_online_at,
  LEFT JOIN pppoe_current current ON current.device_id=d.id
  LEFT JOIN pppoe_observations o ON o.id=current.observation_id
  LEFT JOIN radio_current r ON r.device_id=d.id
+ WHERE d.purged_at=''
  ORDER BY d.rowid`
 
 type deviceJSONFields struct {
@@ -73,11 +75,16 @@ type deviceJSONFields struct {
 func scanEquipmentDevice(rows *sql.Rows) (equipment.Device, error) {
 	var d equipment.Device
 	var raw deviceJSONFields
+	var maintUntil, maintReason string
 	err := rows.Scan(&d.ID, &d.Name, &d.Address, &d.Port, &d.Transport, &d.CredentialID, &d.Revision, &d.Active,
 		&d.Fingerprint, &d.TrustOrigin, &raw.observation, &raw.acceptance, &raw.attempt, &d.Role, &d.Block, &d.GroupID, &d.Identity,
+		&d.Note, &maintUntil, &maintReason, &d.TrashedAt,
 		&raw.health, &raw.healthAt, &raw.pppoe, &raw.radio, &raw.presence, &d.LastReboot)
 	if err != nil {
 		return d, err
+	}
+	if maintUntil != "" {
+		d.Maintenance = &equipment.Maintenance{Until: maintUntil, Reason: maintReason}
 	}
 	if err = decodeDeviceJSON(&d, raw); err != nil {
 		return d, err

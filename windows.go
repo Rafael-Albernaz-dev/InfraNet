@@ -1,21 +1,58 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
+const maxSecondaryWindows = 6
+
+type trackedWindow struct {
+	win       *application.WebviewWindow
+	exempt    bool
+	routePath string
+}
+
 type windowManager struct {
 	wailsApp  *application.App
 	icon      []byte
 	mu        sync.Mutex
 	seq       int
-	secondary []*application.WebviewWindow
+	secondary []*trackedWindow
+}
+
+func isExemptWindowRoute(route string) bool {
+	return strings.HasPrefix(route, "terminal/") || strings.HasPrefix(route, "ping/")
+}
+
+func defaultWindowTitle(route string) string {
+	switch {
+	case strings.HasPrefix(route, "terminal/"):
+		return "Terminal — InfraNet"
+	case strings.HasPrefix(route, "ping/"):
+		return "Ping — InfraNet"
+	case strings.HasPrefix(route, "sessao/"):
+		return "Sessão PPPoE — InfraNet"
+	case strings.HasPrefix(route, "ficha/"):
+		return "Ficha — InfraNet"
+	case route == "lixeira":
+		return "Lixeira — InfraNet"
+	case route == "grupos":
+		return "Grupos — InfraNet"
+	case route == "credenciais":
+		return "Credenciais — InfraNet"
+	case route == "eventos" || strings.HasPrefix(route, "eventos/"):
+		return "Eventos — InfraNet"
+	case route == "ppp" || strings.HasPrefix(route, "ppp/"):
+		return "PPP — InfraNet"
+	default:
+		return "InfraNet"
+	}
 }
 
 func visibilityJS(hidden bool) string {
@@ -40,7 +77,7 @@ func (m *windowManager) hasMultipleWindows() bool {
 }
 
 func (m *windowManager) wireVisibility(win *application.WebviewWindow) {
-	trace := os.Getenv("INFRADESKTOP_DEV_MULTIWINDOW") == "1"
+	trace := os.Getenv("INFRADESKTOP_TRACE_VISIBILITY") == "1"
 	var seenFocus bool
 	win.OnWindowEvent(events.Common.WindowLostFocus, func(_ *application.WindowEvent) {
 		if !seenFocus && !m.hasMultipleWindows() {
@@ -74,88 +111,84 @@ func fitWindowToScreen(wailsApp *application.App, win *application.WebviewWindow
 	win.Center()
 }
 
-func openEquipmentSheetJS(target string) string {
-	// ignored: string marshaling into JSON cannot fail.
-	encoded, _ := json.Marshal(target)
-	return fmt.Sprintf(`(function(target){
-  if (window.__mwOpening) return;
-  window.__mwOpening = true;
-  var tries = 0;
-  var timer = setInterval(function(){
-    tries++;
-    if (tries > 80) { clearInterval(timer); return; }
-    var route = document.querySelector('[data-route]');
-    if (route && route.dataset.route === 'overview') {
-      var eq = document.querySelector('a[href="#equipamentos"]');
-      if (eq) eq.click();
-      return;
-    }
-    var rows = document.querySelectorAll('tbody tr');
-    if (!rows.length) return;
-    var picked = rows[0];
-    if (target) {
-      for (var i = 0; i < rows.length; i++) {
-        if ((rows[i].textContent || '').indexOf(target) !== -1) { picked = rows[i]; break; }
-      }
-    }
-    if (picked) {
-      picked.dispatchEvent(new MouseEvent('dblclick', {bubbles: true, cancelable: true}));
-      clearInterval(timer);
-    }
-  }, 150);
-})(%s);`, string(encoded))
+func (m *windowManager) countStandardLocked() int {
+	n := 0
+	for _, entry := range m.secondary {
+		if !entry.exempt {
+			n++
+		}
+	}
+	return n
 }
 
-func (m *windowManager) openSecondaryWindow() {
+func (m *windowManager) OpenWindow(route string) string {
+	clean := strings.TrimPrefix(strings.TrimSpace(route), "#")
+	clean = strings.TrimPrefix(clean, "/")
+	if clean == "" || len(clean) > 512 || strings.ContainsAny(clean, "\r\n") {
+		return "INVALID_REQUEST"
+	}
+	exempt := isExemptWindowRoute(clean)
 	m.mu.Lock()
+	if !exempt && m.countStandardLocked() >= maxSecondaryWindows {
+		m.mu.Unlock()
+		return "WINDOW_LIMIT"
+	}
 	m.seq++
 	id := m.seq
 	m.mu.Unlock()
-	target := os.Getenv("INFRADESKTOP_DEV_MULTIWINDOW_DEVICE")
-	title := "InfraNet — Ficha"
-	if target != "" {
-		title = "InfraNet — " + target
-	}
+
 	win := m.wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:      fmt.Sprintf("equipment-%d", id),
-		Title:     title,
+		Name:      fmt.Sprintf("secondary-%d", id),
+		Title:     defaultWindowTitle(clean),
+		URL:       "/#win:" + clean,
 		Width:     1120,
 		Height:    760,
 		MinWidth:  720,
 		MinHeight: 600,
-		JS:        openEquipmentSheetJS(target),
 		Linux: application.LinuxWindow{
 			Icon: m.icon,
 		},
 	})
+	entry := &trackedWindow{win: win, exempt: exempt, routePath: clean}
 	m.wireVisibility(win)
 	win.RegisterHook(events.Common.WindowClosing, func(_ *application.WindowEvent) {
 		m.removeSecondary(win)
 	})
 	m.mu.Lock()
-	m.secondary = append(m.secondary, win)
+	m.secondary = append(m.secondary, entry)
 	m.mu.Unlock()
 	win.Focus()
+	return "OK"
+}
+
+func (m *windowManager) SetCurrentTitle(title string) {
+	trimmed := strings.TrimSpace(title)
+	if trimmed == "" || len(trimmed) > 200 {
+		return
+	}
+	if win := m.wailsApp.Window.Current(); win != nil {
+		win.SetTitle(trimmed)
+	}
 }
 
 func (m *windowManager) removeSecondary(target *application.WebviewWindow) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	kept := m.secondary[:0]
-	for _, w := range m.secondary {
-		if w != target {
-			kept = append(kept, w)
+	for _, entry := range m.secondary {
+		if entry.win != target {
+			kept = append(kept, entry)
 		}
 	}
 	m.secondary = kept
 }
 
-func (m *windowManager) closeAllSecondary() {
+func (m *windowManager) CloseAllSecondary() {
 	m.mu.Lock()
-	windows := append([]*application.WebviewWindow(nil), m.secondary...)
+	entries := append([]*trackedWindow(nil), m.secondary...)
 	m.secondary = nil
 	m.mu.Unlock()
-	for _, w := range windows {
-		w.Close()
+	for _, entry := range entries {
+		entry.win.Close()
 	}
 }

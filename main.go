@@ -38,21 +38,14 @@ func main() {
 		},
 	})
 	manager := &windowManager{wailsApp: wailsApp, icon: icon}
-	startDevMultiwindowTrigger(manager)
-	keyBindings := map[string]func(application.Window){}
-	if os.Getenv("INFRADESKTOP_DEV_MULTIWINDOW") == "1" {
-		keyBindings["ctrl+shift+n"] = func(_ application.Window) {
-			manager.openSecondaryWindow()
-		}
-	}
+	presentation.AttachWindowManager(app, manager)
 	mainWindow := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
-		Name:        "main",
-		Title:       "InfraNet",
-		Width:       1440,
-		Height:      860,
-		MinWidth:    720,
-		MinHeight:   600,
-		KeyBindings: keyBindings,
+		Name:      "main",
+		Title:     "InfraNet",
+		Width:     1440,
+		Height:    860,
+		MinWidth:  720,
+		MinHeight: 600,
 		Linux: application.LinuxWindow{
 			Icon: icon,
 		},
@@ -66,7 +59,7 @@ func main() {
 			e.Cancel()
 			return
 		}
-		manager.closeAllSecondary()
+		manager.CloseAllSecondary()
 	})
 	if err := wailsApp.Run(); err != nil {
 		fmt.Fprintln(os.Stderr, "desktop initialization failed")

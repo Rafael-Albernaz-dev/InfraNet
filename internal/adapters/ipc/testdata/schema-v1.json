@@ -323,7 +323,8 @@
       "group_id",
       "group_empty",
       "model",
-      "state"
+      "state",
+      "trashed"
     ],
     "inventory.get": [
       "id"
@@ -370,6 +371,34 @@
       "id",
       "revision",
       "active"
+    ],
+    "inventory.set-note": [
+      "operation_id",
+      "id",
+      "revision",
+      "note"
+    ],
+    "inventory.maintenance-start": [
+      "operation_id",
+      "id",
+      "revision",
+      "maintenance_until",
+      "maintenance_reason"
+    ],
+    "inventory.maintenance-end": [
+      "operation_id",
+      "id",
+      "revision"
+    ],
+    "inventory.trash": [
+      "operation_id",
+      "id",
+      "revision"
+    ],
+    "inventory.restore": [
+      "operation_id",
+      "id",
+      "revision"
     ],
     "credential.list": [
       "cursor"

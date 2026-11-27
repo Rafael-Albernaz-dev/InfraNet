@@ -29,7 +29,7 @@ func (s *Service) readRadioSide(ctx context.Context,
 	if c := check(); c != OK {
 		return nil, c
 	}
-	if !d.Active {
+	if !CollectionActive(d) {
 		return nil, Inactive
 	}
 	if d.Fingerprint == "" {

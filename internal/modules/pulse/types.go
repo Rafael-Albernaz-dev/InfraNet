@@ -7,9 +7,15 @@ import (
 )
 
 type Target struct {
-	ID, Address string
-	Edge        bool
+	ID, Address      string
+	Edge             bool
+	MaintenanceUntil time.Time
 }
+
+func (t Target) InMaintenance(now time.Time) bool {
+	return !t.MaintenanceUntil.IsZero() && now.Before(t.MaintenanceUntil)
+}
+
 type Outcome string
 
 const (
@@ -48,12 +54,13 @@ type Burst struct {
 }
 
 type DeviceStatus struct {
-	LatencyLoss LatencyMetrics `json:"-"`
-	Address     string         `json:"-"`
-	State       State          `json:"state"`
-	Since       time.Time      `json:"since"`
-	LastReply   time.Time      `json:"last_reply"`
-	CheckedAt   time.Time      `json:"checked_at"`
+	LatencyLoss   LatencyMetrics `json:"-"`
+	Address       string         `json:"-"`
+	InMaintenance bool           `json:"in_maintenance,omitempty"`
+	State         State          `json:"state"`
+	Since         time.Time      `json:"since"`
+	LastReply     time.Time      `json:"last_reply"`
+	CheckedAt     time.Time      `json:"checked_at"`
 }
 type Snapshot struct {
 	Devices         map[string]DeviceStatus

@@ -10,7 +10,9 @@ import { Button } from '../../shared/ui/Button';
 import { equipmentAPI as api } from '../../features/equipment/equipment-api';
 import { EquipmentDetailPane } from './equipment-detail';
 import { EquipmentInventoryPane } from '../../features/inventory/equipment-inventory';
+import { EquipmentTrash } from '../../features/inventory/equipment-trash';
 import { useEquipmentState } from '../../features/equipment/equipment-state';
+import { useWorkspace } from '../../shared/workspace-context';
 import { EquipmentCredentials } from '../../features/equipment/equipment-credentials';
 import { AddEquipment } from '../../features/equipment/add-equipment';
 import { useState } from 'react';
@@ -26,8 +28,11 @@ type EquipmentCapabilityProps = {
   primaryInHeader: boolean;
   credentialsPage?: boolean;
   groupsPage?: boolean;
+  trashPage?: boolean;
   pppPage?: boolean;
   addPage?: boolean;
+  reloadTick?: number;
+  editRequest?: { id: string; seq: number };
   onAdd?: () => void;
   onAddBack?: () => void;
   locked: boolean;
@@ -36,12 +41,86 @@ type EquipmentCapabilityProps = {
   setSurface: (surface: HTMLDivElement | null) => void;
 };
 
+function renderEquipmentContent(
+  p: Omit<EquipmentCapabilityProps, 'setSurface'>,
+) {
+  const { s, profile, activation, connected, primaryInHeader, locked } = p;
+  if (p.addPage) {
+    return (
+      <AddEquipment
+        key={[profile, activation].join('|')}
+        s={s}
+        profile={profile}
+        activation={activation}
+        locked={locked}
+        back={() => p.onAddBack?.()}
+      />
+    );
+  }
+  if (p.trashPage) {
+    return (
+      <EquipmentTrash
+        profile={profile}
+        activation={activation}
+        connected={connected}
+        locked={locked}
+        onRestored={() => s.reload((n) => n + 1)}
+      />
+    );
+  }
+  if (p.credentialsPage) {
+    return (
+      <EquipmentCredentials
+        s={s}
+        profile={profile}
+        activation={activation}
+        locked={locked}
+      />
+    );
+  }
+  return (
+    <>
+      {p.groupsPage && !s.detailOpen && (
+        <EquipmentGroups
+          s={s}
+          profile={profile}
+          activation={activation}
+          locked={locked}
+        />
+      )}
+      <div hidden={p.groupsPage}>
+        <EquipmentInventoryPane
+          key={[profile, activation].join('|')}
+          {...s}
+          profile={profile}
+          activation={activation}
+          connected={connected}
+          primaryInHeader={primaryInHeader}
+          locked={locked}
+          onAdd={p.onAdd}
+        />
+      </div>
+      {s.selected && s.detailOpen && (
+        <EquipmentDetailPane
+          {...s}
+          key={s.selected.id}
+          selected={s.selected}
+          connected={connected}
+          locked={locked}
+          profile={profile}
+          activation={activation}
+          onBackReady={p.onBackReady}
+        />
+      )}
+    </>
+  );
+}
+
 function EquipmentCapabilityBody({
   setSurface,
   ...p
 }: EquipmentCapabilityProps) {
-  const { s, profile, activation, connected, primaryInHeader, locked } = p;
-  const adding = p.addPage;
+  const { s, profile, activation, locked } = p;
   const session = useContext(SessionRoute);
   const ppp = p.pppPage || session?.target?.originPPP;
 
@@ -57,60 +136,7 @@ function EquipmentCapabilityBody({
       ) : (
         <div className="equipment-capability" ref={setSurface}>
           <EquipmentBanners s={s} locked={locked} trustOpen={p.trustOpen} />
-          <div>
-            {adding ? (
-              <AddEquipment
-                key={[profile, activation].join('|')}
-                s={s}
-                profile={profile}
-                activation={activation}
-                locked={locked}
-                back={() => p.onAddBack?.()}
-              />
-            ) : p.credentialsPage ? (
-              <EquipmentCredentials
-                s={s}
-                profile={profile}
-                activation={activation}
-                locked={locked}
-              />
-            ) : (
-              <>
-                {p.groupsPage && !s.detailOpen && (
-                  <EquipmentGroups
-                    s={s}
-                    profile={profile}
-                    activation={activation}
-                    locked={locked}
-                  />
-                )}
-                <div hidden={p.groupsPage}>
-                  <EquipmentInventoryPane
-                    key={[profile, activation].join('|')}
-                    {...s}
-                    profile={profile}
-                    activation={activation}
-                    connected={connected}
-                    primaryInHeader={primaryInHeader}
-                    locked={locked}
-                    onAdd={p.onAdd}
-                  />
-                </div>
-                {s.selected && s.detailOpen && (
-                  <EquipmentDetailPane
-                    {...s}
-                    key={s.selected.id}
-                    selected={s.selected}
-                    connected={connected}
-                    locked={locked}
-                    profile={profile}
-                    activation={activation}
-                    onBackReady={p.onBackReady}
-                  />
-                )}
-              </>
-            )}
-          </div>
+          <div>{renderEquipmentContent(p)}</div>
           {s.detailOpen && !s.selected && (
             <p role="status">Carregando equipamento…</p>
           )}
@@ -166,8 +192,11 @@ export type EquipmentProps = {
   primaryInHeader?: boolean;
   credentialsPage?: boolean;
   groupsPage?: boolean;
+  trashPage?: boolean;
   pppPage?: boolean;
   addPage?: boolean;
+  reloadTick?: number;
+  editRequest?: { id: string; seq: number };
   onAdd?: () => void;
   onAddBack?: () => void;
   onTotal?: (context: string, total: number) => void;
@@ -226,6 +255,26 @@ function EquipmentContext(props: EquipmentProps) {
     addVisible: adding,
     inventoryNode: surface,
   });
+  const ws = useWorkspace();
+  const reload = s.reload;
+  useEffect(() => {
+    if (props.reloadTick) reload((n) => n + 1);
+  }, [props.reloadTick, reload]);
+  useEffect(() => {
+    if (s.selected?.id && s.selected.name) {
+      ws?.registerDeviceLabel?.(s.selected.id, s.selected.name);
+    }
+  }, [s.selected?.id, s.selected?.name, ws]);
+  const openEditForId = s.setForm;
+  const lastEditSeq = useRef(0);
+  useEffect(() => {
+    const req = props.editRequest;
+    if (!req || req.seq === lastEditSeq.current) return;
+    if (s.selected?.id === req.id && s.detailOpen) {
+      lastEditSeq.current = req.seq;
+      openEditForId(s.selected);
+    }
+  }, [props.editRequest, s.selected, s.detailOpen, openEditForId]);
   useEffect(() => {
     onBlockedChange?.(s.busy || s.job?.state === 'RUNNING');
     return () => onBlockedChange?.(false);
@@ -255,6 +304,7 @@ function EquipmentContext(props: EquipmentProps) {
       primaryInHeader={primaryInHeader}
       credentialsPage={props.credentialsPage}
       groupsPage={props.groupsPage}
+      trashPage={props.trashPage}
       pppPage={props.pppPage}
       addPage={adding}
       onAdd={props.onAdd}

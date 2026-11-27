@@ -13,7 +13,7 @@ const cpeEvidenceAge = 15 * time.Second
 func needsCPEIdentityReview(d Device, link RadioLink, row PPRow, now time.Time) bool {
 	// ignored: only a verified-format MAC makes a recovery candidate.
 	_, validMAC := RadioMAC(link.MAC)
-	if !validMAC || !d.Active || d.Role != RoleCPE || d.Fingerprint == "" {
+	if !validMAC || !CollectionActive(d) || d.Role != RoleCPE || d.Fingerprint == "" {
 		return false
 	}
 	if mismatchingCPESession(d.RadioSummary, link.MAC, row) {

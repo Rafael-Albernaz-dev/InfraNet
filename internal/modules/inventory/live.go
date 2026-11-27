@@ -26,7 +26,7 @@ func (s *Service) withLive(devices []Device, credentials []equipment.SealedCrede
 		value, exists := snapshot[d.ID]
 		credential := revisions[d.CredentialID]
 		stamp := pulse.ReadStamp(profile, equipment.PPConnection(*d), d.Revision, credential)
-		if d.Active && exists && value.Stamp == stamp {
+		if CollectionActive(*d) && exists && value.Stamp == stamp {
 			d.Live = liveDeviceReading(value)
 		}
 		d.AccessFailure = deviceAccessFailure(*d, credential)

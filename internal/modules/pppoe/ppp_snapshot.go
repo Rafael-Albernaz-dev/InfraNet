@@ -96,7 +96,7 @@ func (s *Service) collectPPPSessions(
 		if c != OK {
 			return nil, nil, nil, c
 		}
-		if d.Active || source.ReadAt != "" {
+		if equipment.CollectionActive(d) || (d.TrashedAt == "" && source.ReadAt != "") {
 			sources = append(sources, source)
 		}
 		allSessions = append(allSessions, rows...)
