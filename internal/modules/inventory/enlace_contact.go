@@ -28,7 +28,7 @@ func (s *Service) BasicContact(ctx context.Context, profile string, d Device, ac
 }
 
 func BasicContactDue(d Device, credential uint64, now time.Time) bool {
-	if !d.Active || d.CredentialID == "" {
+	if !CollectionActive(d) || d.CredentialID == "" {
 		return false
 	}
 	a := d.LastAttempt

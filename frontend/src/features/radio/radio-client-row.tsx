@@ -1,13 +1,59 @@
 import type { RadioClient } from '../equipment/radio-api';
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { formatMetric, formatVolume } from '../equipment/network-format';
 import { radioMetric, radioRatePair } from './radio-table-format';
 import { FieldValue } from '../../shared/format/field-value';
+import {
+  deviceRoute,
+  sessionRoute,
+  useWorkspace,
+  type WorkspaceActions,
+} from '../../shared/workspace-context';
 
 function clientLinkState(client: RadioClient): string {
   if (client.cpe_id) return 'linked';
   if (client.creating) return 'creating';
   return 'unlinked';
+}
+
+function onClientClick(
+  e: MouseEvent<HTMLTableRowElement>,
+  client: RadioClient,
+  label: string,
+  openRow: () => void,
+  ws?: WorkspaceActions,
+) {
+  if ((e.ctrlKey || e.metaKey) && ws) {
+    if (client.login) {
+      ws.openInNewTab(sessionRoute(client.login), client.login);
+      return;
+    }
+    if (client.cpe_id) {
+      ws.openInNewTab(deviceRoute(client.cpe_id), label);
+      return;
+    }
+  }
+  openRow();
+}
+
+function onClientContextMenu(
+  e: MouseEvent<HTMLTableRowElement>,
+  client: RadioClient,
+  ws?: WorkspaceActions,
+) {
+  if (!ws || !client.login) return;
+  e.preventDefault();
+  ws.openSessionContextMenu(
+    {
+      login: client.login,
+      ip: client.last_ip || client.session?.address || '',
+      concentratorId: client.session?.concentrator_id || '',
+      cpeId: client.cpe_id || undefined,
+      online: Boolean(client.session),
+    },
+    e.clientX,
+    e.clientY,
+  );
 }
 
 export function RadioClientRow({
@@ -29,6 +75,7 @@ export function RadioClientRow({
   cpeRefused?: boolean;
   bind?: ReactNode;
 }) {
+  const ws = useWorkspace();
   const openRow = () => {
     if (client.login && openSession) openSession();
     else openClient?.();
@@ -38,7 +85,13 @@ export function RadioClientRow({
   };
   const linkState = clientLinkState(client);
   return (
-    <tr className="click" data-link={linkState} tabIndex={0} onClick={openRow}>
+    <tr
+      className="click"
+      data-link={linkState}
+      tabIndex={0}
+      onClick={(e) => onClientClick(e, client, cpeName || name, openRow, ws)}
+      onContextMenu={(e) => onClientContextMenu(e, client, ws)}
+    >
       <td
         data-value={name}
         aria-label={name}

@@ -45,7 +45,7 @@ func (s *Service) withPulse(devices []Device, profile string, v *View) []Device 
 		}
 		d.Pulse = &equipment.PulseStatus{LastReply: last}
 		status, ok := snapshot.Devices[d.ID]
-		if !d.Active || !ok || status.Address != d.Address {
+		if !CollectionActive(*d) || !ok || status.Address != d.Address {
 			continue
 		}
 		reply := pulseTime(status.LastReply)
@@ -81,7 +81,7 @@ func loginSessionPulse(d Device, now time.Time) *equipment.PulseStatus {
 		result.LastReply = session.ReadAt
 	}
 	at, err := time.Parse(time.RFC3339Nano, session.ReadAt)
-	if !d.Active || err != nil || now.Before(at) || now.After(at.Add(cpeSessionFreshWindow)) {
+	if !CollectionActive(d) || err != nil || now.Before(at) || now.After(at.Add(cpeSessionFreshWindow)) {
 		return result
 	}
 	if session.State != string(pulse.Online) && session.State != string(pulse.Offline) {
@@ -98,7 +98,7 @@ func pulseMatches(d Device, state string) bool {
 		return true
 	}
 	current := ""
-	if d.Pulse != nil && d.Active {
+	if d.Pulse != nil && CollectionActive(d) {
 		current = inventoryDeviceState(d)
 	}
 	if state == "unknown" {

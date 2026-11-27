@@ -6,6 +6,8 @@ import (
 	"strings"
 )
 
+func CollectionActive(d Device) bool { return equipment.CollectionActive(d) }
+
 func (s *Service) enrichRadioDeviceView(ctx context.Context, q Command, in RadioInput, v *RadioView) Code {
 	deviceID := in.DeviceID
 	if v.Reading != nil {
@@ -47,7 +49,7 @@ func (s *Service) enrichRadioDeviceView(ctx context.Context, q Command, in Radio
 func observedAPConcentrators(ap string, links []RadioLink, devices []Device) []equipment.APConcentrator {
 	activeCPEs := make(map[string]bool)
 	for _, d := range devices {
-		if d.Active && d.Role == RoleCPE {
+		if equipment.CollectionActive(d) && d.Role == RoleCPE {
 			activeCPEs[d.ID] = true
 		}
 	}
@@ -59,7 +61,7 @@ func observedAPConcentrators(ap string, links []RadioLink, devices []Device) []e
 	}
 	var observed []equipment.APConcentrator
 	for _, d := range devices {
-		if d.Active && d.Role == RoleConcentrator && counts[d.ID] > 0 {
+		if equipment.CollectionActive(d) && d.Role == RoleConcentrator && counts[d.ID] > 0 {
 			observed = append(observed, equipment.APConcentrator{ID: d.ID, Name: d.Name, Links: counts[d.ID]})
 		}
 	}

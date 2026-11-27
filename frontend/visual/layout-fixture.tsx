@@ -14,6 +14,7 @@ export { credentialSceneReady };
 import { sessionLinkFixture } from './session-link-fixture';
 import { createRadioLayoutReading } from './radio-layout-reading';
 import { importFixtureOperations } from './inventory-import-layout-fixture';
+import { trashedFixtureDevices } from './workspace-fixture-data';
 import {
   prepareBase5Devices,
   createBase5List,
@@ -349,6 +350,14 @@ export function installFixture() {
                 }),
           GetEquipment: async (_p: string, _a: string, id: string) =>
             result({ device: devices.find((d) => d.id === id) }),
+          ListTrashedEquipment: async () =>
+            result({
+              trashed_count: trashedFixtureDevices.length,
+              devices: trashedFixtureDevices.map((d) => ({
+                ...d,
+                transport: RadioTransports.ssh,
+              })),
+            }),
           ListCredentials: async () =>
             result({
               credentials,

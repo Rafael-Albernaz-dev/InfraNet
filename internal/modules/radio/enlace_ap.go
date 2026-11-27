@@ -34,7 +34,9 @@ func (s *Service) enlaceAP(ctx context.Context, profile, id string, active func(
 	s.cacheEnlaceAP(profile, id, stamp, seen, s.Now())
 	return seen
 }
-func validEnlaceAP(d *Device) bool { return d != nil && d.Active && d.Role == RoleAP }
+func validEnlaceAP(d *Device) bool {
+	return d != nil && CollectionActive(*d) && d.Role == RoleAP
+}
 func (s *Service) prepareEnlaceAP(ctx context.Context, profile string, d Device, active func() bool) (*Device, Code) {
 	if d.Fingerprint == "" {
 		if code := s.BasicContact(ctx, profile, d, active); code != OK {

@@ -40,6 +40,9 @@ export function Summary({
     ['Ligado há', formatRouterDuration(r.uptime)],
     ['Último reinício', formatLastReboot(device)],
     ['Visto online por último', lastSeen(device)],
+    ...(device.note
+      ? ([['Observação', device.note]] as [string, ReactNode][])
+      : []),
   ];
   return (
     <div className="grid">

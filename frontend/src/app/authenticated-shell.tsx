@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { TablePreferenceProvider } from './table-preference-provider';
 import { NetworkPulseProvider } from '../features/equipment/network-pulse';
 import type { PerformFn } from '../features/access/access-session';
@@ -20,30 +21,56 @@ import { useEquipmentOperations } from '../features/equipment/equipment-operatio
 import type { useInventoryNavigation } from '../features/inventory/inventory-navigation';
 import type { NavigationAttempt } from '../shared/navigation-guard';
 import { NavigationGuard } from '../shared/navigation-guard';
-import { access } from '../platform/wails/presentation';
+import { access, workspaceAPI } from '../platform/wails/presentation';
+import { WorkspaceContext } from '../shared/workspace-context';
+import {
+  detectSecondaryWindow,
+  formatWorkspaceRoute,
+  parseWorkspaceRoute,
+  workspaceRouteLabel,
+} from './workspace-route';
+import { useWorkspaceTabs } from './use-workspace-tabs';
+import { WorkspaceTabBar } from './workspace-tabs';
+import { useWorkspaceController } from './workspace-controller';
+import type { SessionRouteTarget } from '../features/equipment/session-navigation';
 import { ConsoleWorkspace } from './console-workspace';
 
-function renderInventory(
-  brandKey: string,
-  profileId: string,
-  activationId: string,
-  connected: boolean,
-  route: RouteName,
-  setPage: (page: Page) => void,
-  inv: ReturnType<typeof useInventoryNavigation>,
-) {
+function renderInventory(p: {
+  brandKey: string;
+  profileId: string;
+  activationId: string;
+  connected: boolean;
+  route: RouteName;
+  setPage: (page: Page) => void;
+  inv: ReturnType<typeof useInventoryNavigation>;
+  reloadTick: number;
+  editRequest?: { id: string; seq: number };
+}) {
+  const {
+    brandKey,
+    profileId,
+    activationId,
+    connected,
+    route,
+    setPage,
+    inv,
+    reloadTick,
+    editRequest,
+  } = p;
   return (
     <Equipment
       key={brandKey}
       profile={profileId}
       activation={activationId}
       connected={connected}
-
       primaryInHeader
       credentialsPage={route === 'credentials'}
       groupsPage={route === 'grupos'}
+      trashPage={route === 'lixeira'}
       pppPage={route === 'pppoe'}
       addPage={route === 'adicionar'}
+      reloadTick={reloadTick}
+      editRequest={editRequest}
       onAdd={() => setPage('adicionar')}
       onAddBack={() => setPage('equipment')}
       targetID={
@@ -98,6 +125,10 @@ type AuthenticatedShellProps = {
   theme: string;
   route: RouteName;
   eventsSub: EventsSubPage;
+  setEventsSub: (sub: EventsSubPage) => void;
+  selectedSession?: SessionRouteTarget;
+  openSession: (target: SessionRouteTarget) => void;
+  leaveSession: () => void;
   setPage: (p: Page) => void;
   session: ReturnType<typeof useAccessSession>;
   inv: ReturnType<typeof useInventoryNavigation>;
@@ -128,11 +159,203 @@ export function AuthenticatedShell(props: AuthenticatedShellProps) {
     </NetworkPulseProvider>
   );
 }
-function AuthenticatedContent(props: AuthenticatedShellProps) {
+function createWorkspaceRouteNavigator(props: AuthenticatedShellProps) {
+  const { inv, setPage, openSession, leaveSession, setEventsSub } = props;
+  return (rawRoute: string) => {
+    const parsed = parseWorkspaceRoute(rawRoute);
+    if (parsed.session) {
+      openSession({
+        device: parsed.session.device || '',
+        observation: parsed.session.observation || '',
+        row: '',
+        login: parsed.session.login,
+        originPPP: !parsed.session.device,
+      });
+      return;
+    }
+    leaveSession();
+    if (parsed.eventsSub) setEventsSub(parsed.eventsSub);
+    if (parsed.deviceId) {
+      inv.selectInventory(parsed.deviceId);
+      setPage('equipment');
+      return;
+    }
+    if (inv.inventoryDetail) inv.detailBack.current?.();
+    inv.selectInventory('');
+    setPage(parsed.page);
+  };
+}
+
+function useShellWorkspace(props: AuthenticatedShellProps) {
+  const { route, setPage, session, inv } = props;
+  const { view, connected } = session;
+  const [secondary] = useState(() => detectSecondaryWindow());
+  const secondaryApplied = useRef(false);
+  const [reloadTick, setReloadTick] = useState(0);
+  const [editRequest, setEditRequest] = useState<{ id: string; seq: number }>();
+  const [deviceLabels, setDeviceLabels] = useState<Record<string, string>>({});
+  const registerDeviceLabel = useCallback((id: string, name: string) => {
+    if (id && name)
+      setDeviceLabels((prev) =>
+        prev[id] === name ? prev : { ...prev, [id]: name },
+      );
+  }, []);
+  const navigateWorkspaceRoute = useCallback(
+    (rawRoute: string) => createWorkspaceRouteNavigator(props)(rawRoute),
+    [props],
+  );
+
+  useEffect(() => {
+    if (
+      !secondary.isSecondary ||
+      secondaryApplied.current ||
+      !view.authenticated ||
+      !view.profile_id
+    )
+      return;
+    secondaryApplied.current = true;
+    navigateWorkspaceRoute(secondary.initialRoute);
+  }, [
+    secondary.isSecondary,
+    secondary.initialRoute,
+    view.authenticated,
+    view.profile_id,
+    navigateWorkspaceRoute,
+  ]);
+
+  const activeDeviceId =
+    route === 'equipment' &&
+    inv.inventoryDetail &&
+    inv.inventoryTarget.key === inv.contextPair
+      ? inv.inventoryTarget.id
+      : '';
+  const currentRoute = formatWorkspaceRoute({
+    route,
+    deviceId: activeDeviceId,
+    eventsSub: props.eventsSub,
+    sessionLogin: props.selectedSession?.login,
+    sessionDevice: props.selectedSession?.device,
+    sessionObservation: props.selectedSession?.observation,
+  });
+  const currentLabel = workspaceRouteLabel(currentRoute, deviceLabels);
+
+  useEffect(() => {
+    if (secondary.isSecondary && view.authenticated) {
+      void workspaceAPI.setWindowTitle(`${currentLabel} — InfraNet`);
+    }
+  }, [secondary.isSecondary, view.authenticated, currentLabel]);
+
+  const wsTabs = useWorkspaceTabs({
+    profileId: view.profile_id,
+    currentRoute,
+    currentLabel,
+    isSecondary: secondary.isSecondary,
+    authenticated: view.authenticated && route !== 'companies',
+    navigateRoute: navigateWorkspaceRoute,
+  });
+
+  const controller = useWorkspaceController({
+    profile: view.profile_id,
+    activation: view.activation_id,
+    connected,
+    authenticated: view.authenticated,
+    isSecondaryWindow: secondary.isSecondary,
+    openRoute: navigateWorkspaceRoute,
+    openInNewTab: wsTabs.openTab,
+    onMutated: () => setReloadTick((n) => n + 1),
+    onEditDevice: (id) => {
+      inv.selectInventory(id);
+      setPage('equipment');
+      setEditRequest((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }));
+    },
+  });
+
+  return {
+    secondary,
+    reloadTick,
+    editRequest,
+    registerDeviceLabel,
+    wsTabs,
+    controller,
+  };
+}
+
+function buildDesktopProps(
+  props: AuthenticatedShellProps,
+  ws: ReturnType<typeof useShellWorkspace>,
+  open: (title: string) => void,
+  close: () => void,
+  openEquipment: (id: string) => void,
+) {
   const { theme, route, setPage, session, inv, brand, operations, perform } =
     props;
   const { view, connected, busy, error, dialog } = session;
   const company = (view.companies || []).find((c) => c.id === view.profile_id);
+  const hasDevices =
+    inv.inventoryState.key === inv.contextPair && inv.inventoryState.total > 0;
+  return {
+    onRoot: props.setRoot,
+    secondaryWindow: ws.secondary.isSecondary,
+    workspaceNotice: ws.controller.notice,
+    operations,
+    inventoryDetailOpen: inv.inventoryDetail,
+    openEquipment,
+    inventoryHasDevices: hasDevices,
+    inventory: renderInventory({
+      brandKey: brand.brandKey,
+      profileId: view.profile_id,
+      activationId: view.activation_id,
+      connected,
+      route,
+      setPage,
+      inv,
+      reloadTick: ws.reloadTick,
+      editRequest: ws.editRequest,
+    }),
+    events: renderEvents(props, openEquipment),
+    addEquipment: () => setPage('adicionar'),
+    page: route,
+    navigate: createDesktopNavigator(props, close),
+    brand: {
+      ...brand.savedBrand,
+      name: brand.savedBrand.name || company?.name || '',
+    },
+    savedBrand: brand.savedBrand,
+    brandError: brand.brandError,
+    retryBrand: () => brand.retryBrand((n) => n + 1),
+    saveBrand: createBrandSaver(view, brand, perform),
+    account: view.name,
+    theme,
+    setTheme: (next: string) => void perform(() => access.setTheme(next)),
+    connected,
+    busy,
+    companies: view.companies || [],
+    activeProfile: view.profile_id,
+    create: () => open('Nova empresa'),
+    enter: (id: string) =>
+      void perform(
+        () => access.selectCompany(id),
+        () => setPage('overview'),
+      ),
+    security: () => open('Segurança'),
+    changePassword: (current: string, next: string) =>
+      perform(
+        () => access.changePassword(current, next),
+        undefined,
+        true,
+        'password',
+      ),
+    passwordError: route === 'settings' && !dialog ? error : '',
+    passwordErrorKind: session.errorKind,
+    logout: () => open('Sair desta instalação?'),
+    unavailable: (name: string) => open(name + ' indisponível'),
+    error: dialog || route === 'settings' ? '' : error,
+  };
+}
+
+function AuthenticatedContent(props: AuthenticatedShellProps) {
+  const { setPage, session, inv, perform } = props;
+  const ws = useShellWorkspace(props);
   const open = (title: string) => {
     if (session.securityLockedRef.current) return;
     session.bumpSurface();
@@ -140,86 +363,68 @@ function AuthenticatedContent(props: AuthenticatedShellProps) {
     session.setDialog(title);
   };
   const close = () => open('');
-  const openEquipment = (id: string) => {
-    inv.selectInventory(id);
-    setPage('equipment');
-  };
-  const hasDevices =
-    inv.inventoryState.key === inv.contextPair && inv.inventoryState.total > 0;
+  const openEquipment = useCallback(
+    (id: string) => {
+      inv.selectInventory(id);
+      setPage('equipment');
+    },
+    [inv, setPage],
+  );
+  const desktopProps = buildDesktopProps(props, ws, open, close, openEquipment);
+  const tabBar = (
+    <WorkspaceTabBar
+      tabs={ws.wsTabs.tabs}
+      activeIndex={ws.wsTabs.activeIndex}
+      closedCount={ws.wsTabs.closedCount}
+      onSelect={ws.wsTabs.selectTab}
+      onClose={ws.wsTabs.closeTab}
+      onCloseOthers={ws.wsTabs.closeOtherTabs}
+      onReopenClosed={ws.wsTabs.reopenClosedTab}
+      onMoveToWindow={(idx) => {
+        const tab = ws.wsTabs.tabs[idx];
+        if (!tab) return;
+        ws.wsTabs.closeTab(idx);
+        void ws.controller.openInNewWindow(tab.route);
+      }}
+    />
+  );
+
   return (
-    <NavigationGuard.Provider value={props.registerNavigationGuard}>
-      <ConsoleWorkspace
-        key={inv.contextPair}
-        viewWindow={props.root?.ownerDocument.defaultView}
-        scope={{ profile: view.profile_id, activation: view.activation_id }}
-        theme={theme}
-        selected={inv.inventoryDetail ? inv.inventoryTarget.id : ''}
-        openEquipment={openEquipment}
-      >
-        <Desktop
-          onRoot={props.setRoot}
-          operations={operations}
-          inventoryDetailOpen={inv.inventoryDetail}
-          openEquipment={openEquipment}
-          inventoryHasDevices={hasDevices}
-          inventory={renderInventory(
-            brand.brandKey,
-            view.profile_id,
-            view.activation_id,
-            connected,
-            route,
-            setPage,
-            inv,
-          )}
-          events={renderEvents(props, openEquipment)}
-          addEquipment={() => setPage('adicionar')}
-          page={route}
-          navigate={createDesktopNavigator(props, close)}
-          brand={{
-            ...brand.savedBrand,
-            name: brand.savedBrand.name || company?.name || '',
+    <WorkspaceContext.Provider
+      value={{
+        isSecondaryWindow: ws.secondary.isSecondary,
+        openInNewTab: ws.wsTabs.openTab,
+        openInNewWindow: (r) => void ws.controller.openInNewWindow(r),
+        openDeviceContextMenu: ws.controller.openDeviceContextMenu,
+        openSessionContextMenu: ws.controller.openSessionContextMenu,
+        registerDeviceLabel: ws.registerDeviceLabel,
+        trashedCount: ws.controller.trashedCount,
+        setTrashedCount: ws.controller.setTrashedCount,
+      }}
+    >
+      <NavigationGuard.Provider value={props.registerNavigationGuard}>
+        <ConsoleWorkspace
+          key={inv.contextPair}
+          viewWindow={props.root?.ownerDocument.defaultView}
+          scope={{
+            profile: props.session.view.profile_id,
+            activation: props.session.view.activation_id,
           }}
-          savedBrand={brand.savedBrand}
-          brandError={brand.brandError}
-          retryBrand={() => brand.retryBrand((n) => n + 1)}
-          saveBrand={createBrandSaver(view, brand, perform)}
-          account={view.name}
-          theme={theme}
-          setTheme={(next) => void perform(() => access.setTheme(next))}
-          connected={connected}
-          busy={busy}
-          companies={view.companies || []}
-          activeProfile={view.profile_id}
-          create={() => open('Nova empresa')}
-          enter={(id) =>
-            void perform(
-              () => access.selectCompany(id),
-              () => setPage('overview'),
-            )
-          }
-          security={() => open('Segurança')}
-          changePassword={(current, next) =>
-            perform(
-              () => access.changePassword(current, next),
-              undefined,
-              true,
-              'password',
-            )
-          }
-          passwordError={route === 'settings' && !dialog ? error : ''}
-          passwordErrorKind={session.errorKind}
-          logout={() => open('Sair desta instalação?')}
-          unavailable={(name) => open(name + ' indisponível')}
-          error={dialog || route === 'settings' ? '' : error}
+          theme={props.theme}
+          selected={inv.inventoryDetail ? inv.inventoryTarget.id : ''}
+          openEquipment={openEquipment}
         >
-          <AuthenticatedOverlays
-            session={session}
-            perform={perform}
-            close={close}
-            setPage={setPage}
-          />
-        </Desktop>
-      </ConsoleWorkspace>
-    </NavigationGuard.Provider>
+          <Desktop {...desktopProps} tabBar={tabBar}>
+            <AuthenticatedOverlays
+              session={session}
+              perform={perform}
+              close={close}
+              setPage={setPage}
+            />
+            {ws.controller.renderOverlays()}
+          </Desktop>
+        </ConsoleWorkspace>
+      </NavigationGuard.Provider>
+    </WorkspaceContext.Provider>
   );
 }

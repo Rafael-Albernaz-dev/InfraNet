@@ -12,7 +12,13 @@ import {
   defaultColumns,
   inventoryModelLabel,
   inventorySortValue,
+  isDeviceInMaintenance,
 } from './inventory-columns';
+import {
+  deviceRoute,
+  useWorkspace,
+  type WorkspaceActions,
+} from '../../shared/workspace-context';
 import {
   HIDE_CPES_FILTER,
   inventoryFilters,
@@ -140,6 +146,7 @@ export function InventoryTable({
   topNotice?: (noAccessCount: number) => ReactNode;
 }) {
   const activePref = useInventoryPreference(preference);
+  const ws = useWorkspace();
   const [openingId, setOpeningId] = useState('');
   const [wasOpen, setWasOpen] = useState(p.detailOpen);
   if (p.detailOpen !== wasOpen) {
@@ -161,6 +168,7 @@ export function InventoryTable({
     renderInventoryRow({
       d,
       p,
+      ws,
       opening: openingId === d.id,
       openDevice,
       setOne,
@@ -233,29 +241,55 @@ export function InventoryTable({
 function renderInventoryRow({
   d,
   p,
+  ws,
   opening,
   openDevice,
   setOne,
 }: {
   d: Device;
   p: InventoryState;
+  ws?: WorkspaceActions;
   opening: boolean;
   openDevice: (d: Device) => void;
   setOne: (d: Device, checked: boolean) => void;
 }) {
+  const inMaint = isDeviceInMaintenance(d, p.displayNow);
   return (
     <tr
       key={d.id}
       data-device-id={d.id}
       data-row-id={d.id}
       data-active={d.active}
+      data-inativa={!d.active ? '' : undefined}
       data-pulse={equipmentDisplayState(d, p.displayNow) || '—'}
       data-role={d.role}
       data-group={d.group_id || ''}
       data-model={inventoryModelLabel(d)}
       className={opening ? 'click opening' : 'click'}
       tabIndex={0}
-      onClick={() => openDevice(d)}
+      onClick={(e) => {
+        if ((e.ctrlKey || e.metaKey) && ws) {
+          ws.openInNewTab(deviceRoute(d.id), d.name);
+          return;
+        }
+        openDevice(d);
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        ws?.openDeviceContextMenu(
+          {
+            id: d.id,
+            name: d.name,
+            address: d.address,
+            revision: d.revision,
+            active: d.active,
+            note: d.note,
+            inMaintenance: inMaint,
+          },
+          e.clientX,
+          e.clientY,
+        );
+      }}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
         if (e.key === 'Enter' || e.key === ' ') {
@@ -273,6 +307,14 @@ function renderInventoryRow({
       </td>
       <td>
         {d.name}
+        {inMaint && (
+          <span
+            className="tag-manut"
+            title={d.maintenance?.reason || 'Em manutenção'}
+          >
+            Manutenção
+          </span>
+        )}
         {!d.active && <span className="muted"> (inativo)</span>}
         {opening && <span className="state"> · Abrindo…</span>}
       </td>

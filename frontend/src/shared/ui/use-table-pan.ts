@@ -119,6 +119,11 @@ export function buildRowInteractions(p: {
         return;
       }
       if (isInteractiveTarget(event.target)) return;
+      if ((event.ctrlKey || event.metaKey) && onOpen) {
+        event.preventDefault();
+        onOpen(event);
+        return;
+      }
       onSelect(id);
     },
     onDoubleClick: (event: ReactMouseEvent<HTMLTableRowElement>) => {
@@ -130,6 +135,21 @@ export function buildRowInteractions(p: {
       onOpen?.(event);
     },
     onKeyDown: (event: KeyboardEvent<HTMLTableRowElement>) => {
+      if (
+        (event.key === 'ContextMenu' ||
+          (event.shiftKey && event.key === 'F10')) &&
+        onContextMenu
+      ) {
+        event.preventDefault();
+        const rect = event.currentTarget.getBoundingClientRect();
+        onContextMenu({
+          ...event,
+          clientX: rect.left + 40,
+          clientY: rect.bottom,
+          preventDefault: () => event.preventDefault(),
+        } as unknown as ReactMouseEvent<HTMLTableRowElement>);
+        return;
+      }
       if (onKeyDown) {
         onKeyDown(event);
         return;

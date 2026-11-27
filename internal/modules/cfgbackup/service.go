@@ -127,7 +127,7 @@ func findDevice(st equipment.State, id string) (equipment.Device, bool) {
 	return equipment.Device{}, false
 }
 func credential(st equipment.State, d equipment.Device) (equipment.SealedCredential, equipment.Code) {
-	if !d.Active {
+	if !equipment.CollectionActive(d) {
 		return equipment.SealedCredential{}, equipment.Inactive
 	}
 	if FormatFor(d) == "" {

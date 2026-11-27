@@ -6,6 +6,11 @@ import type {
   EventsView as EventsViewData,
 } from '../../platform/wails/presentation';
 import { Button } from '../../shared/ui/Button';
+import {
+  deviceRoute,
+  useWorkspace,
+  type WorkspaceActions,
+} from '../../shared/workspace-context';
 import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
 import { PageHeader } from '../../shared/ui/PageHeader';
@@ -54,6 +59,7 @@ function renderEventRow(
   index: number,
   openEquipment: (id: string) => void,
   singleDevice?: boolean,
+  ws?: WorkspaceActions,
 ) {
   const key = eventRowKey(row, index);
   const stamp = eventTimestamp(row);
@@ -67,6 +73,40 @@ function renderEventRow(
       data-kind={row.kind}
       data-device-id={row.device_id}
       data-source={row.source}
+      tabIndex={row.device_id ? 0 : undefined}
+      onClick={
+        row.device_id
+          ? (e) => {
+              if ((e.ctrlKey || e.metaKey) && ws) {
+                ws.openInNewTab(
+                  deviceRoute(row.device_id),
+                  row.device || row.device_id,
+                );
+                return;
+              }
+              openEquipment(row.device_id);
+            }
+          : undefined
+      }
+      onContextMenu={
+        row.device_id && ws
+          ? (e) => {
+              e.preventDefault();
+              ws.openDeviceContextMenu(
+                {
+                  id: row.device_id,
+                  name: row.device || row.device_id,
+                  address: '',
+                  revision: 0,
+                  active: true,
+                  inMaintenance: false,
+                },
+                e.clientX,
+                e.clientY,
+              );
+            }
+          : undefined
+      }
     >
       <td data-number={Number.isFinite(stampMs) ? stampMs : ''}>
         {eventWhenText(row)}
@@ -165,6 +205,7 @@ function EventsTableContent({
   singleDevice?: boolean;
 }) {
   const rows = (data.rows || []).slice(0, EVENTS_PAGE_LIMIT);
+  const ws = useWorkspace();
   return (
     <>
       <EventsWindowBar
@@ -196,7 +237,7 @@ function EventsTableContent({
         </thead>
         <tbody>
           {rows.map((row, index) =>
-            renderEventRow(row, index, openEquipment, singleDevice),
+            renderEventRow(row, index, openEquipment, singleDevice, ws),
           )}
         </tbody>
       </DataTable>

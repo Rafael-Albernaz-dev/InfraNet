@@ -17,7 +17,7 @@ func inventoryDeviceState(d Device) string {
 }
 
 func deviceAccessFailure(d Device, credential uint64) *equipment.AccessFailure {
-	if !d.Active {
+	if !CollectionActive(d) {
 		return nil
 	}
 	attempt := currentAccessAttempt(d, credential)

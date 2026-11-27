@@ -59,7 +59,7 @@ func (s *Service) admitQueryStart(ctx context.Context, q Command) (*Device, uint
 	if d.Revision != q.Revision {
 		return nil, 0, Revision
 	}
-	if !d.Active {
+	if !CollectionActive(*d) {
 		return nil, 0, Inactive
 	}
 	if d.Role == RolePTP || roleWithoutDriver(d.Role) {
@@ -158,7 +158,7 @@ func (s *Service) checkInventoryJob(ctx context.Context, j *RunningJob, reveal b
 	if d == nil || d.Revision != j.Device.Revision {
 		return Revision
 	}
-	if !d.Active {
+	if !CollectionActive(*d) {
 		return Inactive
 	}
 	if j.Command.Op == "trust.inspect" {
@@ -196,7 +196,7 @@ func (s *Service) CheckPP(ctx context.Context, j *RunningJob, reveal bool, user,
 	if !matchingPPTarget(t, j) {
 		return Revision
 	}
-	if !t.Device.Active {
+	if !CollectionActive(t.Device) {
 		return Inactive
 	}
 	if !s.Vault.Ready(t.Installation, t.Company, t.Wrapped) {
@@ -344,7 +344,7 @@ func (s *Service) applyQueryUpdate(
 	st *State, j *RunningJob, result *Observation, fingerprint string, outcome *Code,
 ) Code {
 	d := DeviceByID(st, j.Device.ID)
-	if d == nil || d.Revision != j.Device.Revision || !d.Active {
+	if d == nil || d.Revision != j.Device.Revision || !CollectionActive(*d) {
 		return Revision
 	}
 	if j.Command.Op == "trust.inspect" && *outcome == OK {

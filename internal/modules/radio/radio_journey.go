@@ -9,7 +9,7 @@ func radioIndexKey(q Command) string { return q.Scope.Profile + "|" + q.Scope.Ac
 func radioIndexContext(st State) string {
 	out := ""
 	for _, d := range st.Devices {
-		if d.Active && d.Role == RoleAP {
+		if CollectionActive(d) && d.Role == RoleAP {
 			out += d.ID + "|" + PPConnection(d) + "|" + strconv.FormatUint(d.Revision, 10)
 			if c := credential(&st, d.CredentialID); c != nil {
 				out += "|" + strconv.FormatUint(c.Metadata.Revision, 10)

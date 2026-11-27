@@ -140,7 +140,7 @@ func (s *Service) applyTrustConfirmation(st *State, q Command, stamp, candidate 
 	if d == nil || d.Revision != q.Revision {
 		return Revision
 	}
-	if !d.Active {
+	if !CollectionActive(*d) {
 		return Inactive
 	}
 	if d.Fingerprint != "" {

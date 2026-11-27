@@ -20,6 +20,11 @@ import {
 import { EquipmentStateLabel } from './equipment-state-label';
 import type { TableFilter } from '../../shared/ui/table-model';
 import { roleGroups } from './equipment-role-options';
+import {
+  deviceRoute,
+  useWorkspace,
+  type WorkspaceActions,
+} from '../../shared/workspace-context';
 import './equipment-groups.css';
 
 export function EquipmentGroups(p: GroupsProps) {
@@ -149,6 +154,7 @@ function groupsFilters(): TableFilter[] {
   ];
 }
 function GroupDevices({ m }: { m: GroupsModel }) {
+  const ws = useWorkspace();
   return (
     <>
       {m.checked.length > 0 && (
@@ -182,57 +188,84 @@ function GroupDevices({ m }: { m: GroupsModel }) {
             <th>Modelo</th>
           </tr>
         </thead>
-        <tbody>
-          {m.devices.map((d) => {
-            const state = equipmentDisplayState(d, m.s.displayNow);
-            return (
-              <tr
-                key={d.id}
-                data-row-id={d.id}
-                data-role={d.role}
-                data-state={state}
-                className="click"
-                tabIndex={0}
-                onClick={() => m.s.openDevice(d)}
-                onKeyDown={(e) => {
-                  if (e.target !== e.currentTarget) return;
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    m.s.openDevice(d);
-                  }
-                }}
-              >
-                <td>
-                  <Checkbox
-                    aria-label={`Selecionar ${d.name}`}
-                    checked={m.checked.includes(d.id)}
-                    onChange={(e) =>
-                      m.setChecked(
-                        e.target.checked
-                          ? [...m.checked, d.id]
-                          : m.checked.filter((id) => id !== d.id),
-                      )
-                    }
-                  />
-                </td>
-                <td>{d.name}</td>
-                <td>
-                  <EquipmentStateLabel
-                    device={d}
-                    now={m.s.displayNow}
-                    empty="—"
-                  />
-                </td>
-                <td>{equipmentType(d.role)}</td>
-                <td>{d.group_path || '—'}</td>
-                <td>{d.address}</td>
-                <td>{d.result?.board || d.radio_summary?.model || '—'}</td>
-              </tr>
-            );
-          })}
-        </tbody>
+        <tbody>{m.devices.map((d) => renderGroupDeviceRow(d, m, ws))}</tbody>
       </DataTable>
     </>
+  );
+}
+
+function renderGroupDeviceRow(
+  d: GroupsModel['devices'][number],
+  m: GroupsModel,
+  ws?: WorkspaceActions,
+) {
+  const state = equipmentDisplayState(d, m.s.displayNow);
+  const maintUntil = d.maintenance?.until
+    ? Date.parse(d.maintenance.until)
+    : NaN;
+  return (
+    <tr
+      key={d.id}
+      data-row-id={d.id}
+      data-role={d.role}
+      data-state={state}
+      data-inativa={!d.active ? '' : undefined}
+      className="click"
+      tabIndex={0}
+      onClick={(e) => {
+        if ((e.ctrlKey || e.metaKey) && ws) {
+          ws.openInNewTab(deviceRoute(d.id), d.name);
+          return;
+        }
+        m.s.openDevice(d);
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        ws?.openDeviceContextMenu(
+          {
+            id: d.id,
+            name: d.name,
+            address: d.address,
+            revision: d.revision,
+            active: d.active,
+            note: d.note,
+            inMaintenance:
+              Number.isFinite(maintUntil) && m.s.displayNow < maintUntil,
+          },
+          e.clientX,
+          e.clientY,
+        );
+      }}
+      onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          m.s.openDevice(d);
+        }
+      }}
+    >
+      <td>
+        <Checkbox
+          aria-label={`Selecionar ${d.name}`}
+          checked={m.checked.includes(d.id)}
+          onChange={(e) =>
+            m.setChecked(
+              e.target.checked
+                ? [...m.checked, d.id]
+                : m.checked.filter((id) => id !== d.id),
+            )
+          }
+        />
+      </td>
+      <td>{d.name}</td>
+      <td>
+        <EquipmentStateLabel device={d} now={m.s.displayNow} empty="—" />
+      </td>
+      <td>{equipmentType(d.role)}</td>
+      <td>{d.group_path || '—'}</td>
+      <td>{d.address}</td>
+      <td>{d.result?.board || d.radio_summary?.model || '—'}</td>
+    </tr>
   );
 }
 function GroupEditor({ m }: { m: GroupsModel }) {

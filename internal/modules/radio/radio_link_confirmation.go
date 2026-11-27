@@ -203,7 +203,7 @@ func (s *Service) validateRadioLinkEndpoints(ctx context.Context, q Command, lin
 	if ap.Device.Role != RoleAP || cpe.Device.Role != RoleCPE {
 		return RadioCodeCPEUnreachable
 	}
-	if !ap.Device.Active || !cpe.Device.Active || cpe.Device.Address != row.Address {
+	if !CollectionActive(ap.Device) || !CollectionActive(cpe.Device) || cpe.Device.Address != row.Address {
 		return RadioCodeCPEUnreachable
 	}
 	return s.validateKnownCPEIdentity(ctx, q.Scope.Profile, link, *row)

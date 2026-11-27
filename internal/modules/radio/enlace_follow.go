@@ -62,7 +62,7 @@ func (s *Service) FollowEnlaceSessions(ctx context.Context, profile string, sess
 }
 
 func followsEnlaceAddress(d *Device, link RadioLink) bool {
-	if d == nil || !d.Active || d.CPELogin == nil || d.CPELogin.Login != link.Login {
+	if d == nil || !CollectionActive(*d) || d.CPELogin == nil || d.CPELogin.Login != link.Login {
 		return false
 	}
 	return d.RadioSummary == nil || d.RadioSummary.NetworkMode != equipment.CPENetworkBridge

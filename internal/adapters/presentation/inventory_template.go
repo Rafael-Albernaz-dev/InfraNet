@@ -10,8 +10,8 @@ import (
 )
 
 func inventoryTemplate(format string) ([]byte, error) {
-	fields := []string{"IP", "Porta", "Papel", "Grupo", "Credencial"}
-	values := []string{"192.0.2.31", "22", "AP", "Região Leste › Torre Leste", "leitura-radio"}
+	fields := []string{"IP", "Porta", "Papel", "Grupo", "Credencial", "Observação"}
+	values := []string{"192.0.2.31", "22", "AP", "Região Leste › Torre Leste", "leitura-radio", ""}
 	switch format {
 	case "csv":
 		var b bytes.Buffer
@@ -26,7 +26,7 @@ func inventoryTemplate(format string) ([]byte, error) {
 		return b.Bytes(), w.Error()
 	case "json":
 		return json.MarshalIndent([]map[string]string{{"address": values[0], "port": values[1],
-			"role": values[2], "group": values[3], "credential": values[4]}}, "", "  ")
+			"role": values[2], "group": values[3], "credential": values[4], "note": values[5]}}, "", "  ")
 	case "xlsx":
 		return inventoryXLSXTemplate(fields, values)
 	default:

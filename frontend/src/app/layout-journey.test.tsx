@@ -293,7 +293,15 @@ it('mantém o percurso de conta, empresa, cadastro, credencial, ficha e sessão 
   fireEvent.doubleClick(
     await screen.findByRole('cell', { name: 'Concentrador sintético' }),
   );
-  const sheetTabs = within((await screen.findAllByRole('tablist'))[0]);
+  const sheetTabs = within(
+    await waitFor(() => {
+      const list = screen
+        .getAllByRole('tablist')
+        .find((el) => el.getAttribute('aria-label') !== 'Abas abertas');
+      if (!list) throw new Error('sheet tablist not ready');
+      return list;
+    }),
+  );
   for (const tab of [
     'Resumo',
     'Interfaces',

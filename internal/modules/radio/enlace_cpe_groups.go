@@ -14,8 +14,8 @@ func (s *Service) inheritLinkedCPEGroups(ctx context.Context, profile string, li
 	var inherited []RadioLink
 	for _, link := range links {
 		cpe, ap, concentrator := devices[link.CPE], devices[link.AP], devices[link.Concentrator]
-		if link.Scope == PPScope && confirmedLocalLink(link) && cpe.Active && cpe.GroupID == "" &&
-			ap.Active && ap.GroupID != "" && concentrator.Active {
+		if link.Scope == PPScope && confirmedLocalLink(link) && CollectionActive(cpe) && cpe.GroupID == "" &&
+			CollectionActive(ap) && ap.GroupID != "" && CollectionActive(concentrator) {
 			inherited = append(inherited, link)
 		}
 	}

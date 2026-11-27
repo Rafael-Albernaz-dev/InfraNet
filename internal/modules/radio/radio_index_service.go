@@ -18,7 +18,7 @@ func (s *Service) runRadioIndex(ctx context.Context, j *runningJob, state State,
 func (s *Service) collectRadioIndexAPs(ctx context.Context, j *runningJob, state *State,
 	index *RadioIndex, remote RadioIndexRemote) Code {
 	for _, old := range state.Devices {
-		if !old.Active || old.Role != RoleAP {
+		if !CollectionActive(old) || old.Role != RoleAP {
 			continue
 		}
 		if code := s.collectRadioIndexAP(ctx, j, old, state, index, remote); code != OK {

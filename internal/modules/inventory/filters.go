@@ -21,6 +21,9 @@ func validateInventoryFilters(q Command) Code {
 func inventoryModels(devices []Device) []string {
 	models := map[string]bool{}
 	for _, d := range devices {
+		if d.TrashedAt != "" {
+			continue
+		}
 		if model := equipment.DeviceModelLabel(d); model != "" {
 			models[model] = true
 		}
@@ -56,6 +59,15 @@ func filterDevices(devices []Device, q Command) []Device {
 }
 
 func inventoryMatches(d Device, q Command, needle string) bool {
+	if q.Trashed {
+		if d.TrashedAt == "" {
+			return false
+		}
+		return strings.Contains(strings.ToLower(d.Name+" "+d.Address), needle)
+	}
+	if d.TrashedAt != "" {
+		return false
+	}
 	if q.Inactive && d.Active || !q.Inactive && !q.IncludeInactive && !d.Active {
 		return false
 	}

@@ -19,7 +19,7 @@ func (s *Service) pingExecutionTarget(ctx context.Context, q Command, in PPInput
 	if code != OK {
 		return PPTarget{}, code
 	}
-	if ap.Device.Role != equipment.RoleAP || !ap.Device.Active || ap.Device.Fingerprint == "" {
+	if ap.Device.Role != equipment.RoleAP || !equipment.CollectionActive(ap.Device) || ap.Device.Fingerprint == "" {
 		return PPTarget{}, ObservationIncompatible
 	}
 	return ap, OK

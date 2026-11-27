@@ -54,7 +54,7 @@ func (s *Service) connectImportLine(ctx context.Context, parent Command, item eq
 			view := View{}
 			stamp := buildMutationStamp(q, "")
 			mutated := false
-			return s.applyMutationState(current, q, &stamp, &view, &mutated)
+			return s.applyMutationState(ctx, current, q, &stamp, &view, &mutated)
 		})
 	})
 	return result.Observation.Identity, code

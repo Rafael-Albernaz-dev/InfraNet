@@ -155,7 +155,7 @@ func (s *Service) readRadioStartTarget(ctx context.Context, q Command, in RadioI
 
 func validateStandaloneRadioTarget(target PPTarget, code Code) Code {
 	device := target.Device
-	if !device.Active {
+	if !CollectionActive(device) {
 		return Inactive
 	}
 	if code == MissingCredential || device.CredentialID == "" {

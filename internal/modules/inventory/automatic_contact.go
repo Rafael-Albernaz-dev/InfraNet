@@ -9,7 +9,7 @@ import (
 const SSHAuthPolicy = 1
 
 func ContactDue(device Device, credentialRevision uint64, now time.Time) bool {
-	if !device.Active || device.Fingerprint != "" || device.CredentialID == "" {
+	if !CollectionActive(device) || device.Fingerprint != "" || device.CredentialID == "" {
 		return false
 	}
 	attempt := device.LastAttempt
@@ -95,7 +95,7 @@ func (s *Service) publishContact(
 func matchingContactTarget(state *State, d Device, revision uint64) Code {
 	current := DeviceByID(state, d.ID)
 	cr := CredentialByID(state, d.CredentialID)
-	if current == nil || !current.Active || current.Revision != d.Revision ||
+	if current == nil || !CollectionActive(*current) || current.Revision != d.Revision ||
 		current.CredentialID != d.CredentialID || current.Fingerprint != d.Fingerprint ||
 		!sameDeviceEndpoint(*current, d) || cr == nil || cr.Metadata.Revision != revision {
 		return Revision

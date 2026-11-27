@@ -25,8 +25,15 @@ type Result struct {
 	Brand          *ipcBranding `json:"brand,omitempty"`
 	ProductVersion string       `json:"product_version"`
 }
+type WindowController interface {
+	OpenWindow(route string) string
+	SetCurrentTitle(title string)
+	CloseAllSecondary()
+}
+
 type App struct {
 	terminals                                                       terminalStreams
+	windows                                                         WindowController
 	uiErrors                                                        uiErrorLog
 	resetAuthorize                                                  func(context.Context, string, string) string
 	resetUnixUser                                                   func() (string, error)
@@ -52,6 +59,11 @@ func newApp(c ipcClient) *App {
 		saveDialog: wailsSaveFileDialog, openDialog: wailsOpenFileDialog}
 }
 func AttachContext(a *App, ctx context.Context) { a.mu.Lock(); a.ctx = ctx; a.mu.Unlock() }
+func AttachWindowManager(a *App, w WindowController) {
+	a.mu.Lock()
+	a.windows = w
+	a.mu.Unlock()
+}
 func (a *App) call(q ipcRequest) Result {
 	if q.Op == "access.register" || q.Op == "access.recover" || q.Op == "access.renew-recovery" {
 		if !a.lifecycle.beginEmission() {
@@ -94,12 +106,22 @@ func (a *App) Login(name, password string, remember bool) Result {
 func (a *App) Recover(name, code, password string) Result {
 	return a.call(ipcRequest{Op: "access.recover", Name: name, Recovery: strings.ReplaceAll(code, "-", ""), Password: password})
 }
-func (a *App) Logout() Result { return a.call(ipcRequest{Op: "access.logout"}) }
+func (a *App) Logout() Result {
+	res := a.call(ipcRequest{Op: "access.logout"})
+	if res.Code == "OK" {
+		a.CloseSecondaryWindows()
+	}
+	return res
+}
 func (a *App) CreateCompany(name string) Result {
 	return a.call(ipcRequest{Op: "company.create", Name: name})
 }
 func (a *App) SelectCompany(id string) Result {
-	return a.call(ipcRequest{Op: "company.select", Name: id})
+	res := a.call(ipcRequest{Op: "company.select", Name: id})
+	if res.Code == "OK" {
+		a.CloseSecondaryWindows()
+	}
+	return res
 }
 func (a *App) SetTheme(theme string) Result {
 	return a.call(ipcRequest{Op: "preferences.theme", Theme: theme})

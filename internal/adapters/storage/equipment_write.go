@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"time"
 
 	"infradesktop/internal/modules/equipment"
 )
@@ -160,7 +161,9 @@ func persistEquipmentDevices(ctx context.Context, tx *sql.Tx, old, current []equ
 		previous[d.ID] = b
 		previousDevices[d.ID] = d
 	}
+	present := map[string]bool{}
 	for _, d := range current {
+		present[d.ID] = true
 		b, err := json.Marshal(d)
 		if err != nil {
 			return equipment.Unavailable
@@ -180,7 +183,38 @@ func persistEquipmentDevices(ctx context.Context, tx *sql.Tx, old, current []equ
 			return equipment.Unavailable
 		}
 	}
+	return purgeRemovedDevices(ctx, tx, old, present)
+}
+
+func purgeRemovedDevices(ctx context.Context, tx *sql.Tx, old []equipment.Device, present map[string]bool) equipment.Code {
+	now := equipment.PPTime(time.Now().UTC())
+	for _, d := range old {
+		if present[d.ID] {
+			continue
+		}
+		if err := markDevicePurged(ctx, tx, d.ID, now); err != nil {
+			return equipment.Unavailable
+		}
+	}
 	return equipment.OK
+}
+
+// markDevicePurged hides the device record without deleting the row so historical
+// events/logs referencing devices(id) with ON DELETE CASCADE stay intact.
+func markDevicePurged(ctx context.Context, tx *sql.Tx, id, purgedAt string) error {
+	// ignored: Only the SQL error is needed; row count is not consumed.
+	if _, err := tx.ExecContext(ctx, `UPDATE devices SET purged_at=?, active=0, credential_id=NULL,
+ fingerprint='', trust_origin='', observation=NULL, trust_acceptance=NULL, last_attempt=NULL,
+ note='', maintenance_until='', maintenance_reason='' WHERE id=?`, purgedAt, id); err != nil {
+		return err
+	}
+	// ignored: Only the SQL error is needed.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM device_radio_roles WHERE device_id=?", id); err != nil {
+		return err
+	}
+	// ignored: Only the SQL error is needed.
+	_, err := tx.ExecContext(ctx, "DELETE FROM device_inventory_roles WHERE device_id=?", id)
+	return err
 }
 
 type storedDeviceValues struct{ observation, credential, acceptance, attempt any }
@@ -225,15 +259,22 @@ func persistEquipmentDevice(ctx context.Context, tx *sql.Tx, d equipment.Device)
 	if d.Role == equipment.RolePTP || equipment.RoleWithoutDriver(d.Role) {
 		databaseRole = equipment.RoleOther
 	}
+	maintUntil, maintReason := "", ""
+	if d.Maintenance != nil {
+		maintUntil, maintReason = d.Maintenance.Until, d.Maintenance.Reason
+	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO devices(id,name,address,port,transport,credential_id,revision,active,
- fingerprint,trust_origin,observation,trust_acceptance,last_attempt,role,block,group_id,identity) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+ fingerprint,trust_origin,observation,trust_acceptance,last_attempt,role,block,group_id,identity,
+ note,maintenance_until,maintenance_reason,trashed_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
  ON CONFLICT(id) DO UPDATE SET address=excluded.address,port=excluded.port,
  transport=excluded.transport,credential_id=excluded.credential_id,revision=excluded.revision,active=excluded.active,
  fingerprint=excluded.fingerprint,trust_origin=excluded.trust_origin,observation=excluded.observation,
  trust_acceptance=excluded.trust_acceptance,last_attempt=excluded.last_attempt,role=excluded.role,
- group_id=excluded.group_id,identity=excluded.identity`,
+ group_id=excluded.group_id,identity=excluded.identity,note=excluded.note,
+ maintenance_until=excluded.maintenance_until,maintenance_reason=excluded.maintenance_reason,trashed_at=excluded.trashed_at`,
 		d.ID, d.Name, d.Address, d.Port, d.Transport, v.credential, d.Revision, d.Active, d.Fingerprint, d.TrustOrigin,
-		v.observation, v.acceptance, v.attempt, databaseRole, d.Block, d.GroupID, d.Identity)
+		v.observation, v.acceptance, v.attempt, databaseRole, d.Block, d.GroupID, d.Identity,
+		d.Note, maintUntil, maintReason, d.TrashedAt)
 	if err != nil {
 		return equipment.Unavailable
 	}

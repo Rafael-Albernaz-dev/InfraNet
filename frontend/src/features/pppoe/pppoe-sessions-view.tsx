@@ -26,6 +26,11 @@ import { SessionCPE } from './session-cpe';
 import { PPPCSVConfirmDialog } from './ppp-csv-confirm';
 import { SessionStateBadge } from './ppp-wallet-ui';
 import { Button } from '../../shared/ui/Button';
+import {
+  sessionRoute,
+  useWorkspace,
+  type WorkspaceActions,
+} from '../../shared/workspace-context';
 import { DataTable } from '../../shared/ui/DataTable';
 export function PPPoEObsActions(p: {
   profile: string;
@@ -170,20 +175,46 @@ function renderPPPoESessionRow(
   p: Omit<SessionsTableProps, 'rows'> & {
     row: PPRow;
     opening?: boolean;
+    ws?: WorkspaceActions;
     onOpenRow?: (row: PPRow, trigger: HTMLElement) => void;
   },
 ) {
-  const { row, opening } = p;
+  const { row, opening, ws } = p;
   const open = p.onOpenRow || p.onDetail;
   const offline = row.state === 'OFFLINE';
   return (
     <tr
       className={opening ? 'click opening' : 'click'}
       data-row-id={row.row_id}
+      tabIndex={0}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('button, a, input, select'))
           return;
+        if ((e.ctrlKey || e.metaKey) && ws && row.login) {
+          ws.openInNewTab(
+            sessionRoute(row.login, p.deviceId, p.observation),
+            row.login,
+          );
+          return;
+        }
         open(row, e.currentTarget);
+      }}
+      onContextMenu={(e) => {
+        if (!row.login || !ws) return;
+        e.preventDefault();
+        ws.openSessionContextMenu(
+          {
+            login: row.login,
+            ip: row.address || '',
+            concentratorId: p.deviceId || '',
+            observationId: p.observation || '',
+            rowId: row.row_id,
+            cpeId: row.linked_device_name || undefined,
+            online: !offline,
+          },
+          e.clientX,
+          e.clientY,
+        );
       }}
     >
       <SessionLoginTrigger row={row} opening={opening} onOpen={open} />
@@ -282,6 +313,7 @@ function LiveSessionsTable(p: SessionsTableProps & { device: Device }) {
 }
 function SessionsTable(p: SessionsTableProps) {
   const table = useSessionTable(p.control);
+  const ws = useWorkspace();
   const [openingId, setOpeningId] = useState('');
   const openRow = (row: PPRow, trigger: HTMLElement) => {
     setOpeningId(row.row_id);
@@ -335,6 +367,7 @@ function SessionsTable(p: SessionsTableProps) {
               renderPPPoESessionRow({
                 ...p,
                 row,
+                ws,
                 opening: openingId === row.row_id,
                 onOpenRow: openRow,
               }),

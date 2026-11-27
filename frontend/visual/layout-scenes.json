@@ -145,5 +145,30 @@
     "sub": "Alterações",
     "ready": "interface changed",
     "now": "2026-11-04T12:00:00Z"
+  },
+  {
+    "id": "ws-lista-menu",
+    "referenceDir": "docs/contracts/wireframe/capturas-ws-ancoras",
+    "reference": "ws-lista-menu",
+    "route": "equipamentos"
+  },
+  {
+    "id": "ws-barra-abas",
+    "referenceDir": "docs/contracts/wireframe/capturas-ws-ancoras",
+    "reference": "ws-barra-abas",
+    "route": "ficha"
+  },
+  {
+    "id": "ws-lixeira",
+    "referenceDir": "docs/contracts/wireframe/capturas-ws-ancoras",
+    "reference": "ws-lixeira",
+    "route": "lixeira"
+  },
+  {
+    "id": "ws-dlg-manutencao",
+    "referenceDir": "docs/contracts/wireframe/capturas-ws-ancoras",
+    "reference": "ws-dlg-manutencao",
+    "route": "equipamentos",
+    "fullPage": false
   }
 ]

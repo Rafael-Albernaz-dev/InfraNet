@@ -157,7 +157,7 @@ func cpeBindDevice(devices []Device, in RadioInput, address, login string) (Devi
 		if current.Role != RoleCPE || current.Address != address {
 			continue
 		}
-		if original != nil || !current.Active || (current.CPELogin != nil && current.CPELogin.Login != login) {
+		if original != nil || !CollectionActive(current) || (current.CPELogin != nil && current.CPELogin.Login != login) {
 			return Device{}, RadioCodeLinkUnconfirmed
 		}
 		copy := current

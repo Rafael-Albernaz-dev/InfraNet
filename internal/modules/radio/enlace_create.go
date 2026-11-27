@@ -61,7 +61,7 @@ func (s *Service) createEnlaceCPE(ctx context.Context, profile string,
 func adoptEnlaceCPE(devices []Device, row PPRow) (string, Code) {
 	id := ""
 	for _, d := range devices {
-		if !d.Active || d.Role != RoleCPE || d.Address != row.Address {
+		if !CollectionActive(d) || d.Role != RoleCPE || d.Address != row.Address {
 			continue
 		}
 		if id != "" || d.CPELogin != nil && d.CPELogin.Login != row.Login {

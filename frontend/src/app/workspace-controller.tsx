@@ -1,0 +1,267 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type {
+  DeviceContextTarget,
+  SessionContextTarget,
+} from '../shared/workspace-context';
+import { equipmentAPI, workspaceAPI } from '../platform/wails/presentation';
+import {
+  WorkspaceOverlays,
+  type WorkspaceDialogState,
+  type WorkspaceMenuState,
+} from './workspace-overlays';
+
+type ControllerInput = {
+  profile: string;
+  activation: string;
+  connected: boolean;
+  authenticated: boolean;
+  isSecondaryWindow: boolean;
+  openRoute: (route: string) => void;
+  openInNewTab: (route: string, label?: string) => void;
+  onMutated: () => void;
+  onEditDevice: (id: string) => void;
+};
+
+function useTrashedCountPoll(p: ControllerInput) {
+  const [trashedCount, setTrashedCount] = useState(0);
+  useEffect(() => {
+    if (p.isSecondaryWindow || !p.authenticated || !p.connected || !p.profile)
+      return;
+    let alive = true;
+    const poll = async () => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      try {
+        const res = await equipmentAPI.listTrashed(
+          p.profile,
+          p.activation,
+          '',
+          0,
+        );
+        if (alive && res.code === 'OK') {
+          setTrashedCount(
+            res.data?.trashed_count ?? res.data?.devices?.length ?? 0,
+          );
+        }
+      } catch {
+        // Ignore transient poll errors.
+      }
+    };
+    const initial = window.setTimeout(() => void poll(), 0);
+    const id = window.setInterval(() => void poll(), 10_000);
+    const onVis = () => {
+      if (!document.hidden) void poll();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      alive = false;
+      window.clearTimeout(initial);
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [
+    p.isSecondaryWindow,
+    p.authenticated,
+    p.connected,
+    p.profile,
+    p.activation,
+  ]);
+  return { trashedCount, setTrashedCount };
+}
+
+function createDialogMutations(
+  p: ControllerInput,
+  runBusy: <T>(fn: () => Promise<T>) => Promise<T>,
+  setNotice: (m: string) => void,
+  setTrashedCount: React.Dispatch<React.SetStateAction<number>>,
+) {
+  const saveNote = (d: DeviceContextTarget, note: string) =>
+    runBusy(async () => {
+      const res = await equipmentAPI.setNote(
+        p.profile,
+        p.activation,
+        d.id,
+        crypto.randomUUID(),
+        d.revision,
+        note,
+      );
+      if (res.code !== 'OK') {
+        return res.code === 'INVALID_REQUEST'
+          ? 'A observação deve ter no máximo 500 caracteres.'
+          : `Não foi possível salvar (${res.code}).`;
+      }
+      setNotice(`Observação de ${d.name} salva.`);
+      p.onMutated();
+      return null;
+    });
+
+  const startMaint = (d: DeviceContextTarget, until: string, reason: string) =>
+    runBusy(async () => {
+      const res = await equipmentAPI.startMaintenance(p.profile, p.activation, {
+        id: d.id,
+        operation_id: crypto.randomUUID(),
+        revision: d.revision,
+        until,
+        reason,
+      });
+      if (res.code !== 'OK')
+        return `Não foi possível iniciar manutenção (${res.code}).`;
+      setNotice(`${d.name} em manutenção.`);
+      p.onMutated();
+      return null;
+    });
+
+  const confirmTrash = (d: DeviceContextTarget) =>
+    runBusy(async () => {
+      const res = await equipmentAPI.trash(
+        p.profile,
+        p.activation,
+        d.id,
+        crypto.randomUUID(),
+        d.revision,
+      );
+      if (res.code !== 'OK') return `Não foi possível excluir (${res.code}).`;
+      setNotice(`${d.name} foi para a Lixeira.`);
+      setTrashedCount((n) => n + 1);
+      p.onMutated();
+      return null;
+    });
+
+  return { saveNote, startMaint, confirmTrash };
+}
+
+function useDeviceMutations(
+  p: ControllerInput,
+  setNotice: (m: string) => void,
+  setTrashedCount: React.Dispatch<React.SetStateAction<number>>,
+) {
+  const [busy, setBusy] = useState(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const runBusy = useCallback(async <T,>(fn: () => Promise<T>): Promise<T> => {
+    setBusy(true);
+    try {
+      return await fn();
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }, []);
+
+  const toggleActive = useCallback(
+    (d: DeviceContextTarget) => {
+      if (busy) return;
+      void runBusy(async () => {
+        const res = await equipmentAPI.active(
+          p.profile,
+          p.activation,
+          d.id,
+          crypto.randomUUID(),
+          d.revision,
+          !d.active,
+        );
+        if (res.code === 'OK') {
+          setNotice(
+            !d.active
+              ? `${d.name} ativado: a coleta volta na próxima ronda.`
+              : `${d.name} inativado: a coleta parou e o histórico fica.`,
+          );
+          p.onMutated();
+        } else setNotice(`Não foi possível alterar ${d.name} (${res.code}).`);
+      });
+    },
+    [busy, runBusy, p, setNotice],
+  );
+
+  const endMaintenance = useCallback(
+    (d: DeviceContextTarget) => {
+      if (busy) return;
+      void runBusy(async () => {
+        const res = await equipmentAPI.endMaintenance(
+          p.profile,
+          p.activation,
+          d.id,
+          crypto.randomUUID(),
+          d.revision,
+        );
+        if (res.code === 'OK') {
+          setNotice(`Manutenção de ${d.name} encerrada.`);
+          p.onMutated();
+        } else setNotice(`Não foi possível encerrar manutenção (${res.code}).`);
+      });
+    },
+    [busy, runBusy, p, setNotice],
+  );
+
+  return {
+    busy,
+    toggleActive,
+    endMaintenance,
+    ...createDialogMutations(p, runBusy, setNotice, setTrashedCount),
+  };
+}
+
+export function useWorkspaceController(p: ControllerInput) {
+  const [menu, setMenu] = useState<WorkspaceMenuState | null>(null);
+  const [dialog, setDialog] = useState<WorkspaceDialogState | null>(null);
+  const [notice, setNotice] = useState('');
+  const { trashedCount, setTrashedCount } = useTrashedCountPoll(p);
+  const mut = useDeviceMutations(p, setNotice, setTrashedCount);
+
+  const openInNewWindow = useCallback(async (route: string) => {
+    try {
+      const code = await workspaceAPI.openWindow(route);
+      if (code === 'WINDOW_LIMIT') setDialog({ kind: 'window-limit' });
+    } catch {
+      setNotice('Não foi possível abrir nova janela.');
+    }
+  }, []);
+
+  const renderOverlays = () => (
+    <WorkspaceOverlays
+      menu={menu}
+      dialog={dialog}
+      busy={mut.busy}
+      closeMenu={() => setMenu(null)}
+      closeDialog={() => setDialog(null)}
+      saveNote={mut.saveNote}
+      startMaint={mut.startMaint}
+      confirmTrash={mut.confirmTrash}
+      handlers={{
+        openRoute: p.openRoute,
+        openInNewTab: p.openInNewTab,
+        openInNewWindow: (r) => void openInNewWindow(r),
+        onEditDevice: p.onEditDevice,
+        toggleActive: mut.toggleActive,
+        endMaintenance: mut.endMaintenance,
+        setDialog,
+        setNotice,
+      }}
+    />
+  );
+
+  return {
+    openInNewWindow,
+    openDeviceContextMenu: useCallback(
+      (target: DeviceContextTarget, x: number, y: number) =>
+        setMenu({ kind: 'device', target, x, y }),
+      [],
+    ),
+    openSessionContextMenu: useCallback(
+      (
+        target: SessionContextTarget,
+        x: number,
+        y: number,
+        onPing?: () => void,
+      ) => setMenu({ kind: 'session', target, x, y, onPing }),
+      [],
+    ),
+    trashedCount,
+    setTrashedCount,
+    notice,
+    renderOverlays,
+  };
+}

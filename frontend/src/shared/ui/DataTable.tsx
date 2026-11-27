@@ -224,8 +224,8 @@ function InteractiveTable(p: Props) {
     </div>
   );
 }
-function selectionHeader(p: Props, rows: TableRow[]) {
-  if (!p.selection) return null;
+function selectionHeader(p: Props, rows: TableRow[], index: number) {
+  if (!p.selection || index !== 0) return null;
   const ids = rows.map(rowID);
   return (
     <input
@@ -395,7 +395,7 @@ function TableHead({ p, c }: { p: Props; c: Controller }) {
                 </span>
               </Button>
             ) : (
-              selectionHeader(p, rows)
+              selectionHeader(p, rows, column.index)
             )}
           </th>
         ))}
