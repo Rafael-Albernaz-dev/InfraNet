@@ -3,13 +3,11 @@ package presentation
 import (
 	"bytes"
 	"encoding/csv"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-	"infradesktop/internal/adapters/ipc"
 	"os"
 )
 
 func (a *App) SaveDiscardedImport(profile, activation string) string {
-	result := a.equipmentCall("inventory.import-status", profile, activation, ipc.EquipmentInput{})
+	result := a.equipmentCall("inventory.import-status", profile, activation, ipcEquipmentInput{})
 	if result.Code != "OK" || result.Data == nil {
 		return "EXPORT_UNAVAILABLE"
 	}
@@ -38,8 +36,8 @@ func (a *App) SaveDiscardedImport(profile, activation string) string {
 	if picker == nil {
 		return "EXPORT_UNAVAILABLE"
 	}
-	path, err := picker(ctx, runtime.SaveDialogOptions{Title: "Salvar linhas descartadas", DefaultFilename: "linhas-descartadas.csv",
-		Filters: []runtime.FileFilter{{DisplayName: "CSV", Pattern: "*.csv"}}})
+	path, err := picker(ctx, saveDialogOptions{Title: "Salvar linhas descartadas", DefaultFilename: "linhas-descartadas.csv",
+		Filters: []fileFilter{{DisplayName: "CSV", Pattern: "*.csv"}}})
 	if err != nil {
 		return "EXPORT_UNAVAILABLE"
 	}

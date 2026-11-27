@@ -1,8 +1,6 @@
 package presentation
 
 import (
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/modules/cfgbackup"
 	"infradesktop/internal/modules/equipment"
 	"io"
@@ -19,7 +17,7 @@ func (a *App) configCall(op, p, act string, in cfgbackup.Input) ConfigResult {
 	return a.configCallLocked(op, p, act, in)
 }
 func (a *App) configCallLocked(op, p, act string, in cfgbackup.Input) ConfigResult {
-	r := a.client.Call(a.ctx, ipc.Request{Op: op, ExpectedProfile: p, ExpectedActivation: act, Config: &in})
+	r := a.client.Call(a.ctx, ipcRequest{Op: op, ExpectedProfile: p, ExpectedActivation: act, Config: &in})
 	out := ConfigResult{Code: string(r.Code)}
 	if r.Data != nil {
 		out.Data = r.Data.Config
@@ -56,8 +54,8 @@ func (a *App) DownloadConfig(p, act, device, version string, confirmed bool) Con
 	if format == "" {
 		return ConfigResult{Code: string(equipment.Invalid)}
 	}
-	path, err := picker(ctx, runtime.SaveDialogOptions{Title: "Este arquivo contém senhas do equipamento",
-		DefaultFilename: "configuracao." + string(format), Filters: []runtime.FileFilter{{DisplayName: "Configuração com senhas",
+	path, err := picker(ctx, saveDialogOptions{Title: "Este arquivo contém senhas do equipamento",
+		DefaultFilename: "configuracao." + string(format), Filters: []fileFilter{{DisplayName: "Configuração com senhas",
 			Pattern: "*." + string(format)}}})
 	if err != nil {
 		return ConfigResult{Code: "EXPORT_UNAVAILABLE"}
@@ -70,7 +68,7 @@ func (a *App) DownloadConfig(p, act, device, version string, confirmed bool) Con
 	if generation != a.ppGeneration {
 		return ConfigResult{Code: "PROFILE_CHANGED"}
 	}
-	r := a.client.Call(a.ctx, ipc.Request{
+	r := a.client.Call(a.ctx, ipcRequest{
 		Op: "config.export", ExpectedProfile: p, ExpectedActivation: act,
 		Config: &cfgbackup.Input{DeviceID: device, VersionID: version, Confirmed: true},
 	})

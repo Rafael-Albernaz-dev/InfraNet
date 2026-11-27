@@ -2,7 +2,6 @@ package presentation
 
 import (
 	"encoding/csv"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"infradesktop/internal/modules/equipment"
 	"io"
 	"strconv"
@@ -36,7 +35,11 @@ func (a *App) ExportPPPoEOperational(p, act, device, observation string) string 
 	if initial != "OK" {
 		return initial
 	}
-	path, e := picker(ctx, runtime.SaveDialogOptions{Title: "Exportar CSV operacional — dados sensíveis de assinantes", DefaultFilename: "pppoe-operacional.csv", Filters: []runtime.FileFilter{{DisplayName: "CSV operacional (dados sensíveis)", Pattern: "*.csv"}}})
+	path, e := picker(ctx, saveDialogOptions{
+		Title:           "Exportar CSV operacional — dados sensíveis de assinantes",
+		DefaultFilename: "pppoe-operacional.csv",
+		Filters:         []fileFilter{{DisplayName: "CSV operacional (dados sensíveis)", Pattern: "*.csv"}},
+	})
 	if e != nil {
 		return "EXPORT_UNAVAILABLE"
 	}

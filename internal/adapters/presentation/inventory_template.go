@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"io"
 	"os"
-
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 func inventoryTemplate(format string) ([]byte, error) {
@@ -73,8 +71,8 @@ func (a *App) SaveInventoryTemplate(format string) string {
 	if picker == nil {
 		return "EXPORT_UNAVAILABLE"
 	}
-	path, err := picker(ctx, runtime.SaveDialogOptions{Title: "Salvar modelo de equipamentos", DefaultFilename: "equipamentos." + format,
-		Filters: []runtime.FileFilter{{DisplayName: "Modelo de equipamentos", Pattern: "*." + format}}})
+	path, err := picker(ctx, saveDialogOptions{Title: "Salvar modelo de equipamentos", DefaultFilename: "equipamentos." + format,
+		Filters: []fileFilter{{DisplayName: "Modelo de equipamentos", Pattern: "*." + format}}})
 	if err != nil {
 		return "EXPORT_UNAVAILABLE"
 	}

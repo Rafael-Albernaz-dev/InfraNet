@@ -2,7 +2,7 @@ package presentation
 
 import (
 	"encoding/json"
-	"infradesktop/internal/adapters/ipc"
+
 	"infradesktop/internal/modules/equipment"
 )
 
@@ -11,7 +11,7 @@ type PPPoEResult struct {
 	Profile    string            `json:"profile_id"`
 	Activation string            `json:"activation_id"`
 	Data       *equipment.PPView `json:"data,omitempty"`
-	Error      *ipc.ErrorDetail  `json:"error,omitempty"`
+	Error      *ipcErrorDetail   `json:"error,omitempty"`
 }
 
 func (a *App) ppCall(op, profile, activation string, in equipment.PPInput) PPPoEResult {
@@ -30,7 +30,7 @@ func decodeAddressQuery(input *equipment.PPInput) bool {
 }
 
 func (a *App) ppCallLocked(op, profile, activation string, in equipment.PPInput) PPPoEResult {
-	r := a.client.Call(a.ctx, ipc.Request{Op: op, ExpectedProfile: profile, ExpectedActivation: activation, PPPoE: &in})
+	r := a.client.Call(a.ctx, ipcRequest{Op: op, ExpectedProfile: profile, ExpectedActivation: activation, PPPoE: &in})
 	v := PPPoEResult{Code: string(r.Code), Profile: profile, Activation: activation, Error: r.ErrorDetail}
 	if r.Data != nil {
 		v.Data = r.Data.PPPoE

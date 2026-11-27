@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"infradesktop/internal/modules/cfgbackup"
 	"infradesktop/internal/modules/equipment"
 )
@@ -70,7 +69,7 @@ func prepareConfigDownload(t *testing.T) (*operationalRig, string, *configVersio
 func TestConfigCancelDownloadDoesNotReadFromDaemon(t *testing.T) {
 	r, version, spy := prepareConfigDownload(t)
 	cancelledPath := filepath.Join(r.root, "cancelled.rsc")
-	r.app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return "", nil }
+	r.app.saveDialog = func(context.Context, saveDialogOptions) (string, error) { return "", nil }
 	res := r.app.DownloadConfig(r.profile, r.activation, r.device.ID, version, true)
 	if res.Code != "EXPORT_CANCELLED" || res.Data != nil {
 		t.Fatalf("cancelled download: %+v", res)
@@ -87,7 +86,7 @@ func TestConfigNativeDownloadBindsConfirmationToSession(t *testing.T) {
 	r, version, spy := prepareConfigDownload(t)
 	picked := false
 	destination := filepath.Join(r.root, "confirmed.rsc")
-	r.app.saveDialog = func(_ context.Context, options runtime.SaveDialogOptions) (string, error) {
+	r.app.saveDialog = func(_ context.Context, options saveDialogOptions) (string, error) {
 		picked = true
 		if options.Title != "Este arquivo contém senhas do equipamento" || options.DefaultFilename != "configuracao.rsc" {
 			t.Error("native sensitive download dialog")
@@ -114,7 +113,7 @@ func TestConfigNativeDownloadBindsConfirmationToSession(t *testing.T) {
 func TestConfigDownloadRejectsStaleConfirmationAcrossLogin(t *testing.T) {
 	r, version, _ := prepareConfigDownload(t)
 	destination := filepath.Join(r.root, "stale-confirmation.rsc")
-	r.app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) {
+	r.app.saveDialog = func(context.Context, saveDialogOptions) (string, error) {
 		if r.app.Logout().Code != "OK" || r.app.Login("technical", "isolated modal account password", false).Code != "OK" {
 			t.Fatal("synthetic session switch")
 		}

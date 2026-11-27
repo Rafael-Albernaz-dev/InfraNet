@@ -1,7 +1,6 @@
 package presentation
 
 import (
-	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/modules/equipment"
 )
 
@@ -22,8 +21,8 @@ type DeviceInput struct {
 	Block        string                    `json:"block"`
 }
 
-func makeDeviceInput(d DeviceInput) ipc.EquipmentInput {
-	return ipc.EquipmentInput{EditBase: d.EditBase, ID: d.ID, Operation: d.Operation, Revision: d.Revision, Role: equipment.Role(d.Role),
+func makeDeviceInput(d DeviceInput) ipcEquipmentInput {
+	return ipcEquipmentInput{EditBase: d.EditBase, ID: d.ID, Operation: d.Operation, Revision: d.Revision, Role: equipment.Role(d.Role),
 		Name: d.Name, GroupID: d.GroupID, Block: d.Block, Address: d.Address, Port: d.Port, Transport: equipment.Transport(d.Transport),
 		CredentialID: d.CredentialID, User: d.User, Secret: d.Secret}
 }

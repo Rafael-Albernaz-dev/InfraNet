@@ -32,8 +32,8 @@ import {
   StartPPPoERead,
   StartAPPingWindow,
   StopPPPoETraffic,
-} from '../../../wailsjs/go/presentation/App';
-import type { equipment } from '../../../wailsjs/go/models';
+} from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
+import type * as equipment from '../../../wailsjs/infradesktop/internal/modules/equipment/models';
 import type { PPQuery, PPResult } from './pppoe-types';
 // Aridade fixada pelo método Go do binding; a tupla rotulada documenta cada posição.
 type DiagnosticListArgs = [
@@ -71,16 +71,33 @@ const pdBindings = {
   current: GetPPPoEDiagnostic,
   list: async (...[p, a, d, s, o, c, kind = '']: DiagnosticListArgs) =>
     completePPTable(
-      await ListPPPoEDiagnostic(p, a, d, s, o, c, kind),
-      (next) => ListPPPoEDiagnostic(p, a, d, s, o, next, kind),
+      (await ListPPPoEDiagnostic(
+        p,
+        a,
+        d,
+        s,
+        o,
+        c,
+        kind,
+      )) as unknown as PPResult,
+      (next) =>
+        ListPPPoEDiagnostic(
+          p,
+          a,
+          d,
+          s,
+          o,
+          next,
+          kind,
+        ) as unknown as Promise<PPResult>,
       'diagnostic_rows',
     ),
 };
-export const pppoeDiagnosticAPI: {
+export const pppoeDiagnosticAPI = pdBindings as unknown as {
   [K in keyof typeof pdBindings]: (
     ...args: Parameters<(typeof pdBindings)[K]>
   ) => Promise<PPResult>;
-} = pdBindings;
+};
 const ppBindings = {
   history: (
     ...[p, a, d, login, reason, days, cursor, period = '']: [
@@ -119,25 +136,43 @@ const ppBindings = {
       state: q.state || '',
     } as equipment.PPQuery;
     return completePPTable(
-      await ComparePPPoE(p, a, d, b, t, query, c),
-      (next) => ComparePPPoE(p, a, d, b, t, query, next),
+      (await ComparePPPoE(p, a, d, b, t, query, c)) as unknown as PPResult,
+      (next) =>
+        ComparePPPoE(
+          p,
+          a,
+          d,
+          b,
+          t,
+          query,
+          next,
+        ) as unknown as Promise<PPResult>,
       'deltas',
     );
   },
 };
-export const pppoeAPI: {
+export const pppoeAPI = {
+  ...ppBindings,
+  exportHistory: (
+    ...args: Parameters<typeof ExportSessionHistory>
+  ): Promise<string> => ExportSessionHistory(...args),
+  export: (...args: Parameters<typeof ExportPPPoE>): Promise<string> =>
+    ExportPPPoE(...args),
+  exportOperational: (
+    ...args: Parameters<typeof ExportPPPoEOperational>
+  ): Promise<string> => ExportPPPoEOperational(...args),
+} as unknown as {
   [K in keyof typeof ppBindings]: (
     ...args: Parameters<(typeof ppBindings)[K]>
   ) => Promise<PPResult>;
 } & {
-  exportHistory: typeof ExportSessionHistory;
-  export: typeof ExportPPPoE;
-  exportOperational: typeof ExportPPPoEOperational;
-} = {
-  ...ppBindings,
-  exportHistory: ExportSessionHistory,
-  export: ExportPPPoE,
-  exportOperational: ExportPPPoEOperational,
+  exportHistory: (
+    ...args: Parameters<typeof ExportSessionHistory>
+  ) => Promise<string>;
+  export: (...args: Parameters<typeof ExportPPPoE>) => Promise<string>;
+  exportOperational: (
+    ...args: Parameters<typeof ExportPPPoEOperational>
+  ) => Promise<string>;
 };
 const readBindings = {
   start: StartPPPoERead,
@@ -156,7 +191,7 @@ const readBindings = {
   ) => StartAPPingWindow(profile, activation, input as equipment.PPInput),
   stop: StopPPPoETraffic,
   status: async (...args: Parameters<typeof PPPoEReadStatus>) => {
-    const first = await PPPoEReadStatus(...args);
+    const first = (await PPPoEReadStatus(...args)) as unknown as PPResult;
     if (
       (first.data?.job?.state !== 'SUCCEEDED' &&
         first.data?.read?.scope !== 'ping-window') ||
@@ -165,7 +200,13 @@ const readBindings = {
       return first;
     return completePPTable(
       first,
-      (next) => PPPoEReadPage(args[0], args[1], args[2], next),
+      (next) =>
+        PPPoEReadPage(
+          args[0],
+          args[1],
+          args[2],
+          next,
+        ) as unknown as Promise<PPResult>,
       'read',
     );
   },
@@ -173,23 +214,36 @@ const readBindings = {
   cancelOperation: CancelPPPoEReadOperation,
   page: async (...args: Parameters<typeof PPPoEReadPage>) =>
     completePPTable(
-      await PPPoEReadPage(...args),
-      (next) => PPPoEReadPage(args[0], args[1], args[2], next),
+      (await PPPoEReadPage(...args)) as unknown as PPResult,
+      (next) =>
+        PPPoEReadPage(
+          args[0],
+          args[1],
+          args[2],
+          next,
+        ) as unknown as Promise<PPResult>,
       'read',
     ),
 };
-export const pppoeReadAPI: {
+export const pppoeReadAPI = readBindings as unknown as {
   [K in keyof typeof readBindings]: (
     ...args: Parameters<(typeof readBindings)[K]>
   ) => Promise<PPResult>;
-} = readBindings;
+};
 export const deviceMonitoringAPI = {
   current: async (
     ...args: Parameters<typeof GetDeviceMonitoring>
   ): Promise<PPResult> =>
     completePPTable(
-      await GetDeviceMonitoring(...args),
-      (next) => GetDeviceMonitoring(args[0], args[1], args[2], args[3], next),
+      (await GetDeviceMonitoring(...args)) as unknown as PPResult,
+      (next) =>
+        GetDeviceMonitoring(
+          args[0],
+          args[1],
+          args[2],
+          args[3],
+          next,
+        ) as unknown as Promise<PPResult>,
       'read',
     ),
 };

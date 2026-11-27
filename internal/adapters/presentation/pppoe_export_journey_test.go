@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 
 	"github.com/google/uuid"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/adapters/routerssh"
@@ -232,7 +231,7 @@ func (s *ppExportJourney) prepareExport(t *testing.T) {
 	}
 	s.auths, s.commands = s.peer.Auth.Load(), s.peer.Commands.Load()
 	s.destination = filepath.Join(s.root, "export.json")
-	s.app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return s.destination, nil }
+	s.app.saveDialog = func(context.Context, saveDialogOptions) (string, error) { return s.destination, nil }
 	if c := s.app.ExportPPPoE(s.profile, s.activation, s.d.ID, s.b.ID, s.a.ID); c != "OK" {
 		t.Fatal(c)
 	}

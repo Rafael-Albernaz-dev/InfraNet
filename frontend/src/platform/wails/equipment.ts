@@ -22,12 +22,14 @@ import {
   SetCredentialDefault,
   SetEquipmentActive,
   StartQuery,
-} from '../../../wailsjs/go/presentation/App';
-import type { equipment, presentation } from '../../../wailsjs/go/models';
+} from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
+import type * as equipment from '../../../wailsjs/infradesktop/internal/modules/equipment/models';
+import type * as presentation from '../../../wailsjs/infradesktop/internal/adapters/presentation/models';
 import { createInventoryBindings } from '../../features/inventory/inventory-bindings';
 import type { EquipmentResult } from '../../features/inventory/inventory-import-types';
 import type { DeviceHealth } from './pppoe-types';
-export type Observation = Omit<equipment.Observation, 'convertValues'>;
+import type { WailsCompat } from './wails-compat';
+export type Observation = WailsCompat<equipment.Observation>;
 type DeviceProjection = {
   config?: { at: string; unchanged: boolean };
   identity?: string;
@@ -46,23 +48,29 @@ type DeviceProjection = {
   result?: Observation;
 };
 export type Device = Omit<
-  equipment.Device,
-  'convertValues' | keyof DeviceProjection
+  WailsCompat<equipment.Device>,
+  keyof DeviceProjection
 > &
   DeviceProjection;
 
-export type Credential = Omit<equipment.Credential, 'convertValues'>;
-export type Job = Omit<equipment.Job, 'convertValues' | 'result'> & {
+export type Credential = WailsCompat<equipment.Credential>;
+export type Job = Omit<WailsCompat<equipment.Job>, 'result'> & {
   result?: Observation;
 };
 export type DeviceInput = Omit<
-  presentation.DeviceInput,
-  'convertValues' | 'role' | 'group_id'
+  WailsCompat<presentation.DeviceInput>,
+  'role' | 'group_id'
 > & { role?: string; group_id?: string };
-export type CredentialInput = Omit<
-  presentation.CredentialInput,
-  'convertValues'
->;
+type ConfirmTrustArgs = [
+  profile: string,
+  activation: string,
+  id: string,
+  operation: string,
+  job: string,
+  fingerprint: string,
+  revision: number,
+];
+export type CredentialInput = WailsCompat<presentation.CredentialInput>;
 const equipmentBindings = {
   registrationStatus: RegistrationStatus,
   confirmRegistration: ConfirmRegistration,
@@ -92,14 +100,31 @@ const equipmentBindings = {
   ) =>
     PutCredential(profile, activation, input as presentation.CredentialInput),
   inspect: InspectTrust,
-  confirm: ConfirmTrust,
+  confirm: (
+    ...[
+      profile,
+      activation,
+      id,
+      operation,
+      job,
+      fingerprint,
+      revision,
+    ]: ConfirmTrustArgs
+  ) =>
+    ConfirmTrust(profile, activation, {
+      id,
+      operation_id: operation,
+      job_id: job,
+      fingerprint,
+      revision,
+    }),
   resetTrust: ResetTrust,
   start: StartQuery,
   status: QueryStatus,
   cancel: CancelQuery,
 };
-export const equipmentAPI: {
+export const equipmentAPI = equipmentBindings as unknown as {
   [K in keyof typeof equipmentBindings]: (
     ...args: Parameters<(typeof equipmentBindings)[K]>
   ) => Promise<EquipmentResult>;
-} = equipmentBindings;
+};

@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"infradesktop/internal/modules/equipment"
 	"io"
 )
@@ -85,10 +84,10 @@ func (a *App) pickPPExportPath() (string, string) {
 	a.mu.Lock()
 	picker, ctx := a.saveDialog, a.ctx
 	a.mu.Unlock()
-	path, err := picker(ctx, runtime.SaveDialogOptions{
+	path, err := picker(ctx, saveDialogOptions{
 		Title:           "Exportar comparação PPPoE sanitizada",
 		DefaultFilename: "pppoe-sanitizado.json",
-		Filters: []runtime.FileFilter{
+		Filters: []fileFilter{
 			{DisplayName: "JSON sanitizado", Pattern: "*.json"},
 		},
 	})

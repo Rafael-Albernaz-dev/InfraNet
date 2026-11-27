@@ -6,4 +6,4 @@ if [[ ! -f frontend/dist/index.html ]]; then
  mkdir -p frontend/dist
  cp frontend/index.html frontend/dist/index.html
 fi
-wails generate module -tags webkit2_41
+wails3 generate bindings -b -ts -i -names -silent -d frontend/wailsjs

@@ -9,7 +9,7 @@
 # exactly one shard. Subprocess re-execs (-test.run=^X$) are unaffected.
 set -euo pipefail
 pkg=$1 mode=$2
-mapfile -t tests < <(go test -tags webkit2_41 -list '.*' "$pkg" | grep -E '^(Test|Example|Fuzz)' | sort)
+mapfile -t tests < <(go test -tags gtk3 -list '.*' "$pkg" | grep -E '^(Test|Example|Fuzz)' | sort)
 (( ${#tests[@]} > 0 )) || { echo "no tests listed in $pkg" >&2; exit 2; }
 case $mode in
 only) read -ra named <<<"$3" ;;

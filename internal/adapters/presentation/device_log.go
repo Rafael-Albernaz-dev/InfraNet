@@ -2,8 +2,6 @@ package presentation
 
 import (
 	"fmt"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/modules/devicelog"
 	"infradesktop/internal/modules/equipment"
 	"io"
@@ -52,10 +50,10 @@ func (a *App) ExportDeviceLog(profile, activation string, input equipment.LogInp
 	if code := check(); code != "OK" {
 		return code
 	}
-	path, err := picker(ctx, runtime.SaveDialogOptions{
+	path, err := picker(ctx, saveDialogOptions{
 		Title:           "Exportar log do equipamento",
 		DefaultFilename: "log-equipamento.txt",
-		Filters:         []runtime.FileFilter{{DisplayName: "Log de texto", Pattern: "*.txt"}},
+		Filters:         []fileFilter{{DisplayName: "Log de texto", Pattern: "*.txt"}},
 	})
 	if err != nil {
 		return "EXPORT_UNAVAILABLE"
@@ -148,7 +146,7 @@ func (a *App) loadExportCatalogLogins(profile, activation string, generation uin
 }
 
 func (a *App) deviceLogCallLocked(op, profile, activation string, input equipment.LogInput) DeviceLogResult {
-	r := a.client.Call(a.ctx, ipc.Request{
+	r := a.client.Call(a.ctx, ipcRequest{
 		Op:                 op,
 		ExpectedProfile:    profile,
 		ExpectedActivation: activation,

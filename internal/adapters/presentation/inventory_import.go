@@ -5,8 +5,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
-	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/modules/equipment"
 )
 
@@ -25,8 +23,8 @@ func (a *App) ChooseInventoryImport(profile, activation, block, credential strin
 	if picker == nil {
 		return InventoryImportResult{EquipmentResult: EquipmentResult{Code: "IMPORT_UNAVAILABLE"}}
 	}
-	name, err := picker(ctx, runtime.OpenDialogOptions{Title: "Escolher arquivo de equipamentos",
-		Filters: []runtime.FileFilter{{DisplayName: "Planilha ou dados", Pattern: "*.xlsx;*.csv;*.json"}}})
+	name, err := picker(ctx, openDialogOptions{Title: "Escolher arquivo de equipamentos",
+		Filters: []fileFilter{{DisplayName: "Planilha ou dados", Pattern: "*.xlsx;*.csv;*.json"}}})
 	if err != nil {
 		return InventoryImportResult{EquipmentResult: EquipmentResult{Code: "IMPORT_UNAVAILABLE"}}
 	}
@@ -38,7 +36,7 @@ func (a *App) ChooseInventoryImport(profile, activation, block, credential strin
 		return InventoryImportResult{EquipmentResult: EquipmentResult{Code: "IMPORT_FILE_INVALID"}}
 	}
 	input := &equipment.ImportInput{Filename: filepath.Base(name), Data: data, DefaultGroup: block, DefaultCredential: credential}
-	result := a.equipmentCall("inventory.import-preview", profile, activation, ipc.EquipmentInput{Import: input})
+	result := a.equipmentCall("inventory.import-preview", profile, activation, ipcEquipmentInput{Import: input})
 	return InventoryImportResult{EquipmentResult: result, Filename: filepath.Base(name)}
 }
 
@@ -67,23 +65,23 @@ func readInventoryFile(path string) ([]byte, error) {
 
 func (a *App) ReviewInventoryImport(profile, activation string, rows []equipment.ImportRow) EquipmentResult {
 	return a.equipmentCall("inventory.import-preview", profile, activation,
-		ipc.EquipmentInput{Import: &equipment.ImportInput{Rows: rows}})
+		ipcEquipmentInput{Import: &equipment.ImportInput{Rows: rows}})
 }
 
 func (a *App) ConfirmInventoryImport(profile, activation, operation string, rows []equipment.ImportRow) EquipmentResult {
 	return a.equipmentCall("inventory.import-confirm", profile, activation,
-		ipc.EquipmentInput{Operation: operation, Import: &equipment.ImportInput{Rows: rows}})
+		ipcEquipmentInput{Operation: operation, Import: &equipment.ImportInput{Rows: rows}})
 }
 
 func (a *App) InventoryImportStatus(profile, activation string) EquipmentResult {
-	return a.equipmentCall("inventory.import-status", profile, activation, ipc.EquipmentInput{})
+	return a.equipmentCall("inventory.import-status", profile, activation, ipcEquipmentInput{})
 }
 func (a *App) CancelInventoryImport(profile, activation string) EquipmentResult {
-	return a.equipmentCall("inventory.import-cancel", profile, activation, ipc.EquipmentInput{})
+	return a.equipmentCall("inventory.import-cancel", profile, activation, ipcEquipmentInput{})
 }
 func (a *App) RegistrationStatus(profile, activation, job string) EquipmentResult {
-	return a.equipmentCall("inventory.register-status", profile, activation, ipc.EquipmentInput{JobID: job})
+	return a.equipmentCall("inventory.register-status", profile, activation, ipcEquipmentInput{JobID: job})
 }
 func (a *App) ConfirmRegistration(profile, activation, job string) EquipmentResult {
-	return a.equipmentCall("inventory.register-confirm", profile, activation, ipc.EquipmentInput{JobID: job})
+	return a.equipmentCall("inventory.register-confirm", profile, activation, ipcEquipmentInput{JobID: job})
 }

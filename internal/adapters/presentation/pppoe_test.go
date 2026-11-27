@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/google/uuid"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"golang.org/x/sys/unix"
 
 	"infradesktop/internal/modules/equipment"
@@ -119,7 +118,7 @@ func TestPPPoEReviewExportInitialAndFinalInputs(t *testing.T) {
 	b := collect()
 	t.Run("invalid-before-picker", func(t *testing.T) {
 		called := false
-		app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { called = true; return "", nil }
+		app.saveDialog = func(context.Context, saveDialogOptions) (string, error) { called = true; return "", nil }
 		code := app.ExportPPPoE(uuid.NewString(), activation, d.ID, b.ID, a.ID)
 		if called || code != "PROFILE_CHANGED" {
 			t.Fatal("invalid context opened picker", called, code)
@@ -127,7 +126,7 @@ func TestPPPoEReviewExportInitialAndFinalInputs(t *testing.T) {
 	})
 	t.Run("base-deleted-at-file-sync", func(t *testing.T) {
 		dest := filepath.Join(root, "deleted-base.json")
-		app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return dest, nil }
+		app.saveDialog = func(context.Context, saveDialogOptions) (string, error) { return dest, nil }
 		calls := 0
 		app.ppExportFS = ppFileOps{sync: func(fd int) error {
 			calls++

@@ -15,8 +15,8 @@ import {
   RadioStatus,
   StartRadio,
   SwitchRadioLogin,
-} from '../../../wailsjs/go/presentation/App';
-import type { equipment } from '../../../wailsjs/go/models';
+} from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
+import type * as equipment from '../../../wailsjs/infradesktop/internal/modules/equipment/models';
 import type {
   RadioResult,
   RadioInput,
@@ -41,29 +41,51 @@ export type RadioLinkChange = {
 };
 export const radioAPI = {
   interfaceAPs: (p: string, a: string): Promise<RadioResult> =>
-    GetInterfaceAPs(p, a),
+    GetInterfaceAPs(p, a) as unknown as Promise<RadioResult>,
   setInterfaceAPs: (
     p: string,
     a: string,
     input: Partial<RadioInput>,
   ): Promise<RadioResult> =>
-    SetInterfaceAPs(p, a, input as equipment.RadioInput),
+    SetInterfaceAPs(
+      p,
+      a,
+      input as equipment.RadioInput,
+    ) as unknown as Promise<RadioResult>,
   enlace: (
     p: string,
     a: string,
     input: Partial<RadioInput>,
-  ): Promise<RadioResult> => GetEnlace(p, a, input as equipment.RadioInput),
+  ): Promise<RadioResult> =>
+    GetEnlace(
+      p,
+      a,
+      input as equipment.RadioInput,
+    ) as unknown as Promise<RadioResult>,
   confirmEnlace: (
     p: string,
     a: string,
     input: Partial<RadioInput>,
   ): Promise<RadioResult> =>
-    ConfirmEnlaceAP(p, a, input as equipment.RadioInput),
+    ConfirmEnlaceAP(
+      p,
+      a,
+      input as equipment.RadioInput,
+    ) as unknown as Promise<RadioResult>,
   indexPage: async (
     ...args: Parameters<typeof GetRadioIndexPage>
   ): Promise<RadioResult> =>
-    completeRadioIndex(await GetRadioIndexPage(...args), (offset) =>
-      GetRadioIndexPage(args[0], args[1], args[2], args[3], args[4], offset),
+    completeRadioIndex(
+      (await GetRadioIndexPage(...args)) as unknown as RadioResult,
+      (offset) =>
+        GetRadioIndexPage(
+          args[0],
+          args[1],
+          args[2],
+          args[3],
+          args[4],
+          offset,
+        ) as unknown as Promise<RadioResult>,
     ),
   current: (
     p: string,
@@ -72,14 +94,26 @@ export const radioAPI = {
     r = '',
     offset = 0,
   ): Promise<RadioResult> =>
-    GetRadio(p, a, d, r, offset).then((first) =>
-      completeRadioTable(first, (id, next) => GetRadio(p, a, d, id, next)).then(
-        (full) =>
-          completeRadioIndex(full, (next) => GetRadio(p, a, d, r, next)),
-      ),
+    (GetRadio(p, a, d, r, offset) as unknown as Promise<RadioResult>).then(
+      (first) =>
+        completeRadioTable(
+          first,
+          (id, next) =>
+            GetRadio(p, a, d, id, next) as unknown as Promise<RadioResult>,
+        ).then((full) =>
+          completeRadioIndex(
+            full,
+            (next) =>
+              GetRadio(p, a, d, r, next) as unknown as Promise<RadioResult>,
+          ),
+        ),
     ),
   start: (p: string, a: string, input: RadioInput): Promise<RadioResult> =>
-    StartRadio(p, a, input as equipment.RadioInput),
+    StartRadio(
+      p,
+      a,
+      input as equipment.RadioInput,
+    ) as unknown as Promise<RadioResult>,
   status: (
     p: string,
     a: string,
@@ -87,22 +121,30 @@ export const radioAPI = {
     r = '',
     offset = 0,
   ): Promise<RadioResult> =>
-    RadioStatus(p, a, j, r, offset).then((first) =>
-      completeRadioTable(first, (id, next) =>
-        RadioStatus(p, a, j, id, next),
-      ).then((full) =>
-        completeRadioIndex(full, (next) => RadioStatus(p, a, j, r, next)),
-      ),
+    (RadioStatus(p, a, j, r, offset) as unknown as Promise<RadioResult>).then(
+      (first) =>
+        completeRadioTable(
+          first,
+          (id, next) =>
+            RadioStatus(p, a, j, id, next) as unknown as Promise<RadioResult>,
+        ).then((full) =>
+          completeRadioIndex(
+            full,
+            (next) =>
+              RadioStatus(p, a, j, r, next) as unknown as Promise<RadioResult>,
+          ),
+        ),
     ),
   cancel: (p: string, a: string, j: string): Promise<RadioResult> =>
-    CancelRadio(p, a, j),
+    CancelRadio(p, a, j) as unknown as Promise<RadioResult>,
   cancelOperation: (
     p: string,
     a: string,
     d: string,
     o: string,
-  ): Promise<RadioResult> => CancelRadioOperation(p, a, d, o),
-  confirmFamily: ConfirmRadioFamily as (
+  ): Promise<RadioResult> =>
+    CancelRadioOperation(p, a, d, o) as unknown as Promise<RadioResult>,
+  confirmFamily: ConfirmRadioFamily as unknown as (
     ...args: Parameters<typeof ConfirmRadioFamily>
   ) => Promise<RadioResult>,
   link: (
@@ -112,10 +154,20 @@ export const radioAPI = {
     o: string,
     row: string,
   ): Promise<RadioResult> =>
-    GetRadioLink(p, a, d, o, row).then((first) =>
-      completeRadioIndex(first, (offset) =>
-        GetRadioIndexPage(p, a, d, o, row, offset),
-      ),
+    (GetRadioLink(p, a, d, o, row) as unknown as Promise<RadioResult>).then(
+      (first) =>
+        completeRadioIndex(
+          first,
+          (offset) =>
+            GetRadioIndexPage(
+              p,
+              a,
+              d,
+              o,
+              row,
+              offset,
+            ) as unknown as Promise<RadioResult>,
+        ),
     ),
   confirmLink: (
     ...[p, a, d, o, row, operation, choice]: LinkChoiceArgs
@@ -128,17 +180,25 @@ export const radioAPI = {
       row,
       operation,
       choice as equipment.RadioLinkChoice,
-    ),
+    ) as unknown as Promise<RadioResult>,
   dropLink: (
     p: string,
     a: string,
     input: RadioLinkChange,
-  ): Promise<RadioResult> => DropRadioLink(p, a, input as equipment.CPEUnlink),
+  ): Promise<RadioResult> =>
+    DropRadioLink(
+      p,
+      a,
+      input as equipment.CPEUnlink,
+    ) as unknown as Promise<RadioResult>,
   switchLogin: (
     p: string,
     a: string,
     source: { device_id: string; observation_id: string; row_id: string },
     unlink: RadioLinkChange,
   ): Promise<RadioResult> =>
-    SwitchRadioLogin(p, a, { ...source, unlink } as equipment.RadioInput),
+    SwitchRadioLogin(p, a, {
+      ...source,
+      unlink,
+    } as equipment.RadioInput) as unknown as Promise<RadioResult>,
 };

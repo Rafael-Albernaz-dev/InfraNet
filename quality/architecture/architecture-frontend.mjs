@@ -148,8 +148,9 @@ function inspect(name, code) {
       if (
         path.dirname(filename) !== wailsAdapter ||
         ![
-          "../../../wailsjs/go/presentation/App",
-          "../../../wailsjs/go/models",
+          "../../../wailsjs/infradesktop/internal/adapters/presentation/app",
+          "../../../wailsjs/infradesktop/internal/adapters/presentation/models",
+          "../../../wailsjs/infradesktop/internal/modules/equipment/models",
         ].includes(spec)
       ) {
         problems.push("binding outside canonical presentation adapter");
@@ -268,7 +269,8 @@ function inspect(name, code) {
     if (ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) {
       if (
         n.moduleSpecifier &&
-        n.moduleSpecifier.text === "../../../wailsjs/go/presentation/App"
+        n.moduleSpecifier.text ===
+          "../../../wailsjs/infradesktop/internal/adapters/presentation/app"
       ) {
         const approved = new Set([
           "ListDeviceLog",
@@ -448,13 +450,13 @@ class ErrorBoundary extends Component {
   componentDidCatch(error) { this.props.report(error); }
 }`;
 const errorListenerFixture = "window.addEventListener('error', (event) => report(event))";
-const errorBindingFixture = "import {ReportUIError} from '../../../wailsjs/go/presentation/App'";
+const errorBindingFixture = "import {ReportUIError} from '../../../wailsjs/infradesktop/internal/adapters/presentation/app'";
 for (const [name, code, bad] of [
   ["x.ts", "import fs from 'node:fs'", true],
   ["helper.ts", "import {exec} from 'node:child_process'", true],
   [
     "view.ts",
-    "import {Status} from '../../../wailsjs/go/presentation/App'",
+    "import {Status} from '../../../wailsjs/infradesktop/internal/adapters/presentation/app'",
     true,
   ],
   ["view.ts", "window.go.presentation.App.Status()", true],

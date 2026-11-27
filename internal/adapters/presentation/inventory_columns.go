@@ -1,9 +1,7 @@
 package presentation
 
-import "infradesktop/internal/adapters/ipc"
-
-func accountResult(r ipc.Response) Result {
-	v := Result{Code: string(r.Code), RequestID: r.RequestID, Companies: []ipc.Company{}}
+func accountResult(r ipcResponse) Result {
+	v := Result{Code: string(r.Code), RequestID: r.RequestID, Companies: []ipcCompany{}}
 	if r.ErrorDetail != nil {
 		v.ErrorReason = r.ErrorDetail.Reason
 	}
@@ -16,10 +14,10 @@ func accountResult(r ipc.Response) Result {
 }
 
 func (a *App) SetInventoryColumns(columns []string) Result {
-	return a.call(ipc.Request{Op: "preferences.columns", Columns: columns})
+	return a.call(ipcRequest{Op: "preferences.columns", Columns: columns})
 }
 
-func (a *App) updateRecoveryAfterCall(q ipc.Request, r ipc.Response) {
+func (a *App) updateRecoveryAfterCall(q ipcRequest, r ipcResponse) {
 	if r.Code == "UNAUTHENTICATED" || r.Code == "PROFILE_CHANGED" {
 		a.ppGeneration++
 	}
@@ -31,7 +29,7 @@ func (a *App) updateRecoveryAfterCall(q ipc.Request, r ipc.Response) {
 	a.updateRecoveryAcknowledgement(q, r)
 }
 
-func (a *App) shouldClearRecovery(r ipc.Response) bool {
+func (a *App) shouldClearRecovery(r ipcResponse) bool {
 	if a.accessRecoveryPending {
 		return false
 	}
@@ -42,7 +40,7 @@ func (a *App) shouldClearRecovery(r ipc.Response) bool {
 		!r.Data.Authenticated || r.Data.Profile != a.recoveryProfile || r.Data.Activation != a.recoveryActivation)
 }
 
-func (a *App) updateEmittedRecovery(q ipc.Request, r ipc.Response) {
+func (a *App) updateEmittedRecovery(q ipcRequest, r ipcResponse) {
 	if (q.Op == "access.renew-recovery" || q.Op == "access.register" || q.Op == "access.recover" ||
 		q.Op == "access.reset-complete") && r.Code == "OK" && r.Data != nil {
 		a.recovery = r.Data.Recovery
@@ -54,7 +52,7 @@ func (a *App) updateEmittedRecovery(q ipc.Request, r ipc.Response) {
 	}
 }
 
-func (a *App) updateRecoveryAcknowledgement(q ipc.Request, r ipc.Response) {
+func (a *App) updateRecoveryAcknowledgement(q ipcRequest, r ipcResponse) {
 	if q.Op == "access.ack-recovery" && r.Code == "OK" {
 		a.recovery = ""
 		a.renewalRecoveryPending = false

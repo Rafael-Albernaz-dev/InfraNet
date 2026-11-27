@@ -1,5 +1,5 @@
-import { ListEvents } from '../../../wailsjs/go/presentation/App';
-import type { equipment } from '../../../wailsjs/go/models';
+import { ListEvents } from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
+import type * as equipment from '../../../wailsjs/infradesktop/internal/modules/equipment/models';
 
 export type EventPeriod = '24h' | '7d' | '30d' | '1y';
 export type EventsQueryInput = {

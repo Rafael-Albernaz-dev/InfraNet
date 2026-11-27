@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"infradesktop/internal/adapters/importfile"
 )
 
@@ -28,7 +27,7 @@ func TestInventoryTemplatesRoundTripAllFormats(t *testing.T) {
 func TestSaveInventoryTemplateDoesNotOverwriteAndRespectsCancel(t *testing.T) {
 	app := New(nil)
 	path := filepath.Join(t.TempDir(), "modelo.csv")
-	app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return path, nil }
+	app.saveDialog = func(context.Context, saveDialogOptions) (string, error) { return path, nil }
 	if code := app.SaveInventoryTemplate("csv"); code != "OK" {
 		t.Fatal(code)
 	}
@@ -43,7 +42,7 @@ func TestSaveInventoryTemplateDoesNotOverwriteAndRespectsCancel(t *testing.T) {
 	if err != nil || string(before) != string(after) {
 		t.Fatal("file changed", err)
 	}
-	app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return "", nil }
+	app.saveDialog = func(context.Context, saveDialogOptions) (string, error) { return "", nil }
 	if code := app.SaveInventoryTemplate("json"); code != "EXPORT_CANCELLED" {
 		t.Fatal(code)
 	}

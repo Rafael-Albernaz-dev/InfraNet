@@ -6,7 +6,6 @@ import (
 	"encoding/csv"
 	"encoding/json"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"golang.org/x/sys/unix"
 
 	"infradesktop/internal/modules/equipment"
@@ -95,7 +94,7 @@ func (s *ppExportJourney) assertSanitizedAndTargetOnly(t *testing.T) {
 		t.Fatal(info.Mode())
 	}
 	targetOnly := filepath.Join(s.root, "target-only.json")
-	s.app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return targetOnly, nil }
+	s.app.saveDialog = func(context.Context, saveDialogOptions) (string, error) { return targetOnly, nil }
 	if code := s.app.ExportPPPoE(s.profile, s.activation, s.d.ID, s.b.ID, ""); code != "OK" {
 		t.Fatal(code)
 	}
@@ -113,11 +112,11 @@ func (s *ppExportJourney) assertSanitizedAndTargetOnly(t *testing.T) {
 			t.Fatal("target-only group")
 		}
 	}
-	s.app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return s.destination, nil }
+	s.app.saveDialog = func(context.Context, saveDialogOptions) (string, error) { return s.destination, nil }
 	if c := s.app.ExportPPPoE(s.profile, s.activation, s.d.ID, s.b.ID, s.a.ID); c != "EXPORT_EXISTS" {
 		t.Fatal("overwrite", c)
 	}
-	s.app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return "", nil }
+	s.app.saveDialog = func(context.Context, saveDialogOptions) (string, error) { return "", nil }
 	if c := s.app.ExportPPPoE(s.profile, s.activation, s.d.ID, s.b.ID, s.a.ID); c != "EXPORT_CANCELLED" {
 		t.Fatal(c)
 	}
@@ -129,7 +128,7 @@ func (s *ppExportJourney) assertSanitizedAndTargetOnly(t *testing.T) {
 
 func (s *ppExportJourney) readOperationalCSV(t *testing.T) ([]byte, [][]string, string) {
 	csvPath := filepath.Join(s.root, "operational.csv")
-	s.app.saveDialog = func(_ context.Context, o runtime.SaveDialogOptions) (string, error) {
+	s.app.saveDialog = func(_ context.Context, o saveDialogOptions) (string, error) {
 		if !strings.Contains(o.Title, "dados sensíveis") || !strings.Contains(o.Title, "assinantes") {
 			t.Fatal("missing native sensitive-data warning", o.Title)
 		}
@@ -176,12 +175,12 @@ func (s *ppExportJourney) assertOperationalGuards(t *testing.T) {
 	if code := s.app.ExportPPPoEOperational(s.profile, s.activation, s.d.ID, s.b.ID); code != "EXPORT_EXISTS" {
 		t.Fatal("operational overwrite allowed", code)
 	}
-	s.app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return "", nil }
+	s.app.saveDialog = func(context.Context, saveDialogOptions) (string, error) { return "", nil }
 	if code := s.app.ExportPPPoEOperational(s.profile, s.activation, s.d.ID, s.b.ID); code != "EXPORT_CANCELLED" {
 		t.Fatal("operational cancel", code)
 	}
 	finalCSV := filepath.Join(s.root, "stale.csv")
-	s.app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return finalCSV, nil }
+	s.app.saveDialog = func(context.Context, saveDialogOptions) (string, error) { return finalCSV, nil }
 	s.app.ppExportFS = ppFileOps{sync: func(fd int) error { s.app.mu.Lock(); s.app.ppGeneration++; s.app.mu.Unlock(); return unix.Fsync(fd) }}
 	if code := s.app.ExportPPPoEOperational(s.profile, s.activation, s.d.ID, s.b.ID); code != "PROFILE_CHANGED" {
 		t.Fatal("stale operational publish", code)
@@ -200,7 +199,7 @@ func (s *ppExportJourney) assertReplacementAndLogout(t *testing.T) {
 	var e error
 	// A deliberate refresh during the picker cannot mix a new current into pages.
 	replaced := filepath.Join(s.root, "diagnostic-replaced-picker.json")
-	s.app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) {
+	s.app.saveDialog = func(context.Context, saveDialogOptions) (string, error) {
 		s.collectDiagnostic(t, equipment.PDCatalog)
 		return replaced, nil
 	}
@@ -212,7 +211,7 @@ func (s *ppExportJourney) assertReplacementAndLogout(t *testing.T) {
 	}
 	// Repeat at the final file-sync boundary, before publication revalidation.
 	replacedFinal := filepath.Join(s.root, "diagnostic-replaced-final.json")
-	s.app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return replacedFinal, nil }
+	s.app.saveDialog = func(context.Context, saveDialogOptions) (string, error) { return replacedFinal, nil }
 	mutated := false
 	s.app.ppExportFS = ppFileOps{sync: func(fd int) error {
 		if !mutated {
@@ -230,7 +229,7 @@ func (s *ppExportJourney) assertReplacementAndLogout(t *testing.T) {
 	s.app.ppExportFS = ppFileOps{}
 	s.auths, s.commands = s.peer.Auth.Load(), s.peer.Commands.Load()
 	late := filepath.Join(s.root, "late.json")
-	s.app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { s.app.Logout(); return late, nil }
+	s.app.saveDialog = func(context.Context, saveDialogOptions) (string, error) { s.app.Logout(); return late, nil }
 	if c := s.app.ExportPPPoE(s.profile, s.activation, s.d.ID, s.b.ID, s.a.ID); c != "PROFILE_CHANGED" {
 		t.Fatal(c)
 	}

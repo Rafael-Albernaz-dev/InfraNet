@@ -16,12 +16,13 @@ import {
   SaveRecovery,
   GetBrand,
   SaveBrand,
-} from '../../../wailsjs/go/presentation/App';
-import type { presentation } from '../../../wailsjs/go/models';
+} from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
+import type * as presentation from '../../../wailsjs/infradesktop/internal/adapters/presentation/models';
 import type { Branding } from '../../features/access/desktop-model';
+import type { WailsCompat } from './wails-compat';
 export type Result = Omit<
-  presentation.Result,
-  'convertValues' | 'product_version'
+  WailsCompat<presentation.Result>,
+  'product_version'
 > & { product_version?: string; error_reason?: string };
 export const access: {
   status: () => Promise<Result>;
@@ -46,22 +47,48 @@ export const access: {
     brand: Branding,
   ) => Promise<Result>;
 } = {
-  status: Status,
-  register: Register,
-  login: Login,
-  recover: Recover,
-  resetAccount: ResetAccount,
-  changePassword: ChangePassword,
-  logout: Logout,
-  createCompany: CreateCompany,
-  selectCompany: SelectCompany,
-  setTheme: SetTheme,
-  setColumns: SetInventoryColumns,
-  renewRecovery: RenewRecovery,
+  status: Status as () => Promise<Result>,
+  register: Register as (name: string, password: string) => Promise<Result>,
+  login: Login as (
+    name: string,
+    password: string,
+    remember: boolean,
+  ) => Promise<Result>,
+  recover: Recover as (
+    name: string,
+    code: string,
+    password: string,
+  ) => Promise<Result>,
+  resetAccount: ResetAccount as (
+    name: string,
+    password: string,
+  ) => Promise<Result>,
+  changePassword: ChangePassword as (
+    current: string,
+    next: string,
+  ) => Promise<Result>,
+  logout: Logout as () => Promise<Result>,
+  createCompany: CreateCompany as (name: string) => Promise<Result>,
+  selectCompany: SelectCompany as (id: string) => Promise<Result>,
+  setTheme: SetTheme as (theme: string) => Promise<Result>,
+  setColumns: SetInventoryColumns as (columns: string[]) => Promise<Result>,
+  renewRecovery: RenewRecovery as (
+    password: string,
+    replacePending: boolean,
+  ) => Promise<Result>,
   copyRecovery: CopyRecovery,
-  ackRecovery: AckRecovery,
+  ackRecovery: AckRecovery as () => Promise<Result>,
   saveRecovery: SaveRecovery,
-  getBrand: GetBrand,
+  getBrand: GetBrand as (
+    profile: string,
+    activation: string,
+  ) => Promise<Result>,
   saveBrand: (profile, activation, brand) =>
-    SaveBrand(profile, activation, brand.name, brand.logo, brand.accent),
+    SaveBrand(
+      profile,
+      activation,
+      brand.name,
+      brand.logo,
+      brand.accent,
+    ) as Promise<Result>,
 };
