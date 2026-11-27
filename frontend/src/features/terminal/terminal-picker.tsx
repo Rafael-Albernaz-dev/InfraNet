@@ -14,6 +14,7 @@ type PickerProps = {
   profile: string;
   activation: string;
   selected: string;
+  notice?: string;
   recent: string[];
   open: (device: Device, user?: string) => void;
   close: () => void;
@@ -80,7 +81,7 @@ export function TerminalPicker(p: PickerProps) {
           value={search}
           onChange={(event) => setSearch(event.target.value)}
         />
-        {error && <p role="alert">{error}</p>}
+        {(error || p.notice) && <p role="alert">{error || p.notice}</p>}
         <div className="console-device-list">
           <DeviceChoices
             devices={matches}

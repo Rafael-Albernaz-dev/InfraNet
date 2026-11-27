@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"sync"
@@ -19,11 +20,12 @@ type trackedWindow struct {
 }
 
 type windowManager struct {
-	wailsApp  *application.App
-	icon      []byte
-	mu        sync.Mutex
-	seq       int
-	secondary []*trackedWindow
+	wailsApp       *application.App
+	icon           []byte
+	mu             sync.Mutex
+	seq            int
+	releaseConsole func(string)
+	secondary      []*trackedWindow
 }
 
 func isExemptWindowRoute(route string) bool {
@@ -153,6 +155,7 @@ func (m *windowManager) OpenWindow(route string) string {
 	m.wireVisibility(win)
 	win.RegisterHook(events.Common.WindowClosing, func(_ *application.WindowEvent) {
 		m.removeSecondary(win)
+		m.releaseConsoleRoute(clean)
 	})
 	m.mu.Lock()
 	m.secondary = append(m.secondary, entry)
@@ -190,5 +193,15 @@ func (m *windowManager) CloseAllSecondary() {
 	m.mu.Unlock()
 	for _, entry := range entries {
 		entry.win.Close()
+	}
+}
+
+func (m *windowManager) releaseConsoleRoute(route string) {
+	if !isExemptWindowRoute(route) || m.releaseConsole == nil {
+		return
+	}
+	parsed, err := url.Parse(route)
+	if err == nil {
+		m.releaseConsole(parsed.Query().Get("ticket"))
 	}
 }

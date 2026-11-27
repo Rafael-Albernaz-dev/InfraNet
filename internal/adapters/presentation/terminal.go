@@ -1,6 +1,7 @@
 package presentation
 
 import (
+	"context"
 	"sync"
 
 	"github.com/google/uuid"
@@ -15,7 +16,13 @@ type terminalStream interface {
 
 type terminalStreams struct {
 	mu      sync.Mutex
-	streams map[string]terminalStream
+	streams map[string]ownedTerminalStream
+	windows map[string]consoleWindowLease
+}
+
+type ownedTerminalStream struct {
+	terminalStream
+	owner uint
 }
 
 type TerminalPingStart struct {
@@ -55,21 +62,25 @@ type TerminalResult struct {
 	Code string `json:"code"`
 }
 
-func (t *terminalStreams) add(stream terminalStream) string {
+func (t *terminalStreams) add(owner uint, stream terminalStream) string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	if !t.ownsWindowLocked(owner) {
+		stream.close()
+		return ""
+	}
 	if t.streams == nil {
-		t.streams = map[string]terminalStream{}
+		t.streams = map[string]ownedTerminalStream{}
 	}
 	id := uuid.NewString()
-	t.streams[id] = stream
+	t.streams[id] = ownedTerminalStream{terminalStream: stream, owner: owner}
 	return id
 }
 
 func (t *terminalStreams) get(id string) terminalStream {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.streams[id]
+	return t.streams[id].terminalStream
 }
 
 func (t *terminalStreams) closeAll() {
@@ -103,8 +114,21 @@ func (a *App) TerminalClose(id string) {
 	t := &a.terminals
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if stream := t.streams[id]; stream != nil {
+	if stream, ok := t.streams[id]; ok {
 		stream.close()
 		delete(t.streams, id)
 	}
+}
+
+func (a *App) terminalResult(ctx context.Context, stream terminalStream) TerminalResult {
+	win := consoleCaller(ctx)
+	if win == nil {
+		stream.close()
+		return TerminalResult{Code: "CANCELLED"}
+	}
+	id := a.terminals.add(win.ID(), stream)
+	if id == "" {
+		return TerminalResult{Code: "CANCELLED"}
+	}
+	return TerminalResult{Code: "OK", ID: id}
 }

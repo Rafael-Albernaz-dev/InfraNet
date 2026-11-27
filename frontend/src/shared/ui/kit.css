@@ -1560,6 +1560,7 @@ p.import-status-error {
 }
 .dd.ctx {
   position: fixed;
+  overflow-y: auto;
   right: auto;
   top: 0;
   min-width: 240px;

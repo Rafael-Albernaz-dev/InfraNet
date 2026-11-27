@@ -52,13 +52,9 @@ export function ContextMenu({
     };
   }, [onClose]);
 
-  const winW = typeof window !== 'undefined' ? window.innerWidth : 1280;
-  const winH = typeof window !== 'undefined' ? window.innerHeight : 800;
-  const left = Math.max(8, Math.min(x, winW - 260));
-  const top = Math.max(
-    8,
-    Math.min(y, winH - Math.min(440, items.length * 36 + 24)),
-  );
+  const left = `max(8px, min(${x}px, calc(100vw - 260px)))`;
+  const height = Math.min(440, items.length * 36 + 24);
+  const top = `max(8px, min(${y}px, calc(100vh - ${height}px)))`;
 
   return (
     <div
@@ -66,7 +62,11 @@ export function ContextMenu({
       className="dd ctx"
       role="menu"
       aria-label={label}
-      style={{ left: `${left}px`, top: `${top}px` }}
+      style={{
+        left,
+        top,
+        maxHeight: 'calc(100vh - ' + top + ' - 8px)',
+      }}
     >
       {items.map((item, idx) =>
         item.kind === 'separator' ? (

@@ -121,7 +121,7 @@ func (r *DeviceLogReader) checkDeviceLogFamily(ctx context.Context, company stri
 }
 
 func validateDeviceLogTarget(target equipment.PPTarget) equipment.Code {
-	if !target.Device.Active || target.Device.Transport != equipment.TransportSSH {
+	if !equipment.CollectionActive(target.Device) || target.Device.Transport != equipment.TransportSSH {
 		return equipment.Invalid
 	}
 	if target.Device.Fingerprint == "" {

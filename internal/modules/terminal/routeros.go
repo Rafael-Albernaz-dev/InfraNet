@@ -7,38 +7,59 @@ import (
 )
 
 func allowRouterOS(args []string) bool {
-	switch {
-	case args[0] == "/ping":
+	if args[0] == "/ping" {
 		return len(args) == 3 && strings.HasPrefix(args[2], "count=") &&
 			boundedPing(args[1], strings.TrimPrefix(args[2], "count="))
-	case len(args) == 5 && strings.Join(args[:3], " ") == "/interface ethernet monitor":
-		return safeWord(args[3]) && args[4] == string(equipment.RadioOnce)
-	default:
-		return allowPrint(args)
 	}
-}
-
-func allowPrint(args []string) bool {
-	for i, arg := range args {
-		if arg == "print" {
-			return printMenu(strings.Join(args[:i], " ")) && allowPrintOptions(args[i+1:])
+	for i, verb := range args {
+		switch verb {
+		case "print":
+			return readableRouterOSMenu(args[:i]) && allowPrintOptions(args[i+1:])
+		case "monitor":
+			return readableRouterOSMenu(args[:i]) && args[0] == "/interface" &&
+				len(args) == i+3 && safeWord(args[i+1]) && args[i+2] == string(equipment.RadioOnce)
 		}
 	}
 	return false
 }
 
-func printMenu(menu string) bool {
-	switch menu {
-	case "/system resource", "/system health", "/system identity", "/system clock",
-		"/interface", "/interface ethernet", "/interface vlan", "/interface bridge",
-		"/interface bridge port", "/interface wireless", "/interface wireless registration-table",
-		"/interface wifi", "/interface wifi registration-table", "/interface pppoe-server server",
-		"/ip address", "/ip route", "/ipv6 address", "/ipv6 route",
-		"/ip firewall filter", "/ip firewall nat", "/ip firewall address-list",
-		"/ip dhcp-server lease", "/ppp active", "/log":
-		return true
+var sensitiveRouterOSMenus = []string{
+	"/ppp secret", "/user", "/certificate", "/system script", "/system scheduler",
+	"/snmp community", "/radius", "/ip ipsec", "/interface wireless security-profiles",
+	"/interface wifi security",
+}
+
+func readableRouterOSMenu(path []string) bool {
+	if len(path) == 0 || !strings.HasPrefix(path[0], "/") {
+		return false
 	}
-	return false
+	for i, word := range path {
+		if i == 0 {
+			word = strings.TrimPrefix(word, "/")
+		}
+		if !safeWord(word) || word != strings.ToLower(word) {
+			return false
+		}
+	}
+	for _, sensitive := range sensitiveRouterOSMenus {
+		if matchesSensitiveMenu(path, strings.Fields(sensitive)) {
+			return false
+		}
+	}
+	return true
+}
+
+func matchesSensitiveMenu(path, sensitive []string) bool {
+	if len(path) < len(sensitive) {
+		return false
+	}
+	// RouterOS allows abbreviations at each path segment.
+	for i, word := range sensitive {
+		if !strings.HasPrefix(word, strings.ToLower(path[i])) {
+			return false
+		}
+	}
+	return true
 }
 
 func allowPrintOptions(options []string) bool {
@@ -56,5 +77,5 @@ func allowPrintOptions(options []string) bool {
 
 func safeFilter(text string) bool {
 	key, value, ok := strings.Cut(text, "=")
-	return ok && safeWord(key) && safeText(value, "_.:/%-")
+	return ok && safeWord(key) && safeText(value, "_.:/%-") && key != "file" && key != "follow"
 }

@@ -385,7 +385,8 @@ function inspect(name, code) {
           "ReportUIError",
         ]);
         if (filename === terminalBridge) {
-          for (const binding of ["TerminalOpen", "TerminalPing", "TerminalNext", "TerminalSend", "TerminalClose"])
+          for (const binding of ["TerminalOpen", "TerminalPing", "TerminalNext", "TerminalSend", "TerminalClose",
+            "OpenConsoleWindow", "ConsoleWindowData", "WaitConsoleWindow", "CloseConsoleWindow"])
             approved.add(binding);
         }
         const clause = n.importClause;

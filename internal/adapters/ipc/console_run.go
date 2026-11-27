@@ -117,7 +117,7 @@ func (r consoleRun) handleFrame(frame ConsoleInput) bool {
 		r.activity.touch()
 		return true
 	case "input":
-		r.audit.history.Input(frame.Data)
+		r.audit.queue(r.audit.history.Input(frame.Data))
 		r.activity.touch()
 		n, err := r.session.Write(frame.Data)
 		return err == nil && n == len(frame.Data)

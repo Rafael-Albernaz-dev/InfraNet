@@ -144,7 +144,7 @@ func (s *Server) probeTarget(ctx context.Context, uid uint32, in *InspectInput, 
 
 func validateProbeTarget(target equipment.PPTarget) equipment.Code {
 	switch {
-	case !target.Device.Active:
+	case !equipment.CollectionActive(target.Device):
 		return equipment.Inactive
 	case target.Device.Transport != equipment.TransportSSH:
 		return equipment.Invalid

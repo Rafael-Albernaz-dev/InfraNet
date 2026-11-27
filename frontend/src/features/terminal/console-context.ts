@@ -4,7 +4,7 @@ import type { Device } from '../equipment/equipment-api';
 
 export type ConsoleWorkspaceActions = {
   pick: () => void;
-  terminal: (device: Device, user?: string) => void;
+  terminal: (device: Pick<Device, 'id' | 'name'>, user?: string) => void;
   ping: (ping: PingScreenTarget, afterClose?: () => void) => void;
 };
 

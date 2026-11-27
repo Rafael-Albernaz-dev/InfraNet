@@ -55,7 +55,7 @@ func (s *consoleServer) ping(ctx context.Context, w *consoleWriter, scope consol
 	}
 	d := view.Device
 	addr, err := netip.ParseAddr(d.Address)
-	if err != nil || addr.IsUnspecified() || addr.IsMulticast() || !d.Active {
+	if err != nil || addr.IsUnspecified() || addr.IsMulticast() || !equipment.CollectionActive(*d) {
 		return equipment.Invalid
 	}
 	go s.watchPingScope(ctx, w, scope)

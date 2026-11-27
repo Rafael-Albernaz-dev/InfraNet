@@ -9,6 +9,7 @@ import (
 
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
+	"infradesktop/internal/modules/terminal"
 	"infradesktop/internal/testsupport/sshfixture"
 )
 
@@ -135,10 +136,17 @@ func TestConsoleScopeEndReleasesSSHAndRecordsReceipt(t *testing.T) {
 	}
 	s := openFixtureTerminal(t, f)
 	assertTerminalReady(t, s)
+	if err := s.Send(ConsoleInput{Kind: "input", Data: []byte("synthetic-content\x7f\r")}); err != nil {
+		t.Fatal(err)
+	}
+	assertAuditGapRecorded(t, f)
 	if err := s.Send(ConsoleInput{Kind: "scope-end"}); err != nil {
 		t.Fatal(err)
 	}
 	event, err := s.Next()
+	for err == nil && event.Kind == "output" {
+		event, err = s.Next()
+	}
 	if err != nil || event.Kind != "ended" || event.Code != foundation.ProfileChanged {
 		t.Fatalf("scope end returned %+v %v", event, err)
 	}
@@ -149,7 +157,33 @@ func TestConsoleScopeEndReleasesSSHAndRecordsReceipt(t *testing.T) {
 	}
 	// ignored: the exact returned rows determine whether both receipts exist.
 	rows, _, code := f.store.ListDeviceLog(context.Background(), f.companyID, equipment.LogQuery{DeviceID: f.concID, Category: "terminal"})
-	if code != equipment.OK || len(rows) != 2 || !strings.Contains(rows[0].Message, "troca de empresa") {
+	if code != equipment.OK || len(rows) != 3 || !strings.Contains(rows[0].Message, "troca de empresa") {
 		t.Fatalf("terminal lifecycle receipts missing: rows=%d code=%s", len(rows), code)
 	}
+}
+
+func assertAuditGapRecorded(t *testing.T, f *inspectFixture) {
+	t.Helper()
+	deadline := time.Now().Add(Budget)
+	for time.Now().Before(deadline) {
+		// ignored: the rows provide sufficient evidence of the recorded receipt.
+		rows, _, code := f.store.ListDeviceLog(context.Background(), f.companyID,
+			equipment.LogQuery{DeviceID: f.concID, Category: "terminal"})
+		if code == equipment.OK && len(rows) == 2 {
+			if rows[0].Message != "Linha não reconhecida pelo eco" {
+				t.Fatal("ambiguous submission was not recorded without content")
+			}
+			events, _, eventCode := f.store.ListEvents(context.Background(), f.companyID,
+				equipment.EventQuery{DeviceID: f.concID, Kind: terminal.Event})
+			for _, event := range events {
+				if eventCode == equipment.OK && event.Subject == string(terminal.Unrecognized) &&
+					event.After == rows[0].Message && event.Started == rows[0].At {
+					return
+				}
+			}
+			t.Fatal("audit receipt did not appear with the same timestamp in Events")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatal("ambiguous submission was absent from the terminal log")
 }

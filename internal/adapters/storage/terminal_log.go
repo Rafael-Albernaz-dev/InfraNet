@@ -60,6 +60,8 @@ func terminalMessage(r terminal.Receipt) string {
 	switch r.Kind {
 	case terminal.Opened:
 		return fmt.Sprintf("Terminal aberto por %s · credencial %s · SSH", r.Operator, r.User)
+	case terminal.Unrecognized:
+		return "Linha não reconhecida pelo eco"
 	case terminal.Command:
 		return fmt.Sprintf("%s · pelo terminal do InfraNet (%s)", r.Line, r.Operator)
 	default:

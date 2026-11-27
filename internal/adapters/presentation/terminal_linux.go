@@ -3,6 +3,7 @@
 package presentation
 
 import (
+	"context"
 	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
@@ -10,7 +11,10 @@ import (
 
 type desktopTerminal struct{ wire *ipc.ConsoleClient }
 
-func (a *App) TerminalOpen(profile, activation, device, user, password string) TerminalResult {
+func (a *App) TerminalOpen(ctx context.Context, profile, activation, device, user, password string) TerminalResult {
+	if win := consoleCaller(ctx); win == nil || !a.terminals.ownsWindow(win.ID()) {
+		return TerminalResult{Code: "CANCELLED"}
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	client, ok := a.client.(*ipc.AccountClient)
@@ -23,7 +27,7 @@ func (a *App) TerminalOpen(profile, activation, device, user, password string) T
 	if code != foundation.OK {
 		return TerminalResult{Code: string(code)}
 	}
-	return TerminalResult{Code: string(code), ID: a.terminals.add(&desktopTerminal{wire: stream})}
+	return a.terminalResult(ctx, &desktopTerminal{wire: stream})
 }
 
 func (t *desktopTerminal) next() TerminalEvent {
@@ -39,7 +43,10 @@ func (t *desktopTerminal) send(input TerminalInput) bool {
 }
 func (t *desktopTerminal) close() { t.wire.Close() }
 
-func (a *App) TerminalPing(profile, activation string, start TerminalPingStart) TerminalResult {
+func (a *App) TerminalPing(ctx context.Context, profile, activation string, start TerminalPingStart) TerminalResult {
+	if win := consoleCaller(ctx); win == nil || !a.terminals.ownsWindow(win.ID()) {
+		return TerminalResult{Code: "CANCELLED"}
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	client, ok := a.client.(*ipc.AccountClient)
@@ -50,5 +57,5 @@ func (a *App) TerminalPing(profile, activation string, start TerminalPingStart) 
 	if code != foundation.OK {
 		return TerminalResult{Code: string(code)}
 	}
-	return TerminalResult{Code: string(code), ID: a.terminals.add(&desktopTerminal{wire: stream})}
+	return a.terminalResult(ctx, &desktopTerminal{wire: stream})
 }

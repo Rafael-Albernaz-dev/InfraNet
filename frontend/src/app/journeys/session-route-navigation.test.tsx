@@ -35,7 +35,7 @@ import { RadioRoles } from '../../features/equipment/radio-contract';
 import { link as syntheticLink } from '../../shared/testing/radio-test-fixtures';
 
 vi.mock('../../platform/wails/console', () => ({
-  consoleAPI: { ping: vi.fn(), next: vi.fn(), send: vi.fn(), close: vi.fn() },
+  consoleAPI: { openWindow: vi.fn(), waitWindow: vi.fn() },
 }));
 vi.mock('../../features/terminal/console-emulator', () => ({
   createEmulator: () => ({
@@ -441,14 +441,11 @@ it('pages the AP index for the exact session without a new remote read', async (
 });
 
 it('runs ping only for the selected session from the information tab', async () => {
-  vi.mocked(consoleAPI.ping).mockResolvedValue({
+  vi.mocked(consoleAPI.openWindow).mockResolvedValue({
     code: 'OK',
     id: 'ping-window',
   });
-  vi.mocked(consoleAPI.next).mockImplementation(
-    () => new Promise(() => undefined),
-  );
-  vi.mocked(consoleAPI.close).mockResolvedValue(undefined);
+  vi.mocked(consoleAPI.waitWindow).mockResolvedValue(undefined);
   const session = await openFirstSession();
   fireEvent.click(within(session).getByRole('tab', { name: 'Resumo' }));
   const ping = await screen.findByRole('button', {
@@ -457,19 +454,23 @@ it('runs ping only for the selected session from the information tab', async () 
   await waitFor(() => expect(ping).toBeEnabled());
   fireEvent.click(ping);
   await waitFor(() =>
-    expect(consoleAPI.ping).toHaveBeenCalledWith('company', 'activation', {
-      device: 'ccr-fixture',
-      revision: 1,
-      observation: 'obs',
-      row: 'row-0',
-    }),
+    expect(consoleAPI.openWindow).toHaveBeenCalledWith(
+      'company',
+      'activation',
+      expect.objectContaining({
+        device: 'ccr-fixture',
+        ping: expect.objectContaining({
+          device: 'ccr-fixture',
+          revision: 1,
+          observation: 'obs',
+          row: 'row-0',
+        }),
+      }),
+    ),
   );
-  const console = screen.getByRole('region', { name: /^Ping ·/ });
-  expect(console.ownerDocument.defaultView?.location.hash).toMatch(/^#ping\//);
   expect(pppoeDiagnosticAPI.ping).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
   await waitFor(() =>
-    expect(consoleAPI.close).toHaveBeenCalledWith('ping-window'),
+    expect(consoleAPI.waitWindow).toHaveBeenCalledWith('ping-window'),
   );
 });
 

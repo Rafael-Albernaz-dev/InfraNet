@@ -1,3 +1,5 @@
+import { useContext } from 'react';
+import { ConsoleWorkspaceContext } from '../features/terminal/console-context';
 import { ContextMenu, type ContextMenuEntry } from '../shared/ui/ContextMenu';
 import {
   deviceRoute,
@@ -43,6 +45,7 @@ type MenuHandlers = {
 function buildDeviceMenu(
   d: DeviceContextTarget,
   h: MenuHandlers,
+  console: React.ContextType<typeof ConsoleWorkspaceContext>,
 ): ContextMenuEntry[] {
   const dest = deviceRoute(d.id);
   return [
@@ -94,7 +97,7 @@ function buildDeviceMenu(
       label: 'Observação',
       onSelect: () => h.setDialog({ kind: 'note', device: d }),
     },
-    { kind: 'separator' },
+    ...deviceConsoleItems(d, console),
     {
       kind: 'item',
       id: 'browser',
@@ -121,6 +124,34 @@ function buildDeviceMenu(
       id: 'trash',
       label: 'Excluir',
       onSelect: () => h.setDialog({ kind: 'trash', device: d }),
+    },
+  ];
+}
+
+function deviceConsoleItems(
+  d: DeviceContextTarget,
+  console: React.ContextType<typeof ConsoleWorkspaceContext>,
+): ContextMenuEntry[] {
+  return [
+    {
+      kind: 'item',
+      id: 'local-ping',
+      label: 'Ping',
+      disabled: !console || !d.active || !d.address,
+      onSelect: () =>
+        console?.ping({
+          target: { device: d.id },
+          address: d.address,
+          via: 'Deste computador',
+        }),
+    },
+    { kind: 'separator' },
+    {
+      kind: 'item',
+      id: 'terminal',
+      label: 'Terminal',
+      disabled: !console || !d.active,
+      onSelect: () => console?.terminal(d),
     },
   ];
 }
@@ -217,10 +248,11 @@ export function WorkspaceOverlays(p: {
   ) => Promise<string | null>;
   confirmTrash: (d: DeviceContextTarget) => Promise<string | null>;
 }) {
+  const console = useContext(ConsoleWorkspaceContext);
   let items: ContextMenuEntry[] | null = null;
   let label = '';
   if (p.menu?.kind === 'device') {
-    items = buildDeviceMenu(p.menu.target, p.handlers);
+    items = buildDeviceMenu(p.menu.target, p.handlers, console);
     label = `Ações de ${p.menu.target.name}`;
   } else if (p.menu?.kind === 'session') {
     items = buildSessionMenu(p.menu.target, p.menu.onPing, p.handlers);

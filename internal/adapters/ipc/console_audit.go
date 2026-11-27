@@ -16,13 +16,13 @@ type consoleAudit struct {
 	write    terminalRecorder
 	scope    consoleScope
 	history  terminal.EchoHistory
-	ready    chan string
+	ready    chan terminal.HistoryEntry
 	operator string
 }
 
 func newConsoleAudit(s *consoleServer, ctx context.Context, scope consoleScope, device equipment.Device) *consoleAudit {
 	a := &consoleAudit{write: s.record, scope: scope, history: terminal.EchoHistory{Dialect: routerssh.TerminalDialect(device)},
-		ready: make(chan string, 64)}
+		ready: make(chan terminal.HistoryEntry, 64)}
 	if s.hooks.AccountName != nil {
 		a.operator = s.hooks.AccountName(ctx)
 	}
@@ -30,7 +30,11 @@ func newConsoleAudit(s *consoleServer, ctx context.Context, scope consoleScope, 
 }
 
 func (a *consoleAudit) terminalOutput(data []byte) {
-	for _, line := range a.history.Observe(data) {
+	a.queue(a.history.Observe(data))
+}
+
+func (a *consoleAudit) queue(entries []terminal.HistoryEntry) {
+	for _, line := range entries {
 		select {
 		case a.ready <- line:
 		default:
@@ -51,8 +55,12 @@ func (a *consoleAudit) record(r terminal.Receipt) {
 	}
 }
 
-func (a *consoleAudit) command(line string) {
-	a.record(terminal.Receipt{Kind: terminal.Command, Line: line})
+func (a *consoleAudit) command(entry terminal.HistoryEntry) {
+	if entry.Unrecognized {
+		a.record(terminal.Receipt{Kind: terminal.Unrecognized})
+		return
+	}
+	a.record(terminal.Receipt{Kind: terminal.Command, Line: entry.Line})
 }
 
 func (a *consoleAudit) close(opened time.Time, code equipment.Code) {
@@ -61,6 +69,9 @@ func (a *consoleAudit) close(opened time.Time, code equipment.Code) {
 		case line := <-a.ready:
 			a.command(line)
 		default:
+			if a.history.Finish() {
+				a.record(terminal.Receipt{Kind: terminal.Unrecognized})
+			}
 			a.record(terminal.Receipt{Kind: terminal.Closed, Duration: time.Since(opened), Reason: terminalCloseReason(code)})
 			return
 		}

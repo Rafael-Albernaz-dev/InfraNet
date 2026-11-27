@@ -5,9 +5,10 @@ import "time"
 type AuditKind string
 
 const (
-	Opened  AuditKind = "open"
-	Command AuditKind = "command"
-	Closed  AuditKind = "close"
+	Opened       AuditKind = "open"
+	Command      AuditKind = "command"
+	Unrecognized AuditKind = "unrecognized"
+	Closed       AuditKind = "close"
 )
 
 type Receipt struct {

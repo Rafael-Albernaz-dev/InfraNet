@@ -37,7 +37,8 @@ func main() {
 			cancel()
 		},
 	})
-	manager := &windowManager{wailsApp: wailsApp, icon: icon}
+	manager := &windowManager{wailsApp: wailsApp, icon: icon,
+		releaseConsole: func(ticket string) { presentation.ReleaseConsoleWindow(app, ticket) }}
 	presentation.AttachWindowManager(app, manager)
 	mainWindow := wailsApp.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:      "main",

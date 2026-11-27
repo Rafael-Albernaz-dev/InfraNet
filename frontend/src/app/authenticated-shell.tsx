@@ -34,6 +34,7 @@ import { WorkspaceTabBar } from './workspace-tabs';
 import { useWorkspaceController } from './workspace-controller';
 import type { SessionRouteTarget } from '../features/equipment/session-navigation';
 import { ConsoleWorkspace } from './console-workspace';
+import { NativeConsole } from './native-console';
 
 function renderInventory(p: {
   brandKey: string;
@@ -142,6 +143,17 @@ type AuthenticatedShellProps = {
 };
 export function AuthenticatedShell(props: AuthenticatedShellProps) {
   const { view, connected } = props.session;
+  const [secondary] = useState(detectSecondaryWindow);
+  if (/^(terminal|ping)\//.test(secondary.initialRoute)) {
+    return (
+      <NativeConsole
+        route={secondary.initialRoute}
+        profile={view.profile_id}
+        activation={view.activation_id}
+        theme={props.theme}
+      />
+    );
+  }
   return (
     <NetworkPulseProvider
       key={`${view.profile_id}|${view.activation_id}`}
@@ -405,14 +417,12 @@ function AuthenticatedContent(props: AuthenticatedShellProps) {
       <NavigationGuard.Provider value={props.registerNavigationGuard}>
         <ConsoleWorkspace
           key={inv.contextPair}
-          viewWindow={props.root?.ownerDocument.defaultView}
           scope={{
             profile: props.session.view.profile_id,
             activation: props.session.view.activation_id,
           }}
           theme={props.theme}
           selected={inv.inventoryDetail ? inv.inventoryTarget.id : ''}
-          openEquipment={openEquipment}
         >
           <Desktop {...desktopProps} tabBar={tabBar}>
             <AuthenticatedOverlays

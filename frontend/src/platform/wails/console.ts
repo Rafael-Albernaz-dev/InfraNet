@@ -1,4 +1,8 @@
 import {
+  OpenConsoleWindow,
+  ConsoleWindowData,
+  WaitConsoleWindow,
+  CloseConsoleWindow,
   TerminalClose,
   TerminalNext,
   TerminalOpen,
@@ -32,6 +36,15 @@ export type PingTarget = {
   session?: SessionIdentity;
 };
 
+export type ConsoleWindowTarget = {
+  device: string;
+  name: string;
+  user?: string;
+  address?: string;
+  via?: string;
+  ping?: PingTarget;
+};
+
 type OpenResult = { code: string; id?: string };
 
 type ConsoleInput =
@@ -40,6 +53,19 @@ type ConsoleInput =
   | { kind: 'continue' | 'stop' };
 
 export const consoleAPI = {
+  openWindow: (
+    profile: string,
+    activation: string,
+    target: ConsoleWindowTarget,
+  ): Promise<OpenResult> => OpenConsoleWindow(profile, activation, target),
+  windowData: (
+    ticket: string,
+    profile: string,
+    activation: string,
+  ): Promise<ConsoleWindowTarget | null> =>
+    ConsoleWindowData(ticket, profile, activation),
+  waitWindow: (ticket: string): Promise<void> => WaitConsoleWindow(ticket),
+  closeWindow: (): Promise<void> => CloseConsoleWindow(),
   open: (
     profile: string,
     activation: string,

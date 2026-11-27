@@ -41,12 +41,12 @@ func ppTarget(ctx context.Context, q queryer, installation, company, id string, 
 	var observation, radioFamily sql.NullString
 	e := q.QueryRowContext(ctx, `SELECT d.id,d.name,d.address,d.port,d.transport,COALESCE(d.credential_id,''),
 		d.revision,d.active,d.fingerprint,COALESCE(extra.role,role.role,d.role),d.observation,
-		json_extract(r.body,'$.family')
+		json_extract(r.body,'$.family'),d.trashed_at
 		FROM devices d LEFT JOIN device_inventory_roles extra ON extra.device_id=d.id
 		LEFT JOIN device_radio_roles role ON role.device_id=d.id
 		LEFT JOIN radio_current r ON r.device_id=d.id WHERE d.id=?`, id).Scan(
 		&d.ID, &d.Name, &d.Address, &d.Port, &d.Transport, &d.CredentialID, &d.Revision, &d.Active,
-		&d.Fingerprint, &d.Role, &observation, &radioFamily)
+		&d.Fingerprint, &d.Role, &observation, &radioFamily, &d.TrashedAt)
 	if e == sql.ErrNoRows {
 		return t, equipment.Invalid
 	}
