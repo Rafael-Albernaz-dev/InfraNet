@@ -11,7 +11,7 @@ import (
 	"os"
 )
 
-func mountCapabilities(server *ipc.Server, service *access.Service, store *storage.Store) {
+func mountCapabilities(server *ipc.Server, service *access.Service, store *storage.Store) error {
 	provider := vault.Provider(vault.Systemd)
 	if path := os.Getenv("INFRADESKTOP_DEV_VAULT_KEY"); path != "" && devVaultEnabled == "true" {
 		provider = func() ([]byte, error) { return vault.ReadKey(path) }
@@ -25,11 +25,11 @@ func mountCapabilities(server *ipc.Server, service *access.Service, store *stora
 	ipc.AttachEvents(server, store)
 	ipc.AttachDeviceLog(server, store, routerssh.NewDeviceLogReader(store, vault.New(provider), registry))
 	composeConfig(server, service, store, provider, registry)
-	composeInspect(server, store, registry, vault.New(provider))
+	return composeInspect(server, store, registry, vault.New(provider))
 }
 
-func composeInspect(server *ipc.Server, store *storage.Store, registry *routerssh.Registry, v equipment.Vault) {
-	ipc.AttachInspect(server, ipc.InspectHooks{
+func composeInspect(server *ipc.Server, store *storage.Store, registry *routerssh.Registry, v equipment.Vault) error {
+	hooks := ipc.InspectHooks{
 		RadioCurrent: store.RadioCurrent, ProbeStore: store, ProbeVault: v, Registry: registry,
 		Conns: func() []ipc.InspectConn {
 			snaps := registry.Snapshots()
@@ -71,5 +71,7 @@ func composeInspect(server *ipc.Server, store *storage.Store, registry *routerss
 			}
 			return st.Account.Profile, ""
 		},
-	})
+	}
+	ipc.AttachInspect(server, hooks)
+	return ipc.AttachConsole(server, hooks, store.RecordTerminal)
 }

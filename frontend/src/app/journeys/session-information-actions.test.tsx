@@ -1,13 +1,8 @@
+import { ConsoleWorkspaceContext } from '../../features/terminal/console-context';
 import { RadioModes } from '../../features/equipment/radio-contract';
 import type { PPRow } from '../../platform/wails/presentation';
 import { createRef } from 'react';
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PPPoESessionDetail } from '../../features/pppoe/pppoe-session-screen';
 import {
@@ -64,23 +59,26 @@ const current = {
   provenance: { ended_at: '2026-11-06T00:00:00Z' },
   context_omitted: true,
 } as PPObservation;
+const consoleActions = { pick: vi.fn(), terminal: vi.fn(), ping: vi.fn() };
 function renderInformation() {
   render(
-    <PPPoESessionDetail
-      selected={selected}
-      current={current}
-      detailHeadingRef={createRef()}
-      detailTab="information"
-      setDetailTab={() => {}}
-      profile="company"
-      activation="active"
-      device={device}
-      disabled={false}
-      detailIntentRef={{ current: 0 }}
-      detailTriggerRef={{ current: null }}
-      select={() => {}}
-      back={() => {}}
-    />,
+    <ConsoleWorkspaceContext.Provider value={consoleActions}>
+      <PPPoESessionDetail
+        selected={selected}
+        current={current}
+        detailHeadingRef={createRef()}
+        detailTab="information"
+        setDetailTab={() => {}}
+        profile="company"
+        activation="active"
+        device={device}
+        disabled={false}
+        detailIntentRef={{ current: 0 }}
+        detailTriggerRef={{ current: null }}
+        select={() => {}}
+        back={() => {}}
+      />
+    </ConsoleWorkspaceContext.Provider>,
   );
 }
 beforeEach(() => {
@@ -100,17 +98,7 @@ beforeEach(() => {
     response() as never,
   );
 });
-it('reopens stored ping and cancels the exact terminal after an uncertain poll', async () => {
-  vi.mocked(pppoeReadAPI.start).mockImplementation(
-    async (...args) =>
-      response({ job: { id: args[4], state: 'RUNNING', code: 'OK' } }) as never,
-  );
-  vi.mocked(pppoeReadAPI.status).mockImplementation(async (_p, _a, job) => {
-    if (job === 'ping-window') throw new Error('synthetic status');
-    return response({
-      job: { id: job, state: 'SUCCEEDED', code: 'OK' },
-    }) as never;
-  });
+it('reopens stored ping and routes the exact live session through the terminal', async () => {
   vi.mocked(pppoeDiagnosticAPI.current).mockResolvedValue(
     response({
       diagnostic: {
@@ -131,31 +119,18 @@ it('reopens stored ping and cancels the exact terminal after an uncertain poll',
   fireEvent.click(
     screen.getByRole('button', { name: 'Ping pelo concentrador' }),
   );
-  const dialog = await screen.findByRole('dialog');
   await waitFor(() =>
-    expect(pppoeReadAPI.start).toHaveBeenCalledWith(
-      'company',
-      'active',
-      'router-fixture',
-      expect.any(String),
-      'ping-window',
-      'obs-fixture',
-      ['row-fixture'],
-      1,
-    ),
-  );
-  await within(dialog).findByRole('alert');
-  expect(
-    vi
-      .mocked(pppoeReadAPI.status)
-      .mock.calls.filter((args) => args[2] === 'ping-window'),
-  ).toHaveLength(1);
-  fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
-  await waitFor(() =>
-    expect(pppoeReadAPI.cancel).toHaveBeenCalledWith(
-      'company',
-      'active',
-      'ping-window',
+    expect(consoleActions.ping).toHaveBeenCalledWith(
+      expect.objectContaining({
+        address: '192.0.2.10',
+        target: expect.objectContaining({
+          device: 'router-fixture',
+          revision: 1,
+          observation: 'obs-fixture',
+          row: 'row-fixture',
+        }),
+      }),
+      expect.any(Function),
     ),
   );
   expect(pppoeDiagnosticAPI.ping).not.toHaveBeenCalled();

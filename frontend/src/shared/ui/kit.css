@@ -148,7 +148,8 @@ header.top .bc b {
   border-color: var(--gaa);
 }
 .ib svg,
-.mi svg {
+.mi svg,
+.console-trigger svg {
   width: 18px;
   height: 18px;
   fill: none;

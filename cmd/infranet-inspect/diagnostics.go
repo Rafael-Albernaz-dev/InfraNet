@@ -14,7 +14,7 @@ import (
 
 func validateDiagnosticOptions(opts cliOptions) bool {
 	cmd := opts.args[0]
-	if opts.raw && (cmd == "probe" || cmd == string(equipment.TransportSSH) || cmd == "view" || cmd == "smoke" || opts.network) {
+	if opts.raw && (alwaysSanitized(cmd) || opts.network) {
 		fmt.Fprintln(opts.stderr, "Este comando sempre anonimiza a saída")
 		return false
 	}
@@ -31,6 +31,8 @@ func validateDiagnosticOptions(opts cliOptions) bool {
 
 func runDiagnosticCmd(ctx context.Context, client *ipc.InspectClient, cmd string, args []string, opts cliOptions) int {
 	switch cmd {
+	case "exec":
+		return runExecCmd(ctx, client, args, opts)
 	case "probe":
 		return runProbeCmd(ctx, client, args, opts)
 	case string(equipment.TransportSSH), "view":
@@ -129,4 +131,13 @@ func inspectEvents(ctx context.Context, client *ipc.InspectClient, args []string
 		target = args[0]
 	}
 	return client.NetworkEvents(ctx, target, since, opts.kindFilter)
+}
+
+func alwaysSanitized(cmd string) bool {
+	switch cmd {
+	case "exec", "probe", string(equipment.TransportSSH), "view", "smoke":
+		return true
+	default:
+		return false
+	}
 }

@@ -1,3 +1,4 @@
+import { ConsoleWorkspaceContext } from '../features/terminal/console-context';
 import { PPPMenuLinks } from '../features/pppoe/ppp-menu-links';
 import { NetworkBadge } from '../features/equipment/network-pulse';
 import { useContext, useEffect, useRef, useState } from 'react';
@@ -136,6 +137,7 @@ type TopbarProps = {
 };
 export function Topbar({ p }: TopbarProps) {
   const nav = useContext(NavigationControlsContext);
+  const terminal = useContext(ConsoleWorkspaceContext);
   const [menu, setMenu] = useState('');
   const profileTrigger = useRef<HTMLButtonElement>(null);
   const profileMenu = useRef<HTMLDivElement>(null);
@@ -183,6 +185,16 @@ export function Topbar({ p }: TopbarProps) {
           →
         </Button>
       </nav>
+      {terminal && (
+        <Button
+          className="console-trigger"
+          onClick={terminal.pick}
+          disabled={!p.connected || p.busy}
+          aria-haspopup="dialog"
+        >
+          <ShellIcon name="terminal" /> Terminal
+        </Button>
+      )}
       <div className="wrap">
         <Button
           className="ib"

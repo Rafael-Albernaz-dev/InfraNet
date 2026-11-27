@@ -397,6 +397,7 @@ func (s *Service) publishPPRead(ctx context.Context, j *RunningJob, result *PPRe
 		copyRes := *result
 		copyRes.Rows = append([]PPReadRow(nil), result.Rows...)
 		j.Read = &copyRes
+		notifyPingWaiters(j)
 		return OK
 	})
 }
@@ -461,6 +462,7 @@ func (s *Service) finishPPReadJob(
 		}
 	}
 	j.View.Code = c
+	notifyPingWaiters(j)
 	j.Finished = s.inv.Now()
 }
 

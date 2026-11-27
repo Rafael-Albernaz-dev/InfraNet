@@ -6,6 +6,7 @@ import (
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
+	"infradesktop/internal/modules/terminal"
 )
 
 var inspectFields = map[string][]string{
@@ -15,6 +16,7 @@ var inspectFields = map[string][]string{
 	"inspect.logout":              {},
 	"inspect.conns":               {},
 	"inspect.events":              {"device_id", "since_seconds", "kind", "network"},
+	"inspect.exec-start":          {"device_id", "command"},
 	"inspect.probe-start":         {"device_id", "probe"},
 	"inspect.probe-status":        {"job_id"},
 	"inspect.ssh":                 {"device_id"},
@@ -28,6 +30,7 @@ var inspectFields = map[string][]string{
 func isInspect(op string) bool { _, ok := inspectFields[op]; return ok }
 
 type InspectInput struct {
+	Command      string `json:"command,omitempty"`
 	Probe        string `json:"probe,omitempty"`
 	Network      bool   `json:"network,omitempty"`
 	DeviceID     string `json:"device_id,omitempty"`
@@ -161,6 +164,8 @@ func validInspectInput(op string, in InspectInput) bool {
 		return validInspectEvents(in)
 	case "inspect.log":
 		return access.ValidCompanyID(in.DeviceID) && in.SinceSeconds >= 0 && validLogCategory(in.Category)
+	case "inspect.exec-start":
+		return validInspectCommand(in)
 	case "inspect.probe-start":
 		return access.ValidCompanyID(in.DeviceID) && len(in.Probe) > 0 && len(in.Probe) <= 64
 	case "inspect.radio-golden-start", "inspect.ssh", "inspect.view":
@@ -175,4 +180,8 @@ func validInspectInput(op string, in InspectInput) bool {
 func validInspectEvents(in InspectInput) bool {
 	hasTarget := access.ValidCompanyID(in.DeviceID) || (in.Network && in.DeviceID == "")
 	return hasTarget && in.SinceSeconds >= 0 && len(in.Kind) <= 64
+}
+
+func validInspectCommand(in InspectInput) bool {
+	return access.ValidCompanyID(in.DeviceID) && len(in.Command) > 0 && len(in.Command) <= terminal.MaxCommandBytes
 }

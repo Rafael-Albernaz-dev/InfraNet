@@ -20,6 +20,9 @@ import (
 const Password = "local-fixture-only"
 
 type Config struct {
+	Terminal                    func(io.ReadWriteCloser)
+	OnPTY                       func(term string, columns, rows uint32)
+	OnResize                    func(columns, rows uint32)
 	Stream                      func(string, io.ReadWriteCloser) bool
 	OnHandshake                 func()
 	OnPassword                  func()

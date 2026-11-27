@@ -1,0 +1,13 @@
+import { createContext } from 'react';
+import type { PingScreenTarget } from './ping-screen';
+import type { Device } from '../equipment/equipment-api';
+
+export type ConsoleWorkspaceActions = {
+  pick: () => void;
+  terminal: (device: Device, user?: string) => void;
+  ping: (ping: PingScreenTarget, afterClose?: () => void) => void;
+};
+
+export const ConsoleWorkspaceContext = createContext<
+  ConsoleWorkspaceActions | undefined
+>(undefined);

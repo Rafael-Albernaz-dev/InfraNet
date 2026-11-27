@@ -89,6 +89,9 @@ func Daemon(dir string) (*ipc.Server, error) {
 		store.Close()
 		return server, e
 	}
-	mountCapabilities(server, service, store)
+	if e = mountCapabilities(server, service, store); e != nil {
+		server.Close()
+		return nil, e
+	}
 	return server, nil
 }

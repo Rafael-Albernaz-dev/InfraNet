@@ -8,6 +8,7 @@ import (
 )
 
 type RunningJob struct {
+	PingChanged        chan struct{}
 	PingPage           *PPReadResult
 	Radio              *RadioView
 	RadioInput         RadioInput

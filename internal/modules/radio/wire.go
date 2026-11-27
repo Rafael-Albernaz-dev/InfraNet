@@ -72,3 +72,7 @@ func init() {
 	equipment.PortNegotiationChanged = monitoring.PortNegotiationChanged
 	equipment.StampRadio = StampRadio
 }
+
+func (c *compositeService) WaitPing(ctx context.Context, q equipment.Command, offset int) equipment.PingUpdate {
+	return c.pp.WaitPing(ctx, q, offset)
+}

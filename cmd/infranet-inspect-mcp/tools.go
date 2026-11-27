@@ -14,6 +14,7 @@ import (
 	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
+	"infradesktop/internal/modules/terminal"
 )
 
 type tool struct {
@@ -37,6 +38,7 @@ var inspectTools = []tool{
 	newTool("view", "Resumo e idade das fontes da ficha", "target"),
 	newTool("events", "Linha do tempo de equipamento e rede", "target?", "network?", "since_seconds?", "kind?"),
 	newTool("log", "Categorias, níveis e recorrências do log local do equipamento", "target", "since_seconds?", "category?", "problems?"),
+	newTool("exec", "Executa um comando de diagnóstico autorizado pelo daemon", "target", "command"),
 	newTool("probe", "Executa uma sonda fixa pelo daemon", "target", "probe"),
 	newTool(string(equipment.TransportSSH), "Metadados da última tentativa SSH registrada", "target"),
 	newTool("smoke", "Regressão real com resultados automáticos e etapas manuais"),
@@ -60,10 +62,11 @@ func newTool(name, description string, fields ...string) tool {
 		input.Properties[key] = map[string]string{"type": kind}
 	}
 	return tool{Name: name, Description: description, InputSchema: input,
-		Annotations: map[string]bool{"readOnlyHint": true, "openWorldHint": name == "probe"}}
+		Annotations: map[string]bool{"readOnlyHint": true, "openWorldHint": name == "probe" || name == "exec"}}
 }
 
 type arguments struct {
+	Command      string `json:"command"`
 	Target       string `json:"target"`
 	Probe        string `json:"probe"`
 	Kind         string `json:"kind"`
@@ -134,7 +137,7 @@ func decodeArguments(s schema, values map[string]json.RawMessage) (arguments, bo
 		return out, false
 	}
 	const maxSeconds = 365 * 24 * 3600
-	valid := len(out.Target) <= 256 && len(out.Probe) <= 64 && len(out.Kind) <= 64 &&
+	valid := len(out.Target) <= 256 && len(out.Command) <= terminal.MaxCommandBytes && len(out.Probe) <= 64 && len(out.Kind) <= 64 &&
 		len(out.Category) <= 64 && out.SinceSeconds >= 0 && out.SinceSeconds <= maxSeconds
 	return out, valid
 }
@@ -171,6 +174,8 @@ func inspectTool(ctx context.Context, c *ipc.InspectClient, name string, args ar
 	case string(equipment.TransportSSH):
 		snapshot, code := c.SSH(ctx, args.Target)
 		return reply(snapshot, code)
+	case "exec":
+		return execTool(ctx, c, args)
 	case "probe":
 		report, code := c.Probe(ctx, args.Target, args.Probe)
 		if len(report.Available) != 0 || report.ProbeResult != nil {
@@ -239,4 +244,12 @@ func runSmoke(ctx context.Context) (json.RawMessage, error) {
 		err = errors.New("invalid smoke report")
 	}
 	return body, err
+}
+
+func execTool(ctx context.Context, c *ipc.InspectClient, args arguments) toolResult {
+	report, code := c.Exec(ctx, args.Target, args.Command)
+	if report.ProbeResult != nil {
+		return resultJSON(report, foundation.Code(report.Code) != foundation.OK)
+	}
+	return reply(report, code)
 }

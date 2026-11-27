@@ -75,7 +75,7 @@ func validEventPeriod(period string) bool {
 
 func validEventSource(source string) bool {
 	switch source {
-	case "", equipment.EventSourceCollector, equipment.EventSourceRouterLog, equipment.EventSourceInferred:
+	case "", equipment.EventSourceCollector, equipment.EventSourceRouterLog, equipment.EventSourceInferred, equipment.EventSourceTerminal:
 		return true
 	default:
 		return false

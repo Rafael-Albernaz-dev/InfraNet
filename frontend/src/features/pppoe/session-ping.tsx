@@ -1,6 +1,7 @@
 import type { SessionIdentity } from '../../shared/session-identity';
 import { StoredSessionPing } from './stored-session-ping';
-import { useEffect, useState } from 'react';
+import { useContext } from 'react';
+import { ConsoleWorkspaceContext } from '../terminal/console-context';
 import type { Device } from '../equipment/equipment-api';
 type SessionPingProps = {
   profile: string;
@@ -18,56 +19,32 @@ type SessionPingProps = {
   beforeOpen?: () => Promise<void>;
   afterClose?: () => void;
 };
-import { PingWindowDialog } from './ping-window-dialog';
 import { Button } from '../../shared/ui/Button';
 
-// A second session replaces the previous window; the daemon also enforces one
-// live ping across all clients, including a start still crossing the binding.
-let closeActiveWindow: (() => void) | undefined;
 export function SessionPing(p: SessionPingProps) {
-  const [target, setTarget] = useState<SessionPingProps>();
-  const open = Boolean(target);
-  useEffect(() => {
-    if (!open) return;
-    const close = () => setTarget(undefined);
-    closeActiveWindow?.();
-    closeActiveWindow = close;
-    return () => {
-      if (closeActiveWindow === close) closeActiveWindow = undefined;
-    };
-  }, [open]);
-  const close = () => {
-    setTarget(undefined);
-    p.afterClose?.();
+  const console = useContext(ConsoleWorkspaceContext);
+  if (p.offline) return null;
+  const open = async () => {
+    await p.beforeOpen?.();
+    console?.ping(
+      {
+        address: p.address,
+        via: p.pingAP
+          ? `Pelo AP ${p.pingAP.name}`
+          : `Pelo concentrador ${p.device.name}`,
+        target: {
+          device: p.device.id,
+          revision: p.device.revision,
+          observation: p.observation,
+          row: p.row,
+          ap: p.pingAP?.id,
+          session: p.identity,
+        },
+      },
+      p.afterClose,
+    );
   };
-  return (
-    <>
-      {!p.offline && (
-        <PingTrigger
-          p={p}
-          open={async () => {
-            await p.beforeOpen?.();
-            setTarget(p);
-          }}
-        />
-      )}
-      {target && (
-        <PingWindowDialog
-          profile={target.profile}
-          activation={target.activation}
-          deviceId={target.device.id}
-          revision={target.device.revision}
-          observation={target.observation}
-          row={target.row}
-          name={target.pingAP?.name || target.device.name}
-          pingAP={target.pingAP?.id}
-          identity={target.identity}
-          address={target.address}
-          close={close}
-        />
-      )}
-    </>
-  );
+  return <PingTrigger p={p} open={open} />;
 }
 
 function PingTrigger({

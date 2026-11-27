@@ -1,3 +1,6 @@
+import { useContext } from 'react';
+import { ConsoleWorkspaceContext } from '../../features/terminal/console-context';
+import { supportsTerminal } from '../../features/terminal/terminal-device';
 import { RadioRoles } from '../../features/equipment/radio-contract';
 import { equipmentAPI as api } from '../../features/equipment/equipment-api';
 import { equipmentType } from '../../features/equipment/equipment-layout';
@@ -96,7 +99,50 @@ export function EquipmentSheetHeader(props: HeaderProps) {
         </>
       }
     >
+      <EquipmentConsoleActions device={device} locked={p.locked} />
       <EquipmentHeaderActions {...props} />
     </PageHeader>
+  );
+}
+
+function EquipmentConsoleActions({
+  device,
+  locked,
+}: {
+  device: Props['selected'];
+  locked: boolean;
+}) {
+  const console = useContext(ConsoleWorkspaceContext);
+  if (!console) return null;
+  return (
+    <>
+      {supportsTerminal(device) && (
+        <Button
+          disabled={
+            locked ||
+            !device.active ||
+            !device.fingerprint ||
+            !device.credential_id
+          }
+          onClick={() => console.terminal(device)}
+        >
+          Terminal
+        </Button>
+      )}
+      {
+        <Button
+          disabled={locked || !device.active || !device.address}
+          onClick={() =>
+            console.ping({
+              target: { device: device.id },
+              address: device.address,
+              via: 'Deste computador',
+            })
+          }
+        >
+          Ping
+        </Button>
+      }
+    </>
   );
 }

@@ -21,6 +21,7 @@ import type { useInventoryNavigation } from '../features/inventory/inventory-nav
 import type { NavigationAttempt } from '../shared/navigation-guard';
 import { NavigationGuard } from '../shared/navigation-guard';
 import { access } from '../platform/wails/presentation';
+import { ConsoleWorkspace } from './console-workspace';
 
 function renderInventory(
   brandKey: string,
@@ -147,69 +148,78 @@ function AuthenticatedContent(props: AuthenticatedShellProps) {
     inv.inventoryState.key === inv.contextPair && inv.inventoryState.total > 0;
   return (
     <NavigationGuard.Provider value={props.registerNavigationGuard}>
-      <Desktop
-        onRoot={props.setRoot}
-        operations={operations}
-        inventoryDetailOpen={inv.inventoryDetail}
-        openEquipment={openEquipment}
-        inventoryHasDevices={hasDevices}
-        inventory={renderInventory(
-          brand.brandKey,
-          view.profile_id,
-          view.activation_id,
-          connected,
-          route,
-          setPage,
-          inv,
-        )}
-        events={renderEvents(props, openEquipment)}
-        addEquipment={() => setPage('adicionar')}
-        page={route}
-        navigate={createDesktopNavigator(props, close)}
-        brand={{
-          ...brand.savedBrand,
-          name: brand.savedBrand.name || company?.name || '',
-        }}
-        savedBrand={brand.savedBrand}
-        brandError={brand.brandError}
-        retryBrand={() => brand.retryBrand((n) => n + 1)}
-        saveBrand={createBrandSaver(view, brand, perform)}
-        account={view.name}
+      <ConsoleWorkspace
+        key={inv.contextPair}
+        viewWindow={props.root?.ownerDocument.defaultView}
+        scope={{ profile: view.profile_id, activation: view.activation_id }}
         theme={theme}
-        setTheme={(next) => void perform(() => access.setTheme(next))}
-        connected={connected}
-        busy={busy}
-        companies={view.companies || []}
-        activeProfile={view.profile_id}
-        create={() => open('Nova empresa')}
-        enter={(id) =>
-          void perform(
-            () => access.selectCompany(id),
-            () => setPage('overview'),
-          )
-        }
-        security={() => open('Segurança')}
-        changePassword={(current, next) =>
-          perform(
-            () => access.changePassword(current, next),
-            undefined,
-            true,
-            'password',
-          )
-        }
-        passwordError={route === 'settings' && !dialog ? error : ''}
-        passwordErrorKind={session.errorKind}
-        logout={() => open('Sair desta instalação?')}
-        unavailable={(name) => open(name + ' indisponível')}
-        error={dialog || route === 'settings' ? '' : error}
+        selected={inv.inventoryDetail ? inv.inventoryTarget.id : ''}
+        openEquipment={openEquipment}
       >
-        <AuthenticatedOverlays
-          session={session}
-          perform={perform}
-          close={close}
-          setPage={setPage}
-        />
-      </Desktop>
+        <Desktop
+          onRoot={props.setRoot}
+          operations={operations}
+          inventoryDetailOpen={inv.inventoryDetail}
+          openEquipment={openEquipment}
+          inventoryHasDevices={hasDevices}
+          inventory={renderInventory(
+            brand.brandKey,
+            view.profile_id,
+            view.activation_id,
+            connected,
+            route,
+            setPage,
+            inv,
+          )}
+          events={renderEvents(props, openEquipment)}
+          addEquipment={() => setPage('adicionar')}
+          page={route}
+          navigate={createDesktopNavigator(props, close)}
+          brand={{
+            ...brand.savedBrand,
+            name: brand.savedBrand.name || company?.name || '',
+          }}
+          savedBrand={brand.savedBrand}
+          brandError={brand.brandError}
+          retryBrand={() => brand.retryBrand((n) => n + 1)}
+          saveBrand={createBrandSaver(view, brand, perform)}
+          account={view.name}
+          theme={theme}
+          setTheme={(next) => void perform(() => access.setTheme(next))}
+          connected={connected}
+          busy={busy}
+          companies={view.companies || []}
+          activeProfile={view.profile_id}
+          create={() => open('Nova empresa')}
+          enter={(id) =>
+            void perform(
+              () => access.selectCompany(id),
+              () => setPage('overview'),
+            )
+          }
+          security={() => open('Segurança')}
+          changePassword={(current, next) =>
+            perform(
+              () => access.changePassword(current, next),
+              undefined,
+              true,
+              'password',
+            )
+          }
+          passwordError={route === 'settings' && !dialog ? error : ''}
+          passwordErrorKind={session.errorKind}
+          logout={() => open('Sair desta instalação?')}
+          unavailable={(name) => open(name + ' indisponível')}
+          error={dialog || route === 'settings' ? '' : error}
+        >
+          <AuthenticatedOverlays
+            session={session}
+            perform={perform}
+            close={close}
+            setPage={setPage}
+          />
+        </Desktop>
+      </ConsoleWorkspace>
     </NavigationGuard.Provider>
   );
 }

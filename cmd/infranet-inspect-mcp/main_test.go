@@ -22,7 +22,7 @@ func TestMCPDeniesLoginAndRawBeforeContactingDaemon(t *testing.T) {
 	}
 }
 
-func TestMCPStdioListsNineToolsAndIgnoresNotifications(t *testing.T) {
+func TestMCPStdioListsReadOnlyToolsAndIgnoresNotifications(t *testing.T) {
 	server := inspectServer{}
 	in := strings.NewReader(`{"jsonrpc":"2.0","method":"initialize","id":1,"params":{"protocolVersion":"2025-06-18"}}
 {"jsonrpc":"2.0","method":"notifications/initialized"}
@@ -39,9 +39,15 @@ func TestMCPStdioListsNineToolsAndIgnoresNotifications(t *testing.T) {
 	var listed struct {
 		Result struct{ Tools []tool }
 	}
-	if err := json.Unmarshal([]byte(resp[1]), &listed); err != nil || len(listed.Result.Tools) != 9 {
+	if err := json.Unmarshal([]byte(resp[1]), &listed); err != nil || len(listed.Result.Tools) != 10 {
 		t.Fatal("invalid read-only MCP catalog", err)
 	}
+	for _, listed := range listed.Result.Tools {
+		if listed.Name == "exec" && listed.Annotations["readOnlyHint"] && len(listed.InputSchema.Required) == 2 {
+			return
+		}
+	}
+	t.Fatal("missing read-only exec tool with device and command parameters")
 }
 
 func TestMCPAcceptsClientMetadataOutsideToolArguments(t *testing.T) {

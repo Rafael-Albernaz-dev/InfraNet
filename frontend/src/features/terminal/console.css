@@ -1,0 +1,134 @@
+.console-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  padding: 14px 18px;
+  background: var(--gf2);
+  color: var(--g11);
+}
+.console-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.console-header > div:first-child {
+  flex: 1;
+  min-width: 245px;
+}
+.console-header h1 {
+  font-size: 18px;
+  margin: 0 0 4px;
+}
+.console-header h1 span {
+  font-weight: normal;
+}
+.console-connected {
+  color: var(--ok);
+}
+.console-notice {
+  border: 1px solid var(--g88);
+  background: var(--gf6);
+  padding: 6px 10px;
+}
+.console-notice > div + div {
+  margin-top: 6px;
+}
+.console-lost {
+  color: var(--erro);
+}
+.console-notice button {
+  margin-left: 8px;
+}
+.console-body {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 160px;
+  padding: 10px 12px;
+  border-radius: 4px;
+  background: var(--console-bg);
+  color: var(--console-fg);
+}
+.console-emulator {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.console-sign-in {
+  position: absolute;
+  display: grid;
+  gap: 8px;
+  inset: 12px auto auto 12px;
+  z-index: 1;
+  background: var(--console-bg);
+  color: var(--console-fg);
+}
+.console-sign-in label {
+  display: grid;
+  grid-template-columns: 72px auto;
+  align-items: center;
+}
+
+.console-picker {
+  display: grid;
+  gap: 6px;
+}
+.console-device-list {
+  border: 1px solid var(--g88);
+  min-height: 120px;
+  max-height: 300px;
+  overflow: auto;
+}
+.console-device-group {
+  padding: 5px 8px;
+  background: var(--gee);
+  font-size: 12px;
+}
+.console-device-option {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--ge6);
+}
+.console-device-option:has(:disabled) {
+  color: var(--g66);
+}
+.console-device-option small {
+  margin-left: auto;
+}
+.console-picker fieldset {
+  display: grid;
+  gap: 12px;
+  border: 1px solid var(--gaa);
+  padding: 12px;
+}
+.console-picker fieldset input {
+  margin-right: 8px;
+}
+.console-picker > .actions {
+  justify-content: flex-end;
+}
+
+.console-surface {
+  height: 100vh;
+}
+
+.console-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.console-picker .console-device-option input[type='radio'] {
+  width: auto;
+  min-width: 0;
+  flex: none;
+  margin: 0;
+}

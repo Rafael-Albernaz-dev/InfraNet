@@ -23,6 +23,14 @@ func (s *Server) handleChannels(channels <-chan ssh.NewChannel, peerDone <-chan 
 func (s *Server) handleSession(ch ssh.Channel, reqs <-chan *ssh.Request, peerDone <-chan struct{}) {
 	defer ch.Close()
 	for req := range reqs {
+		if s.config.Terminal != nil && req.Type == "pty-req" {
+			s.acceptPTY(req)
+			continue
+		}
+		if s.config.Terminal != nil && req.Type == "shell" {
+			s.serveTerminal(ch, req, reqs)
+			return
+		}
 		if req.Type != "exec" {
 			// ignored: fixture rejects non-exec session requests.
 			_ = req.Reply(false, nil)

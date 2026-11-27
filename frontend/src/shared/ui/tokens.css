@@ -1,5 +1,7 @@
 @import './vivo.css';
 :root {
+  --console-bg: #0e0e0e;
+  --console-fg: #c9d9e1;
   --terminal-background: #0b1418;
   --terminal-foreground: #cfeef7;
   color-scheme: light;

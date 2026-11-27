@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-var secretNames = []string{"password", "secret", "psk", "pre-shared-key", "passphrase", "private-key", "authentication-key"}
+var secretNames = []string{"password", "secret", "psk", "pre-shared-key", "passphrase", "private-key", "authentication-key", "community"}
 
 func Normalize(text string) string {
 	end := strings.IndexByte(text, '\n')
@@ -35,8 +35,12 @@ func Normalize(text string) string {
 }
 
 func secretKey(key string) bool {
+	key = strings.ToLower(key)
+	if key == "key" || strings.HasSuffix(key, "-key") || strings.HasSuffix(key, ".key") {
+		return true
+	}
 	for _, name := range secretNames {
-		if strings.Contains(strings.ToLower(key), name) {
+		if strings.Contains(key, name) {
 			return true
 		}
 	}

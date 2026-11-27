@@ -1,7 +1,7 @@
 export function ShellIcon({
   name,
 }: {
-  name: 'bell' | 'gear' | 'moon' | 'out' | 'chev';
+  name: 'bell' | 'gear' | 'moon' | 'out' | 'chev' | 'terminal';
 }) {
   return (
     <svg
@@ -38,6 +38,12 @@ export function ShellIcon({
           <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
           <path d="M16 17l5-5-5-5" />
           <path d="M21 12H9" />
+        </>
+      )}
+      {name === 'terminal' && (
+        <>
+          <rect x="3" y="5" width="18" height="14" rx="2" />
+          <path d="m6 9 3 3-3 3m6 0h5" />
         </>
       )}
       {name === 'chev' && <path d="M6 9l6 6 6-6" />}

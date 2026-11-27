@@ -41,7 +41,7 @@ func ppTarget(ctx context.Context, q queryer, installation, company, id string, 
 	var observation, radioFamily sql.NullString
 	e := q.QueryRowContext(ctx, `SELECT d.id,d.name,d.address,d.port,d.transport,COALESCE(d.credential_id,''),
 		d.revision,d.active,d.fingerprint,COALESCE(extra.role,role.role,d.role),d.observation,
-		CASE WHEN role.role='ap' THEN json_extract(r.body,'$.family') END
+		json_extract(r.body,'$.family')
 		FROM devices d LEFT JOIN device_inventory_roles extra ON extra.device_id=d.id
 		LEFT JOIN device_radio_roles role ON role.device_id=d.id
 		LEFT JOIN radio_current r ON r.device_id=d.id WHERE d.id=?`, id).Scan(
@@ -56,7 +56,8 @@ func ppTarget(ctx context.Context, q queryer, installation, company, id string, 
 	setPPReadTargetFamily(d, observation, radioFamily)
 	c := &t.Credential
 	if reveal {
-		e = q.QueryRowContext(ctx, "SELECT id,revision,username,envelope FROM credentials WHERE id=?", d.CredentialID).Scan(&c.Metadata.ID, &c.Metadata.Revision, &c.Metadata.User, &c.Envelope)
+		e = q.QueryRowContext(ctx, "SELECT id,revision,username,alias,envelope FROM credentials WHERE id=?", d.CredentialID).
+			Scan(&c.Metadata.ID, &c.Metadata.Revision, &c.Metadata.User, &c.Metadata.Alias, &c.Envelope)
 	} else {
 		e = q.QueryRowContext(ctx, "SELECT id,revision FROM credentials WHERE id=?", d.CredentialID).Scan(&c.Metadata.ID, &c.Metadata.Revision)
 	}
@@ -75,7 +76,7 @@ func setPPReadTargetFamily(d *equipment.Device, observation, radioFamily sql.Nul
 	if radioFamily.Valid {
 		d.RadioSummary = &equipment.RadioSummary{Family: equipment.RadioFamily(radioFamily.String)}
 	}
-	if (d.Role != equipment.RoleConcentrator && d.Role != equipment.RoleAP) || !observation.Valid {
+	if !observation.Valid {
 		return
 	}
 	var version struct{ Family, Version string }

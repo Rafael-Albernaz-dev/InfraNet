@@ -4,6 +4,8 @@ import path from "node:path";
 const sourceRoot = path.resolve("frontend/src");
 // Only files directly inside platform/wails/ may import the generated Wails bindings.
 const wailsAdapter = path.join(sourceRoot, "platform/wails");
+const terminalEmulator = path.join(sourceRoot, "features/terminal/console-emulator.ts");
+const terminalBridge = path.join(wailsAdapter, "console.ts");
 const entrypoint = path.join(sourceRoot, "main.tsx");
 const errorBoundary = path.join(sourceRoot, "shared/ui/ErrorBoundary.tsx");
 const errorBridge = path.join(wailsAdapter, "ui-error.ts");
@@ -38,6 +40,7 @@ const layers = new Map([
   ["access", 0],
   ["equipment", 1],
   ["inventory", 2],
+  ["terminal", 2],
   ["monitoring", 2],
   ["pppoe", 3],
   ["radio", 4],
@@ -162,7 +165,10 @@ function inspect(name, code) {
         filename === path.join(sourceRoot, "shared/ui/Chart.tsx") &&
         (spec === "uplot" ||
           (sideEffect && spec === "uplot/dist/uPlot.min.css"));
-      if (!chartImport && !externalModules.has(spec))
+      const terminalImport = filename === terminalEmulator &&
+        (spec === "@xterm/xterm" || spec === "@xterm/addon-fit" ||
+          (sideEffect && spec === "@xterm/xterm/css/xterm.css"));
+      if (!chartImport && !terminalImport && !externalModules.has(spec))
         problems.push("external capability: " + spec);
       return;
     }
@@ -378,6 +384,10 @@ function inspect(name, code) {
           "StartQuery",
           "ReportUIError",
         ]);
+        if (filename === terminalBridge) {
+          for (const binding of ["TerminalOpen", "TerminalPing", "TerminalNext", "TerminalSend", "TerminalClose"])
+            approved.add(binding);
+        }
         const clause = n.importClause;
         if (
           !ts.isImportDeclaration(n) ||

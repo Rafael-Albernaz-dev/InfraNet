@@ -14,6 +14,7 @@ const (
 	EventSourceCollector  = "collector"
 	EventSourceRouterLog  = "router_log"
 	EventSourceInferred   = "inferred"
+	EventSourceTerminal   = "terminal"
 	EventCPEIPChanged     = "CPE_IP_CHANGED"
 	EventCPELinkCorrected = "CPE_LINK_CORRECTED"
 	EventCPEKeyAccepted   = "CPE_KEY_ACCEPTED"

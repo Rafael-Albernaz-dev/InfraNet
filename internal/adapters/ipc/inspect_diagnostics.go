@@ -46,7 +46,7 @@ type InspectRadioSummary struct {
 
 func (s *Server) dispatchInspectDiagnostics(ctx context.Context, uid uint32, q Request, owner string) Response {
 	switch q.Op {
-	case "inspect.probe-start":
+	case "inspect.probe-start", "inspect.exec-start":
 		return s.inspectProbeStart(ctx, uid, q, owner)
 	case "inspect.probe-status":
 		return s.inspectProbeStatus(ctx, uid, q, owner)

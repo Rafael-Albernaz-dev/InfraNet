@@ -26,6 +26,7 @@ type Result struct {
 	ProductVersion string       `json:"product_version"`
 }
 type App struct {
+	terminals                                                       terminalStreams
 	uiErrors                                                        uiErrorLog
 	resetAuthorize                                                  func(context.Context, string, string) string
 	resetUnixUser                                                   func() (string, error)
@@ -65,6 +66,7 @@ func (a *App) call(q ipcRequest) Result {
 	case "access.register", "access.login", "access.logout", "access.change-password",
 		"company.select", "company.create", "access.recover", "access.renew-recovery", "access.ack-recovery", "access.ack-issued":
 		a.ppGeneration++
+		a.terminals.closeAll()
 	}
 	intent, blocked := a.prepareResetVerification(q)
 	if blocked != "" {

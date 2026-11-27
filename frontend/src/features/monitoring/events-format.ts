@@ -33,6 +33,7 @@ export const EVENT_KIND_OPTIONS: { value: string; label: string }[] = [
   { value: 'PORT_COLLISION', label: 'Porta com colisão' },
   { value: 'LOGIN_FAILURE', label: 'Falha de login' },
   { value: 'DEVICE_ACCESS', label: 'Acesso ao equipamento' },
+  { value: 'TERMINAL_ACTIVITY', label: 'Terminal' },
   { value: 'CONFIG_CHANGE', label: 'Mudança de configuração' },
   { value: 'RADIUS_FALLBACK', label: 'Contingência do RADIUS' },
   { value: 'SCRIPT_ERROR', label: 'Erro de script' },
@@ -56,6 +57,7 @@ export const EVENT_KIND_OPTIONS: { value: string; label: string }[] = [
 export const EVENT_SOURCE_OPTIONS: { value: string; label: string }[] = [
   { value: 'collector', label: 'coletor' },
   { value: 'router_log', label: 'log do roteador' },
+  { value: 'terminal', label: 'terminal' },
   { value: 'inferred', label: 'inferido' },
 ];
 
@@ -74,6 +76,7 @@ const KIND_LABELS: Record<string, string> = {
   PORT_COLLISION: 'Porta com colisão',
   LOGIN_FAILURE: 'Falha de login',
   DEVICE_ACCESS: 'Acesso ao equipamento',
+  TERMINAL_ACTIVITY: 'Terminal',
   CONFIG_CHANGE: 'Mudança de configuração',
   RADIUS_FALLBACK: 'Contingência do RADIUS',
   SCRIPT_ERROR: 'Erro de script',
@@ -98,6 +101,7 @@ const KIND_LABELS: Record<string, string> = {
 const SOURCE_LABELS: Record<string, string> = {
   collector: 'coletor',
   router_log: 'log do roteador',
+  terminal: 'terminal',
   inferred: 'inferido',
 };
 
@@ -306,6 +310,7 @@ function formatWirelessDrop(row: EventRow): string {
 const LOG_DETAIL_FORMATTERS: Record<string, (row: EventRow) => string> = {
   LOGIN_FAILURE: formatLoginFailure,
   DEVICE_ACCESS: formatDeviceAccess,
+  TERMINAL_ACTIVITY: (row) => row.after,
   CONFIG_CHANGE: formatConfigChange,
   RADIUS_FALLBACK: formatRadiusFallback,
   SCRIPT_ERROR: formatScriptError,

@@ -7,6 +7,7 @@ import (
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
+	"infradesktop/internal/modules/terminal"
 	"time"
 )
 
@@ -87,7 +88,7 @@ func validLogPeriod(period string) bool {
 
 func validLogCategory(cat string) bool {
 	switch cat {
-	case "", "ppp", "interface", "wireless", "system", "access", "config", "script", "dhcp", "routing":
+	case "", "ppp", "interface", "wireless", "system", "access", "config", "script", "dhcp", "routing", terminal.Category:
 		return true
 	default:
 		return false

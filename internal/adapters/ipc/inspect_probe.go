@@ -50,7 +50,7 @@ func (s *Server) inspectProbeStart(ctx context.Context, uid uint32, q Request, o
 	if st.hooks.ProbeStore == nil || st.hooks.ProbeVault == nil || st.hooks.Registry == nil {
 		return inspectError(q, foundation.Unavailable)
 	}
-	if !routerssh.IsInspectProbe(q.Inspect.Probe) {
+	if q.Op == "inspect.probe-start" && !routerssh.IsInspectProbe(q.Inspect.Probe) {
 		return s.inspectResponse(q, &InspectView{Probes: routerssh.InspectProbeNames()})
 	}
 	id := uuid.NewString()
@@ -93,7 +93,7 @@ func (s *Server) runInspectProbe(parent context.Context, uid uint32, q Request, 
 	ctx, cancel := context.WithTimeout(parent, 22*time.Second)
 	defer cancel()
 	scope := inspectScopeFromRequest(q, job.owner)
-	result := s.probeTarget(ctx, uid, q.Inspect, scope, hooks)
+	result := s.runInspectOperation(ctx, uid, q, scope, hooks, job.created)
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	// ignored: presence is enough to ensure the job has not been pruned.
