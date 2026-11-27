@@ -9,7 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/modules/equipment"
 )
@@ -56,7 +55,7 @@ func TestExportDeviceLogWritesFilteredMaskedText(t *testing.T) {
 		t.Fatal(c)
 	}
 	dest := filepath.Join(r.root, "log-export.txt")
-	r.app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) {
+	r.app.saveDialog = func(context.Context, saveDialogOptions) (string, error) {
 		return dest, nil
 	}
 	outCode := r.app.ExportDeviceLog(r.profile, r.activation, equipment.LogInput{

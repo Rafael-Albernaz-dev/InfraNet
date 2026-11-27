@@ -2,8 +2,8 @@ import {
   ListPPP,
   GetPPPSummary,
   ExportPPP,
-} from '../../../wailsjs/go/presentation/App';
-import type { equipment } from '../../../wailsjs/go/models';
+} from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
+import type * as equipment from '../../../wailsjs/infradesktop/internal/modules/equipment/models';
 import type { PPResult, PPRow } from './pppoe-types';
 export type PPPScreen =
   | 'sessions'
@@ -82,7 +82,13 @@ export const pppCatalogAPI = {
     query: PPPQuery,
     cursor: string,
   ): Promise<PPResult> =>
-    ListPPP(p, a, device, query as equipment.PPPQuery, cursor),
+    ListPPP(
+      p,
+      a,
+      device,
+      query as equipment.PPPQuery,
+      cursor,
+    ) as unknown as Promise<PPResult>,
   summary: (p: string, a: string, device: string): Promise<PPResult> =>
-    GetPPPSummary(p, a, device),
+    GetPPPSummary(p, a, device) as unknown as Promise<PPResult>,
 };

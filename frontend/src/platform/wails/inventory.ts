@@ -6,7 +6,7 @@ import {
   ConfirmInventoryImport,
   ReviewInventoryImport,
   SaveInventoryTemplate,
-} from '../../../wailsjs/go/presentation/App';
+} from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
 import type {
   EquipmentResult,
   ImportRow,
@@ -38,6 +38,7 @@ export const inventoryImportAPI = {
       op,
       rows.map((row) => ({ ...row, group: row.group || '' })),
     ) as Promise<EquipmentResult>,
-  template: SaveInventoryTemplate,
-  discarded: SaveDiscardedImport,
+  template: (format: string): Promise<string> => SaveInventoryTemplate(format),
+  discarded: (p: string, a: string): Promise<string> =>
+    SaveDiscardedImport(p, a),
 };

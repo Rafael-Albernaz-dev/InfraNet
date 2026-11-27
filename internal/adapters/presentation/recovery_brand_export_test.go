@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"image"
 	"image/png"
 	"infradesktop/internal/adapters/ipc"
@@ -34,17 +33,17 @@ func TestPresentationRecoveryPreAuthCopy(t *testing.T) {
 func testFlowRecoveryFile(t *testing.T, app *App, recovery string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "recovery.txt")
-	app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return "", nil }
+	app.saveDialog = func(context.Context, saveDialogOptions) (string, error) { return "", nil }
 	if app.SaveRecovery() != "CANCELLED" || !PreventClose(app) {
 		t.Fatal("cancel acknowledged")
 	}
-	app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) {
+	app.saveDialog = func(context.Context, saveDialogOptions) (string, error) {
 		return path, errors.New("private path error")
 	}
 	if app.SaveRecovery() != "SAVE_UNAVAILABLE" {
 		t.Fatal("picker failure")
 	}
-	app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) { return path, nil }
+	app.saveDialog = func(context.Context, saveDialogOptions) (string, error) { return path, nil }
 	if app.SaveRecovery() != "OK" {
 		t.Fatal("save failed")
 	}
@@ -98,7 +97,7 @@ func TestPresentationRecoverySaveDialogDoesNotLockIPCAndAckWins(t *testing.T) {
 	chosen := make(chan struct{})
 	release := make(chan struct{})
 	path := filepath.Join(t.TempDir(), "code.txt")
-	app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) {
+	app.saveDialog = func(context.Context, saveDialogOptions) (string, error) {
 		close(chosen)
 		<-release
 		return path, nil
@@ -155,7 +154,7 @@ func TestPresentationRecoveryPreAuthRevocationDuringPickerAndExplicitDiscard(t *
 	app := newRecoveryApp(t, security.Crypto{})
 	first := app.Register("technical", "isolated BF04 password")
 	path := filepath.Join(t.TempDir(), "old.txt")
-	app.saveDialog = func(context.Context, runtime.SaveDialogOptions) (string, error) {
+	app.saveDialog = func(context.Context, saveDialogOptions) (string, error) {
 		// Real reset outside the presenting surface, including same-process owner.
 		req := ipc.Request{
 			Op: "access.recover", Name: "technical",

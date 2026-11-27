@@ -2,8 +2,8 @@ import {
   ExportDeviceLog,
   ListDeviceLog,
   ReadDeviceLog,
-} from '../../../wailsjs/go/presentation/App';
-import type { equipment } from '../../../wailsjs/go/models';
+} from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
+import type * as equipment from '../../../wailsjs/infradesktop/internal/modules/equipment/models';
 
 export type LogPeriod = '1h' | '24h' | '7d' | '30d' | '90d';
 

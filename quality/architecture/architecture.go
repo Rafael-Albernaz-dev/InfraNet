@@ -47,17 +47,26 @@ func violation(g graph, start string) string {
 	}
 	return walk(start, nil, map[string]bool{})
 }
-func main() {
+func checkGuardFixtures() {
 	fixtures := []struct {
 		name string
 		g    graph
 		bad  bool
 	}{
 		{"direct os", graph{"infradesktop/internal/modules/x": {"os"}}, true},
-		{"transitive helper net", graph{"infradesktop/internal/modules/x": {"infradesktop/internal/helper"}, "infradesktop/internal/helper": {"net"}}, true},
-		{"transitive Wails", graph{"infradesktop/internal/modules/x": {"infradesktop/internal/helper"}, "infradesktop/internal/helper": {"github.com/wailsapp/wails/v2"}}, true},
+		{"transitive helper net", graph{
+			"infradesktop/internal/modules/x": {"infradesktop/internal/helper"},
+			"infradesktop/internal/helper":    {"net"},
+		}, true},
+		{"transitive Wails", graph{
+			"infradesktop/internal/modules/x": {"infradesktop/internal/helper"},
+			"infradesktop/internal/helper":    {"github.com/wailsapp/wails/v3"},
+		}, true},
 		{"test import adapter", graph{"infradesktop/internal/modules/x": {"infradesktop/internal/adapters/ipc"}}, true},
-		{"neutral helper", graph{"infradesktop/internal/modules/x": {"infradesktop/internal/helper"}, "infradesktop/internal/helper": {"context", "time"}}, false},
+		{"neutral helper", graph{
+			"infradesktop/internal/modules/x": {"infradesktop/internal/helper"},
+			"infradesktop/internal/helper":    {"context", "time"},
+		}, false},
 	}
 	for _, f := range fixtures {
 		v := violation(f.g, "infradesktop/internal/modules/x")
@@ -66,6 +75,9 @@ func main() {
 		}
 		fmt.Println("guard fixture:", f.name, "rejected=", v != "")
 	}
+}
+
+func discoverPackageDirs() []string {
 	// Evidence under docs is historical data, not a product package. Discover
 	// authored package directories before go list so broken historical copies
 	// cannot prevent checking the complete product dependency closure.
@@ -76,7 +88,8 @@ func main() {
 		}
 		if entry.IsDir() {
 			name := entry.Name()
-			if path != "." && (path == "docs" || name == "vendor" || name == "testdata" || name == "node_modules" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")) {
+			if path != "." && (path == "docs" || name == "vendor" || name == "testdata" || name == "node_modules" ||
+				strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")) {
 				return filepath.SkipDir
 			}
 		} else if strings.HasSuffix(entry.Name(), ".go") {
@@ -96,7 +109,11 @@ func main() {
 		patterns = append(patterns, dir)
 	}
 	sort.Strings(patterns)
-	args := append([]string{"list", "-tags", "webkit2_41", "-deps", "-test", "-json"}, patterns...)
+	return patterns
+}
+
+func loadPackages(patterns []string) ([]pkg, graph) {
+	args := append([]string{"list", "-tags", "gtk3", "-deps", "-test", "-json"}, patterns...)
 	cmd := exec.Command("go", args...)
 	cmd.Stderr = os.Stderr
 	b, e := cmd.Output()
@@ -118,6 +135,12 @@ func main() {
 		packages = append(packages, p)
 		g[p.ImportPath] = append(append(p.Imports, p.TestImports...), p.XTestImports...)
 	}
+	return packages, g
+}
+
+func main() {
+	checkGuardFixtures()
+	packages, g := loadPackages(discoverPackageDirs())
 	bad := false
 	for _, p := range packages {
 		// Go-generated test main imports os; authored test imports remain in the checked graph.

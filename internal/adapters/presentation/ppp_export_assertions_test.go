@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"infradesktop/internal/modules/equipment"
 	"os"
 	"path/filepath"
@@ -34,7 +33,7 @@ func (s *ppExportJourney) assertGlobalExports(t *testing.T, login string) {
 	}
 	for _, format := range []string{"csv", "json"} {
 		path := filepath.Join(s.root, "aggregate."+format)
-		s.app.saveDialog = func(_ context.Context, options runtime.SaveDialogOptions) (string, error) {
+		s.app.saveDialog = func(_ context.Context, options saveDialogOptions) (string, error) {
 			if format == "csv" && !strings.Contains(options.Title, "dados sensíveis de assinantes") {
 				t.Fatal("missing CSV disclosure")
 			}

@@ -1,8 +1,8 @@
 import {
   GetTablePreference,
   SetTablePreference,
-} from '../../../wailsjs/go/presentation/App';
-import type { equipment } from '../../../wailsjs/go/models';
+} from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
+import type * as equipment from '../../../wailsjs/infradesktop/internal/modules/equipment/models';
 import type { TablePreference } from '../../shared/ui/table-model';
 export const tablePreferenceAPI = {
   get: async (p: string, a: string, id: string) => {

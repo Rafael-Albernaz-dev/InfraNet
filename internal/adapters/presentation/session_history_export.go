@@ -2,7 +2,6 @@ package presentation
 
 import (
 	"encoding/csv"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"infradesktop/internal/modules/equipment"
 	"io"
 	"strconv"
@@ -36,9 +35,9 @@ func (a *App) ExportSessionHistory(p, act, device, login, reason string, days in
 	}
 	path,
 		err := picker(ctx,
-		runtime.SaveDialogOptions{Title: "Exportar histórico — dados identificáveis de assinantes",
+		saveDialogOptions{Title: "Exportar histórico — dados identificáveis de assinantes",
 			DefaultFilename: "historico-sessao.csv",
-			Filters:         []runtime.FileFilter{{DisplayName: "Histórico CSV", Pattern: "*.csv"}}})
+			Filters:         []fileFilter{{DisplayName: "Histórico CSV", Pattern: "*.csv"}}})
 	if err != nil {
 		return "EXPORT_UNAVAILABLE"
 	}

@@ -2,7 +2,6 @@ package presentation
 
 import (
 	"encoding/csv"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
 	"infradesktop/internal/modules/equipment"
 	"io"
 	"sort"
@@ -39,8 +38,8 @@ func (a *App) ExportPPP(profile, activation, format string) string {
 	if format == "csv" {
 		title = "Exportar PPP — dados sensíveis de assinantes (CSV)"
 	}
-	path, err := picker(ctx, runtime.SaveDialogOptions{Title: title, DefaultFilename: "ppp." + format,
-		Filters: []runtime.FileFilter{{DisplayName: format, Pattern: "*." + format}}})
+	path, err := picker(ctx, saveDialogOptions{Title: title, DefaultFilename: "ppp." + format,
+		Filters: []fileFilter{{DisplayName: format, Pattern: "*." + format}}})
 	if err != nil {
 		return "EXPORT_UNAVAILABLE"
 	}

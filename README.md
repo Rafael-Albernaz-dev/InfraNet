@@ -20,7 +20,7 @@ The visible product name is **InfraNet** (Fenda mark). Technical identifiers kee
 
 ## Build and checks
 
-Pinned tools: Go 1.27.3, Wails CLI v2.17.0, Staticcheck v0.8.2, Node 24.16.0/npm 11.17.0. Required headers: GTK3/WebKitGTK4.1, libwebp, GCC and pkg-config. Packaging uses Python3, dpkg-dev and systemd-analyze. Visual tests use the installed `/usr/bin/google-chrome` with Playwright1.64.1; native tests use Xvfb/xauth, Python GI/AT-SPI/GdkX11 and libXtst. Icon regeneration/check uses Pillow10.2.0. These tools are prepared explicitly; gates never install tools or browsers.
+Pinned tools: Go 1.27.3, Wails CLI v3.1.0 (`wails3`), Staticcheck v0.8.2, Node 24.16.0/npm 11.17.0. Required headers: GTK3/WebKitGTK4.1 (`-tags gtk3`), libwebp, GCC and pkg-config. Packaging uses Python3, dpkg-dev and systemd-analyze. Visual tests use the installed `/usr/bin/google-chrome` with Playwright1.64.1; native tests use Xvfb/xauth, Python GI/AT-SPI/GdkX11 and libXtst. Icon regeneration/check uses Pillow10.2.0. These tools are prepared explicitly; gates never install tools or browsers.
 
 ```bash
 export PATH="$PWD/.tools/go1.27.3/go/bin:$PWD/.tools/bin:$PATH"
@@ -32,7 +32,7 @@ make ci
 
 Push CI runs fast quality, lint, unit, staticcheck and Go checks (`make check-front quality` and `make check-go`); `-race` and packaging run on `workflow_dispatch` or locally via `make check` and `make ci-package`. Screen checks run locally via `make test-layout`. The pre-commit hook runs `make quality`, covering Go vet, Staticcheck, Prettier, ESLint, architecture boundaries and version consistency. Run `make assets` first if frontend assets are absent. Native desktop and human acceptance remain separate.
 
-`make bindings` generates the narrow Wails adapter; `make build` builds frontend assets before Go embed and creates `build/bin/infradesktop` and `build/bin/infradesktopd`. The `webkit2_41` tag is used on Ubuntu24.04. `npm ci` creates an ignored Go module boundary in node_modules, keeping npm-shipped Go samples outside product checks. Public build/runtime never depends on the private docs or agent workspace.
+`make bindings` generates the narrow Wails v3 adapter; `make build` builds frontend assets before Go embed and creates `build/bin/infradesktop` and `build/bin/infradesktopd`. The `gtk3` tag is used on Ubuntu 24.04 for GTK3 + WebKit2GTK 4.1 and full AT-SPI compatibility. `npm ci` creates an ignored Go module boundary in node_modules, keeping npm-shipped Go samples outside product checks. Public build/runtime never depends on the private docs or agent workspace.
 
 ## Development
 

@@ -1,4 +1,4 @@
-import { ReportUIError } from '../../../wailsjs/go/presentation/App';
+import { ReportUIError } from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
 
 export async function reportUIError(
   screen: string,
