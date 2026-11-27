@@ -19,6 +19,7 @@ import {
   createBase5List,
   prepareBase5Scene,
 } from './inventory-layout-fixture';
+import { concentratorLayoutRead } from './concentrator-layout-fixture';
 import savedReadings from './layout-readings.json';
 import {
   RadioRoles,
@@ -542,7 +543,7 @@ export function installFixture() {
           ) => result({ job: { id: scope, state: 'RUNNING', code: 'OK' } }),
           PPPoEReadStatus: async (_p: string, _a: string, job: string) =>
             result({
-              read: read(job),
+              read: concentratorLayoutRead(job) || read(job),
               job: {
                 id: job,
                 state: job === 'traffic' ? 'RUNNING' : 'SUCCEEDED',

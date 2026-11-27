@@ -1,0 +1,4 @@
+Flags: X - disabled, D - dynamic
+ 0 D list=lista-1 address=192.0.2.8 timeout=2m30s
+ 1   ;;; cliente-0001
+     list=lista-1 address=198.51.100.0/24

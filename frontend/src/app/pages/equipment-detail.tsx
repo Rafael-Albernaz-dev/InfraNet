@@ -38,6 +38,7 @@ import { NavigationControlsContext } from '../navigation-controls';
 import {
   ConcentratorFirewallTab,
   ConcentratorInterfacesTab,
+  ConcentratorLicenseSection,
   ConcentratorIPTab,
   ConcentratorMonitoringTab,
   ConcentratorSistemaTab,
@@ -88,6 +89,7 @@ const TABS: Record<string, string[]> = {
     'Acesso',
   ],
   [RadioRoles.ptp]: ['Resumo', 'Enlace', 'Configuração', 'Acesso'],
+  edge: ['Resumo', 'Sistema', 'Acesso'],
   other: ['Resumo', 'Acesso'],
 };
 
@@ -119,6 +121,9 @@ function AccessTab({ p }: { p: Props }) {
           ),
         }}
       />
+      {p.selected.role === 'concentrator' && p.selected.result && (
+        <ConcentratorLicenseSection p={p} />
+      )}
     </div>
   );
 }
@@ -198,9 +203,19 @@ function SheetContent({
     );
   if (tab === 'IP')
     return <ConcentratorIPTab p={p} subTab={subTab} onSubTab={onSubTab} />;
-  if (tab === 'Firewall') return <ConcentratorFirewallTab />;
+  if (tab === 'Firewall')
+    return (
+      <ConcentratorFirewallTab p={p} subTab={subTab} onSubTab={onSubTab} />
+    );
   if (tab === 'Sistema')
-    return <ConcentratorSistemaTab p={p} subTab={subTab} onSubTab={onSubTab} />;
+    return (
+      <ConcentratorSistemaTab
+        p={p}
+        subTab={subTab}
+        onSubTab={onSubTab}
+        openAccess={() => onTab('Acesso')}
+      />
+    );
   if (tab === 'Monitoramento') return <ConcentratorMonitoringTab p={p} />;
   if (tab === 'PPP')
     return (
@@ -369,7 +384,7 @@ export function EquipmentDetailPane(p: Props) {
           />
         </div>
         <HeaderActionHost value={radioActions}>
-          {(showsRadio(isRadio, tab) || role === RadioRoles.cpe) && (
+          {(showsRadio(isRadio, tab, role) || role === RadioRoles.cpe) && (
             <RadioEquipment
               key={`${p.profile}|${p.activation}|${device.id}|${device.revision}`}
               profile={p.profile}
@@ -389,7 +404,7 @@ export function EquipmentDetailPane(p: Props) {
               openSession={p.openSession}
             />
           )}
-          {showsSheet(isRadio, tab) && (
+          {showsSheet(isRadio, tab, role) && (
             <SheetContent
               p={p}
               tab={tab}
@@ -455,12 +470,22 @@ function EquipmentConfigProvider({
   );
 }
 
-function showsRadio(isRadio: boolean, tab: string) {
-  return isRadio && tab !== 'Configuração' && tab !== 'Log';
+function apSystemTab(role: string, tab: string) {
+  return role === RadioRoles.ap && (tab === 'IP' || tab === 'Sistema');
 }
-function showsSheet(isRadio: boolean, tab: string) {
+
+function showsRadio(isRadio: boolean, tab: string, role: string) {
+  return (
+    isRadio &&
+    tab !== 'Configuração' &&
+    tab !== 'Log' &&
+    !apSystemTab(role, tab)
+  );
+}
+function showsSheet(isRadio: boolean, tab: string, role: string) {
   return (
     !isRadio ||
+    apSystemTab(role, tab) ||
     tab === 'Acesso' ||
     tab === 'Roteador' ||
     tab === 'Configuração' ||

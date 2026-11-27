@@ -1,0 +1,10 @@
+            voltage: 24.1V
+        temperature: 41C
+    cpu-temperature: 52C
+         fan1-speed: 3980RPM
+         fan2-speed: 4010RPM
+         fan3-speed: 0RPM
+         fan4-speed: 3950RPM
+         psu1-state: ok
+         psu2-state: fail
+  power-consumption: 38.0W

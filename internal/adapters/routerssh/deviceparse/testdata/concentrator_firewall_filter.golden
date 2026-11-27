@@ -1,0 +1,77 @@
+cpu-start=2
+S	*A
+chain	7	forward|
+action	11	passthrough|
+bytes	9	120356889|
+packets	4	2242|
+dynamic	4	true|
+S	*20
+chain	5	input|
+action	6	accept|
+bytes	1	0|
+packets	1	0|
+dynamic	0	|
+S	*2
+chain	7	forward|
+action	4	drop|
+bytes	5	12456|
+packets	2	12|
+dynamic	0	|
+CONC-FIREWALL-CONFIG
+C	*20
+chain	5	input|
+action	6	accept|
+dynamic	0	|
+comment	14	regra de teste|
+protocol	0	|
+src-address	12	192.0.2.0/24|
+dst-address	0	|
+src-address-list	0	|
+dst-address-list	0	|
+src-port	0	|
+dst-port	3	443|
+to-addresses	0	|
+to-ports	0	|
+new-connection-mark	0	|
+new-packet-mark	0	|
+new-routing-mark	0	|
+C	*2
+chain	7	forward|
+action	4	drop|
+dynamic	0	|
+comment	28	marcação
+CONC-FIREWALL-END|
+protocol	0	|
+src-address	0	|
+dst-address	0	|
+src-address-list	0	|
+dst-address-list	0	|
+src-port	0	|
+dst-port	0	|
+to-addresses	0	|
+to-ports	0	|
+new-connection-mark	0	|
+new-packet-mark	0	|
+new-routing-mark	0	|
+C	*A
+chain	7	forward|
+action	11	passthrough|
+dynamic	4	true|
+comment	21	contador do fasttrack|
+protocol	0	|
+src-address	0	|
+dst-address	0	|
+src-address-list	0	|
+dst-address-list	0	|
+src-port	0	|
+dst-port	0	|
+to-addresses	0	|
+to-ports	0	|
+new-connection-mark	0	|
+new-packet-mark	0	|
+new-routing-mark	0	|
+CONC-FIREWALL-DISABLED
+X	*20
+CONC-FIREWALL-END
+cpu-end=3
+CONC-FIREWALL-DONE

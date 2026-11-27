@@ -38,15 +38,29 @@ func (a Adapter) readConcentrator(
 	if scope == equipment.ConcServices {
 		return collectConcentratorServices(conn, options.device.Result, origin)
 	}
-	return collectConcentrator(conn, scope, origin)
+	if isFirewallCounterScope(scope) {
+		return a.collectFirewall(conn, options.device, scope, origin)
+	}
+	if scope == equipment.ConcAddressListPage {
+		result := newConcentratorRead(scope, "", origin)
+		if code := readAddressListPage(conn, options.target, result); code != equipment.OK {
+			return nil, code
+		}
+		return finishConcentratorRead(conn, result, origin)
+	}
+	return a.collectConcentrator(conn, options.device, scope, origin)
 }
 
 func allowsConcentratorRead(device equipment.Device, scope string) bool {
 	if device.Transport != equipment.TransportSSH {
 		return false
 	}
+	if device.Role == equipment.RoleEdge {
+		return scope == equipment.ConcHealth || scope == equipment.ConcSummary
+	}
 	if scope != equipment.ConcSummary {
-		return device.Role == equipment.RoleConcentrator
+		return device.Role == equipment.RoleConcentrator ||
+			allowsAPRouterOSRead(device, scope)
 	}
 	switch device.Role {
 	case equipment.RoleAP, equipment.RoleCPE, equipment.RolePTP, equipment.RoleStation:
@@ -56,10 +70,22 @@ func allowsConcentratorRead(device equipment.Device, scope string) bool {
 	}
 }
 
-func collectConcentrator(conn *ppConnection, scope string, origin time.Time) (*equipment.PPReadResult, equipment.Code) {
+func allowsAPRouterOSRead(device equipment.Device, scope string) bool {
+	if device.Role != equipment.RoleAP || !equipment.AllowsAPSystemRead(scope) {
+		return false
+	}
+	if device.RadioSummary != nil {
+		return device.RadioSummary.Family == equipment.RadioRouterOSWirelessV6
+	}
+	return device.Result != nil &&
+		(device.Result.Family == equipment.RouterFamilyV6 || device.Result.Family == equipment.RouterFamilyV7)
+}
+
+func (a Adapter) collectConcentrator(
+	conn *ppConnection, device equipment.Device, scope string, origin time.Time,
+) (*equipment.PPReadResult, equipment.Code) {
 	version := ""
-	if scope == equipment.ConcRoutes || scope == equipment.ConcHealth || scope == equipment.ConcRadius ||
-		scope == equipment.ConcClock || scope == equipment.ConcRadiusConfig {
+	if concentratorNeedsVersion(scope) {
 		raw, code := conn.run(deviceparse.ConcVersionCommand)
 		if code != equipment.OK {
 			return nil, code
@@ -73,13 +99,51 @@ func collectConcentrator(conn *ppConnection, scope string, origin time.Time) (*e
 	if version != "" {
 		major = "v" + version[:1]
 	}
-	result := &equipment.PPReadResult{Scope: scope, Version: version, Started: equipment.PPTime(origin), Rows: []equipment.PPReadRow{}}
-	rows, code := runConcentratorCommands(conn, deviceparse.ConcCommandsForScope(scope, major))
-	if code != equipment.OK {
+	result := newConcentratorRead(scope, version, origin)
+	if code := collectSelectedConcentratorRead(conn, result, major); code != equipment.OK {
 		return nil, code
 	}
-	result.Rows = rows
+	if code := a.supplementConcentratorRead(conn, device, result); code != equipment.OK {
+		return nil, code
+	}
 	return finishConcentratorRead(conn, result, origin)
+}
+
+func (a Adapter) supplementConcentratorRead(
+	conn *ppConnection, device equipment.Device, result *equipment.PPReadResult,
+) equipment.Code {
+	switch result.Scope {
+	case equipment.ConcPhysical:
+		a.Registry.observeEthernetPoE(device, result.Rows)
+	case equipment.ConcHardware:
+		readRebootReason(conn, result)
+	case equipment.ConcHealth:
+		if a.Registry.hasEthernetPoE(device) {
+			return readPoESensors(conn, result)
+		}
+	}
+	return equipment.OK
+}
+
+func collectSelectedConcentratorRead(conn *ppConnection, result *equipment.PPReadResult, major string) equipment.Code {
+	if result.Scope == equipment.ConcAddressLists {
+		return readAddressListSummary(conn, major, result)
+	}
+	return collectConcentratorInventory(conn, result, major)
+}
+
+func concentratorNeedsVersion(scope string) bool {
+	switch scope {
+	case equipment.ConcRoutes, equipment.ConcHealth, equipment.ConcRadius, equipment.ConcClock,
+		equipment.ConcRadiusConfig, equipment.ConcHistory, equipment.ConcAddressLists:
+		return true
+	default:
+		return false
+	}
+}
+
+func newConcentratorRead(scope, version string, origin time.Time) *equipment.PPReadResult {
+	return &equipment.PPReadResult{Scope: scope, Version: version, Started: equipment.PPTime(origin), Rows: []equipment.PPReadRow{}}
 }
 
 func collectConcentratorServices(
@@ -116,22 +180,4 @@ func finishConcentratorRead(
 	result.Duration = time.Since(origin).Nanoseconds()
 	result.Cost.Commands, result.Cost.Bytes = conn.metrics()
 	return ppMeasureRead(result)
-}
-
-func runConcentratorCommands(conn *ppConnection, commands []deviceparse.ConcentratorCommand) ([]equipment.PPReadRow, equipment.Code) {
-	var rows []equipment.PPReadRow
-	for _, command := range commands {
-		out, code := conn.run(command.Text)
-		if code != equipment.OK {
-			return nil, code
-		}
-		parsed, code := deviceparse.ParseConcentratorOutput(command.Name, out, time.Now())
-		out = ""
-		if code != equipment.OK {
-			log.Printf("concentrator parse command=%s code=%s", command.Name, code)
-			return nil, code
-		}
-		rows = append(rows, parsed...)
-	}
-	return rows, equipment.OK
 }

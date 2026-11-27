@@ -20,6 +20,9 @@ func TestEveryExportedCollectorHasDiagnostic(t *testing.T) {
 	commands["ConcSummaryCommand"] = deviceparse.ConcSummaryCommand
 	commands["ConcServicesCommand"] = deviceparse.ConcServicesCommand
 	commands["ConcServicesFieldsCommand"] = deviceparse.ConcServicesFieldsCommand
+	for name, body := range concentratorInventoryDiagnosticCommands() {
+		commands[name] = body
+	}
 	for name, body := range radioDiagnosticCommands() {
 		commands[name] = body
 	}
@@ -43,6 +46,16 @@ func TestEveryExportedCollectorHasDiagnostic(t *testing.T) {
 		if actual, e := os.ReadFile(path); e != nil || string(actual) != body+"\n" {
 			t.Fatal("diagnostic drift", name)
 		}
+	}
+}
+
+func concentratorInventoryDiagnosticCommands() map[string]string {
+	return map[string]string{
+		"ConcAddressPPPoECommand":      deviceparse.ConcAddressPPPoECommand,
+		"ConcAddressSummaryCommand":    deviceparse.ConcAddressSummaryCommand("v6"),
+		"ConcAddressSummaryCommand-v7": deviceparse.ConcAddressSummaryCommand("v7"),
+		"ConcAddressDetailsCommand":    deviceparse.ConcAddressDetailsCommand("lista-1"),
+		"ConcInventoryCommand":         deviceparse.ConcInventoryCommand("sfp").Text,
 	}
 }
 

@@ -112,5 +112,38 @@
       }
     ],
     "ready": "Vincular a CPE"
+  },
+  {
+    "id": "ficha-ccr-centro-firewall-address-lists",
+    "referenceDir": "docs/contracts/wireframe/capturas-b2-ancoras",
+    "reference": "ficha-ccr-centro-firewall-address-lists",
+    "route": "ficha",
+    "device": "CCR-CENTRO",
+    "tab": "Firewall",
+    "sub": "Address Lists",
+    "ready": "192.0.2.101",
+    "now": "2026-11-04T12:00:00Z"
+  },
+  {
+    "id": "ficha-ccr-centro-saude",
+    "referenceDir": "docs/contracts/wireframe/capturas-b2-ancoras",
+    "reference": "ficha-ccr-centro-saude",
+    "route": "ficha",
+    "device": "CCR-CENTRO",
+    "tab": "Sistema",
+    "sub": "Saúde",
+    "ready": "fan4-speed",
+    "now": "2026-11-04T12:00:00Z"
+  },
+  {
+    "id": "ficha-ccr-centro-alteracoes",
+    "referenceDir": "docs/contracts/wireframe/capturas-b2-ancoras",
+    "reference": "ficha-ccr-centro-alteracoes",
+    "route": "ficha",
+    "device": "CCR-CENTRO",
+    "tab": "Sistema",
+    "sub": "Alterações",
+    "ready": "interface changed",
+    "now": "2026-11-04T12:00:00Z"
   }
 ]

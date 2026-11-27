@@ -155,22 +155,19 @@ it('shows Criando a CPE stage in place and transitions to CPE link without leavi
   expect(await screen.findByRole('link', { name: 'CPE-0015' })).toBeVisible();
 });
 
-it('shows unbuilt L-CONC-B2 blocks for AP IP, Sistema and Monitoramento tabs', async () => {
+it('keeps the AP monitoring placeholder in the radio view', async () => {
   vi.mocked(radioAPI.current).mockResolvedValue(response({ reading }));
-  for (const tab of ['IP', 'Sistema', 'Monitoramento']) {
-    const { unmount } = render(
-      <RadioEquipment
-        profile="company"
-        activation="active"
-        device={device}
-        tab={tab}
-        blocked={false}
-        openEquipment={vi.fn()}
-      />,
-    );
-    expect(
-      await screen.findByText(/Ainda não existe \(L-CONC-B2\)/),
-    ).toBeVisible();
-    unmount();
-  }
+  render(
+    <RadioEquipment
+      profile="company"
+      activation="active"
+      device={device}
+      tab="Monitoramento"
+      blocked={false}
+      openEquipment={vi.fn()}
+    />,
+  );
+  expect(
+    await screen.findByText(/Ainda não existe \(L-CONC-B2\)/),
+  ).toBeVisible();
 });

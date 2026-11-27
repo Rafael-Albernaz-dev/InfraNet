@@ -30,7 +30,7 @@ export function Equipment(props: EquipmentProps) {
   const adding = state.adding;
   const canBack = adding || hasDetailBack || Boolean(sessionTarget);
   const runBack = () => {
-    const go = () => {
+    const navigateBack = () => {
       if (sessionTarget) {
         setSessionTarget(undefined);
         return;
@@ -42,8 +42,8 @@ export function Equipment(props: EquipmentProps) {
       }
       backRef.current?.();
     };
-    if (guardRef.current) guardRef.current(go);
-    else go();
+    if (guardRef.current) guardRef.current(navigateBack);
+    else navigateBack();
   };
   return (
     <NavigationGuard.Provider value={registerGuard}>

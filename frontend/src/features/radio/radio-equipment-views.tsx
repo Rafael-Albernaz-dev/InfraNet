@@ -222,10 +222,7 @@ export function RadioEquipmentView({
 }: ViewProps) {
   const now = useDisplayNow();
   if (tab === 'Resumo') return <APAwareSummary state={state} />;
-  if (
-    state.device.role === RadioRoles.ap &&
-    (tab === 'IP' || tab === 'Sistema' || tab === 'Monitoramento')
-  ) {
+  if (state.device.role === RadioRoles.ap && tab === 'Monitoramento') {
     return (
       <DataBlock
         title={tab}

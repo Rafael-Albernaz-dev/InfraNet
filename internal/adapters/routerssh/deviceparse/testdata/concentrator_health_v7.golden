@@ -1,0 +1,10 @@
+ 0 name="cpu-temperature" value=52 type=C
+ 1 name="switch-temperature" value=42 type=C
+ 2 name="fan-state" value=ok type=""
+ 3 name="fan1-speed" value=3950 type=RPM
+ 4 name="fan2-speed" value=3980 type=RPM
+ 5 name="fan3-speed" value=0 type=RPM
+ 6 name="fan4-speed" value=3950 type=RPM
+ 7 name="board-temperature1" value=38 type=C
+ 8 name="psu1-state" value=ok type=""
+ 9 name="psu2-state" value=fail type=""

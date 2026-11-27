@@ -1,4 +1,5 @@
 import type { PPReadResult } from '../../platform/wails/presentation';
+import { LastConcentratorReboot } from './concentrator-system-inventory';
 import { ConcBlock, ConcSummary } from './concentrator-blocks';
 import { concFields, value, type Column } from './concentrator-fields';
 
@@ -26,11 +27,20 @@ function count(raw?: string) {
   );
 }
 
-function fields(format: ResourceFormats): readonly Column[] {
+function fields(
+  format: ResourceFormats,
+  evidence: string | undefined,
+): readonly Column[] {
   return [
     [
       'Ligado há',
       (row) => resourceValue(row.uptime && format.uptime(row.uptime)),
+    ],
+    [
+      'Último reinício',
+      (row) => (
+        <LastConcentratorReboot at={row['reboot-at']} reason={evidence} />
+      ),
     ],
     [
       'Memória',
@@ -75,15 +85,17 @@ function fields(format: ResourceFormats): readonly Column[] {
 export function ConcentratorResources({
   result,
   format,
+  evidence,
 }: {
   result: PPReadResult;
   format: ResourceFormats;
+  evidence?: string;
 }) {
   return (
     <ConcBlock title="Recursos" result={result}>
       <ConcSummary
         fields={concFields(result, 'resources')}
-        columns={fields(format)}
+        columns={fields(format, evidence)}
       />
     </ConcBlock>
   );

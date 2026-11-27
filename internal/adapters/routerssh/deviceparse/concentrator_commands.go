@@ -73,22 +73,30 @@ var concentratorScopes = map[string][]string{
 	equipment.ConcHealth:       {"health"},
 	equipment.ConcBoard:        {"resources", "board", "packages"},
 	equipment.ConcClock:        {"clock", "ntp"},
-	equipment.ConcUsers:        {"users"},
+	equipment.ConcUsers:        {"users", "user-groups", "ssh-keys", "ssh-private"},
 	equipment.ConcUsersLive:    {"active-users"},
 }
 
 func ConcInventoryCommands() map[string]string {
 	commands := maps.Clone(concentratorCommands)
+	maps.Copy(commands, concInventoryCommands)
 	commands["version"] = ConcVersionCommand
 	return commands
 }
 
 func ConcCommandsForScope(scope, major string) []ConcentratorCommand {
+	if names, found := concInventoryScopes[scope]; found {
+		return concInventoryScopeCommands(names, major)
+	}
 	names := concentratorScopes[scope]
 	commands := make([]ConcentratorCommand, 0, len(names))
 	for _, name := range names {
 		if name == "health" || name == "routes" {
 			name += "-" + major
+		}
+		if command, found := concInventoryCommands[name]; found {
+			commands = append(commands, ConcentratorCommand{Name: name, Text: command})
+			continue
 		}
 		commands = append(commands, ConcentratorCommand{Name: name, Text: concentratorCommands[name]})
 	}

@@ -24,6 +24,7 @@ var concDetailFields = map[string]string{
 }
 
 var concSettingFields = map[string]string{
+	"license":          "software-id nlevel features level expires-at deadline upgradable-to next-renewal-at",
 	"aaa":              "use-radius accounting interim-update radius-accounting radius-interim-update",
 	"radius-in":        "accept port vrf",
 	"dns":              "servers dynamic-servers allow-remote-requests cache-size cache-used",
@@ -47,14 +48,7 @@ func ParseConcentratorOutput(name, raw string, at time.Time) ([]equipment.PPRead
 		return concDetailRows(name, raw, fields)
 	}
 	if fields := concSettingFields[name]; fields != "" {
-		values := concSettings(raw, fields)
-		if len(values) == 0 {
-			return nil, equipment.Partial
-		}
-		if name == "clock" {
-			addClockDifference(values, at)
-		}
-		return []equipment.PPReadRow{concRow(name, values)}, equipment.OK
+		return concSettingsRows(name, raw, fields, at)
 	}
 	switch name {
 	case "radius-list":
@@ -77,8 +71,25 @@ func ParseConcentratorOutput(name, raw string, at time.Time) ([]equipment.PPRead
 	case "pool-profiles":
 		return concPoolProfiles(raw)
 	default:
-		return nil, equipment.Invalid
+		return concInventoryOutput(name, raw)
 	}
+}
+
+func concSettingsRows(name, raw, fields string, at time.Time) ([]equipment.PPReadRow, equipment.Code) {
+	values := concSettings(raw, fields)
+	if len(values) == 0 {
+		return nil, equipment.Partial
+	}
+	switch name {
+	case "clock":
+		addClockDifference(values, at)
+	case "resources":
+		uptime := pppoeparse.ParsePPDuration(values["uptime"])
+		if uptime.Known && !at.IsZero() {
+			values["reboot-at"] = equipment.PPTime(at.Add(-time.Duration(uptime.Min)))
+		}
+	}
+	return []equipment.PPReadRow{concRow(name, values)}, equipment.OK
 }
 
 func concDetailRows(name, raw, fields string) ([]equipment.PPReadRow, equipment.Code) {
@@ -106,12 +117,26 @@ func concDetailRows(name, raw, fields string) ([]equipment.PPReadRow, equipment.
 				record.fields["size"] = strconv.FormatUint(*size, 10)
 			}
 		}
+		appendInventoryFlags(name, record)
 		rows = append(rows, concRow(name, record.fields))
 	}
 	if len(records) == 0 && !concEmptyTable(raw) {
 		return nil, equipment.Partial
 	}
 	return rows, equipment.OK
+}
+
+func appendInventoryFlags(name string, record concRecord) {
+	switch name {
+	case "address-list", "dhcp-leases", "dhcp6-bindings":
+		if record.fields["dynamic"] == "" {
+			record.fields["dynamic"] = concFlag(record.flags, "D")
+		}
+	case "history":
+		record.fields["undoable"] = concFlag(record.flags, "U")
+	case "ethernet":
+		record.fields["running"] = concFlag(record.flags, "R")
+	}
 }
 
 func addServiceExposure(fields map[string]string) {

@@ -57,6 +57,8 @@ type deviceConnEntry struct {
 	lastErrorAt  time.Time
 	firstSample  *FirstSampleSnapshot
 	liveCounters *liveCounterSnapshot
+	firewall     firewallLoad
+	poe          poeCapability
 }
 
 type connDialSpec struct {

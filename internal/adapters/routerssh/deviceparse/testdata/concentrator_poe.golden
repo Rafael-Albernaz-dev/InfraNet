@@ -1,0 +1,6 @@
+               name: ether2
+            poe-out: auto-on
+     poe-out-status: powered-on
+    poe-out-voltage: 24.1V
+    poe-out-current: 115mA
+      poe-out-power: 2.7W

@@ -1,9 +1,20 @@
-import type { PPReadResult } from '../../platform/wails/presentation';
-import {
-  formatRouterDuration,
-  formatRouterSize,
-} from '../../features/equipment/network-format';
 import { ConcentratorRead } from '../../features/pppoe/pppoe-diag-concentrator-read';
+import {
+  FirewallAddressLists,
+  FirewallRules,
+} from '../../features/concentrator/concentrator-firewall';
+import {
+  ConcentratorBridge,
+  ConcentratorDHCP,
+  ConcentratorPhysical,
+  ConcentratorSwitch,
+} from '../../features/concentrator/concentrator-network-tables';
+import {
+  ConcentratorHistory,
+  ConcentratorLicense,
+} from '../../features/concentrator/concentrator-system-inventory';
+import { ConcentratorResourceSections } from './concentrator-resource-sections';
+import { RadioRoles } from '../../features/equipment/radio-contract';
 import {
   ConcentratorAddresses,
   ConcentratorDNS,
@@ -15,7 +26,6 @@ import {
   ConcentratorBoard,
   ConcentratorClock,
   ConcentratorHealth,
-  ConcentratorResources,
   ConcentratorUsers,
 } from '../../features/concentrator/concentrator-system';
 import { DeviceLogTab } from '../../features/equipment/device-log-tab';
@@ -26,7 +36,6 @@ import { PPPoEReadPanel } from '../../features/pppoe/pppoe-diagnostics';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { Tabs } from '../../shared/ui/Tabs';
 import type { Props } from './equipment-detail';
-import { EquipmentInsights } from './equipment-insights';
 import { equipmentReadBlocked } from './equipment-query-policy';
 
 const INTERFACE_SUBS = [
@@ -51,6 +60,7 @@ const SYSTEM_SUBS = [
   'RouterBOARD e pacotes',
   'Relógio e NTP',
   'Usuários',
+  'Alterações',
 ] as const;
 
 const LOG_SUBS = ['Log', 'Histórico'] as const;
@@ -64,13 +74,25 @@ function resolveSub<T extends readonly string[]>(
     : allowed[0];
 }
 
-function unbuiltConcBlock(title: string) {
+function concentratorReader(p: Props) {
+  return {
+    profile: p.profile,
+    activation: p.activation,
+    device: p.selected,
+    blocked: !p.connected || equipmentReadBlocked(p),
+  };
+}
+
+export function ConcentratorLicenseSection({ p }: { p: Props }) {
   return (
-    <DataBlock
-      title={title}
-      source="SSH"
-      data={{ state: 'unbuilt', slice: 'L-CONC-B' }}
-    />
+    <ConcentratorRead
+      {...concentratorReader(p)}
+      scope="conc-license"
+      title="Licença"
+      embedded
+    >
+      {(result) => <ConcentratorLicense result={result} />}
+    </ConcentratorRead>
   );
 }
 
@@ -113,16 +135,18 @@ function renderInterfacesSub(
     );
   }
   if (sub === 'Portas físicas') {
+    const read = concentratorReader(p);
     return (
-      <EquipmentInsights
-        profile={p.profile}
-        activation={p.activation}
-        device={p.selected}
-        blocked={blocked}
-      />
+      <ConcentratorRead {...read} scope="conc-physical" title={sub} embedded>
+        {(result) => <ConcentratorPhysical result={result} read={read} />}
+      </ConcentratorRead>
     );
   }
-  return unbuiltConcBlock(sub);
+  const view =
+    sub === 'Switch'
+      ? (['conc-switch', ConcentratorSwitch] as const)
+      : (['conc-bridge', ConcentratorBridge] as const);
+  return <ConcSubRead p={p} title={sub} view={view} />;
 }
 
 export function ConcentratorInterfacesTab({
@@ -154,44 +178,38 @@ const concIPViews = {
   Endereços: ['conc-addresses', ConcentratorAddresses],
   Pools: ['conc-pools', ConcentratorPools],
   Rotas: ['conc-routes', ConcentratorRoutes],
+  DHCP: ['conc-dhcp', ConcentratorDHCP],
   DNS: ['conc-dns', ConcentratorDNS],
   Serviços: ['conc-services', ConcentratorServices],
 } as const;
 
-function ConcentratorResourceView({ result }: { result: PPReadResult }) {
-  return (
-    <ConcentratorResources
-      result={result}
-      format={{
-        uptime: (raw) => formatRouterDuration(raw, 'clock'),
-        size: formatRouterSize,
-      }}
-    />
-  );
-}
-
 const concSystemViews = {
-  Recursos: ['conc-resources', ConcentratorResourceView],
   Saúde: ['conc-health', ConcentratorHealth],
   'RouterBOARD e pacotes': ['conc-board', ConcentratorBoard],
   'Relógio e NTP': ['conc-clock', ConcentratorClock],
   Usuários: ['conc-users', ConcentratorUsers],
+  Alterações: ['conc-history', ConcentratorHistory],
 } as const;
 
 type SheetSubProps = {
   p: Props;
   subTab: string;
   onSubTab: (next: string) => void;
+  openAccess?: () => void;
 };
 
 export function ConcentratorIPTab({ p, subTab, onSubTab }: SheetSubProps) {
-  const sub = resolveSub(IP_SUBS, subTab);
+  const ap = p.selected.role === RadioRoles.ap;
+  const subs = ap
+    ? (['Endereços', 'Rotas', 'DNS', 'Serviços'] as const)
+    : IP_SUBS;
+  const sub = resolveSub(subs, subTab);
   return (
     <>
       <Tabs
         label="IP"
         sub
-        items={IP_SUBS.map((s) => [s, s])}
+        items={subs.map((s) => [s, s])}
         value={sub}
         onChange={onSubTab}
       />
@@ -201,7 +219,7 @@ export function ConcentratorIPTab({ p, subTab, onSubTab }: SheetSubProps) {
 }
 
 function renderIPSub(p: Props, sub: (typeof IP_SUBS)[number]) {
-  if (sub !== 'DHCP' && p.selected.role === 'concentrator')
+  if (p.selected.role === 'concentrator' || p.selected.role === RadioRoles.ap)
     return <ConcSubRead p={p} title={sub} view={concIPViews[sub]} />;
   if (sub === 'Pools')
     return (
@@ -216,43 +234,85 @@ function renderIPSub(p: Props, sub: (typeof IP_SUBS)[number]) {
         blocked={equipmentReadBlocked(p) || !p.selected.fingerprint}
       />
     );
-  return unbuiltConcBlock(sub);
+  return (
+    <DataBlock
+      title={sub}
+      source="SSH"
+      data={{ state: 'not-supported', resource: sub }}
+    />
+  );
 }
 
 function ConcSubRead({
   p,
   title,
   view,
+  openAccess,
 }: {
   p: Props;
   title: string;
+  openAccess?: () => void;
   view:
     | (typeof concIPViews)[keyof typeof concIPViews]
-    | (typeof concSystemViews)[keyof typeof concSystemViews];
+    | (typeof concSystemViews)[keyof typeof concSystemViews]
+    | readonly ['conc-switch', typeof ConcentratorSwitch]
+    | readonly ['conc-bridge', typeof ConcentratorBridge];
 }) {
   const [scope, View] = view;
   return (
     <ConcentratorRead
-      profile={p.profile}
-      activation={p.activation}
-      device={p.selected}
+      {...concentratorReader(p)}
       scope={scope}
       secondary={scope === 'conc-users' ? 'conc-users-live' : undefined}
       title={title}
-      blocked={!p.connected || equipmentReadBlocked(p)}
     >
       {(result, live, stale) => (
-        <View result={result} live={live} stale={stale} />
+        <View
+          result={result}
+          live={live}
+          stale={stale}
+          openAccess={openAccess}
+        />
       )}
     </ConcentratorRead>
   );
 }
 
-export function ConcentratorFirewallTab() {
-  return unbuiltConcBlock('Firewall');
+const FIREWALL_SUBS = ['Filter', 'NAT', 'Mangle', 'Address Lists'] as const;
+
+export function ConcentratorFirewallTab({
+  p,
+  subTab,
+  onSubTab,
+}: SheetSubProps) {
+  const sub = resolveSub(FIREWALL_SUBS, subTab);
+  const read = concentratorReader(p);
+  return (
+    <>
+      <Tabs
+        label="Firewall"
+        sub
+        items={FIREWALL_SUBS.map((s) => [s, s])}
+        value={sub}
+        onChange={onSubTab}
+      />
+      {sub === 'Address Lists' ? (
+        <FirewallAddressLists read={read} />
+      ) : (
+        <FirewallRules read={read} tab={sub} />
+      )}
+    </>
+  );
 }
 
-export function ConcentratorSistemaTab({ p, subTab, onSubTab }: SheetSubProps) {
+export function ConcentratorSistemaTab({
+  p,
+  subTab,
+  onSubTab,
+  openAccess,
+}: SheetSubProps) {
+  if (p.selected.role === 'edge')
+    return <ConcSubRead p={p} title="Saúde" view={concSystemViews.Saúde} />;
   const sub = resolveSub(SYSTEM_SUBS, subTab);
   return (
     <>
@@ -263,10 +323,15 @@ export function ConcentratorSistemaTab({ p, subTab, onSubTab }: SheetSubProps) {
         value={sub}
         onChange={onSubTab}
       />
-      {p.selected.role === 'concentrator' ? (
-        <ConcSubRead p={p} title={sub} view={concSystemViews[sub]} />
+      {sub === 'Recursos' ? (
+        <ConcentratorResourceSections read={concentratorReader(p)} />
       ) : (
-        unbuiltConcBlock(sub)
+        <ConcSubRead
+          p={p}
+          title={sub}
+          view={concSystemViews[sub]}
+          openAccess={openAccess}
+        />
       )}
     </>
   );

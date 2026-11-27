@@ -209,11 +209,12 @@ type PPReadResult struct {
 }
 
 type PPReadTarget struct {
-	Ping        *PPPingTarget
-	Observation PPObservation
-	Rows        []PPRow
-	Age         PPInterval
-	Prepared    time.Time
+	AddressQuery *ConcAddressQuery
+	Ping         *PPPingTarget
+	Observation  PPObservation
+	Rows         []PPRow
+	Age          PPInterval
+	Prepared     time.Time
 }
 
 type PPReadRequest struct {

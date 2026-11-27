@@ -26,6 +26,7 @@ try {
       if (scene.themes && !scene.themes.includes(suffix)) continue;
       const id = `${scene.id}-${suffix}`;
       const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+      if (scene.now) await page.clock.setFixedTime(new Date(scene.now));
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(`http://127.0.0.1:${address.port}/visual/layout.html?scene=${scene.id}&theme=${theme}`);

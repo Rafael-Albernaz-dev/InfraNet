@@ -86,6 +86,8 @@ func ppGuardValue(op, field string, fields []string, device, observation string)
 		return "diagnostics"
 	case "scope":
 		return ppGuardScope(op, fields)
+	case "address_query":
+		return equipment.ConcAddressQuery{List: "lista-1", Search: "cliente", Page: 1}
 	case "row_ids":
 		return []string{uuid.NewString()}
 	case "session_identity":
@@ -112,6 +114,9 @@ func ppGuardScope(op string, fields []string) string {
 			return "operations"
 		}
 		for _, field := range fields {
+			if field == "address_query" {
+				return equipment.ConcAddressListPage
+			}
 			if field == "ping_ap_id" {
 				return equipment.PingWindowScope
 			}
@@ -133,7 +138,9 @@ func ppFieldShapes(op string, fields []string) [][]string {
 		device := []string{"device_id", "revision", "operation_id", "scope"}
 		row := append(append([]string{}, device...), "observation_id", "row_ids")
 		ap := append(append([]string{}, row...), "ping_ap_id")
-		return [][]string{device, row, ap, fields}
+		addressPage := append(append([]string{}, device...), "address_query")
+		verifiedAP := append(append([]string{}, ap...), "session_identity")
+		return [][]string{device, row, ap, verifiedAP, addressPage}
 	default:
 		return [][]string{fields}
 	}

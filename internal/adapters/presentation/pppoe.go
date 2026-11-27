@@ -1,6 +1,7 @@
 package presentation
 
 import (
+	"encoding/json"
 	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/modules/equipment"
 )
@@ -14,10 +15,20 @@ type PPPoEResult struct {
 }
 
 func (a *App) ppCall(op, profile, activation string, in equipment.PPInput) PPPoEResult {
+	if op == "pppoe.read-start" && in.Scope == equipment.ConcAddressListPage && !decodeAddressQuery(&in) {
+		return PPPoEResult{Code: string(equipment.Invalid), Profile: profile, Activation: activation}
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.ppCallLocked(op, profile, activation, in)
 }
+func decodeAddressQuery(input *equipment.PPInput) bool {
+	// This scope uses the observation argument to keep the existing binding signature.
+	err := json.Unmarshal([]byte(input.ObservationID), &input.AddressQuery)
+	input.ObservationID = ""
+	return err == nil && equipment.ValidConcAddressQuery(input.Scope, input.AddressQuery)
+}
+
 func (a *App) ppCallLocked(op, profile, activation string, in equipment.PPInput) PPPoEResult {
 	r := a.client.Call(a.ctx, ipc.Request{Op: op, ExpectedProfile: profile, ExpectedActivation: activation, PPPoE: &in})
 	v := PPPoEResult{Code: string(r.Code), Profile: profile, Activation: activation, Error: r.ErrorDetail}

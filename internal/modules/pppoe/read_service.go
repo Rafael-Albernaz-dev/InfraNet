@@ -125,6 +125,9 @@ func paginateReadResult(j *RunningJob, offset int, v *PPView) Code {
 func (s *Service) preparePPRead(
 	ctx context.Context, q Command, in PPInput, t PPTarget,
 ) (*PPReadTarget, Code) {
+	if in.Scope == equipment.ConcAddressListPage {
+		return prepareAddressListPage(in)
+	}
 	if in.Scope == equipment.PingWindowScope {
 		if len(in.RowIDs) != 1 {
 			return nil, Invalid
@@ -238,13 +241,6 @@ func (s *Service) loadReadTargetRows(
 	return OK
 }
 
-func compatibleReadRow(scope string, row PPRow) bool {
-	if scope == "log" || scope == "secret" {
-		return row.Login != ""
-	}
-	return row.State != "OFFLINE" && row.SessionID != "" && row.RemoteID != "" && row.Uptime.Known
-}
-
 func (s *Service) startPPRead(ctx context.Context, q Command, in PPInput) (*Job, Code) {
 	source, c := s.admitStartPPRead(ctx, q, in)
 	if c != OK {
@@ -293,7 +289,7 @@ func (s *Service) admitStartPPRead(ctx context.Context, q Command, in PPInput) (
 	if !access.ValidCompanyID(in.DeviceID) ||
 		!access.ValidCompanyID(in.Operation) ||
 		in.Revision == 0 ||
-		!PPReadScope(in.Scope) {
+		!PPReadScope(in.Scope) || !equipment.ValidConcAddressQuery(in.Scope, in.AddressQuery) {
 		return PPTarget{}, Invalid
 	}
 	if _, ok := s.inv.Remote.(PPReadRemote); !ok {
@@ -350,7 +346,7 @@ func matchingPPReadIdempotency(j *RunningJob, q Command, in PPInput, d Device) b
 	return j.Command.Op == q.Op &&
 		j.Device.ID == d.ID &&
 		j.Device.Revision == d.Revision &&
-		j.PPInput.Scope == in.Scope &&
+		j.PPInput.Scope == in.Scope && equipment.SameConcAddressQuery(j.PPInput.AddressQuery, in.AddressQuery) &&
 		ppReadSourceDevice(j) == in.DeviceID &&
 		j.PPInput.PingAP == in.PingAP && equipment.SameSessionIdentity(j.PPInput.Session, in.Session) &&
 		j.PPInput.ObservationID == in.ObservationID &&

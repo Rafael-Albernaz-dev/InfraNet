@@ -12,6 +12,7 @@ export type ConcRequest = {
   deviceId: string;
   revision: number;
   scope: string;
+  addressQuery?: string;
 };
 
 type Ticket = ConcRequest & { operation: string };
@@ -87,7 +88,7 @@ async function start(request: Ticket, signal: AbortSignal): Promise<Reading> {
     request.deviceId,
     request.operation,
     request.scope,
-    '',
+    request.addressQuery ?? '',
     [],
     request.revision,
   );
@@ -109,26 +110,31 @@ function interval(scope: string) {
     'conc-health',
     'conc-summary',
     'conc-resources',
+    'conc-cores',
+    'conc-physical',
     'conc-radius-live',
     'conc-users-live',
+    'conc-firewall-filter',
+    'conc-firewall-nat',
+    'conc-firewall-mangle',
   ].includes(scope)
     ? 2000
     : 10000;
 }
 
-type Schedule = { scope: string; due: number };
+type Schedule = { scope: string; due: number; interval: number };
 
 function watchConcentrator(
   doc: Document,
   request: ConcRequest,
-  secondary: string | undefined,
+  options: { secondary?: string; once?: boolean },
   receive: (scope: string, value: Reading) => void,
 ) {
   const controller = new AbortController();
   const queue: Schedule[] = [
     request.scope,
-    ...(secondary ? [secondary] : []),
-  ].map((scope) => ({ scope, due: Date.now() }));
+    ...(options.secondary ? [options.secondary] : []),
+  ].map((scope) => ({ scope, due: Date.now(), interval: interval(scope) }));
   let current: Ticket | undefined;
   let timer: ReturnType<typeof setTimeout>;
   const schedule = () => {
@@ -141,6 +147,7 @@ function watchConcentrator(
       return;
     queue.sort((a, b) => a.due - b.due);
     const next = queue[0];
+    if (!next || !Number.isFinite(next.due)) return;
     timer = setTimeout(
       () => {
         void read(next);
@@ -155,12 +162,18 @@ function watchConcentrator(
       operation: crypto.randomUUID(),
     };
     current = ticket;
+    const started = Date.now();
     const result = await start(ticket, controller.signal).catch(() =>
       failed('SERVICE_UNAVAILABLE'),
     );
     if (controller.signal.aborted) return;
     receive(ticket.scope, result);
-    next.due = Date.now() + interval(ticket.scope);
+    if (
+      result.state === 'ready' &&
+      result.result.availability?.cadence === '10s'
+    )
+      next.interval = 10000;
+    next.due = options.once ? Infinity : started + next.interval;
     await release(ticket);
     current = undefined;
     schedule();
@@ -183,8 +196,9 @@ function watchConcentrator(
 }
 
 export function useConcentratorJob(
-  { profile, activation, deviceId, revision, scope }: ConcRequest,
+  { profile, activation, deviceId, revision, scope, addressQuery }: ConcRequest,
   secondary?: string,
+  once?: boolean,
 ) {
   const [samples, setSamples] = useState<Samples>({});
   const root = useRef<HTMLDivElement>(null);
@@ -194,8 +208,8 @@ export function useConcentratorJob(
     if (!doc) return;
     const watcher = watchConcentrator(
       doc,
-      { profile, activation, deviceId, revision, scope },
-      secondary,
+      { profile, activation, deviceId, revision, scope, addressQuery },
+      { secondary, once },
       (key, reading) =>
         setSamples((current) => {
           const old = current[key];
@@ -205,7 +219,16 @@ export function useConcentratorJob(
     );
     refreshRef.current = watcher.refresh;
     return watcher.stop;
-  }, [profile, activation, deviceId, revision, scope, secondary]);
+  }, [
+    profile,
+    activation,
+    deviceId,
+    revision,
+    scope,
+    secondary,
+    addressQuery,
+    once,
+  ]);
   return { root, samples, refresh: () => refreshRef.current?.() };
 }
 

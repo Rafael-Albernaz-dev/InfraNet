@@ -150,92 +150,72 @@ it('completed inspection polling updates the automatic pin without a confirmatio
   expect(api.start).not.toHaveBeenCalled();
   expect(api.confirm).not.toHaveBeenCalled();
 });
-it('concentrator detail exposes one health entry without a saved reading', async () => {
+it('renews physical ports automatically and shows optics only for the SFP port', async () => {
+  const row = (kind: string, fields: Record<string, string>) => ({
+    kind,
+    uptime: { known: false, min: 0, max: 0 },
+    concentrator: { fields },
+  });
   vi.mocked(readAPI.start).mockResolvedValue({
     code: 'OK',
     profile_id: 'X',
     activation_id: 'a',
-    data: { total: 0, job: { id: 'health-job', state: 'RUNNING', code: 'OK' } },
+    data: {
+      total: 0,
+      job: { id: 'physical-job', state: 'RUNNING', code: 'OK' },
+    },
   });
-  vi.mocked(readAPI.status)
-    .mockResolvedValueOnce({
-      code: 'OK',
-      profile_id: 'X',
-      activation_id: 'a',
-      data: {
-        total: 1,
-        job: { id: 'health-job', state: 'SUCCEEDED', code: 'OK' },
-        read: {
-          scope: 'health',
-          pools_available: true,
-          uplinks_available: true,
-          pool_total: 1,
-          uplink_total: 0,
-          started_at: '2026-10-27T00:00:00Z',
-          ended_at: '2026-10-27T00:00:02Z',
-          duration_ns: 2e9,
-          rows: [
-            {
-              kind: 'pool',
-              name: 'pool-from-real-composition',
-              used: 0,
-              size: 3,
-              uptime: { known: false, min: 0, max: 0 },
-            },
-          ],
-        },
+  vi.mocked(readAPI.status).mockResolvedValue({
+    code: 'OK',
+    profile_id: 'X',
+    activation_id: 'a',
+    data: {
+      total: 3,
+      job: { id: 'physical-job', state: 'SUCCEEDED', code: 'OK' },
+      read: {
+        scope: 'conc-physical',
+        started_at: '2026-10-27T00:00:00Z',
+        ended_at: '2026-10-27T00:00:02Z',
+        duration_ns: 2e9,
+        rows: [
+          row('ethernet', { name: 'ether1', 'default-name': 'ether1' }),
+          row('ethernet', { name: 'fibra', 'default-name': 'sfp-sfpplus1' }),
+          row('sfp', {
+            name: 'fibra',
+            'sfp-module-present': 'yes',
+            'sfp-rx-power': '-6dBm',
+          }),
+        ],
       },
-    })
-    .mockResolvedValue({
-      code: 'OK',
-      profile_id: 'X',
-      activation_id: 'a',
-      data: {
-        total: 0,
-        job: { id: 'health-job', state: 'FAILED', code: 'PARTIAL' },
-      },
-    });
+    },
+  });
   vi.mocked(api.list).mockResolvedValue(
     data([{ ...device, fingerprint: 'pinned' }]),
   );
   render(
-    <Equipment
-      profile="X"
-      activation="a"
-      connected
-
-      targetID={device.id}
-    />,
+    <Equipment profile="X" activation="a" connected targetID={device.id} />,
   );
   fireEvent.click(await screen.findByRole('tab', { name: 'Interfaces' }));
   fireEvent.click(screen.getByRole('tab', { name: 'Portas físicas' }));
-  const health = () =>
-    within(screen.getByRole('region', { name: 'Pools IPv4' }));
-  expect(
-    screen.queryByRole('button', { name: 'Medir banda da página' }),
-  ).not.toBeInTheDocument();
-  fireEvent.click(health().getByRole('button', { name: 'Atualizar' }));
-  expect(
-    await screen.findByText('pool-from-real-composition'),
-  ).toBeInTheDocument();
+  expect(await screen.findByRole('cell', { name: /RX -6dBm/ })).toBeVisible();
+  expect(screen.getByRole('row', { name: /ether1/ })).not.toHaveTextContent(
+    'dBm',
+  );
   expect(readAPI.start).toHaveBeenCalledWith(
     'X',
     'a',
     device.id,
     expect.any(String),
-    'health',
+    'conc-physical',
     '',
     [],
     device.revision,
   );
-  fireEvent.click(health().getByRole('button', { name: 'Atualizar' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Não foi possível concluir esta leitura. Tente novamente.',
-  );
   expect(
-    screen.queryByText('pool-from-real-composition'),
+    screen.queryByRole('button', { name: 'Medir banda da página' }),
   ).not.toBeInTheDocument();
 });
+
 it('equipment list projects saved health with role and explicit reading age', async () => {
   const at = new Date(Date.now() - 60000).toISOString();
   vi.mocked(api.list).mockResolvedValue(

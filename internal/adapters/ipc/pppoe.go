@@ -21,8 +21,10 @@ var ppFields = map[string][]string{
 	"pppoe.summary":         {"device_id"},
 	"pppoe.session-history": {"device_id", "login", "history_reason", "history_days", "history_period", "cursor"},
 	"pppoe.monitor-current": {"device_id", "scope", "cursor"},
-	"pppoe.read-start":      {"device_id", "revision", "operation_id", "scope", "observation_id", "row_ids", "ping_ap_id", "session_identity"},
-	"pppoe.read-status":     {"job_id"}, "pppoe.read-cancel": {"job_id", "device_id", "operation_id"}, "pppoe.read-page": {"job_id", "cursor"},
+	"pppoe.read-start": {
+		"device_id", "revision", "operation_id", "scope", "observation_id", "row_ids", "ping_ap_id", "session_identity", "address_query",
+	},
+	"pppoe.read-status": {"job_id"}, "pppoe.read-cancel": {"job_id", "device_id", "operation_id"}, "pppoe.read-page": {"job_id", "cursor"},
 	"pppoe.read-stop":         {"job_id"},
 	"pppoe.context-counts":    {"device_id", "observation_id", "cursor"},
 	"pppoe.diagnostic-start":  {"device_id", "revision", "operation_id", "scope", "observation_id", "row_id"},

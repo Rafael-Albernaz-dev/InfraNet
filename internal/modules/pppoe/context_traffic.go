@@ -275,3 +275,10 @@ func TrafficLoadAbort(v TrafficLoadSafety) bool {
 		v.PingSent <= 0 ||
 		v.PingReceived != v.PingSent
 }
+
+func compatibleReadRow(scope string, row PPRow) bool {
+	if scope == "log" || scope == "secret" {
+		return row.Login != ""
+	}
+	return row.State != "OFFLINE" && row.SessionID != "" && row.RemoteID != "" && row.Uptime.Known
+}

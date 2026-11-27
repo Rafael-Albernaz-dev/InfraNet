@@ -1,0 +1,4 @@
+Flags: U - undoable, R - redoable, F - floating-undo
+    ACTION                           BY               POLICY
+ U  address list entry added         operador-1       write
+ R  interface changed                operador-2       write

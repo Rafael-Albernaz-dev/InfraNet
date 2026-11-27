@@ -42,7 +42,7 @@ var parsers = map[string]parserFunc{
 
 // Parse runs the manifest parser for entry, recovering from panics.
 func Parse(entry Entry, raw []byte) (err error) {
-	fn, ok := parsers[entry.Parser]
+	fn, ok := manifestParser(entry.Parser)
 	if !ok {
 		return fmt.Errorf("unknown parser %q", entry.Parser)
 	}
@@ -52,6 +52,23 @@ func Parse(entry Entry, raw []byte) (err error) {
 		}
 	}()
 	return fn(raw)
+}
+
+func manifestParser(name string) (parserFunc, bool) {
+	if kind, ok := strings.CutPrefix(name, "deviceparse.Concentrator:"); ok {
+		return func(raw []byte) error {
+			rows, code := deviceparse.ParseConcentratorOutput(kind, string(raw), time.Time{})
+			if err := checkCode(kind, code); err != nil {
+				return err
+			}
+			if len(rows) == 0 {
+				return fmt.Errorf("%s returned zero fixture rows", kind)
+			}
+			return nil
+		}, true
+	}
+	fn, ok := parsers[name]
+	return fn, ok
 }
 
 func checkCode(name string, code equipment.Code) error {

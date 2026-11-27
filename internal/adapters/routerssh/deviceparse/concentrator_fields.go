@@ -83,3 +83,7 @@ func appendConcProperties(out map[string]string, text string, allowed map[string
 func concRow(kind string, fields map[string]string) equipment.PPReadRow {
 	return equipment.PPReadRow{Kind: kind, Conc: &equipment.ConcentratorData{Fields: fields}}
 }
+
+func IsConcentratorRecordStart(line string) bool {
+	return concIndex.MatchString(line)
+}

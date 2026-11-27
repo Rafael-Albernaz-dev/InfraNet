@@ -41,6 +41,7 @@ const layers = new Map([
   ["monitoring", 2],
   ["pppoe", 3],
   ["radio", 4],
+  ["concentrator", 4],
 ]);
 
 function checkLayers(filename, target, problems) {

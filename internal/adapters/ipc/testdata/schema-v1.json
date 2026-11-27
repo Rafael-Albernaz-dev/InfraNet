@@ -603,7 +603,8 @@
       "observation_id",
       "row_ids",
       "ping_ap_id",
-      "session_identity"
+      "session_identity",
+      "address_query"
     ],
     "pppoe.read-status": [
       "job_id"

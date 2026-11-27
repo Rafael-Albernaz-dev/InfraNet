@@ -171,7 +171,7 @@ func requiredPPReadFields(
 func validatePPReadStart(
 	input equipment.PPInput, raw map[string]json.RawMessage,
 ) ([]string, bool) {
-	if !equipment.PPReadScope(input.Scope) || input.Revision == 0 {
+	if !validPPReadScopeInputs(input) {
 		return nil, false
 	}
 	if input.Session != nil && input.PingAP == "" {
@@ -197,6 +197,10 @@ func validatePPReadStart(
 		"device_id", "revision", "operation_id", "scope", "observation_id", "row_ids",
 	}, true
 }
+func validPPReadScopeInputs(input equipment.PPInput) bool {
+	return equipment.PPReadScope(input.Scope) && input.Revision != 0 && equipment.ValidConcAddressQuery(input.Scope, input.AddressQuery)
+}
+
 func validPPReadRowIDs(scope string, rowIDs []string) bool {
 	limit := equipment.PageSize
 	if scope == string(equipment.RadioLive) {

@@ -1,4 +1,9 @@
 import type { PPReadResult } from '../../platform/wails/presentation';
+import { Button } from '../../shared/ui/Button';
+import {
+  ConcentratorSSHKeys,
+  ConcentratorUserGroups,
+} from './concentrator-system-inventory';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { ConcBlock, ConcSummary, ConcTable } from './concentrator-blocks';
 export { ConcentratorClock } from './concentrator-clock';
@@ -10,23 +15,25 @@ import {
   type Fields,
 } from './concentrator-fields';
 
-function future(title: string) {
-  return (
-    <DataBlock
-      title={title}
-      source="SSH"
-      data={{ state: 'unbuilt', slice: 'L-CONC-B2' }}
-    />
-  );
+function sensorType(row: Fields) {
+  const name = row.name || '';
+  if (name.startsWith('fan')) return 'Ventoinhas';
+  if (name.startsWith('psu')) return 'Fontes';
+  if (name.startsWith('poe')) return 'PoE';
+  if (name.includes('temperature')) return 'Temperatura';
+  if (row.type && /^(?:m?[VAW])$/.test(row.type)) return 'Tensão e corrente';
+  return 'Outros';
 }
 
 function sensorStatus(row: Fields) {
-  const reported = row.status || row.state;
-  const stateSensor = row.name && /^(?:psu\d+|fan\d*)-state$/.test(row.name);
-  return value(
-    reported || (stateSensor ? row.value : undefined),
-    'O RouterOS não informa situação para este sensor',
-  );
+  const stateSensor = /^(?:psu\d+|fan\d*)-state$/.test(row.name || '');
+  const reported =
+    row.status || row.state || (stateSensor ? row.value : undefined);
+  if (stateSensor && reported?.toLowerCase() === 'fail')
+    return <span className="st-off">falha</span>;
+  if (row.type?.toUpperCase() === 'RPM' && Number(row.value) === 0)
+    return 'parada';
+  return value(reported, 'O RouterOS não informa situação para este sensor');
 }
 
 function sensorValue(row: Fields) {
@@ -42,7 +49,7 @@ export function ConcentratorHealth({ result }: { result: PPReadResult }) {
       <DataBlock
         title="Saúde"
         source="SSH"
-        data={{ state: 'not-supported', resource: 'sensores de saúde' }}
+        data={{ state: 'empty', message: 'Este modelo não informa sensores.' }}
       />
     );
   return (
@@ -51,16 +58,31 @@ export function ConcentratorHealth({ result }: { result: PPReadResult }) {
         title="Sensores"
         rows={sensors}
         columns={[
+          ['Tipo', sensorType],
           ['Sensor', 'name'],
           ['Valor', sensorValue],
           ['Situação', sensorStatus],
         ]}
       />
+      {!sensors.some((row) =>
+        ['Fontes', 'Ventoinhas', 'PoE'].includes(sensorType(row)),
+      ) && (
+        <p className="muted">
+          Ventoinhas, fontes e PoE não aparecem porque este modelo não os
+          informa.
+        </p>
+      )}
     </ConcBlock>
   );
 }
 
-export function ConcentratorBoard({ result }: { result: PPReadResult }) {
+export function ConcentratorBoard({
+  result,
+  openAccess,
+}: {
+  result: PPReadResult;
+  openAccess?: () => void;
+}) {
   const resources = concFields(result, 'resources');
   const board = concFields(result, 'board');
   return (
@@ -77,6 +99,13 @@ export function ConcentratorBoard({ result }: { result: PPReadResult }) {
               () => value(undefined, 'O app não consulta a internet'),
             ],
             ['Firmware da placa', 'current-firmware'],
+            [
+              'Licença',
+              () =>
+                openAccess && (
+                  <Button onClick={openAccess}>Ver em Acesso</Button>
+                ),
+            ],
             ['Arquitetura', 'architecture-name'],
           ]}
         />
@@ -96,7 +125,6 @@ export function ConcentratorBoard({ result }: { result: PPReadResult }) {
           ]}
         />
       </ConcBlock>
-      {future('Licença')}
     </div>
   );
 }
@@ -151,6 +179,10 @@ export function ConcentratorUsers({
           ]}
         />
       </ConcBlock>
+      <div className="sp10" />
+      <ConcentratorUserGroups result={result} />
+      <div className="sp10" />
+      <ConcentratorSSHKeys result={result} />
     </>
   );
 }

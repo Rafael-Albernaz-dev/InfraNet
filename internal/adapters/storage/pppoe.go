@@ -38,23 +38,22 @@ func (s *Store) ppWrite(ctx context.Context, company string, fn ppTx) equipment.
 func ppTarget(ctx context.Context, q queryer, installation, company, id string, reveal bool) (equipment.PPTarget, equipment.Code) {
 	t := equipment.PPTarget{Installation: installation, Company: company}
 	d := &t.Device
-	var observation sql.NullString
-	e := q.QueryRowContext(ctx, `SELECT id,name,address,port,transport,COALESCE(credential_id,''),revision,active,
-		fingerprint,COALESCE((SELECT role FROM device_radio_roles WHERE device_id=devices.id),role),observation
-		FROM devices WHERE id=?`, id).Scan(&d.ID, &d.Name, &d.Address, &d.Port, &d.Transport,
-		&d.CredentialID, &d.Revision, &d.Active, &d.Fingerprint, &d.Role, &observation)
+	var observation, radioFamily sql.NullString
+	e := q.QueryRowContext(ctx, `SELECT d.id,d.name,d.address,d.port,d.transport,COALESCE(d.credential_id,''),
+		d.revision,d.active,d.fingerprint,COALESCE(extra.role,role.role,d.role),d.observation,
+		CASE WHEN role.role='ap' THEN json_extract(r.body,'$.family') END
+		FROM devices d LEFT JOIN device_inventory_roles extra ON extra.device_id=d.id
+		LEFT JOIN device_radio_roles role ON role.device_id=d.id
+		LEFT JOIN radio_current r ON r.device_id=d.id WHERE d.id=?`, id).Scan(
+		&d.ID, &d.Name, &d.Address, &d.Port, &d.Transport, &d.CredentialID, &d.Revision, &d.Active,
+		&d.Fingerprint, &d.Role, &observation, &radioFamily)
 	if e == sql.ErrNoRows {
 		return t, equipment.Invalid
 	}
 	if e != nil {
 		return t, equipment.Unavailable
 	}
-	if d.Role == equipment.RoleConcentrator && observation.Valid {
-		var version struct{ Family, Version string }
-		if json.Unmarshal([]byte(observation.String), &version) == nil && version.Family != "" {
-			d.Result = &equipment.Observation{Family: version.Family, Version: version.Version}
-		}
-	}
+	setPPReadTargetFamily(d, observation, radioFamily)
 	c := &t.Credential
 	if reveal {
 		e = q.QueryRowContext(ctx, "SELECT id,revision,username,envelope FROM credentials WHERE id=?", d.CredentialID).Scan(&c.Metadata.ID, &c.Metadata.Revision, &c.Metadata.User, &c.Envelope)
@@ -72,6 +71,19 @@ func ppTarget(ctx context.Context, q queryer, installation, company, id string, 
 	}
 	return t, equipment.OK
 }
+func setPPReadTargetFamily(d *equipment.Device, observation, radioFamily sql.NullString) {
+	if radioFamily.Valid {
+		d.RadioSummary = &equipment.RadioSummary{Family: equipment.RadioFamily(radioFamily.String)}
+	}
+	if (d.Role != equipment.RoleConcentrator && d.Role != equipment.RoleAP) || !observation.Valid {
+		return
+	}
+	var version struct{ Family, Version string }
+	if json.Unmarshal([]byte(observation.String), &version) == nil && version.Family != "" {
+		d.Result = &equipment.Observation{Family: version.Family, Version: version.Version}
+	}
+}
+
 func (s *Store) ReadPPTarget(ctx context.Context, company, id string, reveal bool) (equipment.PPTarget, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

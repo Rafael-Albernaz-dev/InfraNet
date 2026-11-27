@@ -3,21 +3,26 @@ import type { PPReadResult } from '../../platform/wails/presentation';
 import { Button } from '../../shared/ui/Button';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { HeaderAction } from '../../shared/ui/HeaderAction';
-import { equipmentAccessFailure } from '../equipment/equipment-access-state';
+import { concentratorBlockReason } from './concentrator-access-reason';
 import type { Device } from '../equipment/equipment-api';
 import {
   concentratorFailure,
   useConcentratorJob,
 } from './pppoe-diag-concentrator-job';
 
-type Props = {
+export type ConcentratorReaderProps = {
   profile: string;
   activation: string;
   device: Device;
+  blocked: boolean;
+};
+
+type Props = ConcentratorReaderProps & {
   scope: string;
+  addressQuery?: string;
+  once?: boolean;
   secondary?: string;
   title: string;
-  blocked: boolean;
   embedded?: boolean;
   children: (
     result: PPReadResult,
@@ -26,18 +31,8 @@ type Props = {
   ) => ReactNode;
 };
 
-function blockReason(device: Device, blocked: boolean) {
-  const failure = equipmentAccessFailure(device);
-  if (failure) return `Sem acesso ao concentrador: ${failure.cause}.`;
-  if (!device.active) return 'Equipamento inativo.';
-  if (!device.credential_id) return 'Selecione uma credencial em Acesso.';
-  if (!device.fingerprint) return 'Confirme a chave SSH em Acesso.';
-  if (blocked) return 'A leitura está indisponível agora.';
-  return '';
-}
-
 export function ConcentratorRead(p: Props) {
-  const reason = blockReason(p.device, p.blocked);
+  const reason = concentratorBlockReason(p.device, p.blocked);
   if (reason)
     return (
       <DataBlock
@@ -48,7 +43,7 @@ export function ConcentratorRead(p: Props) {
     );
   return (
     <ConcentratorReadJob
-      key={`${p.profile}/${p.activation}/${p.device.id}/${p.device.revision}/${p.scope}/${p.secondary || ''}`}
+      key={`${p.profile}/${p.activation}/${p.device.id}/${p.device.revision}/${p.scope}/${p.secondary || ''}/${p.addressQuery || ''}`}
       {...p}
     />
   );
@@ -75,8 +70,10 @@ function ConcentratorReadJob(p: Props) {
       deviceId: p.device.id,
       revision: p.device.revision,
       scope: p.scope,
+      addressQuery: p.addressQuery,
     },
     p.secondary,
+    p.once,
   );
   return (
     <div ref={root}>

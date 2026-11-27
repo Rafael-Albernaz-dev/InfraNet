@@ -79,15 +79,17 @@ func concPoolProfiles(raw string) ([]equipment.PPReadRow, equipment.Code) {
 }
 
 func concLegacySensors(raw string) ([]equipment.PPReadRow, equipment.Code) {
-	const names = "voltage temperature cpu-temperature board-temperature fan1-speed fan2-speed " +
-		"psu1-state psu2-state fan-state fan1-state fan2-state"
-	fields := concSettings(raw, names)
 	var rows []equipment.PPReadRow
-	for key, value := range fields {
-		rows = append(rows, concRow("health-v7", map[string]string{"name": key, "value": value}))
-	}
-	if len(rows) == 0 && strings.TrimSpace(raw) != "" {
-		return nil, equipment.Partial
+	for _, line := range strings.Split(raw, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		key, value, ok := strings.Cut(line, ":")
+		if !ok || !concSensorName.MatchString(key) || strings.TrimSpace(value) == "" {
+			return nil, equipment.Partial
+		}
+		rows = append(rows, concRow("health-v7", legacySensorFields(key, strings.TrimSpace(value))))
 	}
 	return rows, equipment.OK
 }
