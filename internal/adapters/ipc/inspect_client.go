@@ -66,6 +66,8 @@ type InspectReadReport struct {
 
 type InspectClient struct {
 	terminalSessionOnly bool
+	remoteOnly          bool
+	desktopProfile      string
 	transport           *Client
 	sessionDir          string
 	clientStateDir      string
@@ -114,9 +116,17 @@ func (c *InspectClient) logoutMarkerPath() string {
 }
 
 func (c *InspectClient) exchange(ctx context.Context, q Request) Response {
-	capToken, err := readCapability(c.transport.dir, c.transport.uid)
-	if err != nil {
-		return Response{Code: foundation.Unavailable}
+	if c.remoteOnly {
+		if c.transport.relay == nil {
+			return Response{Code: foundation.Unavailable}
+		}
+		q.Capability = relayCapabilityPlaceholder
+	} else {
+		capToken, err := readCapability(c.transport.dir, c.transport.uid)
+		if err != nil {
+			return Response{Code: foundation.Unavailable}
+		}
+		q.Capability = capToken
 	}
 	id, err := RandomID()
 	if err != nil {
@@ -125,11 +135,13 @@ func (c *InspectClient) exchange(ctx context.Context, q Request) Response {
 	q.Version = 1
 	q.ContractRevision = ProductRevision
 	q.RequestID = id
-	q.Capability = capToken
 	return c.transport.exchange(ctx, q)
 }
 
 func (c *InspectClient) loadSavedSession() bool {
+	if c.remoteOnly {
+		return false
+	}
 	p := c.sessionPath()
 	st, err := privateFile(p, c.transport.uid, 0)
 	if err != nil {
@@ -157,6 +169,10 @@ func (c *InspectClient) saveSessionFile(r Response) error {
 		return errUnsafe
 	}
 	exp := r.Data.Expires
+	if c.remoteOnly {
+		c.session, c.profile, c.activation, c.expiresAt = r.Data.Session, r.Data.Profile, r.Data.Activation, exp
+		return nil
+	}
 	body, err := json.Marshal(storedInspectSession{
 		Session: r.Data.Session, Profile: r.Data.Profile, Activation: r.Data.Activation, ExpiresAt: exp,
 	})
@@ -175,7 +191,7 @@ func (c *InspectClient) saveUpdatedSession(profile, activation string) error {
 		return errUnsafe
 	}
 	exp := c.expiresAt
-	if c.sessionDir != "" && !c.terminalSessionOnly {
+	if c.sessionDir != "" && !c.terminalSessionOnly && !c.remoteOnly {
 		body, err := json.Marshal(storedInspectSession{
 			Session: c.session, Profile: profile, Activation: activation, ExpiresAt: exp,
 		})
@@ -232,7 +248,7 @@ func (c *InspectClient) resumeFromGrant(ctx context.Context) foundation.Code {
 		return foundation.Unauthenticated
 	}
 	// ignored: only file existence of the logout marker is checked.
-	if _, err := os.Lstat(c.logoutMarkerPath()); err == nil {
+	if _, err := os.Lstat(c.logoutMarkerPath()); err == nil && !c.remoteOnly {
 		return foundation.Unauthenticated
 	}
 	if c.clientStateDir == "" || safeDir(c.clientStateDir, c.transport.uid) != nil {
@@ -242,7 +258,7 @@ func (c *InspectClient) resumeFromGrant(ctx context.Context) foundation.Code {
 	if err != nil {
 		return foundation.Unauthenticated
 	}
-	r := c.exchange(ctx, Request{Op: "inspect.resume", Inspect: &InspectInput{Grant: token}})
+	r := c.exchange(ctx, Request{Op: "inspect.resume", Profile: c.desktopProfile, Inspect: &InspectInput{Grant: token}})
 	if r.Code != foundation.OK {
 		return r.Code
 	}
@@ -300,6 +316,9 @@ func (c *InspectClient) authCallWithRetry(ctx context.Context, q Request, retry 
 }
 
 func (c *InspectClient) Login(ctx context.Context, password string) foundation.Code {
+	if c.remoteOnly {
+		return foundation.Denied
+	}
 	if strings.TrimSpace(password) == "" {
 		return foundation.Invalid
 	}
@@ -316,6 +335,9 @@ func (c *InspectClient) Login(ctx context.Context, password string) foundation.C
 }
 
 func (c *InspectClient) Logout(ctx context.Context) foundation.Code {
+	if c.remoteOnly {
+		return foundation.Denied
+	}
 	// ignored: loading existing session before logout is optional.
 	_ = c.loadSavedSession()
 	if c.session != "" {

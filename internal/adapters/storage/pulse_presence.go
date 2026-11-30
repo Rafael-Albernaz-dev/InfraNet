@@ -72,6 +72,10 @@ func (s *Store) SavePresence(ctx context.Context, company string, snap pulse.Sna
 			failure = err
 			return equipment.Unavailable
 		}
+		if err := reconcileConnectivityEvents(ctx, tx, snap, at); err != nil {
+			failure = err
+			return equipment.Unavailable
+		}
 		if err := reconcileBurstEvents(ctx, tx, snap.Bursts, at); err != nil {
 			failure = err
 			return equipment.Unavailable
@@ -92,7 +96,7 @@ func (s *Store) SavePresence(ctx context.Context, company string, snap pulse.Sna
 }
 
 func verifiedNetworkReason(reason string) bool {
-	return reason == pulse.ReasonVPNDown || reason == pulse.ReasonLocalOffline
+	return reason == pulse.ReasonVPNDown || reason == pulse.ReasonLocalOffline || reason == pulse.ReasonGatewaySilent
 }
 
 func shouldUpdateNetworkReason(current, next string) bool {
@@ -299,6 +303,10 @@ func pulseHistoryGC(ctx context.Context, tx *sql.Tx, at time.Time) error {
 	}
 	// ignored: Only the statement error is relevant to retention.
 	if _, err = tx.ExecContext(ctx, "DELETE FROM network_events WHERE started_at<? AND ended_at<>''", cut); err != nil {
+		return err
+	}
+	// ignored: Only the statement error is relevant to retention.
+	if _, err = tx.ExecContext(ctx, "DELETE FROM collector_connectivity_events WHERE started_at<? AND ended_at<>''", cut); err != nil {
 		return err
 	}
 	// ignored: Only the statement error is relevant to retention.

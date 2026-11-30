@@ -15,7 +15,7 @@ import (
 )
 
 const ProductRevision = 24
-const ProductVersion = "0.7.0"
+const ProductVersion = "0.7.1"
 const MaxFrame = 65536
 const MaxBrandFrame = 2863104
 
@@ -261,7 +261,7 @@ func validate(b []byte) (Request, foundation.Code) {
 		if q.Op == "foundation.observe" {
 			allowed["label"] = true
 		}
-	case "access.bootstrap", "access.register", "access.login", "access.recover", "access.resume",
+	case "access.bootstrap", "access.register", "access.login", "access.recover", "access.resume", collectorInitializeOp,
 		"access.reset-begin", "access.reset-complete",
 		"access.snapshot", "access.logout", "company.create", "company.select", "preferences.theme",
 		"preferences.columns", "access.renew-recovery", "access.change-password", "access.ack-recovery", "access.check-issued",

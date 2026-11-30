@@ -2,9 +2,7 @@ package presentation
 
 import (
 	"encoding/pem"
-	"os"
 	"path/filepath"
-	"strings"
 
 	"golang.org/x/crypto/ssh"
 	"infradesktop/internal/adapters/ipc"
@@ -46,11 +44,20 @@ func (a *App) collectorAccessCall(q ipc.Request) CollectorUsersView {
 	if a.collector == nil || !a.collector.config.OnServer {
 		return CollectorUsersView{Code: "DENIED"}
 	}
+	if (q.Op == "access.user-invite" || q.Op == "access.invite-renew") &&
+		a.collector.config.ActiveCollector == "" {
+		return CollectorUsersView{Code: "SERVICE_UNAVAILABLE"}
+	}
 	r := a.client.Call(a.ctx, q)
 	out := CollectorUsersView{Code: string(r.Code)}
 	if r.Data != nil {
 		out.Data = r.Data.CollectorAccess
 		if out.Data != nil && out.Data.Invite != "" {
+			name := q.Name
+			if name == "" {
+				name = q.User
+			}
+			out.Data.Invite = a.collector.formatInvitation(name, out.Data)
 			a.collector.inviteReceipt = out.Data.Invite
 		}
 	}
@@ -60,86 +67,10 @@ func (a *App) collectorAccessCall(q ipc.Request) CollectorUsersView {
 func (a *App) CollectorJoin(host, invite, password string) Result {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	c := a.collector
-	host = strings.TrimSpace(host)
-	if c == nil || (c.config.OnServer && c.config.Host != host) {
+	if host != "" {
 		return Result{Code: "INVALID_REQUEST"}
 	}
-	if err := os.MkdirAll(c.dir, 0700); err != nil {
-		return Result{Code: "SERVICE_UNAVAILABLE"}
-	}
-	stage, err := os.MkdirTemp(c.dir, ".collector-machine-")
-	if err != nil {
-		return Result{Code: "SERVICE_UNAVAILABLE"}
-	}
-	defer os.RemoveAll(stage)
-	identity, public, err := collectorMachineKey(stage)
-	if err != nil {
-		return Result{Code: "SERVICE_UNAVAILABLE"}
-	}
-	invite = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(invite), "-", ""))
-	pair, err := a.redeemCollectorInvite(c, collectorInvitation{host, invite, password, public})
-	if err != nil || pair.Code != "OK" || pair.Data == nil {
-		return Result{Code: "INVITE_UNAVAILABLE"}
-	}
-	key, err := readCollectorPrivateKey(identity)
-	if err != nil {
-		return Result{Code: "SERVICE_UNAVAILABLE"}
-	}
-	defer clear(key)
-	if err = writeCollectorFile(c.dir, filepath.Base(identity), key); err != nil {
-		return Result{Code: "SERVICE_UNAVAILABLE"}
-	}
-	return a.finishCollectorJoin(c, host, filepath.Join(c.dir, filepath.Base(identity)), pair.Data.Name, password)
-}
-
-type collectorInvitation struct {
-	host, code, password, public string
-}
-
-func (a *App) redeemCollectorInvite(c *collectorDesktop, invite collectorInvitation) (ipc.Response, error) {
-	stage, err := os.MkdirTemp(c.dir, ".collector-invitation-")
-	if err != nil {
-		return ipc.Response{}, err
-	}
-	defer os.RemoveAll(stage)
-	path, err := invitationIdentity(stage, invite.code)
-	if err != nil {
-		return ipc.Response{}, err
-	}
-	temp, err := c.remoteClient(invite.host, path)
-	if err != nil {
-		return ipc.Response{}, err
-	}
-	defer temp.CloseCollectorRelay()
-	name, err := os.Hostname()
-	if err != nil || name == "" {
-		name = "Computador"
-	}
-	return temp.Call(a.ctx, ipc.Request{Op: "access.invite-redeem", Invite: invite.code,
-		Password: invite.password, MachineKey: invite.public, Machine: name}), nil
-}
-
-func (a *App) finishCollectorJoin(c *collectorDesktop, host, identity, name, password string) Result {
-	remote, err := c.remoteClient(host, identity)
-	if err != nil {
-		return Result{Code: "INVALID_REQUEST"}
-	}
-	next := c.config
-	next.Host, next.OnServer = host, true
-	if err := saveCollectorConfiguration(c.dir, next); err != nil {
-		remote.CloseCollectorRelay()
-		return Result{Code: "SERVICE_UNAVAILABLE"}
-	}
-	if c.remote != nil {
-		c.remote.CloseCollectorRelay()
-	}
-	c.config, c.remote = next, remote
-	a.client = remote
-	r := remote.Call(a.ctx, ipc.Request{Op: "access.login", Name: name, Password: password, Remember: true})
-	result := accountResult(r)
-	result.CollectorHost = host
-	return result
+	return a.joinTicket(invite, password)
 }
 
 func invitationIdentity(dir, code string) (string, error) {
@@ -172,7 +103,7 @@ func (a *App) CollectorSaveInvite() string {
 	a.saving = true
 	a.mu.Unlock()
 	path, err := picker(ctx, saveDialogOptions{
-		Title:           "Salvar código de convite",
+		Title:           "Salvar arquivo de convite",
 		DefaultFilename: "convite-infradesktop.txt",
 		Filters:         []fileFilter{{DisplayName: "Texto (*.txt)", Pattern: "*.txt"}},
 	})
@@ -185,7 +116,7 @@ func (a *App) CollectorSaveInvite() string {
 	if path == "" {
 		return "CANCELLED"
 	}
-	return writePrivateText(path, code+"\n")
+	return writePrivateText(path, code)
 }
 
 func (a *App) CollectorClearInvite() {

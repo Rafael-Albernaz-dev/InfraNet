@@ -176,7 +176,8 @@
     "reference": "collector-settings",
     "route": "config",
     "fullPage": true,
-    "ready": "Usuários do coletor"
+    "ready": "Usuários do coletor",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras"
   },
   {
     "id": "collector-migrate",
@@ -188,16 +189,18 @@
     "collectorActions": [
       {
         "role": "button",
-        "name": "Levar dados deste computador"
+        "name": "Levar para um servidor"
       }
-    ]
+    ],
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras"
   },
   {
     "id": "collector-migrated",
     "reference": "collector-migrated",
     "route": "config",
     "fullPage": true,
-    "ready": "Usuários do coletor"
+    "ready": "Usuários do coletor",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras"
   },
   {
     "id": "collector-invite",
@@ -211,7 +214,8 @@
         "role": "button",
         "name": "Convidar usuário"
       }
-    ]
+    ],
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras"
   },
   {
     "id": "collector-invite-code",
@@ -236,7 +240,8 @@
         "dialog": true
       }
     ],
-    "ready": "Convite de tecnico-05"
+    "ready": "Convite de tecnico-05",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras"
   },
   {
     "id": "collector-reset",
@@ -250,7 +255,8 @@
         "role": "button",
         "name": "Redefinir senha"
       }
-    ]
+    ],
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras"
   },
   {
     "id": "collector-technician",
@@ -258,7 +264,8 @@
     "route": "config",
     "themes": ["claro"],
     "fullPage": true,
-    "referenceQuery": "?coletor=servidor&papel=tecnico"
+    "referenceQuery": "?coletor=servidor&papel=tecnico",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras"
   },
   {
     "id": "collector-login",
@@ -298,5 +305,382 @@
     "route": "eventos",
     "themes": ["claro"],
     "fullPage": false
+  },
+  {
+    "id": "collector-1b-welcome",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
+    "reference": "collector-1b-welcome",
+    "route": "login",
+    "fullPage": false,
+    "ready": "Bem-vindo ao InfraNet"
+  },
+  {
+    "id": "collector-1b-login",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
+    "reference": "collector-1b-login",
+    "route": "login",
+    "fullPage": false,
+    "ready": "Primeira vez?"
+  },
+  {
+    "id": "collector-1b-account",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
+    "reference": "collector-1b-account",
+    "route": "login",
+    "fullPage": false,
+    "ready": "1. Sua conta",
+    "themes": ["claro"],
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Criar conta de administrador"
+      }
+    ]
+  },
+  {
+    "id": "collector-1b-company",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
+    "reference": "collector-1b-company",
+    "route": "empresas",
+    "fullPage": false,
+    "ready": "Onde coletar",
+    "themes": ["claro"],
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Criar conta de administrador"
+      },
+      {
+        "role": "textbox",
+        "name": "Usuário",
+        "fill": "admin-01"
+      },
+      {
+        "role": "label",
+        "name": "Senha",
+        "fill": "senha-sintetica"
+      },
+      {
+        "role": "label",
+        "name": "Confirmar senha",
+        "fill": "senha-sintetica"
+      },
+      {
+        "role": "button",
+        "name": "Continuar"
+      }
+    ]
+  },
+  {
+    "id": "collector-1b-server",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
+    "reference": "collector-1b-server",
+    "route": "empresas",
+    "fullPage": false,
+    "ready": "Porta SSH",
+    "themes": ["claro"],
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Criar conta de administrador"
+      },
+      {
+        "role": "textbox",
+        "name": "Usuário",
+        "fill": "admin-01"
+      },
+      {
+        "role": "label",
+        "name": "Senha",
+        "fill": "senha-sintetica"
+      },
+      {
+        "role": "label",
+        "name": "Confirmar senha",
+        "fill": "senha-sintetica"
+      },
+      {
+        "role": "button",
+        "name": "Continuar"
+      },
+      {
+        "role": "textbox",
+        "name": "Nome da empresa",
+        "fill": "Empresa-0002"
+      },
+      {
+        "role": "button",
+        "name": "Continuar"
+      }
+    ]
+  },
+  {
+    "id": "collector-1b-identity",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
+    "reference": "collector-1b-identity",
+    "route": "empresas",
+    "fullPage": false,
+    "ready": "Tipo",
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Criar conta de administrador"
+      },
+      {
+        "role": "textbox",
+        "name": "Usuário",
+        "fill": "admin-01"
+      },
+      {
+        "role": "label",
+        "name": "Senha",
+        "fill": "senha-sintetica"
+      },
+      {
+        "role": "label",
+        "name": "Confirmar senha",
+        "fill": "senha-sintetica"
+      },
+      {
+        "role": "button",
+        "name": "Continuar"
+      },
+      {
+        "role": "textbox",
+        "name": "Nome da empresa",
+        "fill": "Empresa-0002"
+      },
+      {
+        "role": "button",
+        "name": "Continuar"
+      },
+      {
+        "role": "textbox",
+        "name": "Servidor",
+        "fill": "192.0.2.10"
+      },
+      {
+        "role": "textbox",
+        "name": "Usuário do servidor",
+        "fill": "deploy"
+      },
+      {
+        "role": "label",
+        "name": "Senha do servidor",
+        "fill": "senha-sintetica"
+      },
+      {
+        "role": "button",
+        "name": "Conectar"
+      }
+    ]
+  },
+  {
+    "id": "collector-1b-install",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
+    "reference": "collector-1b-install",
+    "route": "empresas",
+    "fullPage": false,
+    "ready": "46%",
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Criar conta de administrador"
+      },
+      {
+        "role": "textbox",
+        "name": "Usuário",
+        "fill": "admin-01"
+      },
+      {
+        "role": "label",
+        "name": "Senha",
+        "fill": "senha-sintetica"
+      },
+      {
+        "role": "label",
+        "name": "Confirmar senha",
+        "fill": "senha-sintetica"
+      },
+      {
+        "role": "button",
+        "name": "Continuar"
+      },
+      {
+        "role": "textbox",
+        "name": "Nome da empresa",
+        "fill": "Empresa-0002"
+      },
+      {
+        "role": "button",
+        "name": "Continuar"
+      },
+      {
+        "role": "textbox",
+        "name": "Servidor",
+        "fill": "192.0.2.10"
+      },
+      {
+        "role": "textbox",
+        "name": "Usuário do servidor",
+        "fill": "deploy"
+      },
+      {
+        "role": "label",
+        "name": "Senha do servidor",
+        "fill": "senha-sintetica"
+      },
+      {
+        "role": "button",
+        "name": "Conectar"
+      },
+      {
+        "role": "button",
+        "name": "Confirmar e instalar"
+      }
+    ]
+  },
+  {
+    "id": "collector-1b-failure",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
+    "reference": "collector-1b-failure",
+    "route": "empresas",
+    "fullPage": false,
+    "ready": "A instalação parou em Criar o cofre do servidor.",
+    "themes": ["claro"],
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Criar conta de administrador"
+      },
+      {
+        "role": "textbox",
+        "name": "Usuário",
+        "fill": "admin-01"
+      },
+      {
+        "role": "label",
+        "name": "Senha",
+        "fill": "senha-sintetica"
+      },
+      {
+        "role": "label",
+        "name": "Confirmar senha",
+        "fill": "senha-sintetica"
+      },
+      {
+        "role": "button",
+        "name": "Continuar"
+      },
+      {
+        "role": "textbox",
+        "name": "Nome da empresa",
+        "fill": "Empresa-0002"
+      },
+      {
+        "role": "button",
+        "name": "Continuar"
+      },
+      {
+        "role": "textbox",
+        "name": "Servidor",
+        "fill": "192.0.2.10"
+      },
+      {
+        "role": "textbox",
+        "name": "Usuário do servidor",
+        "fill": "deploy"
+      },
+      {
+        "role": "label",
+        "name": "Senha do servidor",
+        "fill": "senha-sintetica"
+      },
+      {
+        "role": "button",
+        "name": "Conectar"
+      },
+      {
+        "role": "button",
+        "name": "Confirmar e instalar"
+      }
+    ]
+  },
+  {
+    "id": "collector-1b-companies",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
+    "reference": "collector-1b-companies",
+    "route": "empresas",
+    "fullPage": false,
+    "ready": "Onde coleta"
+  },
+  {
+    "id": "collector-1b-company-login",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
+    "reference": "collector-1b-company-login",
+    "route": "empresas",
+    "fullPage": false,
+    "ready": "Entrar em Cliente-0003",
+    "themes": ["claro"],
+    "collectorActions": [
+      {
+        "role": "cell",
+        "name": "Cliente-0003"
+      }
+    ]
+  },
+  {
+    "id": "collector-1b-invite",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
+    "reference": "collector-1b-invite",
+    "route": "login",
+    "fullPage": false,
+    "ready": "Ler convite",
+    "themes": ["claro"],
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Entrar com convite"
+      }
+    ]
+  },
+  {
+    "id": "collector-1b-invite-read",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas",
+    "reference": "emp-16-convite-lido",
+    "route": "login",
+    "fullPage": false,
+    "ready": "Crie sua senha",
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Entrar com convite"
+      },
+      {
+        "role": "textbox",
+        "name": "ou cole o texto do convite",
+        "fill": "convite sintético"
+      },
+      {
+        "role": "button",
+        "name": "Ler convite"
+      }
+    ]
+  },
+  {
+    "id": "collector-1b-settings",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
+    "reference": "collector-1b-settings",
+    "route": "config",
+    "fullPage": false,
+    "ready": "Coletor desta empresa"
+  },
+  {
+    "id": "collector-1b-no-network",
+    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
+    "reference": "collector-1b-no-network",
+    "route": "equipamentos",
+    "fullPage": false,
+    "ready": "Coletor sem rede"
   }
 ]

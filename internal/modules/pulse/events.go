@@ -3,9 +3,11 @@ package pulse
 import "time"
 
 const (
-	EventNoNetwork    = "NO_NETWORK"
-	EventNoEdgeAccess = "NO_EDGE_ACCESS"
-	EventBurst        = "BURST"
+	EventNoNetwork         = "NO_NETWORK"
+	EventNoEdgeAccess      = "NO_EDGE_ACCESS"
+	EventBurst             = "BURST"
+	EventEdgeNoResponse    = "EDGE_NO_RESPONSE"
+	EventGatewayNoResponse = "GATEWAY_NO_RESPONSE"
 )
 
 func NetworkEventKind(net Network) string {

@@ -42,10 +42,11 @@ const (
 )
 
 const (
-	ReasonNoReply      = "no_reply"
-	ReasonLocalOffline = "local_offline"
-	ReasonEdgeSilent   = "edge_silent"
-	ReasonVPNDown      = "vpn_down"
+	ReasonNoReply       = "no_reply"
+	ReasonLocalOffline  = "local_offline"
+	ReasonEdgeSilent    = "edge_silent"
+	ReasonVPNDown       = "vpn_down"
+	ReasonGatewaySilent = "gateway_silent"
 )
 
 type Burst struct {
@@ -64,12 +65,14 @@ type DeviceStatus struct {
 	ScheduledAt   time.Time      `json:"-"`
 }
 type Snapshot struct {
-	Devices         map[string]DeviceStatus
-	Network         Network
-	NetworkSince    time.Time
-	Reason          string
-	ReasonInterface string
-	Bursts          []Burst
+	Devices          map[string]DeviceStatus
+	Network          Network
+	NetworkSince     time.Time
+	Reason           string
+	ReasonInterface  string
+	EdgeDownSince    time.Time
+	GatewayDownSince time.Time
+	Bursts           []Burst
 }
 type Inventory interface {
 	Targets(context.Context) (string, []Target, bool)
@@ -79,6 +82,5 @@ type Prober interface {
 }
 type LocalNetwork interface {
 	Online() bool
-	RouteInterface(addr string) string
-	InterfaceUp(name string) bool
+	Gateway() string
 }

@@ -32,6 +32,10 @@ type CollectorSnapshot struct {
 }
 
 func (s *Store) CollectorSnapshot(ctx context.Context, vault CompanyKeyExporter) (*CollectorSnapshot, error) {
+	return s.CollectorCompanySnapshot(ctx, vault, "")
+}
+
+func (s *Store) CollectorCompanySnapshot(ctx context.Context, vault CompanyKeyExporter, profile string) (*CollectorSnapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	dir, err := os.MkdirTemp(s.dir, "collector-backup-")
@@ -39,7 +43,7 @@ func (s *Store) CollectorSnapshot(ctx context.Context, vault CompanyKeyExporter)
 		return nil, err
 	}
 	out := &CollectorSnapshot{Directory: dir, Files: []string{collectorCatalog}}
-	if err = s.snapshotDatabases(ctx, out, vault); err != nil {
+	if err = s.snapshotDatabases(ctx, out, vault, profile); err != nil {
 		out.ClearKeys()
 		return nil, err
 	}
@@ -53,7 +57,7 @@ func (sn *CollectorSnapshot) ClearKeys() {
 	sn.Keys = nil
 }
 
-func (s *Store) snapshotDatabases(ctx context.Context, out *CollectorSnapshot, vault CompanyKeyExporter) error {
+func (s *Store) snapshotDatabases(ctx context.Context, out *CollectorSnapshot, vault CompanyKeyExporter, profile string) error {
 	st, err := load(ctx, s.db)
 	if err != nil {
 		return err
@@ -61,18 +65,46 @@ func (s *Store) snapshotDatabases(ctx context.Context, out *CollectorSnapshot, v
 	if st.Account == nil {
 		return errors.New("collector migration needs an account")
 	}
-	if err = snapshotSQLite(ctx, s.db, filepath.Join(out.Directory, collectorCatalog)); err != nil {
+	catalog := filepath.Join(out.Directory, collectorCatalog)
+	if err = snapshotSQLite(ctx, s.db, catalog); err != nil {
 		return err
+	}
+	if profile != "" {
+		if profile != st.Account.Profile {
+			return errors.New("collector company changed before the export")
+		}
+		if err = scopeCollectorCatalog(ctx, catalog, profile); err != nil {
+			return err
+		}
 	}
 	if err = os.Mkdir(filepath.Join(out.Directory, "companies"), 0700); err != nil {
 		return err
 	}
 	for _, c := range st.Companies {
+		if profile != "" && c.ID != profile {
+			continue
+		}
 		if err = s.snapshotCompany(ctx, out, c.ID, vault); err != nil {
 			return err
 		}
 	}
 	return syncDir(out.Directory)
+}
+
+func scopeCollectorCatalog(ctx context.Context, catalog, profile string) error {
+	db, err := openPrivateDB(catalog, false)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	// ignored: export only the selected company's catalog row and invalidate the source grants in the copy.
+	_, err = db.ExecContext(ctx, "PRAGMA secure_delete=ON; DELETE FROM companies WHERE id<>?;", profile)
+	if err != nil {
+		return err
+	}
+	// ignored: maintenance statements have no result data.
+	_, err = db.ExecContext(ctx, "DELETE FROM grants; DELETE FROM collector_access; VACUUM;")
+	return err
 }
 
 func (s *Store) snapshotCompany(ctx context.Context, out *CollectorSnapshot, company string, vault CompanyKeyExporter) error {

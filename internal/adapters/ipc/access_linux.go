@@ -102,7 +102,7 @@ func (s *Server) authorizeAccessRequest(q Request) foundation.Code {
 }
 
 func (s *Server) localCollectionSuspended(ctx context.Context, op string) bool {
-	if s.collector != nil || s.collectorTransfer == nil || isAccessOperation(op) {
+	if s.collector != nil || s.collectorTransfer == nil || isAccessOperation(op) || op == "inspect.status" {
 		return false
 	}
 	paused, code := s.account.CollectionPaused(ctx)
@@ -124,12 +124,14 @@ type AccountClient struct {
 	pendingCreation, pendingName      string
 }
 
+const relayCapabilityPlaceholder = "0000000000000000000000000000000000000000000000000000000000000000"
+
 func NewAccountClient(runtime, dir string, uid uint32) *AccountClient {
 	return &AccountClient{transport: NewClient(runtime, uid), dir: dir}
 }
 func (c *AccountClient) exchange(ctx context.Context, q Request) Response {
 	if c.transport.relay != nil {
-		q.Capability = "0000000000000000000000000000000000000000000000000000000000000000"
+		q.Capability = relayCapabilityPlaceholder
 		if q.Op == "access.login" {
 			q.Remember = true
 		}

@@ -56,7 +56,7 @@ func main() {
 	}
 	server := inspectServer{
 		client: func() *ipc.InspectClient {
-			return ipc.NewInspectClient(
+			return ipc.NewDesktopInspectClient(
 				composition.RuntimePath(), os.Getenv("XDG_RUNTIME_DIR"),
 				composition.ClientStatePath(), uint32(os.Getuid()),
 			)

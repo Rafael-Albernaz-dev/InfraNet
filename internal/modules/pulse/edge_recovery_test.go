@@ -26,38 +26,21 @@ func TestNeverReplyingEdgePreservesDeviceOfflineDetection(t *testing.T) {
 	}
 }
 
-func TestEdgeRecoveryRequiresNewFailureBeforeOffline(t *testing.T) {
-	tr := NewTracker()
-	edge := Target{ID: "edge", Address: "192.0.2.1", Edge: true}
-	dev := Target{ID: "dev", Address: "192.0.2.10"}
-	other := Target{ID: "other", Address: "192.0.2.11"}
-	tr.Sync([]Target{edge, dev, other})
-	tr.Record(edge, Reply, at(0))
-	tr.Record(dev, Reply, at(0))
-	tr.Record(other, Reply, at(0))
+func TestEdgeRecoveryClosesEdgeEventWhileOtherOutagesContinue(t *testing.T) {
+	tr, targets := aceiteEvTracker(aceiteEvTargets(true, "dev", "other"))
 	for i := 1; i <= 3; i++ {
-		tr.Record(edge, NoReply, at(i*10))
-		tr.Record(dev, NoReply, at(i*10))
-		tr.Record(other, Reply, at(i*10))
+		tr.Record(targets["borda"], NoReply, at(i*10))
+		tr.Record(targets["dev"], NoReply, at(i*10))
+		tr.Record(targets["other"], Reply, at(i*10+1))
 	}
-	if snap := tr.Snapshot(at(35)); snap.Network != EdgeUnreachable || snap.Devices["dev"].State != Unknown {
+	snap := tr.Snapshot(at(35))
+	if snap.Network != NetworkOK || !snap.EdgeDownSince.Equal(at(10)) || snap.Devices["dev"].State != Offline {
 		t.Fatalf("unexpected edge-down snapshot: %+v", snap)
 	}
-	tr.Record(edge, Reply, at(40))
-	snap := tr.Snapshot(at(41))
-	if snap.Network != NetworkOK || snap.Devices["dev"].State != Unknown {
-		t.Fatalf("device must stay Unknown on edge return before new probes: %+v", snap)
-	}
-	for i := 0; i < 2; i++ {
-		tr.Record(dev, NoReply, at(50+i*10))
-		tr.Record(edge, Reply, at(51+i*10))
-		if got := tr.Snapshot(at(52 + i*10)).Devices["dev"].State; got != Unknown {
-			t.Fatalf("state after %d new failures = %q, want Unknown", i+1, got)
-		}
-	}
-	tr.Record(dev, NoReply, at(70))
-	if got := tr.Snapshot(at(71)).Devices["dev"].State; got != Offline {
-		t.Fatalf("state after three new failures = %q, want OFFLINE", got)
+	tr.Record(targets["borda"], Reply, at(40))
+	snap = tr.Snapshot(at(41))
+	if snap.Network != NetworkOK || !snap.EdgeDownSince.IsZero() || snap.Devices["dev"].State != Offline {
+		t.Fatalf("edge recovery must leave the independent outage open: %+v", snap)
 	}
 }
 
@@ -149,8 +132,8 @@ func TestCollectorAndReaderEmitJournalLogsWithoutSecrets(t *testing.T) {
 
 	out := buf.String()
 	for _, want := range []string{
-		"pulse network event=start kind=NO_EDGE_ACCESS",
-		"pulse network event=end kind=NO_EDGE_ACCESS",
+		"pulse connectivity event=start kind=EDGE_NO_RESPONSE",
+		"pulse connectivity event=end kind=EDGE_NO_RESPONSE",
 		"pulse burst event=open devices=3",
 		"pulse burst event=close devices=3",
 		"pulse read event=done device=dev-journal-1 duration=",

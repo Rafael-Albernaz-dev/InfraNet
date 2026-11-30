@@ -210,14 +210,14 @@ func TestOneDeviceDownWhileOthersAnswerKeepsNetworkOK(t *testing.T) {
 	}
 }
 
-func TestSingleDeviceInventoryCanGoOffline(t *testing.T) {
+func TestSingleUnresponsiveDeviceCountsAsNoResponse(t *testing.T) {
 	tr := NewTracker()
 	tr.Sync([]Target{a})
 	for i := 0; i < 3; i++ {
 		tr.Record(a, NoReply, at(i*10))
 	}
 	snap := tr.Snapshot(at(20))
-	if snap.Devices["a"].State != Offline || snap.Network != NetworkOK {
+	if snap.Devices["a"].State != Unknown || snap.Network != NoResponse || len(snap.Bursts) != 0 {
 		t.Fatalf("snapshot = %+v", snap)
 	}
 }

@@ -404,7 +404,9 @@ function inspect(name, code) {
         if (filename === collectorBridge) {
           for (const binding of ["CollectorStatus", "CollectorTest", "CollectorConfigure", "CollectorMigrate",
             "CollectorUsers", "CollectorInvite", "CollectorSaveInvite", "CollectorClearInvite", "CollectorChangeUser", "CollectorRevokeMachine", "CollectorJoin",
-            "CollectorFinishPassword"])
+            "CollectorFinishPassword", "CollectorPreviewInvite", "CollectorReadInvite",
+            "CollectorServerIdentity", "CollectorBeginInstall", "CollectorInstallProgress",
+            "CollectorAcknowledgeInstall", "CollectorUseExisting", "CollectorCreateLocal", "CollectorLoginCompany"])
             approved.add(binding);
         }
         const clause = n.importClause;

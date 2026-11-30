@@ -14,30 +14,12 @@ import (
 	"infradesktop/internal/adapters/ipc"
 )
 
-const collectorConfigName = "collector.json"
-
 func (c *collectorDesktop) remoteClient(host, key string) (*ipc.AccountClient, error) {
-	trusted := filepath.Join(c.dir, "collector_known_hosts")
-	// ignored: an absent dedicated pin selects the caller's existing known_hosts file.
-	if _, err := os.Stat(trusted); errors.Is(err, os.ErrNotExist) {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return nil, err
-		}
-		trusted = filepath.Join(home, ".ssh", "known_hosts")
+	endpoint, err := ipc.DesktopCollectorEndpoint(c.dir, host, key)
+	if err != nil {
+		return nil, err
 	}
-	return ipc.NewCollectorAccountClient(ipc.CollectorEndpoint{
-		Host: strings.TrimSpace(host), IdentityFile: key, KnownHostsFile: trusted,
-	}, filepath.Join(c.dir, "collector-remote"), c.uid)
-}
-
-func readCollectorConfiguration(dir string) (collectorConfiguration, error) {
-	var config collectorConfiguration
-	body, err := os.ReadFile(filepath.Join(dir, collectorConfigName))
-	if err == nil {
-		err = json.Unmarshal(body, &config)
-	}
-	return config, err
+	return ipc.NewCollectorAccountClient(endpoint, ipc.DesktopCollectorGrantDir(c.dir), c.uid)
 }
 
 func saveCollectorConfiguration(dir string, config collectorConfiguration) error {
@@ -45,7 +27,7 @@ func saveCollectorConfiguration(dir string, config collectorConfiguration) error
 	if err != nil {
 		return err
 	}
-	return writeCollectorFile(dir, collectorConfigName, data)
+	return writeCollectorFile(dir, ipc.CollectorConfigName, data)
 }
 
 func collectorMachineKey(dir string) (string, string, error) {

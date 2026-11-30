@@ -124,7 +124,7 @@ const NETWORK_BADGES: Record<
   },
   no_response: {
     state: 'sem',
-    text: 'Sem acesso à rede',
+    text: 'Coletor sem rede',
     title: 'Nenhuma queda é registrada nos equipamentos enquanto durar.',
   },
   no_edge: {
@@ -159,7 +159,7 @@ export function NetworkBadge({ connected }: { connected: boolean }) {
       aria-live="polite"
       title={badge.title}
     >
-      {badge.text}
+      <span>{badge.text}</span>
       {reason && <small>{reason}</small>}
     </span>
   );

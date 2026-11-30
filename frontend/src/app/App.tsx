@@ -20,6 +20,13 @@ import {
   NavigationControlsContext,
   type EventsSubPage,
 } from './navigation-controls';
+import { CollectorInstall } from '../features/access/collector/collector-install';
+import { CollectorInvitation } from '../features/access/collector/collector-invitation';
+import {
+  CollectorJourneyContext,
+  type CollectorJourney,
+} from '../features/access/collector/collector-journey-context';
+import type { Result } from '../platform/wails/access';
 
 type ScreenSubState = {
   sheetTab: string;
@@ -248,22 +255,43 @@ function useAppNavigation(p: {
 }
 
 export default function App() {
+  const [journey, setJourney] = useState<CollectorJourney>();
+  const [collectorWorkflows, setCollectorWorkflows] = useState(false);
+  return (
+    <CollectorJourneyContext.Provider
+      value={collectorWorkflows ? { open: setJourney } : null}
+    >
+      <AppSurface
+        journey={journey}
+        closeJourney={() => setJourney(undefined)}
+        setCollectorWorkflows={setCollectorWorkflows}
+      />
+    </CollectorJourneyContext.Provider>
+  );
+}
+
+type AppSurfaceProps = {
+  journey?: CollectorJourney;
+  closeJourney: () => void;
+  setCollectorWorkflows: (supported: boolean) => void;
+};
+
+function AppSurface({
+  journey,
+  closeJourney,
+  setCollectorWorkflows,
+}: AppSurfaceProps) {
   const [theme, setTheme] = useState('light');
   const [page, setPage] = useState<Page>('companies');
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
-  const navigationGuardRef = useRef<NavigationAttempt | undefined>(undefined);
-  const registerNavigationGuard = useCallback((attempt?: NavigationAttempt) => {
-    navigationGuardRef.current = attempt;
-  }, []);
-  const attemptNavigation = useCallback(
-    (action: () => void) => {
-      if (navigationGuardRef.current) navigationGuardRef.current(action);
-      else if (!root?.querySelector('[role="dialog"]')) action();
-    },
-    [root],
-  );
+  const { attemptNavigation, registerNavigationGuard } =
+    useNavigationAttempt(root);
   const route = normalizeRoute(page);
-  const session = useAccessSession(setPage, setTheme);
+  const session = useCollectorAccessSession(
+    setPage,
+    setTheme,
+    setCollectorWorkflows,
+  );
   const inv = useInventoryNavigation(
     session.view.profile_id,
     session.view.activation_id,
@@ -304,7 +332,13 @@ export default function App() {
     route === 'overview',
   );
   const perform = createPerformAction(session);
-  if (!session.view.authenticated || session.view.must_change_password) {
+  if (journey)
+    return (
+      <CollectorJourneyScreen
+        {...{ journey, closeJourney, session, theme, setPage }}
+      />
+    );
+  if (!session.view.authenticated || session.view.must_change_password)
     return (
       <UnauthenticatedShell
         theme={theme}
@@ -313,7 +347,6 @@ export default function App() {
         perform={perform}
       />
     );
-  }
   return (
     <NavigationControlsContext.Provider
       value={{
@@ -361,5 +394,72 @@ export default function App() {
         />
       </SessionRoute.Provider>
     </NavigationControlsContext.Provider>
+  );
+}
+
+function useNavigationAttempt(root: HTMLDivElement | null) {
+  const navigationGuardRef = useRef<NavigationAttempt | undefined>(undefined);
+  const registerNavigationGuard = useCallback((attempt?: NavigationAttempt) => {
+    navigationGuardRef.current = attempt;
+  }, []);
+  const attemptNavigation = useCallback(
+    (action: () => void) => {
+      if (navigationGuardRef.current) navigationGuardRef.current(action);
+      else if (!root?.querySelector('[role="dialog"]')) action();
+    },
+    [root],
+  );
+  return { registerNavigationGuard, attemptNavigation };
+}
+
+function useCollectorAccessSession(
+  setPage: (page: Page) => void,
+  setTheme: (theme: string) => void,
+  setCollectorWorkflows: (supported: boolean) => void,
+) {
+  const session = useAccessSession(setPage, setTheme);
+  const enabled = session.view.collector_workflows === true;
+  useEffect(
+    () => setCollectorWorkflows(enabled),
+    [enabled, setCollectorWorkflows],
+  );
+  return session;
+}
+
+function CollectorJourneyScreen(p: {
+  journey: CollectorJourney;
+  closeJourney: () => void;
+  session: ReturnType<typeof useAccessSession>;
+  theme: string;
+  setPage: (page: Page) => void;
+}) {
+  const accept = (result?: Result) => {
+    if (result) {
+      p.session.accept(result);
+      p.setPage(result.profile_id ? 'overview' : 'companies');
+    }
+    p.closeJourney();
+  };
+  return (
+    <div className="app" data-theme={p.theme} data-route={p.journey}>
+      {p.journey === 'invite' ? (
+        <CollectorInvitation
+          close={p.closeJourney}
+          accept={accept}
+          backLabel={
+            p.session.view.authenticated
+              ? 'Voltar às empresas'
+              : 'Voltar ao login'
+          }
+        />
+      ) : (
+        <CollectorInstall
+          mode={p.journey}
+          host={p.session.view.collector_host || ''}
+          close={p.closeJourney}
+          accept={accept}
+        />
+      )}
+    </div>
   );
 }

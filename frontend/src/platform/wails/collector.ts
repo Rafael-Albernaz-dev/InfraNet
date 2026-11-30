@@ -1,18 +1,29 @@
 import {
+  CollectorAcknowledgeInstall,
+  CollectorBeginInstall,
   CollectorChangeUser,
   CollectorClearInvite,
   CollectorConfigure,
+  CollectorCreateLocal,
   CollectorFinishPassword,
+  CollectorInstallProgress,
   CollectorInvite,
   CollectorJoin,
+  CollectorLoginCompany,
   CollectorMigrate,
+  CollectorPreviewInvite,
+  CollectorReadInvite,
   CollectorRevokeMachine,
   CollectorSaveInvite,
+  CollectorServerIdentity,
   CollectorStatus,
   CollectorTest,
+  CollectorUseExisting,
   CollectorUsers,
 } from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
 import type { Result } from './access';
+import type { CollectorInstallRequest } from '../../../wailsjs/infradesktop/internal/adapters/presentation/models';
+export type { CollectorInstallRequest };
 
 export type CollectorStatus = {
   code: string;
@@ -26,6 +37,10 @@ export type CollectorStatus = {
   equipment_count: number;
   collection_age: number;
   machine_name?: string;
+  fingerprint?: string;
+  company_name?: string;
+  other_companies?: number;
+  update_available?: boolean;
 };
 
 export type CollectorRole = 'admin' | 'technician';
@@ -67,6 +82,22 @@ type CollectorUserResult = {
 };
 
 export const collectorAPI = {
+  acknowledgeInstall: CollectorAcknowledgeInstall,
+  serverIdentity: CollectorServerIdentity,
+  beginInstall: CollectorBeginInstall,
+  installProgress: CollectorInstallProgress,
+  useExisting: CollectorUseExisting as (
+    request: CollectorInstallRequest,
+  ) => Promise<Result>,
+  createLocal: CollectorCreateLocal as (company: string) => Promise<Result>,
+  loginCompany: CollectorLoginCompany as (
+    id: string,
+    name: string,
+    password: string,
+    remember: boolean,
+  ) => Promise<Result>,
+  previewInvite: CollectorPreviewInvite,
+  readInvite: CollectorReadInvite,
   status: CollectorStatus as () => Promise<CollectorStatus>,
   test: CollectorTest as (host: string) => Promise<CollectorStatus>,
   configure: CollectorConfigure as (

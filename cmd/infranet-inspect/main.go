@@ -17,25 +17,26 @@ import (
 )
 
 type cliOptions struct {
-	runtimeDir     string
-	sessionDir     string
-	clientStateDir string
-	roleFilter     string
-	groupFilter    string
-	since          string
-	kindFilter     string
-	categoryFilter string
-	problemsOnly   bool
-	jsonOut        bool
-	raw            bool
-	golden         bool
-	network        bool
-	smokeOutput    string
-	rawAllowed     bool
-	args           []string
-	passwordReader func() (string, error)
-	stdout         io.Writer
-	stderr         io.Writer
+	runtimeDir      string
+	sessionDir      string
+	clientStateDir  string
+	roleFilter      string
+	groupFilter     string
+	since           string
+	kindFilter      string
+	categoryFilter  string
+	problemsOnly    bool
+	jsonOut         bool
+	raw             bool
+	golden          bool
+	network         bool
+	smokeOutput     string
+	rawAllowed      bool
+	followCollector bool
+	args            []string
+	passwordReader  func() (string, error)
+	stdout          io.Writer
+	stderr          io.Writer
 }
 
 func main() {
@@ -70,10 +71,11 @@ func isCharDevice(f *os.File) bool {
 
 func parseCLIArgs(rawArgs []string) (cliOptions, error) {
 	opts := cliOptions{
-		runtimeDir:     composition.RuntimePath(),
-		sessionDir:     os.Getenv("XDG_RUNTIME_DIR"),
-		clientStateDir: composition.ClientStatePath(),
-		since:          "",
+		runtimeDir:      composition.RuntimePath(),
+		sessionDir:      os.Getenv("XDG_RUNTIME_DIR"),
+		clientStateDir:  composition.ClientStatePath(),
+		since:           "",
+		followCollector: true,
 	}
 	for i := 0; i < len(rawArgs); i++ {
 		arg := rawArgs[i]
@@ -107,6 +109,9 @@ func consumeCLIFlag(opts *cliOptions, args []string, i int) (int, error) {
 		return args[i+1], i + 1, nil
 	}
 	switch flag {
+	case "--local":
+		opts.followCollector = false
+		return i, nil
 	case "--json", "-json":
 		opts.jsonOut = true
 		return i, nil
@@ -165,13 +170,22 @@ func runCLI(ctx context.Context, uid uint32, opts cliOptions) int {
 	if !validateCLIOptions(opts) {
 		return 2
 	}
-	client := ipc.NewInspectClient(opts.runtimeDir, opts.sessionDir, opts.clientStateDir, uid)
+	open := ipc.NewInspectClient
+	if opts.followCollector {
+		open = ipc.NewDesktopInspectClient
+	}
+	client := open(opts.runtimeDir, opts.sessionDir, opts.clientStateDir, uid)
+	defer client.Close()
 	cmd := opts.args[0]
 	rest := opts.args[1:]
 	switch cmd {
 	case "status":
 		return runStatusCmd(ctx, client, opts)
 	case "login":
+		if client.UsesCollector() {
+			fmt.Fprintln(opts.stderr, "No modo coletor, use Manter sessão ao entrar no aplicativo.")
+			return 1
+		}
 		return runLoginCmd(ctx, client, rest, opts)
 	case "logout":
 		return runLogoutCmd(ctx, client, opts)

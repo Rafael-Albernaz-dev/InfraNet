@@ -22,6 +22,7 @@ func slotHash(id string, slots int) int {
 type Collector struct {
 	report        func(string, ...any)
 	mu            sync.Mutex
+	publish       sync.Mutex
 	inventory     Inventory
 	prober        Prober
 	localNet      LocalNetwork
@@ -32,9 +33,10 @@ type Collector struct {
 	presence      PresenceStore
 	samples       map[string][]Sample
 	sampleTargets map[string]Target
-	edgeIfaces    map[string]string
+	gateway       gatewayObservation
 	loggedNetwork Network
 	loggedBursts  map[time.Time]int
+	loggedLinks   connectivityStatus
 }
 
 func NewCollector(inv Inventory, prober Prober, limit int) *Collector {
@@ -57,9 +59,8 @@ func (c *Collector) refresh(ctx context.Context) {
 		c.tracker = NewTracker()
 		c.loggedNetwork = ""
 		c.loggedBursts = nil
-		c.edgeIfaces = nil
+		c.loggedLinks = connectivityStatus{}
 	}
-	c.syncEdgeIfaces(targets, profile)
 	c.syncSamples(targets, profile)
 	c.profile, c.targets = profile, targets
 	c.tracker.Sync(targets)
@@ -83,7 +84,14 @@ func (c *Collector) probeSlot(ctx context.Context, second int, scheduled time.Ti
 	c.mu.Lock()
 	targets := append([]Target(nil), c.targets...)
 	tracker := c.tracker
+	local := c.localNet
 	c.mu.Unlock()
+	if local != nil {
+		tracker.setLocalOnline(local.Online(), scheduled)
+		if second == 0 || second == Slots/2 {
+			c.probeGateway(ctx, local.Gateway(), scheduled)
+		}
+	}
 	var wg sync.WaitGroup
 	for _, target := range targets {
 		if Slot(target.ID) != second {
@@ -106,11 +114,7 @@ func (c *Collector) probeSlot(ctx context.Context, second int, scheduled time.Ti
 			sample := c.probe(ctx, target.Address)
 			if ctx.Err() == nil {
 				sample.At = now()
-				iface := ""
-				if target.Edge && sample.Outcome == Reply {
-					iface = c.routeInterface(target.Address)
-				}
-				c.recordSample(tracker, target, sample, iface, scheduled)
+				c.recordSample(tracker, target, sample, scheduled)
 			}
 		}(target)
 	}
@@ -118,18 +122,16 @@ func (c *Collector) probeSlot(ctx context.Context, second int, scheduled time.Ti
 	c.publishSlotSnapshot(ctx, tracker, now())
 }
 func (c *Collector) publishSlotSnapshot(ctx context.Context, tracker *Tracker, snapAt time.Time) {
+	c.publish.Lock()
+	defer c.publish.Unlock()
 	c.mu.Lock()
 	profile := c.profile
 	current := c.tracker == tracker
-	local := c.localNet
-	targets := append([]Target(nil), c.targets...)
-	edgeIfaces := cloneEdgeIfaces(c.edgeIfaces)
+	snap := c.networkSnapshot(tracker, snapAt)
 	c.mu.Unlock()
 	if !current || profile == "" {
 		return
 	}
-	snap := tracker.Snapshot(snapAt)
-	applyNetworkReason(&snap, local, targets, edgeIfaces)
 	c.logSnapshotTransitions(tracker, snap)
 	if c.presence != nil {
 		if err := c.presence.SavePresence(ctx, profile, snap, snapAt); err != nil {
@@ -143,18 +145,14 @@ func (c *Collector) Snapshot(profile string, now time.Time) (Snapshot, bool) {
 		c.mu.Unlock()
 		return Snapshot{}, false
 	}
-	snap := c.tracker.Snapshot(now)
+	snap := c.networkSnapshot(c.tracker, now)
 	for id, status := range snap.Devices {
 		if !stale(status.CheckedAt, now) {
 			status.LatencyLoss = LatencyLoss(c.samples[id], now)
 		}
 		snap.Devices[id] = status
 	}
-	local := c.localNet
-	targets := append([]Target(nil), c.targets...)
-	edgeIfaces := cloneEdgeIfaces(c.edgeIfaces)
 	c.mu.Unlock()
-	applyNetworkReason(&snap, local, targets, edgeIfaces)
 	return snap, true
 }
 func (c *Collector) Run(ctx context.Context) {

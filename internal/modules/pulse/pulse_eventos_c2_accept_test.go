@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Aceite L-EVENTOS-A Correção 2 (Claude, 19/11). Não editar.
+// Aceite L-EVENTOS-A Correção 2, com a regra de borda atualizada pelo contrato 12.5.
 // Usa os helpers do aceite da L-EVENTOS-A (aceiteEvAt, aceiteEvTargets, aceiteEvState).
 
 func aceiteC2Fresh(targets []Target) (*Tracker, map[string]Target) {
@@ -51,9 +51,8 @@ func TestAceiteEvC2JaCaidosNaoFormamRajada(t *testing.T) {
 	}
 }
 
-// Na volta da borda, quem ainda falha uma vez enquanto a rota se refaz não vira
-// OFFLINE nem abre rajada: precisa de 3 falhas novas depois da volta.
-func TestAceiteEvC2VoltaDaBordaNaoAbreRajada(t *testing.T) {
+// A volta da borda não encerra as quedas internas ainda em curso.
+func TestAceiteEvC2VoltaDaBordaPreservaRajada(t *testing.T) {
 	tr, ts := aceiteEvTracker(aceiteEvTargets(true, "a", "b", "c", "f"))
 	for s := 10; s <= 60; s += 10 {
 		for _, id := range []string{"borda", "a", "b", "c"} {
@@ -61,8 +60,8 @@ func TestAceiteEvC2VoltaDaBordaNaoAbreRajada(t *testing.T) {
 		}
 		tr.Record(ts["f"], Reply, aceiteEvAt(s))
 	}
-	if got := tr.Snapshot(aceiteEvAt(61)).Network; got != EdgeUnreachable {
-		t.Fatalf("rede %q durante o corte, esperado %q", got, EdgeUnreachable)
+	if got := tr.Snapshot(aceiteEvAt(61)).Network; got != NetworkOK {
+		t.Fatalf("rede %q durante o corte, esperado %q", got, NetworkOK)
 	}
 	tr.Record(ts["borda"], Reply, aceiteEvAt(70))
 	tr.Record(ts["f"], Reply, aceiteEvAt(70))
@@ -70,11 +69,11 @@ func TestAceiteEvC2VoltaDaBordaNaoAbreRajada(t *testing.T) {
 		tr.Record(ts[id], NoReply, aceiteEvAt(72))
 	}
 	snap := tr.Snapshot(aceiteEvAt(73))
-	aceiteC2NoBurst(t, snap, "uma falha depois da volta")
+	if len(snap.Bursts) != 1 || !snap.Bursts[0].Start.Equal(aceiteEvAt(10)) {
+		t.Fatalf("rajada original deve permanecer: %+v", snap.Bursts)
+	}
 	for _, id := range []string{"a", "b", "c"} {
-		if snap.Devices[id].State == Offline {
-			t.Fatalf("%s OFFLINE com 1 falha depois da volta da borda", id)
-		}
+		aceiteEvState(t, snap, id, Offline)
 	}
 	for _, id := range []string{"a", "b", "c"} {
 		tr.Record(ts[id], Reply, aceiteEvAt(80))

@@ -53,6 +53,36 @@ const machines: CollectorMachine[] = [
 }));
 
 export const collectorFixtureOperations = {
+  CollectorServerIdentity: async () => ({
+    Code: 'OK',
+    Fingerprint: 'SHA256:Q2xhdWRlRXhlbXBsb0ZpbmdlcnByaW50MDAw',
+    KeyType: 'ssh-ed25519',
+    Registered: false,
+  }),
+  CollectorBeginInstall: async () => 'OK',
+  CollectorInstallProgress: async () => {
+    const failed =
+      new URLSearchParams(location.search).get('scene') ===
+      'collector-1b-failure';
+    return {
+      Step: failed ? 'vault' : 'package',
+      Code: failed ? 'INSTALL_FAILED' : '',
+      Running: !failed,
+      RolledBack: failed,
+      Percent: 46,
+      ElapsedMS: 2300,
+    };
+  },
+  CollectorPreviewInvite: async () => ({
+    Code: 'OK',
+    Text: 'convite sintético',
+    Company: 'Empresa-0001',
+    Host: '192.0.2.10',
+    Port: 22,
+    Fingerprint: 'SHA256:Q2xhdWRlRXhlbXBsb0ZpbmdlcnByaW50MDAw',
+    User: 'tecnico-05',
+    Expires: '2026-12-01T10:15:00Z',
+  }),
   CollectorUsers: async () => ({ code: 'OK', data: { users, machines } }),
   CollectorInvite: async () => ({
     code: 'OK',

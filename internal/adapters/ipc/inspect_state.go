@@ -22,6 +22,7 @@ type InspectHooks struct {
 
 type inspectSession struct {
 	owner      string
+	machine    string
 	profile    string
 	activation string
 }

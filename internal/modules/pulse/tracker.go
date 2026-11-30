@@ -31,10 +31,12 @@ type offlineMember struct {
 }
 
 type Tracker struct {
-	mu            sync.Mutex
-	devices       map[string]*observation
-	bursts        []*activeBurst
-	roundComplete bool
+	mu             sync.Mutex
+	devices        map[string]*observation
+	bursts         []*activeBurst
+	roundComplete  bool
+	localDownAt    time.Time
+	localCheckedAt time.Time
 }
 
 func NewTracker() *Tracker { return &Tracker{devices: map[string]*observation{}} }
@@ -71,7 +73,7 @@ func (t *Tracker) recordScheduled(target Target, outcome Outcome, now, scheduled
 	}
 	network := t.network(now)
 	previous := t.deviceStatus(d, now, network).State
-	if outcome == Reply && (network == NoResponse || (network == EdgeUnreachable && d.target.Edge)) {
+	if outcome == Reply && network == NoResponse && t.localDownAt.IsZero() {
 		t.resetFailingOthers(d)
 	}
 	d.status.CheckedAt, d.status.ScheduledAt, d.outcome = now, scheduled, outcome
@@ -83,6 +85,9 @@ func (t *Tracker) recordScheduled(target Target, outcome Outcome, now, scheduled
 		d.status.State, d.status.LastReply, d.repliedNow = Online, now, true
 		d.failures, d.firstFailure, d.thirdFailure = 0, time.Time{}, time.Time{}
 	case NoReply:
+		if !t.localDownAt.IsZero() {
+			break
+		}
 		d.failures++
 		if d.failures == 1 {
 			d.firstFailure = now
@@ -93,6 +98,22 @@ func (t *Tracker) recordScheduled(target Target, outcome Outcome, now, scheduled
 	}
 	if !t.roundComplete && t.allChecked() {
 		t.roundComplete = true
+	}
+}
+
+func (t *Tracker) setLocalOnline(online bool, now time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if now.Before(t.localCheckedAt) {
+		return
+	}
+	t.localCheckedAt = now
+	if online && !t.localDownAt.IsZero() {
+		t.resetFailingOthers(nil)
+		t.localDownAt = time.Time{}
+	}
+	if !online && t.localDownAt.IsZero() {
+		t.localDownAt = now
 	}
 }
 func (t *Tracker) resetFailingOthers(recovered *observation) {
@@ -125,6 +146,12 @@ func (t *Tracker) Snapshot(now time.Time) Snapshot {
 		Network:      net,
 		NetworkSince: t.networkSince(net),
 	}
+	if net == NoResponse {
+		snap.Reason = ReasonNoReply
+		if !t.localDownAt.IsZero() {
+			snap.Reason = ReasonLocalOffline
+		}
+	}
 	var offline []offlineMember
 	for id, d := range t.devices {
 		status := t.deviceStatus(d, now, snap.Network)
@@ -134,32 +161,16 @@ func (t *Tracker) Snapshot(now time.Time) Snapshot {
 		}
 	}
 	snap.Bursts = t.reconcileBursts(offline)
+	if net == NetworkOK {
+		snap.EdgeDownSince = t.edgeDownSince(now)
+	}
 	return snap
 }
 func stale(at, now time.Time) bool { return at.IsZero() || now.Sub(at) > 90*time.Second }
 func (d *observation) isEdgeReference() bool {
 	return d.target.Edge && !d.status.LastReply.IsZero()
 }
-func (t *Tracker) hasEdgeReference() bool {
-	for _, d := range t.devices {
-		if d.isEdgeReference() {
-			return true
-		}
-	}
-	return false
-}
 func (t *Tracker) otherReplied(d *observation) bool {
-	if t.hasEdgeReference() {
-		for _, other := range t.devices {
-			if other != d && other.isEdgeReference() && other.status.LastReply.After(d.firstFailure) {
-				return true
-			}
-		}
-		return false
-	}
-	if len(t.devices) == 1 {
-		return true
-	}
 	for _, other := range t.devices {
 		if other != d && other.status.LastReply.After(d.firstFailure) {
 			return true
@@ -168,6 +179,9 @@ func (t *Tracker) otherReplied(d *observation) bool {
 	return false
 }
 func (t *Tracker) network(now time.Time) Network {
+	if !t.localDownAt.IsZero() {
+		return NoResponse
+	}
 	blocked, checked, silent := 0, 0, 0
 	var latestReply, latestBlocked time.Time
 	for _, d := range t.devices {
@@ -193,41 +207,48 @@ func (t *Tracker) network(now time.Time) Network {
 	if !t.roundComplete {
 		return NetworkOK
 	}
-	if checked > 1 && silent == checked {
+	if checked > 0 && silent == checked {
 		return NoResponse
-	}
-	if t.edgeUnreachable(now) {
-		return EdgeUnreachable
 	}
 	return NetworkOK
 }
 
-func (t *Tracker) edgeUnreachable(now time.Time) bool {
+func (t *Tracker) edgeDownSince(now time.Time) time.Time {
 	edges, edgesDown, otherReplying := 0, 0, 0
+	var latestFailure, latestOtherReply time.Time
 	for _, d := range t.devices {
 		if d.isEdgeReference() {
 			edges++
 			if !stale(d.status.CheckedAt, now) && d.failures >= 3 {
 				edgesDown++
+				if d.firstFailure.After(latestFailure) {
+					latestFailure = d.firstFailure
+				}
 			}
 			continue
 		}
 		if !stale(d.status.CheckedAt, now) && d.failures == 0 && !d.status.LastReply.IsZero() {
 			otherReplying++
+			if d.status.LastReply.After(latestOtherReply) {
+				latestOtherReply = d.status.LastReply
+			}
 		}
 	}
-	return edges > 0 && edgesDown == edges && otherReplying > 0
+	if edges > 0 && edgesDown == edges && otherReplying > 0 && latestOtherReply.After(latestFailure) {
+		return latestFailure
+	}
+	return time.Time{}
 }
 
 func (t *Tracker) networkSince(net Network) time.Time {
-	if net != EdgeUnreachable && net != NoResponse {
+	if net != NoResponse {
 		return time.Time{}
+	}
+	if !t.localDownAt.IsZero() {
+		return t.localDownAt
 	}
 	var latestReply, earliestFailure time.Time
 	for _, d := range t.devices {
-		if net == EdgeUnreachable && !d.isEdgeReference() {
-			continue
-		}
 		if d.status.LastReply.After(latestReply) {
 			latestReply = d.status.LastReply
 		}
@@ -247,10 +268,6 @@ func (t *Tracker) deviceStatus(d *observation, now time.Time, network Network) D
 	status.InMaintenance = d.target.InMaintenance(now)
 	if d.outcome == ProbeUnavailable || stale(status.CheckedAt, now) || network == NoResponse || network == ProbeBlocked {
 		status.State = Unknown
-	} else if network == EdgeUnreachable {
-		if d.failures > 0 {
-			status.State = Unknown
-		}
 	} else if d.failures >= 3 && t.otherReplied(d) {
 		status.State, status.Since = Offline, status.LastReply
 		if status.Since.IsZero() {

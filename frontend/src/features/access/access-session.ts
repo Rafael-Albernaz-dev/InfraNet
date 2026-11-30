@@ -210,7 +210,8 @@ export function applySessionResult(
   refs.setConnected(r.code === 'OK');
   if (r.authenticated) {
     setTheme(r.theme);
-    if (!refs.hadAuthRef.current) setPage('companies');
+    if (!refs.hadAuthRef.current)
+      setPage(r.open_company ? 'overview' : 'companies');
   }
   refs.hadAuthRef.current = r.authenticated;
 }

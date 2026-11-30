@@ -31,11 +31,15 @@ for source, target, mode in [
     ('reset-account', 'usr/lib/infradesktop/reset-account', 0o755),
     ('org.infradesktop.reset-account.policy', 'usr/share/polkit-1/actions/org.infradesktop.reset-account.policy', 0o644),
     ('infradesktop-vault.conf', 'usr/share/infradesktop/infradesktop-vault.conf', 0o644),
+    ('install-collector', 'usr/share/infradesktop/install-collector', 0o755),
 ]:
     dest = stage / target
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(root / 'packaging/linux' / source, dest)
     dest.chmod(mode)
+collector = stage / 'usr/share/infradesktop/infradesktop-coletor.deb'
+shutil.copy2(root / 'build' / f'infradesktop-coletor_{version}_amd64.deb', collector)
+collector.chmod(0o644)
 for size in [512,256,128,64,48,32]:
     dest=stage/f'usr/share/icons/hicolor/{size}x{size}/apps/infradesktop.png'
     dest.parent.mkdir(parents=True,exist_ok=True)

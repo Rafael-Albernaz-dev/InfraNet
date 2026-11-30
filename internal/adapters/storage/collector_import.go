@@ -81,6 +81,7 @@ func (s *Store) prepareCollector(ctx context.Context, vault CompanyKeyImporter, 
 		}
 		st.Grants = nil
 		st.CollectionPaused = false
+		st.PausedCompanies = nil
 		st.Machines = []access.Machine{machine}
 		return access.OK
 	})

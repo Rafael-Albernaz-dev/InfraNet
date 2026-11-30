@@ -90,6 +90,7 @@ func (s inspectServer) call(ctx context.Context, raw json.RawMessage) toolResult
 		return resultText("Ferramenta ou argumentos indisponíveis", true)
 	}
 	client := s.client()
+	defer client.Close()
 	status, code := client.Status(ctx)
 	if code != foundation.OK {
 		return resultCode(code)

@@ -10,6 +10,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 
 USER = "infranet-collector"
 UNIT = f"infradesktopd@{USER}.service"
@@ -64,6 +65,7 @@ def backup_state():
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         backup_db(source, directory)
     print(f"Backup (quick_check): {backup}", flush=True)
+    return backup
 
 
 def copy_private(source, destination):
@@ -115,8 +117,7 @@ def configure():
     prior = SSH_CONFIG.read_bytes() if SSH_CONFIG.exists() else None
     try:
         publish(SSH_CONFIG, SSH.encode())
-        run("/usr/sbin/sshd", "-t")
-        run("systemctl", "reload", "ssh.service")
+        reload_ssh()
     except (OSError, subprocess.SubprocessError):
         if prior is None:
             SSH_CONFIG.unlink(missing_ok=True)
@@ -125,13 +126,238 @@ def configure():
         raise
 
 
-def main():
-    if os.geteuid() != 0 or len(sys.argv) not in {2, 3}:
-        raise SystemExit("Uso: sudo install-collector pacote-coletor.deb [chave-publica-inicial]")
-    package = Path(sys.argv[1]).resolve(strict=True)
+def reload_ssh():
+    Path("/run/sshd").mkdir(mode=0o755, exist_ok=True)
+    run("/usr/sbin/sshd", "-t")
+    action = "reload"
+    if subprocess.run(["systemctl", "is-active", "--quiet", "ssh.service"], check=False).returncode:
+        action = "start"
+    run("systemctl", action, "ssh.service")
+
+
+def step(name):
+    print(f"STEP {name}", flush=True)
+
+
+def progress(name, percent):
+    print(f"PROGRESS {name} {percent}", flush=True)
+
+
+def installed():
+    result = subprocess.run(
+        ["dpkg-query", "-W", "-f=${db:Status-Status}", "infradesktop-coletor"],
+        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, check=False,
+    )
+    return result.returncode == 0 and result.stdout == "installed"
+
+
+def fresh_marker(ticket):
+    if len(ticket) != 32 or any(char not in "0123456789abcdef" for char in ticket):
+        raise RuntimeError("invalid installation ticket")
+    return Path("/var/lib/infradesktop-collector-install") / ticket
+
+
+def rollback_fresh(marker):
+    if not marker.is_file():
+        raise RuntimeError("fresh installation receipt missing")
+    service = subprocess.run(["systemctl", "disable", "--now", UNIT], check=False)
+    if service.returncode and subprocess.run(["systemctl", "is-active", "--quiet", UNIT], check=False).returncode == 0:
+        raise RuntimeError("collector service could not be stopped")
+    requires_reload = SSH_CONFIG.exists()
+    SSH_CONFIG.unlink(missing_ok=True)
+    MODE_CONFIG.unlink(missing_ok=True)
+    try:
+        if requires_reload:
+            reload_ssh()
+    finally:
+        remove_fresh_collector()
+    marker.unlink()
+
+
+def remove_fresh_collector():
+    run("dpkg", "--purge", "infradesktop-coletor")
+    vault = Path(f"/etc/credstore.encrypted/infradesktop-vault-{USER}.cred")
+    vault.unlink(missing_ok=True)
+    MODE_CONFIG.with_name("vault.conf").unlink(missing_ok=True)
+    if STATE.is_dir():
+        shutil.rmtree(STATE)
+    try:
+        pwd.getpwnam(USER)
+    except KeyError:
+        pass
+    else:
+        run("userdel", USER)
+    run("systemctl", "daemon-reload")
+
+
+def start_collector():
+    run("systemctl", "daemon-reload")
+    run("systemctl", "enable", UNIT)
+    run("systemctl", "restart", UNIT)
+    run("systemctl", "is-active", UNIT)
+    socket = Path(f"/run/infradesktop-{USER}/collector.sock")
+    for _ in range(50):
+        if socket.is_socket():
+            return
+        time.sleep(0.1)
+    raise RuntimeError("collector relay did not start")
+
+
+def check_system():
+    release = dict(line.split("=", 1) for line in Path("/etc/os-release").read_text().splitlines() if "=" in line)
+    if release.get("ID", "").strip('"') != "ubuntu" or release.get("VERSION_ID", "").strip('"') != "24.04":
+        raise RuntimeError("collector installation requires Ubuntu 24.04")
+
+
+def app_fresh(package, key_path, marker):
+    step("system")
+    check_system()
+    if installed() or any(path.exists() for path in (STATE, SSH_CONFIG, MODE_CONFIG, marker)):
+        raise RuntimeError("collector already present")
+    try:
+        pwd.getpwnam(USER)
+    except KeyError:
+        pass
+    else:
+        raise RuntimeError("collector user already present")
+    marker.parent.mkdir(mode=0o700, exist_ok=True)
+    marker.touch(mode=0o600, exist_ok=False)
+    try:
+        step("service")
+        run("dpkg", "-i", package)
+        progress("service", 50)
+        ensure_user()
+        step("vault")
+        run("/usr/lib/infradesktop/provision-vault", USER)
+        step("relay")
+        bootstrap(key_path)
+        progress("relay", 33)
+        configure()
+        progress("relay", 66)
+        start_collector()
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        rollback_fresh(marker)
+        print("ROLLED_BACK", flush=True)
+        raise
+
+
+def verify_state():
+    for source in sorted(STATE.rglob("*.db")):
+        if source.is_symlink():
+            raise RuntimeError("unexpected database symlink")
+        with sqlite3.connect(source.as_uri() + "?mode=ro", uri=True) as database:
+            if database.execute("PRAGMA quick_check").fetchone() != ("ok",):
+                raise RuntimeError("collector database failed quick_check")
+
+
+def app_update(package):
+    step("system")
+    check_system()
+    if not installed() or not STATE.is_dir():
+        raise RuntimeError("collector missing")
+    backups = Path("/var/backups/infradesktop-coletor")
+    backups.mkdir(mode=0o700, exist_ok=True)
+    step("service")
+    with tempfile.TemporaryDirectory(prefix=".rollback-", dir=backups) as stage:
+        previous = archive_collector(Path(stage))
+        progress("service", 20)
+        backup = None
+        start = time.monotonic()
+        run("systemctl", "stop", UNIT)
+        try:
+            backup = backup_state()
+            progress("service", 40)
+            run("dpkg", "-i", package)
+            progress("service", 60)
+            start_collector()
+            restart_ms = round((time.monotonic() - start) * 1000)
+            progress("service", 80)
+            verify_state()
+        except (OSError, RuntimeError, sqlite3.Error, subprocess.SubprocessError):
+            if backup is not None:
+                restore_collector(previous, backup)
+            else:
+                start_collector()
+            print("ROLLED_BACK", flush=True)
+            raise
+        print(f"RESTART_MS {restart_ms}", flush=True)
+
+
+def archive_collector(stage):
+    package = "infradesktop-coletor"
+    fields = ("Package", "Version", "Architecture", "Section", "Priority", "Maintainer", "Depends", "Conflicts", "Description")
+    control_format = "".join(f"{field}: ${{{field}}}\n" for field in fields)
+    content = subprocess.check_output(["dpkg-query", "-W", "-f=" + control_format, package])
+    files = subprocess.check_output(["dpkg-query", "-L", package], text=True).splitlines()
+    root = stage / "package"
+    control = root / "DEBIAN"
+    control.mkdir(parents=True, mode=0o755)
+    (control / "control").write_bytes(content)
+    for name in files:
+        source = Path(name)
+        if not source.is_absolute() or ".." in source.parts:
+            raise RuntimeError("unexpected installed package path")
+        if source.is_dir() and not source.is_symlink():
+            continue
+        target = root / source.relative_to("/")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, target, follow_symlinks=False)
+    for directory in (root, *(entry for entry in root.rglob("*") if entry.is_dir())):
+        directory.chmod(0o755)
+    target = stage / "previous.deb"
+    run("dpkg-deb", "--root-owner-group", "--build", root, target)
+    return target
+
+
+def restore_collector(previous, backup):
+    run("systemctl", "stop", UNIT)
+    run("dpkg", "-i", previous)
+    for archived in sorted((backup / "state").rglob("*.db")):
+        relative = archived.relative_to(backup / "state")
+        target = STATE / relative
+        st = target.stat()
+        failed = backup / "failed-state" / relative
+        failed.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        for suffix in ("", "-wal", "-shm"):
+            source = target.with_name(target.name + suffix)
+            if source.exists():
+                shutil.move(source, failed.with_name(failed.name + suffix))
+        shutil.copy2(archived, target)
+        os.chown(target, st.st_uid, st.st_gid)
+    start_collector()
+    verify_state()
+
+
+def app_command(args):
+    command = args[0]
+    if command == "--app-fresh" and len(args) == 4:
+        app_fresh(collector_package(args[1]), Path(args[2]).resolve(strict=True), fresh_marker(args[3]))
+    elif command == "--app-update" and len(args) == 2:
+        app_update(collector_package(args[1]))
+    elif command == "--app-rollback" and len(args) == 2:
+        rollback_fresh(fresh_marker(args[1]))
+    elif command == "--app-finish" and len(args) == 2:
+        fresh_marker(args[1]).unlink()
+    else:
+        raise RuntimeError("invalid collector installation command")
+
+
+def collector_package(path):
+    package = Path(path).resolve(strict=True)
     result = subprocess.check_output(["dpkg-deb", "-f", package, "Package"], text=True)
     if result.strip() != "infradesktop-coletor":
-        raise SystemExit("O pacote precisa ser infradesktop-coletor.")
+        raise RuntimeError("O pacote precisa ser infradesktop-coletor.")
+    return package
+
+
+def main():
+    if os.geteuid() == 0 and len(sys.argv) > 1 and sys.argv[1].startswith("--app-"):
+        os.umask(0o077)
+        app_command(sys.argv[1:])
+        return
+    if os.geteuid() != 0 or len(sys.argv) not in {2, 3}:
+        raise SystemExit("Uso: sudo install-collector pacote-coletor.deb [chave-publica-inicial]")
+    package = collector_package(sys.argv[1])
     os.umask(0o077)
     Path("/var/backups/infradesktop-coletor").mkdir(mode=0o700, exist_ok=True)
     backup_state()
@@ -141,10 +367,7 @@ def main():
     run("dpkg", "-i", package)
     run("/usr/lib/infradesktop/provision-vault", USER)
     configure()
-    run("systemctl", "daemon-reload")
-    run("systemctl", "enable", UNIT)
-    run("systemctl", "restart", UNIT)
-    run("systemctl", "is-active", UNIT)
+    start_collector()
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ import (
 )
 
 var collectorHostName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.:-]{0,252}$`)
+var registeredCollectorID = regexp.MustCompile(`^[a-f0-9]{16}$`)
 
 type CollectorEndpoint struct {
 	Host, IdentityFile, KnownHostsFile string

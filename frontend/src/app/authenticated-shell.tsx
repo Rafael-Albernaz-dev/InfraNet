@@ -36,6 +36,7 @@ import type { SessionRouteTarget } from '../features/equipment/session-navigatio
 import { ConsoleWorkspace } from './console-workspace';
 import { NativeConsole } from './native-console';
 import { CollectorProvider } from '../features/access/collector/collector-provider';
+import { collectorAPI } from '../platform/wails/collector';
 
 function renderInventory(p: {
   brandKey: string;
@@ -346,12 +347,25 @@ function buildDesktopProps(
     connected,
     busy,
     companies: view.companies || [],
+    companyAccess: view.company_access,
     activeProfile: view.profile_id,
     create: () => open('Nova empresa'),
     enter: (id: string) =>
       void perform(
         () => access.selectCompany(id),
         () => setPage('overview'),
+      ),
+    loginCompany: (
+      id: string,
+      name: string,
+      password: string,
+      remember: boolean,
+    ) =>
+      perform(
+        () => collectorAPI.loginCompany(id, name, password, remember),
+        () => setPage('overview'),
+        true,
+        'login',
       ),
     security: () => open('Segurança'),
     changePassword: (current: string, next: string) =>

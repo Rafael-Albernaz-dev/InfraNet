@@ -18,7 +18,7 @@ func (s *Server) resolveInspectOwner(q Request, peer string) string {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	sess, ok := st.sessions[q.Session]
-	if !ok {
+	if !ok || sess.machine != q.machineID {
 		return peer
 	}
 	return sess.owner
@@ -191,6 +191,12 @@ func (s *Server) handleInspectStatus(ctx context.Context, uid uint32, q Request)
 	companyID, companyName := s.activeCompanyInfo(ctx, st)
 	vaultOK := s.equipment != nil && s.equipment.VaultAvailable()
 	sess, activation, ok := s.lookupInspectSession(st, q.Session)
+	if q.machineID != "" {
+		companyID, activation = sess.profile, sess.activation
+		st.mu.Lock()
+		companyName = st.companies[companyID]
+		st.mu.Unlock()
+	}
 	auth := ok && s.inspectSessionUsable(ctx, uid, q.Session, sess.owner, companyID, activation)
 	if auth {
 		s.syncInspectSession(st, q.Session, companyID, activation)
@@ -230,6 +236,9 @@ func (s *Server) lookupInspectSession(st *inspectState, sessionID string) (inspe
 	sess, ok := st.sessions[sessionID]
 	if !ok {
 		return inspectSession{}, "", false
+	}
+	if sess.machine != "" {
+		return sess, sess.activation, true
 	}
 	activation := st.currentActivation
 	if activation == "" {
@@ -335,29 +344,48 @@ func (s *Server) handleInspectLogin(ctx context.Context, uid uint32, q Request) 
 		}
 		return r
 	}
-	return s.storeInspectSession(st, q.RequestID, owner, v)
+	return s.storeInspectSession(st, q, owner, v)
 }
 
 func (s *Server) handleInspectResume(ctx context.Context, uid uint32, q Request) Response {
 	r := Response{Version: 1, RequestID: q.RequestID, Code: foundation.Unauthenticated}
 	st := s.ensureInspect()
-	token, err := RandomID()
+	owner, err := inspectResumeOwner(q.machineID)
 	if err != nil {
 		r.Code = foundation.Unavailable
 		return r
 	}
-	owner := "inspect:" + token
 	v, c := s.account.Handle(ctx, uid, access.Command{
-		Op: "access.resume", Owner: owner, Grant: q.Inspect.Grant,
+		Op: "access.resume", Owner: owner, Grant: q.Inspect.Grant, MachineID: q.machineID,
 	})
+	if c == access.OK && q.machineID != "" && q.Profile != "" && q.Profile != v.Profile {
+		v, c = s.selectInspectCollectorCompany(ctx, uid, q, owner, v)
+	}
 	r.Code = foundation.Code(c)
 	if c != access.OK {
 		return r
 	}
-	return s.storeInspectSession(st, q.RequestID, owner, v)
+	return s.storeInspectSession(st, q, owner, v)
 }
 
-func (s *Server) storeInspectSession(st *inspectState, reqID, owner string, v access.View) Response {
+func (s *Server) selectInspectCollectorCompany(
+	ctx context.Context, uid uint32, q Request, owner string, current access.View,
+) (access.View, access.Code) {
+	return s.account.Handle(ctx, uid, access.Command{
+		Op: "company.select", Owner: owner, MachineID: q.machineID, Session: current.Session,
+		Profile: current.Profile, Activation: current.Activation, Name: q.Profile,
+	})
+}
+
+func inspectResumeOwner(machine string) (string, error) {
+	if machine != "" {
+		return "inspect:collector:" + machine, nil
+	}
+	token, err := RandomID()
+	return "inspect:" + token, err
+}
+
+func (s *Server) storeInspectSession(st *inspectState, q Request, owner string, v access.View) Response {
 	st.mu.Lock()
 	if v.Name != "" {
 		st.accountName = v.Name
@@ -365,17 +393,17 @@ func (s *Server) storeInspectSession(st *inspectState, reqID, owner string, v ac
 	for _, c := range v.Companies {
 		st.companies[c.ID] = c.Name
 	}
-	if v.Activation != "" {
+	if v.Activation != "" && q.machineID == "" {
 		st.currentActivation = v.Activation
 	}
 	st.sessions[v.Session] = inspectSession{
-		owner: owner, profile: v.Profile, activation: v.Activation,
+		owner: owner, machine: q.machineID, profile: v.Profile, activation: v.Activation,
 	}
 	st.mu.Unlock()
 	d := accessData(v, s.identity.Instance, int64(time.Since(s.started)/time.Second))
 	d.Grant = ""
 	d.Expires = ""
-	return Response{Version: 1, RequestID: reqID, Code: foundation.OK, Data: d}
+	return Response{Version: 1, RequestID: q.RequestID, Code: foundation.OK, Data: d}
 }
 
 func (s *Server) handleInspectLogout(q Request) Response {

@@ -3,6 +3,7 @@
 
 import datetime
 import hashlib
+import json
 import os
 from pathlib import Path
 import pwd
@@ -65,13 +66,26 @@ def verify_binaries():
 
 def wait_for_daemon(service):
     for _attempt in range(30):
-        p = subprocess.run([BINARIES["infranet-inspect"], "status", "--json"],
+        p = subprocess.run([BINARIES["infranet-inspect"], "status", "--json", "--local"],
                            capture_output=True, check=False)
         if p.returncode == 0:
             run("systemctl", "is-active", "--quiet", service)
             return
         time.sleep(1)
     raise RuntimeError("daemon não respondeu após o restart")
+
+
+def verify_active_backend():
+    client_state = Path(os.environ.get("INFRADESKTOP_CLIENT_STATE", Path.home() / ".local/state/infradesktop"))
+    collector_config = client_state / "collector.json"
+    follows_collector = collector_config.is_file() and json.loads(collector_config.read_text()).get("OnServer", False)
+    result = subprocess.run([BINARIES["infranet-inspect"], "status", "--json"], capture_output=True, text=True, check=False)
+    if result.returncode:
+        raise RuntimeError("o inspetor não confirmou o serviço selecionado pela instalação")
+    status = json.loads(result.stdout)
+    if status.get("service") != "ready" or (follows_collector and not status.get("authenticated")):
+        raise RuntimeError("o serviço selecionado não está pronto com a sessão esperada")
+    print(f"Inspetor {'do coletor' if follows_collector else 'local'} pronto", flush=True)
 
 
 def migration_history(connection):
@@ -122,11 +136,18 @@ def main():
     verify_binaries()
     wait_for_daemon(service)
     verify_installed_state(sources, state, target / "databases")
+    verify_active_backend()
     run(BINARIES["infranet-inspect"], "smoke", "--since", since, "--output", str(target / "smoke.json"))
 
 
 if __name__ == "__main__":
     try:
-        main()
-    except (OSError, RuntimeError, sqlite3.Error, subprocess.CalledProcessError) as err:
+        if sys.argv[1:] == ["--verify-only"]:
+            wait_for_daemon(f"infradesktopd@{pwd.getpwuid(os.getuid()).pw_name}.service")
+            verify_active_backend()
+        elif len(sys.argv) == 1:
+            main()
+        else:
+            raise RuntimeError("opção inválida")
+    except (OSError, RuntimeError, ValueError, sqlite3.Error, subprocess.CalledProcessError) as err:
         sys.exit(str(err))

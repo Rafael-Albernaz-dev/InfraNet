@@ -8,25 +8,35 @@ import (
 )
 
 type Result struct {
-	CollectorHost      string       `json:"collector_host,omitempty"`
-	CollectorRole      string       `json:"collector_role,omitempty"`
-	MustChangePassword bool         `json:"must_change_password,omitempty"`
-	Columns            []string     `json:"columns,omitempty"`
-	Code               string       `json:"code"`
-	ErrorReason        string       `json:"error_reason,omitempty"`
-	RequestID          string       `json:"request_id"`
-	Instance           string       `json:"instance_id"`
-	Activation         string       `json:"activation_id"`
-	Profile            string       `json:"profile_id"`
-	Heartbeat          int64        `json:"heartbeat"`
-	Setup              bool         `json:"setup"`
-	Authenticated      bool         `json:"authenticated"`
-	Name               string       `json:"name"`
-	Theme              string       `json:"theme"`
-	Recovery           string       `json:"recovery"`
-	Companies          []ipcCompany `json:"companies"`
-	Brand              *ipcBranding `json:"brand,omitempty"`
-	ProductVersion     string       `json:"product_version"`
+	OpenCompany        bool                     `json:"open_company,omitempty"`
+	CollectorWorkflows bool                     `json:"collector_workflows,omitempty"`
+	CompanyAccess      map[string]CompanyAccess `json:"company_access,omitempty"`
+	CollectorHost      string                   `json:"collector_host,omitempty"`
+	CollectorRole      string                   `json:"collector_role,omitempty"`
+	MustChangePassword bool                     `json:"must_change_password,omitempty"`
+	Columns            []string                 `json:"columns,omitempty"`
+	Code               string                   `json:"code"`
+	ErrorReason        string                   `json:"error_reason,omitempty"`
+	RequestID          string                   `json:"request_id"`
+	Instance           string                   `json:"instance_id"`
+	Activation         string                   `json:"activation_id"`
+	Profile            string                   `json:"profile_id"`
+	Heartbeat          int64                    `json:"heartbeat"`
+	Setup              bool                     `json:"setup"`
+	Authenticated      bool                     `json:"authenticated"`
+	Name               string                   `json:"name"`
+	Theme              string                   `json:"theme"`
+	Recovery           string                   `json:"recovery"`
+	Companies          []ipcCompany             `json:"companies"`
+	Brand              *ipcBranding             `json:"brand,omitempty"`
+	ProductVersion     string                   `json:"product_version"`
+}
+
+type CompanyAccess struct {
+	Host   string `json:"host,omitempty"`
+	Role   string `json:"role,omitempty"`
+	Status string `json:"status"`
+	Since  string `json:"since,omitempty"`
 }
 type WindowController interface {
 	OpenWindow(route string) string
@@ -90,6 +100,9 @@ func (a *App) call(q ipcRequest) Result {
 	}
 	if intent != nil {
 		defer intent.Close()
+	}
+	if result, handled := a.registeredCollectorOperation(q); handled {
+		return result
 	}
 	r := a.client.Call(a.ctx, q)
 	if intent != nil && (r.Code == "OK" || r.Code == "UNAUTHENTICATED") {

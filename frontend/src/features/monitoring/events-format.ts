@@ -44,6 +44,8 @@ export const EVENT_KIND_OPTIONS: { value: string; label: string }[] = [
   { value: 'AP_CHANGED', label: 'Cliente trocou de AP' },
   { value: 'NO_NETWORK', label: 'Coletor sem rede' },
   { value: 'NO_EDGE_ACCESS', label: 'Sem acesso pela borda' },
+  { value: 'EDGE_NO_RESPONSE', label: 'Borda sem resposta' },
+  { value: 'GATEWAY_NO_RESPONSE', label: 'Gateway do servidor sem resposta' },
   { value: 'WALLET_REMOVED', label: 'Saiu da carteira' },
   { value: 'FIRMWARE', label: 'Firmware' },
   { value: 'IDENTITY', label: 'Nome' },
@@ -88,6 +90,8 @@ const KIND_LABELS: Record<string, string> = {
   CPE_LINKED_BY_MAC: 'CPE vinculada pelo MAC',
   NO_NETWORK: 'Coletor sem rede',
   NO_EDGE_ACCESS: 'Sem acesso pela borda',
+  EDGE_NO_RESPONSE: 'Borda sem resposta',
+  GATEWAY_NO_RESPONSE: 'Gateway do servidor sem resposta',
   WALLET_REMOVED: 'Saiu da carteira',
   FIRMWARE: 'Firmware',
   IDENTITY: 'Nome',
@@ -181,6 +185,9 @@ function formatClientsLost(before: string, after: string): string {
 
 function formatNetworkEventReason(row: EventRow): string {
   const reason = row.reason.trim();
+  if (reason === 'gateway_silent') {
+    return 'Gateway do servidor sem resposta.';
+  }
   if (reason === 'local_offline') {
     return 'Este computador está sem conexão de rede.';
   }
@@ -342,14 +349,20 @@ function baseEventDetail(row: EventRow): string {
   if (ARROW_KINDS.has(row.kind)) {
     return formatArrow(row.before, row.after);
   }
-  if (row.kind === 'NO_NETWORK' || row.kind === 'NO_EDGE_ACCESS') {
-    return formatNetworkEventReason(row);
-  }
   return row.reason.trim() || formatArrow(row.before, row.after);
 }
 
+const NETWORK_DETAILS: Record<string, (row: EventRow) => string> = {
+  NO_NETWORK: formatNetworkEventReason,
+  NO_EDGE_ACCESS: formatNetworkEventReason,
+  EDGE_NO_RESPONSE: () =>
+    'A borda parou de responder; os equipamentos internos seguem medidos.',
+  GATEWAY_NO_RESPONSE: () => 'Os equipamentos continuam sendo medidos.',
+};
+
 export function eventDetailText(row: EventRow): string {
-  const formatter = LOG_DETAIL_FORMATTERS[row.kind];
+  const formatter =
+    LOG_DETAIL_FORMATTERS[row.kind] || NETWORK_DETAILS[row.kind];
   if (formatter) return formatter(row);
   return appendEventCount(baseEventDetail(row), row.count);
 }

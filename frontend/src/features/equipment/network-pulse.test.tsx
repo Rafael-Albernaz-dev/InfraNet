@@ -63,7 +63,7 @@ it('renews the shell badge after five seconds and service loss overrides the las
   await act(async () => {
     await vi.advanceTimersByTimeAsync(1);
   });
-  expect(screen.getByText('Sem acesso à rede')).toBeVisible();
+  expect(screen.getByText('Coletor sem rede')).toBeVisible();
   view.rerender(<Badge connected={false} />);
   expect(screen.getByText('Serviço parado')).toBeVisible();
   expect(screen.queryByText('Conectado à rede')).not.toBeInTheDocument();
@@ -109,7 +109,7 @@ it('reuses the mounted list reader instead of starting a second polling loop', a
   );
   await flush();
   fireEvent.click(screen.getByText('Leitura da lista'));
-  expect(screen.getByText('Sem acesso à rede')).toBeVisible();
+  expect(screen.getByText('Coletor sem rede')).toBeVisible();
   const calls = vi.mocked(equipmentAPI.list).mock.calls.length;
   await act(async () => {
     await vi.advanceTimersByTimeAsync(15000);
@@ -182,7 +182,7 @@ it('shows unified Sem acesso à rede badge with verified and observed reasons in
   await act(async () => {
     await vi.advanceTimersByTimeAsync(5000);
   });
-  expect(badge).toHaveTextContent('Sem acesso à rede');
+  expect(badge).toHaveTextContent('Coletor sem rede');
   expect(badge.querySelector('small')).toHaveTextContent(
     'Este computador está sem conexão de rede.',
   );

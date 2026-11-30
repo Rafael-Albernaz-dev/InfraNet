@@ -24,13 +24,14 @@ type CollectorFile struct {
 }
 
 type CollectorInput struct {
-	Paused bool                          `json:"paused,omitempty"`
-	ID     string                        `json:"id,omitempty"`
-	Number int                           `json:"number,omitempty"`
-	Offset int64                         `json:"offset,omitempty"`
-	Chunk  []byte                        `json:"chunk,omitempty"`
-	Files  []CollectorFile               `json:"files,omitempty"`
-	Keys   []storage.CollectorCompanyKey `json:"keys,omitempty"`
+	SelectedOnly bool                          `json:"selected_only,omitempty"`
+	Paused       bool                          `json:"paused,omitempty"`
+	ID           string                        `json:"id,omitempty"`
+	Number       int                           `json:"number,omitempty"`
+	Offset       int64                         `json:"offset,omitempty"`
+	Chunk        []byte                        `json:"chunk,omitempty"`
+	Files        []CollectorFile               `json:"files,omitempty"`
+	Keys         []storage.CollectorCompanyKey `json:"keys,omitempty"`
 }
 
 type CollectorResult struct {
@@ -119,6 +120,10 @@ func (s *Server) collectorNonImport(ctx context.Context, uid uint32, q Request, 
 	case s.collector != nil || isCollectorImport(q.Op):
 		return CollectorResult{}, foundation.Denied
 	case q.Op == "collector.pause-local":
+		if q.Collector.SelectedOnly {
+			code := s.account.SetCompanyCollectionPaused(ctx, uid, command, q.Collector.Paused)
+			return CollectorResult{}, foundation.Code(code)
+		}
 		code := s.account.SetCollectionPaused(ctx, uid, command, q.Collector.Paused)
 		return CollectorResult{}, foundation.Code(code)
 	case s.account.CollectorExportAllowed(ctx, uid, command) == access.OK:
@@ -133,7 +138,7 @@ func (s *Server) collectorHealth(ctx context.Context, uid uint32, command access
 	out := CollectorResult{Empty: store.CollectorEmpty(ctx), CollectionAge: -1}
 	if name, machine := s.account.Actor(ctx, uid, command); name != "" {
 		out.MachineName = machine
-		out.EquipmentCount, out.CollectionAge = store.CollectorSamplingStatus(ctx, time.Now())
+		out.EquipmentCount, out.CollectionAge = store.CollectorCompanySamplingStatus(ctx, command.Profile, time.Now())
 	}
 	return out
 }

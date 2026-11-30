@@ -2,18 +2,15 @@ package pulse
 
 import (
 	"context"
-	"fmt"
-	"strings"
 	"sync"
 	"testing"
 	"time"
 )
 
 type fakeLocalNetwork struct {
-	mu     sync.Mutex
-	online bool
-	routes map[string]string
-	up     map[string]bool
+	mu      sync.Mutex
+	online  bool
+	gateway string
 }
 
 func (f *fakeLocalNetwork) Online() bool {
@@ -22,16 +19,10 @@ func (f *fakeLocalNetwork) Online() bool {
 	return f.online
 }
 
-func (f *fakeLocalNetwork) RouteInterface(addr string) string {
+func (f *fakeLocalNetwork) Gateway() string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.routes[addr]
-}
-
-func (f *fakeLocalNetwork) InterfaceUp(name string) bool {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	return f.up[name]
+	return f.gateway
 }
 
 type capturePresence struct {
@@ -56,76 +47,42 @@ func runReasonCycle(c *Collector, base int) {
 	}
 }
 
-func TestCollectorClassifiesVPNDownAndEdgeSilentByEdgeInterface(t *testing.T) {
-	var buf strings.Builder
-	report := func(format string, args ...any) { buf.WriteString(fmt.Sprintf(format, args...) + "\n") }
-
-	targets := aceiteEvTargets(true, "a", "f")
-	prober := &mapProber{outcomes: map[string]Outcome{
-		targets[0].Address: Reply,
-		targets[1].Address: Reply,
-		targets[2].Address: Reply,
-	}}
-	local := &fakeLocalNetwork{
-		online: true,
-		routes: map[string]string{targets[0].Address: "ppp0"},
-		up:     map[string]bool{"ppp0": true},
-	}
-	store := &capturePresence{}
-	c := NewCollector(&fakeInventory{profile: "p1", targets: targets, ok: true}, prober, 4)
-	c.SetReporter(report)
-	c.SetLocalNetwork(local)
-	c.SetPresenceStore(store)
-
-	runReasonCycle(c, 0)
-	prober.outcomes[targets[0].Address] = NoReply
-	prober.outcomes[targets[1].Address] = NoReply
-	local.mu.Lock()
-	local.up["ppp0"] = false
-	local.mu.Unlock()
-	runReasonCycle(c, 10)
-	runReasonCycle(c, 20)
-	runReasonCycle(c, 30)
-
-	snap, ok := c.Snapshot("p1", at(39))
-	if !ok || snap.Network != EdgeUnreachable || snap.Reason != ReasonVPNDown || snap.ReasonInterface != "ppp0" {
-		t.Fatalf("vpn down snapshot = %+v, want no_edge/vpn_down/ppp0", snap)
-	}
-	if !strings.Contains(buf.String(), "pulse network event=start kind=NO_EDGE_ACCESS reason=vpn_down iface=ppp0") {
-		t.Fatalf("journal missing vpn_down reason/iface:\n%s", buf.String())
-	}
-	lastSaved := store.snaps[len(store.snaps)-1]
-	if lastSaved.Reason != ReasonVPNDown || lastSaved.ReasonInterface != "ppp0" {
-		t.Fatalf("saved snapshot reason = %q/%q, want vpn_down/ppp0", lastSaved.Reason, lastSaved.ReasonInterface)
-	}
-
-	local.mu.Lock()
-	local.up["ppp0"] = true
-	local.mu.Unlock()
-	snap, ok = c.Snapshot("p1", at(40))
-	if !ok || snap.Network != EdgeUnreachable || snap.Reason != ReasonEdgeSilent || snap.ReasonInterface != "" {
-		t.Fatalf("edge silent snapshot = %+v, want no_edge/edge_silent/empty", snap)
-	}
-}
-
-func TestCollectorReportsVPNDownWhenAllTargetsStopReplying(t *testing.T) {
-	targets := aceiteEvTargets(true, "a")
+func TestCollectorSuppressesOfflineWhenServerLosesRoute(t *testing.T) {
+	targets := aceiteEvTargets(true, "a", "b")
 	prober := &mapProber{outcomes: map[string]Outcome{}}
-	local := &fakeLocalNetwork{online: true, routes: map[string]string{targets[0].Address: "ppp0"}, up: map[string]bool{"ppp0": true}}
 	for _, target := range targets {
 		prober.outcomes[target.Address] = Reply
 	}
+	local := &fakeLocalNetwork{online: true}
+	store := &capturePresence{}
 	c := NewCollector(&fakeInventory{profile: "p1", targets: targets, ok: true}, prober, 4)
 	c.SetLocalNetwork(local)
+	c.SetPresenceStore(store)
 	runReasonCycle(c, 0)
-	local.up["ppp0"] = false
-	for _, target := range targets {
-		prober.outcomes[target.Address] = NoReply
+	local.online = false
+	prober.outcomes[targets[0].Address] = NoReply
+	prober.outcomes[targets[1].Address] = NoReply
+	for i := 10; i <= 30; i += 10 {
+		runReasonCycle(c, i)
 	}
-	runReasonCycle(c, 10)
-	snap, ok := c.Snapshot("p1", at(19))
-	if !ok || snap.Network != NoResponse || snap.Reason != ReasonVPNDown || snap.ReasonInterface != "ppp0" {
-		t.Fatalf("snapshot = %+v, want no_response/vpn_down/ppp0", snap)
+	snap, ok := c.Snapshot("p1", at(39))
+	if !ok || snap.Network != NoResponse || snap.Reason != ReasonLocalOffline || !snap.NetworkSince.Equal(at(10)) {
+		t.Fatalf("snapshot = %+v, want no_response/local_offline from route loss", snap)
+	}
+	for _, target := range targets {
+		if snap.Devices[target.ID].State != Unknown {
+			t.Fatalf("route loss gave %s a device state: %+v", target.ID, snap)
+		}
+	}
+	last := store.snaps[len(store.snaps)-1]
+	if last.Network != NoResponse || last.Reason != ReasonLocalOffline || len(last.Bursts) != 0 {
+		t.Fatalf("unexpected persisted network state: %+v", last)
+	}
+	local.online = true
+	runReasonCycle(c, 40)
+	snap, ok = c.Snapshot("p1", at(49))
+	if !ok || snap.Network != NetworkOK || snap.Devices[targets[1].ID].State == Offline {
+		t.Fatalf("route recovery must wait for three fresh failures: %+v", snap)
 	}
 }
 
@@ -151,8 +108,56 @@ func TestCollectorClassifiesLocalOfflineAndNoReply(t *testing.T) {
 	local.mu.Lock()
 	local.online = false
 	local.mu.Unlock()
+	c.Step(context.Background(), 0, at(20))
 	snap, ok = c.Snapshot("p1", at(20))
 	if !ok || snap.Network != NoResponse || snap.Reason != ReasonLocalOffline {
 		t.Fatalf("offline PC snapshot = %+v, want no_response/local_offline", snap)
 	}
+}
+
+func TestGatewayLossAndRecoveryDoesNotChangeDevicePresence(t *testing.T) {
+	c, prober, store, targets := newGatewayTestCollector(Reply)
+	runReasonCycle(c, 0)
+	prober.outcomes["192.0.2.254"] = NoReply
+	runReasonCycle(c, 10)
+	last := store.snaps[len(store.snaps)-1]
+	if last.Network != NetworkOK || !last.GatewayDownSince.Equal(at(10)) || last.Reason != "" || len(last.Bursts) != 0 {
+		t.Fatalf("gateway loss must be informational: %+v", last)
+	}
+	for _, target := range targets {
+		if last.Devices[target.ID].State != Online {
+			t.Fatalf("gateway loss changed the equipment state: %+v", last)
+		}
+	}
+	prober.outcomes["192.0.2.254"] = Reply
+	runReasonCycle(c, 20)
+	last = store.snaps[len(store.snaps)-1]
+	if last.Network != NetworkOK || !last.GatewayDownSince.IsZero() {
+		t.Fatalf("gateway recovery must close the interval: %+v", last)
+	}
+}
+
+func TestGatewayThatNeverRespondedDoesNotOpenAnEvent(t *testing.T) {
+	c, _, store, _ := newGatewayTestCollector(NoReply)
+	for i := 0; i < 3; i++ {
+		runReasonCycle(c, i*10)
+	}
+	for _, snap := range store.snaps {
+		if snap.Network != NetworkOK || !snap.GatewayDownSince.IsZero() {
+			t.Fatalf("no gateway event is expected before an initial reply: %+v", snap)
+		}
+	}
+}
+
+func newGatewayTestCollector(gateway Outcome) (*Collector, *mapProber, *capturePresence, []Target) {
+	targets := aceiteEvTargets(false, "a", "b")
+	prober := &mapProber{outcomes: map[string]Outcome{"192.0.2.254": gateway}}
+	for _, target := range targets {
+		prober.outcomes[target.Address] = Reply
+	}
+	store := &capturePresence{}
+	c := NewCollector(&fakeInventory{profile: "p1", targets: targets, ok: true}, prober, 4)
+	c.SetLocalNetwork(&fakeLocalNetwork{online: true, gateway: "192.0.2.254"})
+	c.SetPresenceStore(store)
+	return c, prober, store, targets
 }

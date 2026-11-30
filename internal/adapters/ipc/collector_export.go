@@ -23,7 +23,14 @@ func (t *collectorTransfer) exportRequest(ctx context.Context, owner string, q R
 		if t.export != nil {
 			return CollectorResult{}, foundation.Busy
 		}
-		return t.startExport(ctx, owner)
+		profile := ""
+		if q.Collector.SelectedOnly {
+			profile = q.Profile
+			if profile == "" {
+				return CollectorResult{}, foundation.Invalid
+			}
+		}
+		return t.startExport(ctx, owner, profile)
 	}
 	current := t.export
 	if current == nil || current.owner != owner || current.id != q.Collector.ID {
@@ -37,12 +44,12 @@ func (t *collectorTransfer) exportRequest(ctx context.Context, owner string, q R
 	return current.chunk(q.Collector)
 }
 
-func (t *collectorTransfer) startExport(ctx context.Context, owner string) (CollectorResult, foundation.Code) {
+func (t *collectorTransfer) startExport(ctx context.Context, owner, profile string) (CollectorResult, foundation.Code) {
 	id, err := RandomID()
 	if err != nil {
 		return CollectorResult{}, foundation.Unavailable
 	}
-	snapshot, err := t.store.CollectorSnapshot(ctx, t.vault)
+	snapshot, err := t.store.CollectorCompanySnapshot(ctx, t.vault, profile)
 	if err != nil {
 		return CollectorResult{}, foundation.Unavailable
 	}

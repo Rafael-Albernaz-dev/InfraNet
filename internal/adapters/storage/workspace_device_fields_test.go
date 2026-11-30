@@ -107,8 +107,8 @@ func TestMigrationThirtyAtomicRollbackPreservesTwentyNine(t *testing.T) {
 	j := newJourneyWithCompany(t)
 	db := j.st.unit
 	var version int
-	if err := db.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&version); err != nil || version != 31 {
-		t.Fatalf("version=%d err=%v, want 31", version, err)
+	if err := db.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&version); err != nil || version != len(companySchemas()) {
+		t.Fatalf("version=%d err=%v, want %d", version, err, len(companySchemas()))
 	}
 	if _, err := db.Exec("DROP TABLE collector_samples; DELETE FROM schema_migrations WHERE version>=30"); err != nil {
 		t.Fatal(err)

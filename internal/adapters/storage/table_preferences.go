@@ -12,6 +12,7 @@ import (
 func (s *Store) GetTablePreference(ctx context.Context, company, table string) (*inventory.TablePreference, inventory.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	catalog := s.db
 	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, inventory.Changed
@@ -25,7 +26,7 @@ func (s *Store) GetTablePreference(ctx context.Context, company, table string) (
 	var body string
 	err := s.unit.QueryRowContext(ctx, "SELECT body FROM table_preferences WHERE table_id=?", table).Scan(&body)
 	if errors.Is(err, sql.ErrNoRows) {
-		return s.initialTablePreference(ctx, table)
+		return s.initialTablePreference(ctx, catalog, table)
 	}
 	if err != nil {
 		return nil, inventory.Unavailable
@@ -36,12 +37,12 @@ func (s *Store) GetTablePreference(ctx context.Context, company, table string) (
 	}
 	return &p, inventory.OK
 }
-func (s *Store) initialTablePreference(ctx context.Context, table string) (*inventory.TablePreference, inventory.Code) {
-	if table != "equipment" {
+func (s *Store) initialTablePreference(ctx context.Context, catalog *sql.DB, table string) (*inventory.TablePreference, inventory.Code) {
+	if table != "equipment" || catalog == nil {
 		return nil, inventory.OK
 	}
 	account := access.Account{}
-	if loadInventoryColumns(ctx, s.db, &account) != nil {
+	if loadInventoryColumns(ctx, catalog, &account) != nil {
 		return nil, inventory.Unavailable
 	}
 	if len(account.Columns) == 0 {

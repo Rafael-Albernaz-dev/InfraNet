@@ -33,6 +33,7 @@ func (s *Service) inviteUser(ctx context.Context, uid uint32, q Command) (View, 
 	if c != OK {
 		return View{}, c
 	}
+	expires := s.now().Add(inviteTTL)
 	c = s.adminUpdate(ctx, uid, q, func(st *State) Code {
 		if st.loginPrincipal(q.Name).Name != "" {
 			return Conflict
@@ -42,14 +43,14 @@ func (s *Service) inviteUser(ctx context.Context, uid uint32, q Command) (View, 
 		}
 		st.Users = append(append([]User(nil), st.Users...), User{
 			ID: id, Name: q.Name, Role: q.Role, InviteDigest: s.crypto.Digest(code),
-			InviteUntil: s.now().Add(inviteTTL), InviteKey: key,
+			InviteUntil: expires, InviteKey: key,
 		})
 		return OK
 	})
 	if c != OK {
 		return View{}, c
 	}
-	return View{Invite: code}, OK
+	return View{Invite: code, InviteUntil: expires}, OK
 }
 
 func (s *Service) adminUpdate(ctx context.Context, uid uint32, q Command, apply func(*State) Code) Code {
@@ -74,6 +75,7 @@ func (s *Service) changeInvitation(ctx context.Context, uid uint32, q Command) (
 		}
 	}
 	key := ""
+	var expires time.Time
 	if code != "" {
 		key, c = s.invitationKey(code)
 		if c != OK {
@@ -95,14 +97,15 @@ func (s *Service) changeInvitation(ctx context.Context, uid uint32, q Command) (
 		} else {
 			st.Users[i].InviteDigest = s.crypto.Digest(code)
 			st.Users[i].InviteKey = key
-			st.Users[i].InviteUntil = s.now().Add(inviteTTL)
+			expires = s.now().Add(inviteTTL)
+			st.Users[i].InviteUntil = expires
 		}
 		return OK
 	})
 	if c != OK {
 		return View{}, c
 	}
-	return View{Invite: code}, OK
+	return View{Invite: code, InviteUntil: expires}, OK
 }
 
 func validInviteRedemption(q Command) bool {

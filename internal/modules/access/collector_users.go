@@ -217,7 +217,26 @@ func (s *Service) SetCollectionPaused(ctx context.Context, uid uint32, q Command
 
 func (s *Service) CollectionPaused(ctx context.Context) (bool, Code) {
 	st, code := s.store.Read(ctx)
-	return st.CollectionPaused, code
+	return st.CollectionPaused || (st.Account != nil && st.PausedCompanies[st.Account.Profile]), code
+}
+
+func (s *Service) SetCompanyCollectionPaused(ctx context.Context, uid uint32, q Command, paused bool) Code {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !ValidCompanyID(q.Profile) {
+		return Invalid
+	}
+	return s.adminUpdate(ctx, uid, q, func(st *State) Code {
+		if st.PausedCompanies == nil {
+			st.PausedCompanies = make(map[string]bool)
+		}
+		if paused {
+			st.PausedCompanies[q.Profile] = true
+		} else {
+			delete(st.PausedCompanies, q.Profile)
+		}
+		return OK
+	})
 }
 
 func (s *Service) OpenMigratedAdmin(ctx context.Context, uid uint32, q Command) (View, Code) {

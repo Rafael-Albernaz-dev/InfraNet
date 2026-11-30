@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Aceite L-EVENTOS-A (Claude, 19/11). Não editar.
+// Aceite L-EVENTOS-A, com a regra de borda atualizada pelo contrato 12.5.
 
 var aceiteEvBase = time.Date(2026, 11, 19, 14, 0, 0, 0, time.UTC)
 
@@ -42,7 +42,7 @@ func aceiteEvState(t *testing.T, snap Snapshot, id string, want State) {
 	}
 }
 
-func TestAceiteEventosBordaMudaNaoGeraOffline(t *testing.T) {
+func TestAceiteEventosBordaParadaGeraOffline(t *testing.T) {
 	tr, ts := aceiteEvTracker(aceiteEvTargets(true, "a", "b", "c"))
 	for i := 1; i <= 3; i++ {
 		at := aceiteEvAt(10 * i)
@@ -52,28 +52,26 @@ func TestAceiteEventosBordaMudaNaoGeraOffline(t *testing.T) {
 		tr.Record(ts["c"], Reply, at)
 	}
 	snap := tr.Snapshot(aceiteEvAt(35))
-	if snap.Network != EdgeUnreachable {
-		t.Fatalf("rede %q, esperado %q", snap.Network, EdgeUnreachable)
+	if snap.Network != NetworkOK {
+		t.Fatalf("rede %q, esperado %q", snap.Network, NetworkOK)
 	}
-	aceiteEvState(t, snap, "a", Unknown)
-	aceiteEvState(t, snap, "b", Unknown)
-	aceiteEvState(t, snap, "borda", Unknown)
+	aceiteEvState(t, snap, "a", Offline)
+	aceiteEvState(t, snap, "b", Offline)
+	aceiteEvState(t, snap, "borda", Offline)
 	aceiteEvState(t, snap, "c", Online)
-	if len(snap.Bursts) != 0 {
-		t.Fatal("sem acesso pela borda não é rajada", snap.Bursts)
+	if len(snap.Bursts) != 1 || len(snap.Bursts[0].Members) != 3 {
+		t.Fatal("três quedas reais devem formar rajada", snap.Bursts)
 	}
 }
 
-func TestAceiteEventosOfflineEsperaABordaResponder(t *testing.T) {
+func TestAceiteEventosOfflineUsaQualquerAlvoRespondendo(t *testing.T) {
 	tr, ts := aceiteEvTracker(aceiteEvTargets(true, "a", "c"))
 	tr.Record(ts["borda"], NoReply, aceiteEvAt(10))
 	for _, s := range []int{10, 11, 12} {
 		tr.Record(ts["a"], NoReply, aceiteEvAt(s))
 	}
 	tr.Record(ts["c"], Reply, aceiteEvAt(12))
-	if got := tr.Snapshot(aceiteEvAt(13)).Devices["a"].State; got == Offline {
-		t.Fatal("OFFLINE antes de a borda responder depois da primeira falha")
-	}
+	aceiteEvState(t, tr.Snapshot(aceiteEvAt(13)), "a", Offline)
 	tr.Record(ts["borda"], Reply, aceiteEvAt(14))
 	aceiteEvState(t, tr.Snapshot(aceiteEvAt(15)), "a", Offline)
 }

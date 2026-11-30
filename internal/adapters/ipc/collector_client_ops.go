@@ -2,10 +2,29 @@ package ipc
 
 import (
 	"context"
+	"errors"
+	"os"
 	"time"
 
 	"infradesktop/internal/modules/foundation"
 )
+
+func (c *AccountClient) MigrateCollectorGrant(oldDir string) error {
+	token, err := readPrivateToken(oldDir, c.transport.uid)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return c.saveGrant(token)
+}
+
+// ForgetDesktopSession removes this computer's remembered access without opening a relay.
+func (c *AccountClient) ForgetDesktopSession() error {
+	c.session, c.relayGrant, c.profile, c.activation = "", "", "", ""
+	return c.removeGrant()
+}
 
 func (c *AccountClient) CloseCollectorRelay() {
 	if relay := c.transport.relay; relay != nil {
@@ -18,12 +37,21 @@ func (c *collectorClient) close() {
 	defer func() { <-c.lock }()
 	if c.current != nil {
 		c.current.cancel()
+		<-c.current.done
 		c.current = nil
 	}
 }
 
 func ImportCollector(ctx context.Context, local, remote *AccountClient) Response {
-	source := local.Call(ctx, Request{Op: "collector.export-start", Collector: &CollectorInput{}})
+	return importCollector(ctx, local, remote, CollectorInput{})
+}
+
+func ImportCollectorCompany(ctx context.Context, local, remote *AccountClient) Response {
+	return importCollector(ctx, local, remote, CollectorInput{SelectedOnly: true})
+}
+
+func importCollector(ctx context.Context, local, remote *AccountClient, input CollectorInput) Response {
+	source := local.Call(ctx, Request{Op: "collector.export-start", Collector: &input})
 	if source.Code != foundation.OK || source.Data == nil || source.Data.Collector == nil {
 		return source
 	}

@@ -3,11 +3,13 @@ package ipc
 import (
 	"context"
 	"infradesktop/internal/modules/access"
+	"time"
 )
 
 type CollectorAccessView struct {
 	Role               string                  `json:"role,omitempty"`
 	Invite             string                  `json:"invite,omitempty"`
+	InviteUntil        *time.Time              `json:"invite_until,omitempty"`
 	Provisional        string                  `json:"provisional,omitempty"`
 	MustChangePassword bool                    `json:"must_change_password,omitempty"`
 	Users              []access.UserSummary    `json:"users,omitempty"`
@@ -18,10 +20,14 @@ func collectorAccessData(v access.View) *CollectorAccessView {
 	if v.Role == "" && v.Invite == "" && v.Provisional == "" {
 		return nil
 	}
-	return &CollectorAccessView{
+	out := &CollectorAccessView{
 		Role: string(v.Role), Invite: v.Invite, Provisional: v.Provisional,
 		MustChangePassword: v.MustChangePassword, Users: v.Users, Machines: v.Machines,
 	}
+	if !v.InviteUntil.IsZero() {
+		out.InviteUntil = &v.InviteUntil
+	}
+	return out
 }
 
 func addCollectorAccessFields(op string, a map[string]bool) {

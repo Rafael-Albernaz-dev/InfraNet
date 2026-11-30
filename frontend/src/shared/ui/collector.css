@@ -33,8 +33,79 @@
 .collector-code {
   overflow-wrap: anywhere;
   user-select: text;
+  white-space: pre-wrap;
 }
 
 .collector-users-card .tb-tools .primary {
   order: 1;
+}
+
+.solo.collector-wizard {
+  width: min(640px, calc(100% - 32px));
+  margin-top: calc(10vh + 15px);
+}
+
+.collector-wizard h1 {
+  margin-top: 0;
+}
+
+.collector-wizard-trail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.collector-install-steps {
+  list-style: none;
+  padding: 0;
+}
+
+.collector-install-steps li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-block: 5px;
+}
+
+.collector-install-steps li[aria-current='step'] {
+  font-weight: bold;
+}
+
+.collector-install-percent {
+  font-variant-numeric: tabular-nums;
+}
+
+.collector-first-access {
+  margin-top: 14px;
+}
+
+.collector-first-access > button {
+  width: 100%;
+}
+
+.collector-first-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 10px;
+}
+
+.collector-first-divider::before,
+.collector-first-divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--g88);
+}
+
+.collector-first-access .lg-sub {
+  margin-block: 3px 9px;
+}
+
+.lg-field textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.solo.companies-page[data-collector-companies='true'] {
+  width: min(980px, calc(100% - 32px));
 }

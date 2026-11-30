@@ -24,6 +24,9 @@ func (c *Collector) logSnapshotTransitions(tracker *Tracker, snap Snapshot) {
 	prevKind := NetworkEventKind(c.loggedNetwork)
 	currKind := NetworkEventKind(snap.Network)
 	c.loggedNetwork = snap.Network
+	prevLinks := c.loggedLinks
+	c.loggedLinks = connectivityStatus{edgeDown: !snap.EdgeDownSince.IsZero(), gatewayDown: !snap.GatewayDownSince.IsZero()}
+	links := c.loggedLinks
 	prevBursts := c.loggedBursts
 	currBursts := make(map[time.Time]int, len(snap.Bursts))
 	for _, b := range snap.Bursts {
@@ -31,6 +34,8 @@ func (c *Collector) logSnapshotTransitions(tracker *Tracker, snap Snapshot) {
 	}
 	c.loggedBursts = currBursts
 	c.mu.Unlock()
+	c.logConnectivity(EventEdgeNoResponse, prevLinks.edgeDown, links.edgeDown)
+	c.logConnectivity(EventGatewayNoResponse, prevLinks.gatewayDown, links.gatewayDown)
 	if prevKind != "" && prevKind != currKind {
 		c.report("pulse network event=end kind=%s", prevKind)
 	}
@@ -51,6 +56,21 @@ func (c *Collector) logSnapshotTransitions(tracker *Tracker, snap Snapshot) {
 			c.report("pulse burst event=open devices=%d", n)
 		}
 	}
+}
+
+type connectivityStatus struct {
+	edgeDown, gatewayDown bool
+}
+
+func (c *Collector) logConnectivity(kind string, before, after bool) {
+	if before == after {
+		return
+	}
+	if after {
+		c.report("pulse connectivity event=start kind=%s", kind)
+		return
+	}
+	c.report("pulse connectivity event=end kind=%s", kind)
 }
 
 func readResultCode(session ReadSession, fault ReadFault) string {

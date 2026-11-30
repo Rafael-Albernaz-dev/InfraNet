@@ -337,6 +337,9 @@ func (s *Service) mutateAuthenticatedState(
 		if code := s.authorized(*current, uid, q); code != OK {
 			return code
 		}
+		if q.Op == "company.create" && current.principal(s.sessions[q.Session].User).Role != RoleAdmin {
+			return Unauthorized
+		}
 		code := applyAuthenticatedOp(current, q, id)
 		if code == OK {
 			st = *current

@@ -90,6 +90,13 @@ export type Company = {
   access?: string;
   disabled?: boolean;
 };
+
+export type CompanyAccess = {
+  host?: string;
+  role?: string;
+  status: string;
+  since?: string;
+};
 export type Operations = {
   retry?: () => void;
   inventoryState?: 'loading' | 'ready' | 'error';
@@ -129,9 +136,16 @@ export type DesktopProps = {
   connected: boolean;
   busy: boolean;
   companies: Company[];
+  companyAccess?: Partial<Record<string, CompanyAccess>>;
   activeProfile: string;
   create: () => void;
   enter: (id: string) => void;
+  loginCompany?: (
+    id: string,
+    name: string,
+    password: string,
+    remember: boolean,
+  ) => Promise<boolean>;
   logout: () => void;
   security?: () => void;
   changePassword?: (current: string, next: string) => Promise<boolean>;

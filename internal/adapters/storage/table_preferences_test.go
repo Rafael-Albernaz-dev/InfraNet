@@ -128,3 +128,25 @@ func TestEquipmentArrangementSeedsLegacyColumnsOncePerCompany(t *testing.T) {
 		t.Fatal("Y failed to seed its own initial choice", other, c)
 	}
 }
+
+func TestCollectorEquipmentArrangementSeedsColumnsForAnotherCompany(t *testing.T) {
+	t.Parallel()
+	j := newJourneyWithCompany(t)
+	j.create(companyY, "Y", access.OK)
+	old := []string{"equipment", "block", "cpu"}
+	q := j.q
+	q.Op = "preferences.columns"
+	q.Columns = &old
+	j.call(q, access.OK)
+	if j.st.unitID != companyX {
+		t.Fatal("fixture must keep the first company's database selected")
+	}
+	j.st.collector = true
+	got, code := j.st.GetTablePreference(context.Background(), companyY, "equipment")
+	if code != inventory.OK || got == nil || !reflect.DeepEqual(got.Columns, []string{"equipment", "group", "cpu"}) {
+		t.Fatalf("other company arrangement: %v, %s", got, code)
+	}
+	if j.st.unitID != companyX {
+		t.Fatal("reading the other company changed the selected database")
+	}
+}

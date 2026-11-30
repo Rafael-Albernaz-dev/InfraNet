@@ -227,13 +227,15 @@ func (r *collectorRelay) reply(ctx context.Context, s *Server, conn *net.UnixCon
 	if !validID(q.RequestID) {
 		res.RequestID = ""
 	}
-	if code == foundation.OK && relayOperationAllowed(hello, q.Op) {
+	if code == foundation.OK && s.relayRequestAllowed(hello, q) {
 		q.Capability, q.machineID = s.capability, hello.Machine
 		if hello.Invite {
 			q.invitationID = hello.Machine
 		}
 		if q.Op == "access.invite-redeem" {
 			res = s.redeemCollectorRelay(ctx, q, owner)
+		} else if q.Op == collectorInitializeOp {
+			res = s.initializeCollectorRelay(ctx, q)
 		} else if isCollectorTransfer(q.Op) {
 			res = s.dispatchCollector(ctx, s.uid, q, owner, hello.Bootstrap)
 		} else {
@@ -247,9 +249,42 @@ func (r *collectorRelay) reply(ctx context.Context, s *Server, conn *net.UnixCon
 	return conn.SetWriteDeadline(deadline) == nil && writeFrameLimit(conn, res, clientFrameLimit(q.Op, true)) == nil
 }
 
+func (s *Server) relayRequestAllowed(hello relayHello, q Request) bool {
+	if hello.Invite || hello.Bootstrap {
+		return relayOperationAllowed(hello, q.Op)
+	}
+	st := s.ensureInspect()
+	st.mu.Lock()
+	session, inspector := st.sessions[q.Session]
+	st.mu.Unlock()
+	if inspector {
+		return session.machine == hello.Machine && relayInspectorRead(q)
+	}
+	if q.Session == "" && (q.Op == "inspect.resume" || q.Op == "inspect.status") {
+		return true
+	}
+	return relayOperationAllowed(hello, q.Op)
+}
+
+func relayInspectorRead(q Request) bool {
+	switch q.Op {
+	case "radio.start":
+		return q.Radio != nil && q.Radio.Bind == nil
+	case "inspect.status", "inspect.conns", "inspect.events", "inspect.log", "inspect.ssh", "inspect.view",
+		"inspect.probe-start", "inspect.probe-status", "inspect.exec-start",
+		"inspect.radio-golden-start", "inspect.radio-golden-status",
+		"inventory.list", "inventory.get", "config.list",
+		"pppoe.collect-start", "pppoe.collect-status", "pppoe.current", "pppoe.summary",
+		"pppoe.ppp-list", "pppoe.read-start", "pppoe.read-status", "radio.status", "radio.current":
+		return true
+	default:
+		return false
+	}
+}
+
 func relayOperationAllowed(hello relayHello, op string) bool {
 	if hello.Bootstrap {
-		return op == "access.bootstrap" || op == "collector.status" || isCollectorImport(op)
+		return op == "access.bootstrap" || op == "collector.status" || op == collectorInitializeOp || isCollectorImport(op)
 	}
 	if hello.Invite {
 		return op == "access.invite-redeem"
@@ -258,7 +293,8 @@ func relayOperationAllowed(hello relayHello, op string) bool {
 		return true
 	}
 	switch op {
-	case "access.register", "access.reset-begin", "access.reset-complete", "access.invite-redeem", "config.export", "config.download":
+	case "access.register", "access.reset-begin", "access.reset-complete", "access.invite-redeem",
+		collectorInitializeOp, "config.export", "config.download":
 		return false
 	default:
 		return !isInspect(op) && !isCollectorTransfer(op)

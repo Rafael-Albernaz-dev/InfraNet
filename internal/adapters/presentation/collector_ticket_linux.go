@@ -1,0 +1,167 @@
+package presentation
+
+import (
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"infradesktop/internal/adapters/collectorssh"
+	"infradesktop/internal/adapters/ipc"
+	"infradesktop/internal/modules/access"
+)
+
+type CollectorInvitePreview struct {
+	Code, Text, Company, Host, Fingerprint, User, Expires string
+	Port                                                  uint16
+}
+
+func (a *App) CollectorPreviewInvite(text string) CollectorInvitePreview {
+	ticket, code := access.ParseInviteTicket(text)
+	out := CollectorInvitePreview{Code: string(code)}
+	if code != access.OK {
+		return out
+	}
+	if !time.Now().Before(ticket.Expires) {
+		out.Code = string(access.InviteUnavailable)
+		return out
+	}
+	out.Text, out.Company, out.Host, out.Port = text, ticket.Company, ticket.Host, ticket.Port
+	out.Fingerprint, out.User, out.Expires = ticket.HostKey, ticket.User, ticket.Expires.Format(time.RFC3339)
+	return out
+}
+
+func (a *App) CollectorReadInvite() CollectorInvitePreview {
+	a.mu.Lock()
+	picker, ctx := a.openDialog, a.ctx
+	a.mu.Unlock()
+	path, err := picker(ctx, openDialogOptions{
+		Title: "Abrir arquivo de convite", Filters: []fileFilter{{DisplayName: "Texto", Pattern: "*.txt"}},
+	})
+	if err != nil {
+		return CollectorInvitePreview{Code: "OPEN_UNAVAILABLE"}
+	}
+	if path == "" {
+		return CollectorInvitePreview{Code: "CANCELLED"}
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return CollectorInvitePreview{Code: "OPEN_UNAVAILABLE"}
+	}
+	defer f.Close()
+	body, err := io.ReadAll(io.LimitReader(f, 4097))
+	if err != nil {
+		return CollectorInvitePreview{Code: "OPEN_UNAVAILABLE"}
+	}
+	return a.CollectorPreviewInvite(string(body))
+}
+
+func (c *collectorDesktop) formatInvitation(user string, data *ipc.CollectorAccessView) string {
+	site := c.config.Servers[c.config.ActiveCollector]
+	company := c.config.Companies[c.config.SelectedCompany]
+	if data.InviteUntil == nil {
+		return ""
+	}
+	return access.FormatInviteTicket(access.InviteTicket{
+		Company: company.Name, Host: site.Host, Port: site.Port, HostKey: site.Fingerprint,
+		User: user, Code: data.Invite, Expires: *data.InviteUntil,
+	})
+}
+
+func (a *App) joinTicket(raw, password string) Result {
+	c := a.collector
+	ticket, code := access.ParseInviteTicket(raw)
+	if c == nil || code != access.OK {
+		return Result{Code: string(access.Invalid)}
+	}
+	if !time.Now().Before(ticket.Expires) {
+		return Result{Code: string(access.InviteUnavailable)}
+	}
+	server := ipc.DesktopCollector{Host: ticket.Host, Port: ticket.Port, Fingerprint: ticket.HostKey, User: ticket.User}
+	addr := collectorssh.Server{Host: server.Host, Port: server.Port}
+	key, identityCode := confirmedCollectorKey(a.ctx, addr, ticket.HostKey)
+	if identityCode != "OK" {
+		return Result{Code: identityCode}
+	}
+	id, err := c.pinSite(server, key)
+	if err != nil {
+		return Result{Code: "TRUST_CHANGED"}
+	}
+	return a.redeemTicket(c, id, server, ticket, password)
+}
+
+func (a *App) redeemTicket(
+	c *collectorDesktop, id string, server ipc.DesktopCollector, ticket access.InviteTicket, password string,
+) Result {
+	endpoint, dir, err := ipc.RegisteredCollectorTarget(c.dir, id, server)
+	if err != nil {
+		return Result{Code: string(access.Invalid)}
+	}
+	stage, err := os.MkdirTemp(dir, ".join-")
+	if err != nil {
+		return Result{Code: string(access.Unavailable)}
+	}
+	defer os.RemoveAll(stage)
+	redeemCode := strings.ToLower(strings.ReplaceAll(ticket.Code, "-", ""))
+	if result := a.sendTicketRedemption(endpoint, stage, redeemCode, password); result.Code != "OK" {
+		return result
+	}
+	if err := os.Rename(filepath.Join(stage, filepath.Base(endpoint.IdentityFile)), endpoint.IdentityFile); err != nil {
+		return Result{Code: string(access.Unavailable)}
+	}
+	client, err := c.siteClient(id, server)
+	if err != nil {
+		return Result{Code: string(access.Unavailable)}
+	}
+	return a.acceptTicketLogin(c, id, server, client, password)
+}
+
+func (a *App) sendTicketRedemption(endpoint ipc.CollectorEndpoint, stage, code, password string) Result {
+	// ignored: redemption needs only the generated machine's public identity.
+	_, public, err := collectorMachineKey(stage)
+	if err != nil {
+		return Result{Code: string(access.Unavailable)}
+	}
+	endpoint.IdentityFile, err = invitationIdentity(stage, code)
+	if err != nil {
+		return Result{Code: string(access.InviteUnavailable)}
+	}
+	temp, err := ipc.NewCollectorAccountClient(endpoint, stage, a.collector.uid)
+	if err != nil {
+		return Result{Code: string(access.Invalid)}
+	}
+	defer temp.CloseCollectorRelay()
+	name, err := os.Hostname()
+	if err != nil || name == "" {
+		name = "Computador"
+	}
+	return accountResult(temp.Call(a.ctx, ipc.Request{Op: "access.invite-redeem", Invite: code,
+		Password: password, MachineKey: public, Machine: name}))
+}
+
+func (a *App) acceptTicketLogin(
+	c *collectorDesktop, id string, server ipc.DesktopCollector, client *ipc.AccountClient, password string,
+) Result {
+	result := accountResult(client.Call(a.ctx, ipc.Request{Op: "access.login", Name: server.User, Password: password, Remember: true}))
+	if !result.Authenticated {
+		client.CloseCollectorRelay()
+		return result
+	}
+	if err := c.saveSite(c.withSite(id, server, result)); err != nil {
+		client.CloseCollectorRelay()
+		return Result{Code: string(access.Unavailable)}
+	}
+	client.CloseCollectorRelay()
+	previous := c.loginResults
+	next := make(map[string]collectorLoginResult, len(previous)+1)
+	for registered, login := range previous {
+		next[registered] = login
+	}
+	next[id] = collectorLoginResult{view: result, client: client}
+	if c.detached == nil && a.client == c.local {
+		next[""] = collectorLoginResult{view: Result{Companies: c.localCompanies}, client: c.local}
+	}
+	a.enterCompanyList(result, next)
+	return *c.detached
+}

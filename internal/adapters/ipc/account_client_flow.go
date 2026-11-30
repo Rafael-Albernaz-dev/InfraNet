@@ -114,7 +114,7 @@ func preAuthOperation(op string) bool {
 	switch op {
 	case "access.login", "access.register", "access.recover", "access.reset-begin", "access.reset-complete",
 		"access.check-issued", "access.ack-issued", "access.invite-redeem",
-		"collector.import-start", "collector.import-chunk", "collector.import-finish":
+		"collector.import-start", "collector.import-chunk", "collector.import-finish", collectorInitializeOp:
 		return true
 	default:
 		return false

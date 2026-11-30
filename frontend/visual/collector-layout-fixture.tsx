@@ -9,6 +9,11 @@ import { ConsoleWorkspace } from '../src/app/console-workspace';
 import { EventsPage } from '../src/app/pages/events-page';
 import type { CollectorStatus } from '../src/platform/wails/collector';
 import type { ReactNode } from 'react';
+import { CollectorJourneyScene } from './collector-journey-scene';
+import {
+  NetworkPulse,
+  emptyNetworkPulse,
+} from '../src/features/equipment/network-pulse-context';
 
 const noop = () => {};
 const stamp = '2026-11-30T13:12:00-03:00';
@@ -31,6 +36,10 @@ export function CollectorLayoutScene(p: {
   theme: string;
   inventory: ReactNode;
 }) {
+  if (p.scene === 'collector-1b-no-network')
+    return <CollectorOfflineLayout {...p} />;
+  if (p.scene.startsWith('collector-1b-') || p.scene === 'collector-migrate')
+    return <CollectorJourneyScene scene={p.scene} theme={p.theme} />;
   switch (p.scene) {
     case 'collector-join':
     case 'collector-invite-expired':
@@ -76,6 +85,31 @@ export function CollectorLayoutScene(p: {
     default:
       return <CollectorDesktopLayout {...p} />;
   }
+}
+
+function CollectorOfflineLayout(p: {
+  scene: string;
+  theme: string;
+  inventory: ReactNode;
+}) {
+  const reading = {
+    ...emptyNetworkPulse,
+    network: 'no_response',
+    since: stamp,
+    reason: 'gateway_silent',
+  };
+  return (
+    <NetworkPulse.Provider
+      value={{
+        pulse: reading.network,
+        reading,
+        publish: noop,
+        register: () => noop,
+      }}
+    >
+      <CollectorDesktopLayout {...p} />
+    </NetworkPulse.Provider>
+  );
 }
 
 function CollectorDesktopLayout(p: {
@@ -127,7 +161,10 @@ function collectorSceneStatus(scene: string) {
       connected: false,
     };
   }
-  if (scene === 'collector-settings' || scene === 'collector-migrate') {
+  if (scene === 'collector-migrate') {
+    return { ...info, selected: false, migration_open: true, migrated_at: '' };
+  }
+  if (scene === 'collector-settings') {
     return { ...info, migration_open: true, migrated_at: '' };
   }
   if (scene === 'collector-technician')
@@ -138,6 +175,7 @@ function collectorSceneStatus(scene: string) {
 function collectorPage(scene: string): Page {
   switch (scene) {
     case 'collector-offline':
+    case 'collector-1b-no-network':
       return 'equipment';
     case 'collector-events':
       return 'events';

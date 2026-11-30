@@ -33,6 +33,12 @@ export function networkReasonText(
   formatClock: (value?: string) => string,
 ): string {
   if (reading.network === 'no_response') {
+    if (reading.reason === 'gateway_silent') {
+      const clock = formatClock(reading.since);
+      return clock
+        ? `Desde ${clock} · gateway do servidor sem resposta`
+        : 'Gateway do servidor sem resposta';
+    }
     if (reading.reason === 'local_offline') {
       return 'Este computador está sem conexão de rede.';
     }

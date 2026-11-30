@@ -180,11 +180,11 @@ function UserReceipt(p: {
       if (result !== 'CANCELLED')
         setCopied(
           result === 'OK'
-            ? 'Código salvo.'
-            : 'Não foi possível salvar o código.',
+            ? 'Convite salvo.'
+            : 'Não foi possível salvar o convite.',
         );
     } catch {
-      setCopied('Não foi possível salvar o código.');
+      setCopied('Não foi possível salvar o convite.');
     }
   };
   const copy = async () => {
@@ -212,11 +212,13 @@ function UserReceipt(p: {
           : 'Aparece só agora. Vale para um acesso.'}
       </p>
       <p className="codigo collector-code">{value}</p>
-      <Button onClick={() => void copy()}>Copiar código</Button>
+      <Button onClick={() => void copy()}>
+        {p.receipt.invite ? 'Copiar texto' : 'Copiar código'}
+      </Button>
       {p.receipt.invite && (
         <>
           {' '}
-          <Button onClick={() => void save()}>Salvar .txt</Button>
+          <Button onClick={() => void save()}>Salvar arquivo de convite</Button>
         </>
       )}
       {copied && <p role="status">{copied}</p>}
@@ -224,13 +226,14 @@ function UserReceipt(p: {
         <>
           <KeyValues
             rows={[
+              ['Empresa', status.company_name],
               ['Servidor', status.host],
               ['Usuário', p.user],
             ]}
           />
           <p className="muted">
-            No app, a pessoa escolhe “Tenho um código de convite”, põe o
-            servidor e o código e informa a senha dela.
+            No app, abra Entrar com convite, leia o arquivo ou cole o texto e
+            crie sua senha.
           </p>
         </>
       )}

@@ -68,6 +68,19 @@ func (s *Store) CollectorSamplingStatus(ctx context.Context, now time.Time) (int
 	return devices, age
 }
 
+func (s *Store) CollectorCompanySamplingStatus(ctx context.Context, profile string, now time.Time) (int, int64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if profile == "" {
+		return 0, -1
+	}
+	unit := s.companyLocked(ctx, profile)
+	if unit.unitID != profile {
+		return 0, -1
+	}
+	return unit.companySamplingStatus(ctx, now)
+}
+
 func (s *Store) companySamplingStatus(ctx context.Context, now time.Time) (int, int64) {
 	if s.unit == nil || s.checkActive() != nil {
 		return 0, -1

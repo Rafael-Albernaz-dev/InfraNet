@@ -55,6 +55,7 @@ type State struct {
 	Machines           []Machine
 	RevokedMachineKeys [][]byte
 	CollectionPaused   bool
+	PausedCompanies    map[string]bool
 }
 
 // Store serializes short, atomic updates. A rejected callback never commits.
@@ -103,6 +104,7 @@ type View struct {
 	Brand                                                                               *Branding
 	Role                                                                                Role
 	Invite, Provisional                                                                 string
+	InviteUntil                                                                         time.Time
 	MustChangePassword                                                                  bool
 	Users                                                                               []UserSummary
 	Machines                                                                            []MachineSummary

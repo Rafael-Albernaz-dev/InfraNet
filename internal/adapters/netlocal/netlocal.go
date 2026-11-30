@@ -23,11 +23,12 @@ const (
 )
 
 type routeEntry struct {
-	iface  string
-	dest   [4]byte
-	mask   [4]byte
-	flags  uint32
-	metric int
+	iface   string
+	dest    [4]byte
+	mask    [4]byte
+	gateway [4]byte
+	flags   uint32
+	metric  int
 }
 
 // Inspector reads /proc/net/route and /sys/class/net to satisfy pulse.LocalNetwork.
@@ -133,11 +134,33 @@ func (i *Inspector) Online() bool {
 		return false
 	}
 	for _, r := range parseRoutes(raw, i.order()) {
-		if r.flags&rtfUp != 0 && r.dest == ([4]byte{}) && r.mask == ([4]byte{}) && active[r.iface] {
+		if r.isDefault() && active[r.iface] {
 			return true
 		}
 	}
 	return false
+}
+
+// Gateway returns the gateway of the preferred IPv4 default route.
+func (i *Inspector) Gateway() string {
+	raw, err := i.readRoutes()
+	if err != nil {
+		return ""
+	}
+	var best *routeEntry
+	for _, route := range parseRoutes(raw, i.order()) {
+		if route.isDefault() && (best == nil || route.metric < best.metric) {
+			best = &route
+		}
+	}
+	if best == nil || best.gateway == ([4]byte{}) {
+		return ""
+	}
+	return netip.AddrFrom4(best.gateway).String()
+}
+
+func (r routeEntry) isDefault() bool {
+	return r.flags&rtfUp != 0 && r.dest == ([4]byte{}) && r.mask == ([4]byte{})
 }
 
 // InterfaceUp reports whether the named interface exists and is currently up and running.
@@ -217,18 +240,20 @@ func parseRoutes(raw string, order binary.ByteOrder) []routeEntry {
 			continue
 		}
 		dest, ok1 := parseHexIPv4(fields[1], order)
+		gateway, ok3 := parseHexIPv4(fields[2], order)
 		flags, errF := strconv.ParseUint(fields[3], 16, 32)
 		metric, errM := strconv.Atoi(fields[6])
 		mask, ok2 := parseHexIPv4(fields[7], order)
-		if !ok1 || !ok2 || errF != nil || errM != nil {
+		if !ok1 || !ok2 || !ok3 || errF != nil || errM != nil {
 			continue
 		}
 		out = append(out, routeEntry{
-			iface:  fields[0],
-			dest:   dest,
-			mask:   mask,
-			flags:  uint32(flags),
-			metric: metric,
+			iface:   fields[0],
+			dest:    dest,
+			mask:    mask,
+			gateway: gateway,
+			flags:   uint32(flags),
+			metric:  metric,
 		})
 	}
 	return out

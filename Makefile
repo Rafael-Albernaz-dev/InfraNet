@@ -51,7 +51,7 @@ daemon-build: assets
 
 build: tools-check daemon-build
 	go build -trimpath -tags "production gtk3" -ldflags="-s -w" -o build/bin/infradesktop .
-package: build
+package: build package-collector
 	python3 scripts/build/package.py
 
 .PHONY: package-collector

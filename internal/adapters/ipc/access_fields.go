@@ -19,6 +19,8 @@ func accessAllowed(q Request) (map[string]bool, foundation.Code) {
 		a["name"], a["password"], a["reset_nonce"] = true, true, true
 	case "access.register":
 		a["name"], a["password"] = true, true
+	case collectorInitializeOp:
+		a["name"], a["password"], a["user"] = true, true, true
 	case "access.login":
 		a["name"], a["password"], a["remember"] = true, true, true
 	case "access.recover":

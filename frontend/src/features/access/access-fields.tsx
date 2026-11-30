@@ -1,6 +1,7 @@
 import type { AccessProps, useAccessFields } from './use-access-fields';
 import { Button } from '../../shared/ui/Button';
 import { Field } from '../../shared/ui/Field';
+import { useCollectorJourney } from './collector/collector-journey-context';
 type Fields = ReturnType<typeof useAccessFields>;
 function PasswordField({ s }: { s: Fields }) {
   return (
@@ -29,6 +30,7 @@ function PasswordField({ s }: { s: Fields }) {
   );
 }
 function LoginControls({ s, p }: { s: Fields; p: AccessProps }) {
+  const journey = useCollectorJourney();
   return (
     <>
       <PasswordField s={s} />
@@ -60,7 +62,7 @@ function LoginControls({ s, p }: { s: Fields; p: AccessProps }) {
       >
         {p.busy ? 'Aguarde…' : 'Entrar'}
       </Button>
-      {!p.collectorHost && (
+      {!journey && !p.collectorHost && (
         <p className="lg-alt">
           <Button
             className="link-control"

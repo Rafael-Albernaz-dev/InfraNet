@@ -50,7 +50,10 @@ try {
       }
       for (const step of scene.collectorActions || []) {
         const region = step.dialog ? page.getByRole('dialog') : page;
-        const control = region.getByRole(step.role, { name: step.name, exact: true }).first();
+        const locator = step.role === 'label'
+          ? region.getByLabel(step.name, { exact: true })
+          : region.getByRole(step.role, { name: step.name, exact: true });
+        const control = locator.first();
         if (step.fill === undefined) await control.click();
         else await control.fill(step.fill);
       }

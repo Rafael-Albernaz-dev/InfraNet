@@ -236,11 +236,14 @@ func TestPingOutageRecordsOneIntervalFromLastReply(t *testing.T) {
 	ctx := context.Background()
 	tracker := pulse.NewTracker()
 	a := pulse.Target{ID: target.Device.ID, Address: target.Device.Address}
-	tracker.Sync([]pulse.Target{a})
+	peer := elsewherePeer(t, j, target)
+	other := pulse.Target{ID: peer.Device.ID, Address: peer.Device.Address}
+	tracker.Sync([]pulse.Target{a, other})
 	at := time.Now().UTC().Truncate(time.Second)
 	record := func(outcome pulse.Outcome, seconds int) {
 		t.Helper()
 		now := at.Add(time.Duration(seconds) * time.Second)
+		tracker.Record(other, pulse.Reply, now)
 		tracker.Record(a, outcome, now)
 		if err := j.st.SavePresence(ctx, companyX, tracker.Snapshot(now), now); err != nil {
 			t.Fatal(err)
