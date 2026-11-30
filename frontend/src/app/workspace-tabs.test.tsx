@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspaceTabs } from './use-workspace-tabs';
@@ -12,6 +13,7 @@ function TabsHarness(p: {
   isSecondary?: boolean;
   onMoveToWindow?: (route: string) => void;
 }) {
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const nav = vi.fn();
   const ws = useWorkspaceTabs({
     profileId: p.profileId,
@@ -20,9 +22,10 @@ function TabsHarness(p: {
     isSecondary: Boolean(p.isSecondary),
     authenticated: true,
     navigateRoute: nav,
+    doc: root?.ownerDocument,
   });
   return (
-    <div>
+    <div ref={setRoot}>
       <button
         type="button"
         onClick={() => ws.openTab('ficha/eq-1', 'AP-NORTE')}
@@ -56,7 +59,7 @@ function TabsHarness(p: {
 
 describe('workspace tabs, note validation, and maintenance expiry', () => {
   beforeEach(() => {
-    window.localStorage.clear();
+    localStorage.clear();
   });
 
   it('restores saved tabs per company on reopen and isolates companies', () => {
@@ -77,7 +80,7 @@ describe('workspace tabs, note validation, and maintenance expiry', () => {
   });
 
   it('closes tab with × or middle click and reopens with Ctrl+Shift+T', () => {
-    render(<TabsHarness profileId="company-a" />);
+    const { baseElement } = render(<TabsHarness profileId="company-a" />);
     fireEvent.click(screen.getByRole('button', { name: 'Abrir AP' }));
     expect(screen.getAllByRole('tab')).toHaveLength(2);
 
@@ -86,7 +89,11 @@ describe('workspace tabs, note validation, and maintenance expiry', () => {
     );
     expect(screen.getAllByRole('tab')).toHaveLength(1);
 
-    fireEvent.keyDown(window, { key: 'T', ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(baseElement.ownerDocument.defaultView!, {
+      key: 'T',
+      ctrlKey: true,
+      shiftKey: true,
+    });
     expect(screen.getAllByRole('tab')).toHaveLength(2);
     expect(screen.getByRole('tab', { name: /AP-NORTE/ })).toBeVisible();
   });

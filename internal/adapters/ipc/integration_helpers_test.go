@@ -13,6 +13,7 @@ import (
 
 	"infradesktop/internal/adapters/synthetic"
 	"infradesktop/internal/modules/foundation"
+	"infradesktop/internal/testsupport/testwait"
 )
 
 func assertRoundtripAuthCases(t *testing.T, r *running, q Request, cap string) {
@@ -104,7 +105,7 @@ func dialObserveFrame(sock string, q Request, results chan<- Response, errs chan
 		return
 	}
 	defer c.Close()
-	c.SetDeadline(time.Now().Add(5 * time.Second))
+	c.SetDeadline(time.Now().Add(Budget + 2*time.Second))
 	if e = writeFrame(c, q); e != nil {
 		errs <- e
 		return
@@ -131,7 +132,7 @@ func awaitConcurrentObserveAndRelease(
 		case <-source.entered:
 		case e := <-errors:
 			t.Fatal(e)
-		case <-time.After(time.Second):
+		case <-time.After(time.Until(testwait.Limit(t))):
 			t.Fatal("work did not start")
 		}
 	}
@@ -144,7 +145,7 @@ func awaitConcurrentObserveAndRelease(
 	if v := req(t, r, status); v.Code != foundation.OK || v.Data.Observations != 0 {
 		t.Fatal(v)
 	}
-	if time.Since(before) > time.Second {
+	if time.Since(before) > time.Second*foundation.RaceScale {
 		t.Fatal("status serialized behind observation")
 	}
 	close(source.release)

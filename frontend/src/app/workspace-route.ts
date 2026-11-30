@@ -12,10 +12,10 @@ export function detectSecondaryWindow(): {
   isSecondary: boolean;
   initialRoute: string;
 } {
-  if (typeof window === 'undefined') {
+  if (typeof location === 'undefined') {
     return { isSecondary: false, initialRoute: '' };
   }
-  const hash = window.location.hash || '';
+  const hash = location.hash || '';
   if (hash.startsWith('#win:')) {
     return { isSecondary: true, initialRoute: hash.slice('#win:'.length) };
   }

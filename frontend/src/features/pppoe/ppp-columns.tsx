@@ -164,8 +164,7 @@ function sessionValue(e: PPPEntry, key: string): string | number | undefined {
     profile: () => sessionPlan(r.context) + ' · ' + appliedSpeed(r.context),
     address: () => r.address,
     mtu: () => r.mtu ?? 'Não informado nesta leitura',
-    uptime: () =>
-      r.state === 'OFFLINE' ? '—' : formatPPUptime(r.uptime, true),
+    uptime: () => (r.state === 'OFFLINE' ? '—' : formatPPUptime(r.uptime)),
     download: () =>
       r.state === 'OFFLINE' ? '—' : formatInstantRate(r.download),
     upload: () => (r.state === 'OFFLINE' ? '—' : formatInstantRate(r.upload)),

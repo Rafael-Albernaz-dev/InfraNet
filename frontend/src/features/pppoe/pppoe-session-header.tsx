@@ -25,7 +25,7 @@ export function SessionHeader(
           · IP {selected.address || 'Não informado nesta leitura'}
           {selected.context?.profile && ` · ${selected.context.profile}`}
           {selected.state !== 'OFFLINE' &&
-            ` · conectado há ${formatSessionUptime(selected.uptime)}`}
+            ` · conectado há ${formatPPUptime(selected.uptime)}`}
           {selected.state === 'OFFLINE' ? (
             ` · desconectou em ${formatDate(selected.absent_end || '')}`
           ) : (
@@ -35,13 +35,6 @@ export function SessionHeader(
       </div>
     </div>
   );
-}
-
-function formatSessionUptime(
-  value: PPPoESessionDetailProps['selected']['uptime'],
-) {
-  const label = formatPPUptime(value);
-  return /^\d+ d$/.test(label) ? label + ' 0 h' : label;
 }
 
 function SessionLiveBadge({ sample }: { sample?: PPReadRow }) {

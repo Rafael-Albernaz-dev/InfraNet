@@ -21,9 +21,9 @@ function nextTabId(): string {
 }
 
 function readStoredTabs(profileId: string): StoredTabs | null {
-  if (!profileId || typeof window === 'undefined') return null;
+  if (!profileId || typeof localStorage === 'undefined') return null;
   try {
-    const raw = window.localStorage.getItem(STORAGE_PREFIX + profileId);
+    const raw = localStorage.getItem(STORAGE_PREFIX + profileId);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredTabs;
     if (!Array.isArray(parsed.tabs) || parsed.tabs.length === 0) return null;
@@ -52,16 +52,13 @@ function readStoredTabs(profileId: string): StoredTabs | null {
 }
 
 function writeStoredTabs(profileId: string, state: StoredTabs) {
-  if (!profileId || typeof window === 'undefined') return;
+  if (!profileId || typeof localStorage === 'undefined') return;
   try {
     const payload: StoredTabs = {
       tabs: state.tabs.map(({ id, route, label }) => ({ id, route, label })),
       activeIndex: state.activeIndex,
     };
-    window.localStorage.setItem(
-      STORAGE_PREFIX + profileId,
-      JSON.stringify(payload),
-    );
+    localStorage.setItem(STORAGE_PREFIX + profileId, JSON.stringify(payload));
   } catch {
     // Ignore storage quota errors.
   }
@@ -89,6 +86,22 @@ function loadCompanyTabs(
   };
 }
 
+function resolveTabLabel(
+  active: WorkspaceTabItem | undefined,
+  currentRoute: string,
+  currentLabel: string,
+): string {
+  if (
+    active &&
+    active.route === currentRoute &&
+    active.route.startsWith('ficha/') &&
+    currentLabel === decodeURIComponent(active.route.slice('ficha/'.length))
+  ) {
+    return active.label;
+  }
+  return currentLabel;
+}
+
 export function useWorkspaceTabs(p: {
   profileId: string;
   currentRoute: string;
@@ -96,6 +109,7 @@ export function useWorkspaceTabs(p: {
   isSecondary: boolean;
   authenticated: boolean;
   navigateRoute: (route: string) => void;
+  doc?: Document;
 }) {
   const {
     profileId,
@@ -104,6 +118,7 @@ export function useWorkspaceTabs(p: {
     isSecondary,
     authenticated,
     navigateRoute,
+    doc,
   } = p;
   const [state, setState] = useState<TabsState>(() =>
     !isSecondary && authenticated && profileId
@@ -137,14 +152,15 @@ export function useWorkspaceTabs(p: {
   ) {
     setPrevNav({ route: currentRoute, label: currentLabel });
     const active = state.tabs[state.activeIndex];
+    const nextLabel = resolveTabLabel(active, currentRoute, currentLabel);
     if (
       !active ||
       active.route !== currentRoute ||
-      active.label !== currentLabel
+      active.label !== nextLabel
     ) {
       const nextTabs = state.tabs.map((t, i) =>
         i === state.activeIndex
-          ? { ...t, route: currentRoute, label: currentLabel }
+          ? { ...t, route: currentRoute, label: nextLabel }
           : t,
       );
       setState((cur) => ({ ...cur, tabs: nextTabs }));
@@ -165,16 +181,17 @@ export function useWorkspaceTabs(p: {
   const actions = useWorkspaceTabActions(stateRef, setState, navigateRoute);
 
   useEffect(() => {
-    if (isSecondary || !authenticated) return;
+    const target = doc?.defaultView;
+    if (isSecondary || !authenticated || !target) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey && e.shiftKey && (e.key === 'T' || e.key === 't')) {
         e.preventDefault();
         actions.reopenClosedTab();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isSecondary, authenticated, actions]);
+    target.addEventListener('keydown', onKeyDown);
+    return () => target.removeEventListener('keydown', onKeyDown);
+  }, [isSecondary, authenticated, actions, doc]);
 
   return {
     tabs: state.tabs,

@@ -181,7 +181,7 @@ function createWorkspaceRouteNavigator(props: AuthenticatedShellProps) {
         observation: parsed.session.observation || '',
         row: '',
         login: parsed.session.login,
-        originPPP: !parsed.session.device,
+        originPPP: true,
       });
       return;
     }
@@ -237,8 +237,8 @@ function useShellWorkspace(props: AuthenticatedShellProps) {
 
   const activeDeviceId =
     route === 'equipment' &&
-    inv.inventoryDetail &&
-    inv.inventoryTarget.key === inv.contextPair
+    inv.inventoryTarget.key === inv.contextPair &&
+    (inv.inventoryDetail || Boolean(inv.inventoryTarget.id))
       ? inv.inventoryTarget.id
       : '';
   const currentRoute = formatWorkspaceRoute({
@@ -257,6 +257,7 @@ function useShellWorkspace(props: AuthenticatedShellProps) {
     }
   }, [secondary.isSecondary, view.authenticated, currentLabel]);
 
+  const doc = props.root?.ownerDocument;
   const wsTabs = useWorkspaceTabs({
     profileId: view.profile_id,
     currentRoute,
@@ -264,6 +265,7 @@ function useShellWorkspace(props: AuthenticatedShellProps) {
     isSecondary: secondary.isSecondary,
     authenticated: view.authenticated && route !== 'companies',
     navigateRoute: navigateWorkspaceRoute,
+    doc,
   });
 
   const controller = useWorkspaceController({
@@ -280,6 +282,7 @@ function useShellWorkspace(props: AuthenticatedShellProps) {
       setPage('equipment');
       setEditRequest((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }));
     },
+    doc,
   });
 
   return {

@@ -38,6 +38,7 @@ step VERSION   "versão única (VERSION)"                    python3 quality/che
 step BE-LAYOUT "estrutura do backend"                      node quality/architecture/backend-layout.mjs
 step QG2-QG5   "tamanho, complexidade, domínio, nomes"     go run ./quality/go/quality.go
 step FE-LINT   "ESLint com exceções fixas e kit"           bash -c 'cd frontend && ./node_modules/.bin/eslint . --max-warnings 0 --no-inline-config'
+step FE-TYPES  "checagem de tipos (tsc --noEmit)"          npm --prefix frontend run typecheck
 step QG9       "guard de layout"                           node quality/layout/layout-guard.mjs
 
 failed=0

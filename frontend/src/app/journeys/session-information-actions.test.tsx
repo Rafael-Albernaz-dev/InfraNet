@@ -119,20 +119,20 @@ it('reopens stored ping and routes the exact live session through the terminal',
   fireEvent.click(
     screen.getByRole('button', { name: 'Ping pelo concentrador' }),
   );
-  await waitFor(() =>
-    expect(consoleActions.ping).toHaveBeenCalledWith(
-      expect.objectContaining({
-        address: '192.0.2.10',
-        target: expect.objectContaining({
-          device: 'router-fixture',
-          revision: 1,
-          observation: 'obs-fixture',
-          row: 'row-fixture',
-        }),
+  await waitFor(() => expect(consoleActions.ping).toHaveBeenCalledTimes(1));
+  const [pingReq, pingFallback] = consoleActions.ping.mock.calls[0];
+  expect(pingReq).toEqual(
+    expect.objectContaining({
+      address: '192.0.2.10',
+      target: expect.objectContaining({
+        device: 'router-fixture',
+        revision: 1,
+        observation: 'obs-fixture',
+        row: 'row-fixture',
       }),
-      expect.any(Function),
-    ),
+    }),
   );
+  expect(typeof pingFallback).toBe('function');
   expect(pppoeDiagnosticAPI.ping).not.toHaveBeenCalled();
 });
 

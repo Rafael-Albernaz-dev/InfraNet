@@ -20,6 +20,7 @@ type ControllerInput = {
   openInNewTab: (route: string, label?: string) => void;
   onMutated: () => void;
   onEditDevice: (id: string) => void;
+  doc?: Document;
 };
 
 function useTrashedCountPoll(p: ControllerInput) {
@@ -27,9 +28,10 @@ function useTrashedCountPoll(p: ControllerInput) {
   useEffect(() => {
     if (p.isSecondaryWindow || !p.authenticated || !p.connected || !p.profile)
       return;
+    const doc = p.doc;
     let alive = true;
     const poll = async () => {
-      if (typeof document !== 'undefined' && document.hidden) return;
+      if (doc?.hidden) return;
       try {
         const res = await equipmentAPI.listTrashed(
           p.profile,
@@ -46,17 +48,17 @@ function useTrashedCountPoll(p: ControllerInput) {
         // Ignore transient poll errors.
       }
     };
-    const initial = window.setTimeout(() => void poll(), 0);
-    const id = window.setInterval(() => void poll(), 10_000);
+    const initial = setTimeout(() => void poll(), 0);
+    const id = setInterval(() => void poll(), 10_000);
     const onVis = () => {
-      if (!document.hidden) void poll();
+      if (!doc?.hidden) void poll();
     };
-    document.addEventListener('visibilitychange', onVis);
+    doc?.addEventListener('visibilitychange', onVis);
     return () => {
       alive = false;
-      window.clearTimeout(initial);
-      window.clearInterval(id);
-      document.removeEventListener('visibilitychange', onVis);
+      clearTimeout(initial);
+      clearInterval(id);
+      doc?.removeEventListener('visibilitychange', onVis);
     };
   }, [
     p.isSecondaryWindow,
@@ -64,6 +66,7 @@ function useTrashedCountPoll(p: ControllerInput) {
     p.connected,
     p.profile,
     p.activation,
+    p.doc,
   ]);
   return { trashedCount, setTrashedCount };
 }

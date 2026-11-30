@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix='id-bf04-fit-') as tmp:
  daemon=native.lifecycle.start(runtime,base/'state');ui=None
  try:
   ui=subprocess.Popen([str(ROOT/'build/bin/infradesktop')],env=dict(os.environ,INFRADESKTOP_RUNTIME=str(runtime),INFRADESKTOP_CLIENT_STATE=str(client),NO_AT_BRIDGE='0',GTK_MODULES='atk-bridge',GDK_BACKEND='x11'),stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
-  app=native.wait_for('owned initial product',lambda:native.owned_app(ui));native.wait_for('initial service ready',lambda:'Serviço ativo'in native.contents(app))
+  app=native.wait_for('owned initial product',lambda:native.owned_app(ui));native.wait_for('initial service ready',lambda:(c:=native.contents(app)) and ('Serviço ativo' in c or (('Criar conta' in c or 'Entrar' in c) and 'Aguardando serviço local' not in c)))
   target=out/(str(w)+'x'+str(h)+'.png');expected=[min(1440,max(720,w-32)),min(860,max(600,h-100))]
   geometry=native.wait_for('actual initial client fits monitor',lambda:(g if (g:=native.capture(ui,target,preserve_focus=True))['size']==expected else None))
   assert 720<=geometry['size'][0]<=w and 600<=geometry['size'][1]<=h

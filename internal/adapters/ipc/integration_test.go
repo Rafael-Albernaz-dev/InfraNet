@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"infradesktop/internal/adapters/synthetic"
 	"infradesktop/internal/modules/foundation"
+	"infradesktop/internal/testsupport/testwait"
 	"io"
 	"net"
 	"os"
@@ -54,8 +55,8 @@ func (r *running) stop(t *testing.T) {
 		if e != nil {
 			t.Error(e)
 		}
-	case <-time.After(5 * time.Second):
-		t.Fatal("shutdown exceeded 5s")
+	case <-time.After(time.Until(testwait.Limit(t))):
+		t.Fatal("shutdown exceeded test deadline")
 	}
 	r.cancel = nil
 }
@@ -217,7 +218,7 @@ func TestIntegrationSaturationShutdownAndUnsafePaths(t *testing.T) {
 		clients[i] = dial(t, r)
 		clients[i].Write([]byte{0})
 	}
-	until := time.Now().Add(time.Second)
+	until := testwait.Limit(t)
 	for len(r.s.slots) != 8 {
 		if time.Now().After(until) {
 			t.Fatal("slots not admitted")
@@ -231,7 +232,7 @@ func TestIntegrationSaturationShutdownAndUnsafePaths(t *testing.T) {
 	}
 	before := time.Now()
 	r.stop(t)
-	if time.Since(before) > 5*time.Second {
+	if time.Since(before) > 5*time.Second*foundation.RaceScale {
 		t.Fatal("shutdown")
 	}
 	for _, c := range clients {

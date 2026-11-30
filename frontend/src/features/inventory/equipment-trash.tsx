@@ -19,12 +19,15 @@ function purgeDateText(trashedAt?: string): string {
     : '—';
 }
 
-function useTrashList(p: {
-  profile: string;
-  activation: string;
-  connected: boolean;
-  onRestored?: () => void;
-}) {
+function useTrashList(
+  p: {
+    profile: string;
+    activation: string;
+    connected: boolean;
+    onRestored?: () => void;
+  },
+  sectionRef: React.RefObject<HTMLElement | null>,
+) {
   const ws = useWorkspace();
   const [devices, setDevices] = useState<Device[]>([]);
   const [ready, setReady] = useState(false);
@@ -36,7 +39,7 @@ function useTrashList(p: {
 
   const load = useCallback(async () => {
     if (!p.profile || !p.connected) return;
-    if (typeof document !== 'undefined' && document.hidden) return;
+    if (sectionRef.current?.ownerDocument.hidden) return;
     try {
       const res = await api.listTrashed(p.profile, p.activation, '', 0);
       if (!mounted.current) return;
@@ -50,23 +53,24 @@ function useTrashList(p: {
     } catch {
       if (mounted.current) setError('Não foi possível carregar a Lixeira.');
     }
-  }, [p.profile, p.activation, p.connected, ws]);
+  }, [p.profile, p.activation, p.connected, ws, sectionRef]);
 
   useEffect(() => {
     mounted.current = true;
-    const initial = window.setTimeout(() => void load(), 0);
-    const timer = window.setInterval(() => void load(), TRASH_POLL_MS);
+    const doc = sectionRef.current?.ownerDocument;
+    const initial = setTimeout(() => void load(), 0);
+    const timer = setInterval(() => void load(), TRASH_POLL_MS);
     const onVis = () => {
-      if (!document.hidden) void load();
+      if (!doc?.hidden) void load();
     };
-    document.addEventListener('visibilitychange', onVis);
+    doc?.addEventListener('visibilitychange', onVis);
     return () => {
       mounted.current = false;
-      window.clearTimeout(initial);
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', onVis);
+      clearTimeout(initial);
+      clearInterval(timer);
+      doc?.removeEventListener('visibilitychange', onVis);
     };
-  }, [load]);
+  }, [load, sectionRef]);
 
   const restoreList = async (items: Device[]) => {
     if (!items.length || busy) return;
@@ -179,9 +183,10 @@ export function EquipmentTrash(p: {
   locked: boolean;
   onRestored?: () => void;
 }) {
-  const t = useTrashList(p);
+  const sectionRef = useRef<HTMLElement>(null);
+  const t = useTrashList(p, sectionRef);
   return (
-    <section>
+    <section ref={sectionRef}>
       <h1>Lixeira</h1>
       {t.notice && (
         <p className="muted" role="status">
