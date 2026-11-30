@@ -310,9 +310,7 @@ function renderBandwidthRow({
       </td>
       <td data-value={r.upload?.min ?? ''}>{RateValue({ rate: r.upload })}</td>
       <td data-value={calcUptime.known ? calcUptime.min : ''}>
-        <span title={uptimeTitle(r.uptime)}>
-          {formatPPUptime(calcUptime, true)}
-        </span>
+        <span title={uptimeTitle(r.uptime)}>{formatPPUptime(calcUptime)}</span>
         {calculated ? ' (calculado)' : ''}
       </td>
     </tr>

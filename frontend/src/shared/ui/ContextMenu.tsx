@@ -54,7 +54,7 @@ export function ContextMenu({
 
   const left = `max(8px, min(${x}px, calc(100vw - 260px)))`;
   const height = Math.min(440, items.length * 36 + 24);
-  const top = `max(8px, min(${y}px, calc(100vh - ${height}px)))`;
+  const posTop = `max(8px, min(${y}px, calc(100vh - ${height}px)))`;
 
   return (
     <div
@@ -64,8 +64,8 @@ export function ContextMenu({
       aria-label={label}
       style={{
         left,
-        top,
-        maxHeight: 'calc(100vh - ' + top + ' - 8px)',
+        top: posTop,
+        maxHeight: 'calc(100vh - ' + posTop + ' - 8px)',
       }}
     >
       {items.map((item, idx) =>

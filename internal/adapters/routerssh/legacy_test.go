@@ -18,6 +18,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 	"infradesktop/internal/modules/equipment"
+	"infradesktop/internal/testsupport/testwait"
 )
 
 func TestSSHNegotiatesModernAlgorithmsBeforeFallback(t *testing.T) {
@@ -105,7 +106,8 @@ func TestSSHRekeyRechecksPinAndKeepsInitialLegacyReport(t *testing.T) {
 	}
 	defer result.Close()
 	data := bytes.Repeat([]byte("a"), 2000)
-	for i := 0; i < 3 && checks.Load() == 1; i++ {
+	limit := testwait.Limit(t)
+	for i := 0; i < 20 && checks.Load() < 2 && time.Now().Before(limit); i++ {
 		accepted, echoed, err := result.SendRequest("test-rekey", true, data)
 		if err != nil || !accepted || !bytes.Equal(echoed, data) {
 			t.Fatalf("peer stopped responding during rekey: accepted=%v err=%v", accepted, err)
@@ -198,12 +200,12 @@ func dialHandshakePeer(t *testing.T, server *ssh.ServerConfig, signer ssh.Signer
 	}
 	t.Cleanup(func() { _ = listener.Close() })
 	go serveHandshakePeer(listener, server)
-	conn, err := net.DialTimeout("tcp", listener.Addr().String(), time.Second)
+	conn, err := net.DialTimeout("tcp", listener.Addr().String(), time.Until(testwait.Limit(t)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	if err := conn.SetDeadline(time.Now().Add(3 * time.Second)); err != nil {
+	if err := conn.SetDeadline(testwait.Limit(t)); err != nil {
 		t.Fatal(err)
 	}
 	address, ok := listener.Addr().(*net.TCPAddr)

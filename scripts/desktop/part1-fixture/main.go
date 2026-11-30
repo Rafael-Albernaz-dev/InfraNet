@@ -18,7 +18,7 @@ func main() {
 	if *mode != "" && *mode != "interfaces" {
 		os.Exit(2)
 	}
-	server, e := sshfixture.Start(sshfixture.Config{Family: *family, Mode: *mode, RealTime: *realTime})
+	server, e := sshfixture.Start(sshfixture.Config{Family: *family, Mode: *mode, RealTime: *realTime, ServerVersion: "SSH-2.0-ROSSSH"})
 	if e != nil {
 		os.Exit(1)
 	}

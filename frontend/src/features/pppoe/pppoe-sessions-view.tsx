@@ -224,7 +224,7 @@ function renderPPPoESessionRow(
       <td>{offline ? '—' : formatInstantRate(row.download)}</td>
       <td>{offline ? '—' : formatInstantRate(row.upload)}</td>
       <td title={uptimeTitle(row.uptime)}>
-        {offline ? '—' : formatPPUptime(row.uptime, true)}
+        {offline ? '—' : formatPPUptime(row.uptime)}
       </td>
       <td>
         <SessionStateBadge

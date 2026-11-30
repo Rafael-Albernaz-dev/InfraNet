@@ -4,6 +4,7 @@ import (
 	"github.com/google/uuid"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/testsupport/sshfixture"
+	"infradesktop/internal/testsupport/testwait"
 	"reflect"
 	"testing"
 	"time"
@@ -48,7 +49,7 @@ func newMetadataFixture(t *testing.T, change string) *metadataFixture {
 	if change == "name-pending" {
 		query.Operation = uuid.NewString()
 		pending = equipmentCall(t, s, query, equipment.OK).Job.ID
-		deadline := time.Now().Add(time.Second)
+		deadline := testwait.Limit(t)
 		for peer.Commands.Load() < 4 && time.Now().Before(deadline) {
 			time.Sleep(time.Millisecond)
 		}

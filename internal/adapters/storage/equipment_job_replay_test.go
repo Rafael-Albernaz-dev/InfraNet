@@ -8,6 +8,7 @@ import (
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/testsupport/sshfixture"
+	"infradesktop/internal/testsupport/testwait"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -85,7 +86,7 @@ func (c *revocationCase) startHeldQuery() {
 	if c.v.Job.ID != same.Job.ID {
 		t.Fatal("retry duplicated job")
 	}
-	deadline := time.Now().Add(time.Second)
+	deadline := testwait.Limit(t)
 	for c.server.Commands.Load() == 0 && time.Now().Before(deadline) {
 		time.Sleep(time.Millisecond)
 	}
@@ -271,7 +272,7 @@ func TestEquipmentJobRetentionAndRecordLimit(t *testing.T) {
 // metadata precedes worker exit, and BUSY does not reserve or repeat network.
 func admitWhenReleased(t *testing.T, s *equipment.Service, q equipment.Command, want equipment.Code) equipment.View {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second) // Same existing awaitJob budget.
+	deadline := testwait.Limit(t)
 	for {
 		v, c := s.Handle(context.Background(), q)
 		if c != access.Busy {

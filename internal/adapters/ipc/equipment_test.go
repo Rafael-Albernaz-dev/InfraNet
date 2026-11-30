@@ -12,6 +12,7 @@ import (
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
 	"infradesktop/internal/testsupport/sshfixture"
+	"infradesktop/internal/testsupport/testwait"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -104,21 +105,24 @@ func TestIntegrationEquipmentSQLiteVaultSSH(t *testing.T) {
 	assertIPCCredentialBoundary(t, call, request, device.ID)
 	inspect := &EquipmentInput{ID: device.ID, Revision: 1, Operation: uuid.NewString()}
 	r = call(request("trust.inspect", inspect), foundation.OK)
-
-	status := call(request("inventory.enroll-status", &EquipmentInput{ID: device.ID, Operation: inspect.Operation}), foundation.OK)
-	if status.Data.Equipment.OperationState != "NOT_FOUND" {
-		t.Fatal("read ID acquired durable enrollment receipt")
-	}
 	job := pollEquipmentFixture(t, call, request, r.Data.Equipment.Job.ID)
 	if job.Code != equipment.OK || peer.Auth.Load() != 0 {
 		t.Fatal("inspect sent authentication")
 	}
+	// First-contact inspection automatically pins the key and records a durable TOFU receipt,
+	// which must be rejected as a non-enrollment operation rather than reported as COMMITTED.
+	call(request("inventory.enroll-status", &EquipmentInput{ID: device.ID, Operation: inspect.Operation}), foundation.Code(equipment.Revision))
 	accepted := call(request("inventory.get", &EquipmentInput{ID: device.ID}), foundation.OK).Data.Equipment.Device
 	assertAutomaticallyPinned(t, accepted, job.Fingerprint)
-	r = call(request("device.query-start", &EquipmentInput{ID: device.ID, Operation: uuid.NewString(), Revision: 2}), foundation.OK)
+	queryOp := uuid.NewString()
+	r = call(request("device.query-start", &EquipmentInput{ID: device.ID, Operation: queryOp, Revision: 2}), foundation.OK)
 	job = pollEquipmentFixture(t, call, request, r.Data.Equipment.Job.ID)
 	if job.Code != equipment.OK || job.Result.Family != "v6" {
 		t.Fatal("IPC query did not return observed fixture data", job.Code)
+	}
+	status := call(request("inventory.enroll-status", &EquipmentInput{ID: device.ID, Operation: queryOp}), foundation.OK)
+	if status.Data.Equipment.OperationState != "NOT_FOUND" {
+		t.Fatal("read ID acquired durable enrollment receipt")
 	}
 	r = call(request("inventory.get", &EquipmentInput{ID: device.ID}), foundation.OK)
 	if len(r.Data.Equipment.Device.Result.Interfaces) != 1 {
@@ -168,7 +172,7 @@ func TestEquipmentSchemaSnapshotAndBounds(t *testing.T) {
 func pollEquipmentFixture(t *testing.T, call func(Request, foundation.Code) Response, request func(string,
 	*EquipmentInput) Request, id string) equipment.Job {
 	t.Helper()
-	until := time.Now().Add(3 * time.Second)
+	until := testwait.Limit(t)
 	for time.Now().Before(until) {
 		r := call(request("device.query-status", &EquipmentInput{JobID: id}), foundation.OK)
 		if r.Data.Equipment.Job.State != "RUNNING" {

@@ -17,11 +17,12 @@ export function routerDurationSeconds(raw?: string): number | undefined {
     w: 604800,
     d: 86400,
     h: 3600,
+    min: 60,
     m: 60,
     s: 1,
     ms: 0.001,
   };
-  const matches = [...value.matchAll(/(\d+(?:\.\d+)?)(ms|w|d|h|m|s)/g)];
+  const matches = [...value.matchAll(/(\d+(?:\.\d+)?)(min|ms|w|d|h|m|s)/g)];
   if (!matches.length || matches.map((m) => m[0]).join('') !== value) {
     const clock =
       /^(?:(\d+)w)?(?:(\d+)d)?(\d+):(\d{2}):(\d{2}(?:\.\d+)?)$/.exec(value);

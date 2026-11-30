@@ -7,6 +7,7 @@ import (
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/testsupport/sshfixture"
+	"infradesktop/internal/testsupport/testwait"
 	"reflect"
 	"testing"
 	"time"
@@ -66,7 +67,7 @@ func newActivationFixture(t *testing.T, scenario string) *activationFixture {
 	if scenario == "query-in-flight" {
 		query.Operation = uuid.NewString()
 		pending = equipmentCall(t, service, query, equipment.OK).Job.ID
-		deadline := time.Now().Add(time.Second)
+		deadline := testwait.Limit(t)
 		for peer.Commands.Load() < 4 && time.Now().Before(deadline) {
 			time.Sleep(time.Millisecond)
 		}

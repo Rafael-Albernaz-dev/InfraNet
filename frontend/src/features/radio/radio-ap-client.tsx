@@ -7,6 +7,7 @@ import { DataBlock } from '../../shared/ui/DataBlock';
 import { KeyValues } from '../../shared/ui/KeyValues';
 import { Button } from '../../shared/ui/Button';
 import { formatMetric, formatVolume } from '../equipment/network-format';
+import { formatPPUptime } from '../equipment/pppoe-format';
 import type { RadioEquipmentState } from './radio-equipment-state';
 import { SessionHistory } from '../pppoe/session-history';
 import { PPPoEReadPanel } from '../pppoe/pppoe-diagnostics';
@@ -95,7 +96,7 @@ function APClientHeader({
             <span className="st-on">ONLINE</span> · sinal{' '}
             {observedMetric(client, 'signal')}
             {client.wireless_uptime &&
-              ` · no AP há ${client.wireless_uptime}`}{' '}
+              ` · no AP há ${formatPPUptime(client.wireless_uptime)}`}{' '}
             · {client.cpe_id ? 'CPE vinculada' : 'sem CPE vinculada'}
           </div>
         </div>
@@ -343,7 +344,7 @@ function APClientOverview({
     ],
     ['Taxas (TX/RX)', radioRatePair(client.metrics)],
     ['Distância', observedMetric(client, 'distance')],
-    ['Conectado ao AP há', client.wireless_uptime || missing],
+    ['Conectado ao AP há', formatPPUptime(client.wireless_uptime)],
     [
       'Último IP',
       client.last_ip ? (

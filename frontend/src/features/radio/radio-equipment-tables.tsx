@@ -152,6 +152,7 @@ function RadioClientTable({
                 client,
                 name: radioClientName(client),
                 open: state.openEquipment,
+                cpe,
                 cpeName: cpe?.name,
                 cpeRefused:
                   cpe?.last_attempt?.code === RadioCodes.REMOTE_AUTH_FAILED,

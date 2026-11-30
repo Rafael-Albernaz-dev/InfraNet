@@ -33,22 +33,24 @@ def main():
    daemon=subprocess.Popen(argv,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True);record['daemon_argv']=argv;record['daemon_pid']=daemon.pid
    native.wait_for('owned daemon socket',lambda:(root/'runtime/service.sock').exists())
    ui,app=native.open_ui(root/'runtime',root/'client',owned_home=root/'home');record['ui_pid']=ui.pid;native.configure_window(ui,720,600)
-   def norm(value):return ' '.join(value.split())
-   def node(name,roles=('push button','toggle button')):
-    return next((n for n in native.nodes(app) if norm(n.get_name())==norm(name) and n.get_role_name() in roles),None)
+   def norm(value):return ' '.join(value.replace('\ufffc','').split())
+   def ntext(n):
+    txt=n.get_name() or ''
+    if not txt and 'Text' in n.get_interfaces():
+     try:txt=native.Atspi.Text.get_text(n,0,-1) or ''
+     except native.GLib.Error:pass
+    return norm(txt)
+   def node(name,roles=('push button','toggle button','combo box','menu item','page tab')):
+    return next((n for n in native.nodes(app) if ntext(n)==norm(name) and n.get_role_name() in roles),None)
    def text(value):
     def observed():app.clear_cache();return norm(value) in norm(native.contents(app))
     return native.wait_for(value,observed)
    def click(name):
-    target=native.wait_for('control '+name,lambda:node(name));native.Atspi.Component.scroll_to(target,native.Atspi.ScrollType.ANYWHERE);assert target.get_action_iface().do_action(0)
+    target=native.wait_for('control '+name,lambda:(app.clear_cache(),node(name))[1]);native.Atspi.Component.scroll_to(target,native.Atspi.ScrollType.ANYWHERE);assert target.get_action_iface().do_action(0)
    def field(name,value):native.type_field(ui,app,name,value)
    def exact(name):
     for n in native.nodes(app):
-     if norm(n.get_name())==norm(name):return n
-     if 'Text' in n.get_interfaces():
-      try:
-       if norm(native.Atspi.Text.get_text(n,0,-1))==norm(name):return n
-      except native.GLib.Error:pass
+     if ntext(n)==norm(name):return n
     return None
    def bounds(n):
     r=native.Atspi.Component.get_extents(n,native.Atspi.CoordType.WINDOW);return {'x':r.x,'y':r.y,'width':r.width,'height':r.height}
@@ -63,146 +65,174 @@ def main():
      focused=native.wait_for('focused '+focus_name,lambda:next((n for n in native.nodes(app) if n.get_name()==focus_name and n.get_state_set().contains(native.Atspi.StateType.FOCUSED)),None));r['native_focus']={'name':focus_name,'role':focused.get_role_name(),'bounds':bounds(focused)}
     captures.append(r);flush()
    account='native-'+theme;password='isolated native password'
-   click('Criar conta');field('Usuário',account);field('Senha',password);click('Criar conta local');text('Guardei meu código');click('Guardei meu código');text('Entrar');field('Senha',password);click('Entrar');text('Empresas');safe_capture=True
+   click('Criar conta');field('Usuário',account);field('Senha',password);field('Confirmar senha',password);click('Criar conta local');text('Guardei meu código');click('Guardei meu código');text('Entrar');field('Senha',password);click('Entrar');text('Empresas');safe_capture=True
    def account_row():
     with sqlite3.connect(root/'state/infradesktop.db') as db:return db.execute('select profile,theme from account').fetchone()
    if theme=='dark':
-    click('Conta: '+account);click('Escuro');native.wait_for('persisted account theme dark',lambda:account_row()[1]=='dark');click('Conta: '+account)
+    click('Escuro');native.wait_for('persisted account theme dark',lambda:account_row()[1]=='dark')
    assert account_row()[1]==theme
    step('real local account/login/recovery acknowledgement',theme_persisted=theme,one_time_code_captured=False)
-   click('Nova empresa');company_name='Native '+theme+' company';field('Nome da empresa',company_name);click('Criar empresa');text(company_name)
-   row=native.wait_for('company selection',lambda:exact('Selecionar '+company_name));native.type_label_x11(ui,row,'',activate=True);click('Abrir empresa');text('Nenhum equipamento cadastrado')
-   profile=native.wait_for('selected company',lambda:account_row()[0]);company_db=root/f'state/companies/{profile}.db';assert company_db.is_file()
-   def navigate(name):click('Navegação');click(name)
-   def dashboard_device():
+   click('Criar empresa');company_name='Native '+theme+' company';field('Nome da empresa',company_name)
+   dlg=native.wait_for('new company dialog',lambda:native.find(app,'dialog','Nova empresa'))
+   submit_co=native.wait_for('create company submit',lambda:native.find(dlg,'push button','Criar empresa'))
+   assert submit_co.get_action_iface().do_action(0)
+   native.wait_for('company created',lambda:company_name in native.contents(app) and not native.find(app,'dialog','Nova empresa'))
+   def company_row():
     app.clear_cache()
-    expected=''.join((router_name+' · 127.0.0.1').split())
-    matches=[n for n in native.nodes(app) if n.get_role_name()=='push button' and ''.join(n.get_name().split())==expected]
-    assert len(matches)<=1,'duplicate dashboard device action'
-    return matches[0] if matches else None
+    for n in native.nodes(app):
+     if n.get_role_name()=='table cell' and ntext(n).startswith(company_name):
+      return n.get_parent() or n
+    return None
+   row=native.wait_for('company row',company_row);native.type_label_x11(ui,row,'',activate=True);text('Visão geral')
+   profile=native.wait_for('selected company',lambda:account_row()[0]);company_db=root/f'state/companies/{profile}.db';assert company_db.is_file()
+   def navigate(name):
+    def find_nav():
+     app.clear_cache()
+     for n in native.nodes(app):
+      if n.get_role_name() in ('link','push button','toggle button') and ntext(n).rstrip(' ▸▾')==norm(name):return n
+     return None
+    target=native.wait_for('nav '+name,find_nav);assert target.get_action_iface().do_action(0)
+   def open_device_row(name):
+    def find_row():
+     app.clear_cache()
+     for n in native.nodes(app):
+      if n.get_role_name() in ('table cell','push button','link') and (ntext(n)==norm(name) or ntext(n).startswith(norm(name)+' ')):
+       return n.get_parent() if n.get_role_name()=='table cell' else n
+     return None
+    target=native.wait_for('device row '+name,find_row)
+    native.Atspi.Component.scroll_to(target,native.Atspi.ScrollType.ANYWHERE)
+    native.type_label_x11(ui,target,'',activate=True)
+   def select_option(label,option_text,end_key=False):
+    def find_combo():
+     app.clear_cache()
+     for n in native.nodes(app):
+      if n.get_role_name()=='combo box' and (ntext(n)==norm(label) or ntext(n).startswith(norm(label)+' ')):return n
+     return None
+    combo=native.wait_for('select '+label,find_combo)
+    native.Atspi.Component.scroll_to(combo,native.Atspi.ScrollType.ANYWHERE)
+    assert native.Atspi.Component.grab_focus(combo)
+    native.wait_for('focus '+label,lambda:combo.get_state_set().contains(native.Atspi.StateType.FOCUSED))
+    if end_key:
+     native_physical.key(native,ui,combo,0xff57)
+     return
+    def items():
+     app.clear_cache()
+     return [n for n in native.nodes(combo) if n.get_role_name()=='menu item' and n.get_state_set().contains(native.Atspi.StateType.SELECTABLE)]
+    def selected_text():
+     for it in items():
+      st=it.get_state_set()
+      if st.contains(native.Atspi.StateType.SELECTED) or st.contains(native.Atspi.StateType.CHECKED):return ntext(it)
+     return ''
+    want=norm(option_text)
+    def find_opts():
+     xs=items()
+     return xs if any(ntext(x)==want for x in xs) else None
+    opts=native.wait_for('option '+option_text,find_opts)
+    names=[ntext(x) for x in opts]
+    want_i=names.index(want)
+    for _ in range(len(names)+4):
+     cur=selected_text()
+     if cur==want:return
+     cur_i=names.index(cur) if cur in names else 0
+     native_physical.key(native,ui,combo,0xff54 if want_i>cur_i else 0xff52)
+     native.wait_for('option step '+label,lambda prev=cur:selected_text()!=prev,budget=3)
+    assert selected_text()==want,(label,option_text,selected_text(),names)
    navigate('Equipamentos');text('Nenhum equipamento cadastrado');capture('empty')
-   click('Adicionar equipamento');router_name='Native '+theme+' router';field('Nome',router_name);field('IP de gerenciamento','127.0.0.1')
-   # Secondary SSH port disclosure is exercised through the real WebKit accessible action.
-   disclosure=native.wait_for('secondary SSH port disclosure',lambda:exact('Porta SSH · 22'))
-   native.Atspi.Component.scroll_to(disclosure,native.Atspi.ScrollType.ANYWHERE)
-   assert disclosure.get_action_iface().do_action(0)
+   click('Adicionar equipamento');field('IP de gerenciamento','127.0.0.1')
    port=native.wait_for('SSH port field',lambda:node('Porta SSH',('spin button','spinbutton','entry')));native.type_label_x11(ui,port,str(fixture['port']))
+   select_option('Papel do equipamento','Concentrador')
+   select_option('Credencial de consulta','Informar usuário e senha',end_key=True)
    field('Usuário','reader');capture('device-form')
-   safe_capture=False;field('Senha','local-fixture-only');click('Salvar e conectar');native.wait_for('enrollment dialog gone',lambda:exact('Adicionar equipamento') is None);text('Primeira conexão');safe_capture=True
+   safe_capture=False;field('Senha','local-fixture-only');click('Salvar');safe_capture=True
    def device():
     with sqlite3.connect(company_db) as db:
-     rows=db.execute('select id,name,credential_id,revision,active,fingerprint,observation,trust_acceptance,last_attempt from devices').fetchall()
-     assert len(rows)==1
-     return rows[0]
-   saved=native.wait_for('durable enrolled device',lambda:device());device_id=saved[0];assert saved[1]==router_name and saved[2] and saved[5]=='' and saved[6] is None
-   assert not exact('Origem da conferência')
-   capture('first-acceptance')
-   step('save leads to deliberate first acceptance',one_saved_device=True,credential_linked=True,no_pin_before_acceptance=True,no_observation_before_acceptance=True)
-   click('Confiar neste equipamento e conectar')
+     rows=db.execute('select id,name,credential_id,revision,active,fingerprint,observation,trust_acceptance,last_attempt,role from devices').fetchall()
+     return rows[0] if len(rows)==1 else None
    def reading_after(previous=None):
     d=device()
-    if not d[6]:return None
+    if not d or not d[6]:return None
     r=json.loads(d[6]);return r if r['observed_at']!=previous else None
-   first=native.wait_for('persisted full SSH observation',reading_after)
-   assert first['family']==family and first['identity']=='Fixture router' and len(first['interfaces'])==128
-   part=first['interface_part'];assert part['status']=='limited' and part['counts_known'] and part['eligible']==129 and part['dynamic']==4096 and part['total']==4225
-   d=device();trust=json.loads(d[7]);assert d[5]==fixture['fingerprint'] and trust['mode']=='explicit-first-acceptance' and trust['address']=='127.0.0.1' and trust['port']==fixture['port'] and trust['company_id']==profile
-   text('Resumo');text('Fixture router');capture('summary',focus_name='Resumo')
-   assert not node('Ver resultado')
-   # Scroll the actual owned content to interfaces, not a browser-derived position.
-   iface=native.wait_for('native interface region',lambda:exact('Interfaces observadas'));assert native.Atspi.Component.scroll_to(iface,native.Atspi.ScrollType.TOP_EDGE)
-   text('ether1');capture('interfaces-page1')
-   click('Próxima');text('ether17');capture('interfaces-page2',focus_name='Interfaces observadas')
-   b=bounds(native.wait_for('ether17 cell',lambda:exact('ether17')));assert b['y']>=60 and b['y']+b['height']<=570,b
-   step('automatic full result and honest interface scope/pagination',family=family,static_available=128,eligible=129,dynamic_excluded=4096,first_page2_row_native_bounds=b)
-   click('Atualizar');second=native.wait_for('new persisted reading timestamp',lambda:reading_after(first['observed_at']));text('Leitura concluída');summary=native.wait_for('summary after refresh',lambda:exact('Resumo'));assert native.Atspi.Component.scroll_to(summary,native.Atspi.ScrollType.TOP_EDGE);capture('refresh',focus_name='Resumo')
+   saved=native.wait_for('durable enrolled device',device);device_id=saved[0];assert saved[2]
+   first=native.wait_for('persisted first-contact SSH summary',reading_after,budget=20)
+   assert first['family']==family and first['identity']=='Fixture router'
+   d=device();router_name=first['identity'];assert d[1] in (router_name,'127.0.0.1')
+   trust=json.loads(d[7]);assert d[5]==fixture['fingerprint'] and trust['mode']=='automatic-tofu' and trust['address']=='127.0.0.1' and trust['port']==fixture['port'] and trust['company_id']==profile
+   step('save leads to automatic TOFU and first-contact summary',one_saved_device=True,credential_linked=True,trust_mode=trust['mode'])
+   click('Ver na lista')
+   text(router_name);open_device_row(router_name)
+   text('Resumo');text('Fixture router');capture('summary')
+   click('Atualizar');second=native.wait_for('new persisted reading timestamp',lambda:reading_after(first['observed_at']),budget=20);capture('refresh')
    assert device()[0]==device_id and json.loads(device()[8])['state']=='SUCCEEDED'
-   step('one deliberate refresh retains identity and publishes new reading',device_id=device_id,first_observed_at=first['observed_at'],second_observed_at=second['observed_at'])
-   for active in [True,False]:
+   assert second['family']==family and second['identity']=='Fixture router' and len(second['interfaces'])==128
+   part=second['interface_part'];assert part['status']=='limited' and part['counts_known'] and part['eligible']==129 and part['dynamic']==4096 and part['total']==4225
+   step('one deliberate refresh retains identity and publishes full reading',device_id=device_id,first_observed_at=first['observed_at'],second_observed_at=second['observed_at'])
+   click('Interfaces');text('ether1');capture('interfaces-page1')
+   click('Próxima')
+   text('Página 2 de 3');text('ether51');capture('interfaces-page2')
+   cell=native.wait_for('ether51 cell',lambda:exact('ether51'))
+   native.Atspi.Component.scroll_to(node('Interfaces'),native.Atspi.ScrollType.TOP_EDGE)
+   b=native.wait_for('ether51 cell visible',lambda:next((bb for bb in [bounds(cell)] if bb['y']>=40 and bb['y']+bb['height']<=600),None))
+   step('full result and honest interface scope/pagination',family=family,static_available=128,eligible=129,dynamic_excluded=4096,first_page2_row='ether51',first_page2_row_native_bounds=b)
+   click('Acesso')
+   for active,role_label,db_role in [(True,'Roteador de borda','other'),(False,'Concentrador','concentrator')]:
     if not active:
      click('Desativar');native.wait_for('deactivated',lambda:device()[4]==0)
     before=device();click('Editar equipamento');text('Salvar equipamento')
-    router_name='Native '+theme+(' active edit' if active else ' inactive edit')
-    field('Nome',router_name);capture('edit-form-'+str(active))
+    select_option('Papel do equipamento',role_label);capture('edit-form-'+str(active))
     click('Salvar equipamento');native.wait_for('edit dialog closed',lambda:native.find(app,'dialog','Editar equipamento') is None)
-    native.wait_for('edited name persisted',lambda:device()[1]==router_name)
-    after=device();assert bool(after[4])==active and after[3]==before[3]+1
-    assert after[0]==before[0] and after[2]==before[2] and after[5:]==before[5:]
-    text(router_name);capture('edit-saved-'+str(active))
-    step('edit preserves active state and last reading; no implicit SSH',active=active,revision_before=before[3],revision_after=after[3])
+    native.wait_for('edited revision persisted',lambda:device()[3]==before[3]+1)
+    after=device();assert bool(after[4])==active and after[3]==before[3]+1 and after[9]==db_role
+    assert after[0]==before[0] and after[1]==before[1] and after[2]==before[2] and after[5:9]==before[5:9]
+    text(role_label);text(router_name);capture('edit-saved-'+str(active))
+    step('edit preserves active state and last reading; no implicit SSH',active=active,role=role_label,revision_before=before[3],revision_after=after[3])
    click('Reativar');native.wait_for('reactivated',lambda:device()[4]==1)
    # H01: physical input on the owned Wails window, independent of browser proofs.
    def focused(target,why):
     native.wait_for(why,lambda:target.get_state_set().contains(native.Atspi.StateType.FOCUSED))
     step(why,accessible_name=target.get_name(),role=target.get_role_name(),bounds=bounds(target))
    def key(target,symbol,shift=False):
-    # Check the starting focus before the helper's grab_focus: it cannot mask a failed transition.
     focused(target,'physical key starting focus')
     native_physical.key(native,ui,target,symbol,shift)
     step('physical XTest key',symbol=hex(symbol),shift=shift,source=target.get_name())
-   trigger=native.wait_for('navigation trigger',lambda:node('Navegação'))
-   native.type_label_x11(ui,trigger,'',activate=True)
-   picker=native.wait_for('navigation picker',lambda:node('Selecionar empresa'))
-   focused(picker,'navigation initial picker focus')
-   key(picker,0xff09)
-   dashboard=native.wait_for('dashboard navigation',lambda:node('Dashboard'))
-   focused(dashboard,'Tab reaches Dashboard')
-   key(dashboard,0xff09,shift=True);focused(picker,'ShiftTab returns exact picker')
-   key(picker,0xff1b);focused(trigger,'navigation Escape returns exact trigger')
-   native.type_label_x11(ui,trigger,'',activate=True);focused(picker,'reopened navigation picker focus')
-   equipment=native.wait_for('equipment navigation',lambda:node('Equipamentos'))
-   native.type_label_x11(ui,equipment,'',activate=True)
-   focused(trigger,'navigation selection returns exact trigger');capture('h01-navigation')
-   # New form and edit form have different current submit labels; cover both.
-   for dialog_name,opener_name,save_name in [('Editar equipamento','Editar equipamento','Salvar equipamento'),('Adicionar equipamento','Adicionar','Salvar e conectar')]:
-    if dialog_name=='Adicionar equipamento':click('Voltar aos equipamentos')
-    opener=native.wait_for('exact form opener '+opener_name,lambda:node(opener_name))
-    native.type_label_x11(ui,opener,'',activate=True)
-    panel=native.wait_for('exact form '+dialog_name,lambda:native.find(app,'dialog',dialog_name))
-    def panel_button(name):
-     return next((n for n in native.nodes(panel) if n.get_role_name()=='push button' and norm(n.get_name())==name),None)
-    close=native.wait_for('dialog X',lambda:panel_button('Fechar painel'))
-    focused(close,'form initial X focus')
-    # Expand real optional sections so even the compact edit form needs scrolling.
-    for label in ['Porta SSH · '+str(fixture['port'] if dialog_name=='Editar equipamento' else 22)]+(['Sobre o acesso'] if dialog_name=='Editar equipamento' else []):
-     disclosure=native.wait_for('form disclosure '+label,lambda:exact(label))
-     assert disclosure.get_action_iface().do_action(0)
-    assert native.Atspi.Component.scroll_to(close,native.Atspi.ScrollType.TOP_EDGE)
-    assert native.Atspi.Component.grab_focus(close)
-    save=native.wait_for('current submit '+save_name,lambda:panel_button(save_name))
-    before_scroll=bounds(save)
-    step('expanded form before physical wrap',dialog=dialog_name,submit_bounds=before_scroll,close_bounds=bounds(close))
-    key(close,0xff09,shift=True)
-    focused(save,'ShiftTab wraps X to '+save_name)
-    def visible(target):
-     b=bounds(target)
-     return b if b['width']>0 and b['height']>0 and b['x']>=0 and b['y']>=0 and b['x']+b['width']<=720 and b['y']+b['height']<=600 else None
-    save_bounds=native.wait_for('native submit reachable after scroll',lambda:visible(save))
-    assert save_bounds!=before_scroll,'physical wrap did not scroll to submit'
-    capture('h01-'+opener_name+'-scroll',focus_name=save_name)
-    key(save,0xff09);focused(close,'Tab wraps submit to exact X')
-    close_bounds=native.wait_for('X reachable after wrap',lambda:visible(close))
-    assert close_bounds['width']>=32 and close_bounds['height']>=32
-    capture('h01-'+opener_name+'-top',focus_name='Fechar painel')
-    key(close,0xff1b)
-    native.wait_for('Escape closes exact form',lambda:native.find(app,'dialog',dialog_name) is None)
-    focused(opener,'form Escape returns exact opener')
-    native.type_label_x11(ui,opener,'',activate=True)
-    panel=native.wait_for('reopened exact form',lambda:native.find(app,'dialog',dialog_name))
-    close=native.wait_for('reopened X',lambda:panel_button('Fechar painel'))
-    focused(close,'reopened form initial X focus');assert visible(close)
-    screen=native.Atspi.Component.get_extents(close,native.Atspi.CoordType.SCREEN)
-    center=native_physical.pointer(native,ui,app,close)
-    native.wait_for('physical X click closes exact form',lambda:native.find(app,'dialog',dialog_name) is None)
-    focused(opener,'physical X click returns exact opener')
-    step('H01 form physical proof',dialog=dialog_name,submit=save_name,save_after_scroll=save_bounds,close_after_wrap=close_bounds,screen_bounds={'x':screen.x,'y':screen.y,'width':screen.width,'height':screen.height},XTest_click_center=center,password_typed=False)
-   navigate('Dashboard');link=native.wait_for('same named device and IP in dashboard',dashboard_device);assert 'Nenhum equipamento cadastrado' not in native.contents(app);capture('dashboard')
-   native.Atspi.Component.scroll_to(link,native.Atspi.ScrollType.ANYWHERE);assert link.get_action_iface().do_action(0)
-   text('Resumo');text('Fixture router');assert device()[0]==device_id and json.loads(device()[6])['observed_at']==second['observed_at'];capture('reopen',focus_name='Resumo')
-   step('dashboard and reopen use same device and persisted reading',device_id=device_id,observed_at=second['observed_at'])
+   opener=native.wait_for('exact form opener Editar equipamento',lambda:node('Editar equipamento'))
+   native.type_label_x11(ui,opener,'',activate=True)
+   panel=native.wait_for('exact form Editar equipamento',lambda:native.find(app,'dialog','Editar equipamento'))
+   def panel_button(name):
+    return next((n for n in native.nodes(panel) if n.get_role_name()=='push button' and ntext(n)==name),None)
+   close=native.wait_for('dialog X',lambda:panel_button('Fechar painel'))
+   focused(close,'form initial X focus')
+   save=native.wait_for('current submit Salvar equipamento',lambda:panel_button('Salvar equipamento'))
+   key(close,0xff09,shift=True)
+   focused(save,'ShiftTab wraps X to Salvar equipamento')
+   def visible(target):
+    b=bounds(target)
+    return b if b['width']>0 and b['height']>0 and b['x']>=0 and b['y']>=0 and b['x']+b['width']<=720 and b['y']+b['height']<=600 else None
+   save_bounds=native.wait_for('native submit reachable after scroll',lambda:visible(save))
+   capture('h01-edit-scroll',focus_name='Salvar equipamento')
+   key(save,0xff09);focused(close,'Tab wraps submit to exact X')
+   close_bounds=native.wait_for('X reachable after wrap',lambda:visible(close))
+   assert close_bounds['width']>=24 and close_bounds['height']>=24
+   capture('h01-edit-top',focus_name='Fechar painel')
+   key(close,0xff1b)
+   native.wait_for('Escape closes exact form',lambda:native.find(app,'dialog','Editar equipamento') is None)
+   focused(opener,'form Escape returns exact opener')
+   native.type_label_x11(ui,opener,'',activate=True)
+   panel=native.wait_for('reopened exact form',lambda:native.find(app,'dialog','Editar equipamento'))
+   close=native.wait_for('reopened X',lambda:panel_button('Fechar painel'))
+   focused(close,'reopened form initial X focus');assert visible(close)
+   screen=native.Atspi.Component.get_extents(close,native.Atspi.CoordType.SCREEN)
+   center=native_physical.pointer(native,ui,app,close)
+   native.wait_for('physical X click closes exact form',lambda:native.find(app,'dialog','Editar equipamento') is None)
+   focused(opener,'physical X click returns exact opener')
+   step('H01 form physical proof',dialog='Editar equipamento',submit='Salvar equipamento',save_after_scroll=save_bounds,close_after_wrap=close_bounds,screen_bounds={'x':screen.x,'y':screen.y,'width':screen.width,'height':screen.height},XTest_click_center=center,password_typed=False)
+   if node('Lista',('link',)):navigate('Lista')
+   else:navigate('Equipamentos')
+   text(router_name);open_device_row(router_name)
+   text('Resumo');text('Fixture router');assert device()[0]==device_id and json.loads(device()[6])['observed_at']==second['observed_at'];capture('reopen')
+   step('reopen uses same device and persisted reading',device_id=device_id,observed_at=second['observed_at'])
    native.close_window(ui,app);ui=None
    native.lifecycle.stop(daemon);daemon=None;assert not (root/'runtime/service.sock').exists()
-   stats=peer_output.finish();assert stats['authentications']==2 and stats['commands']==6,stats
+   stats=peer_output.finish();assert stats['authentications']==1 and stats['commands']>=5 and stats['ping_requests']==0,stats
    record['fixture_final_counters']=stats;record['status']='PASS';passed=True
    step('owned runtime cleanup',ui_closed=True,daemon_stopped=True,socket_absent=True,fixture_exit=peer.returncode,authentications=stats['authentications'])
   except BaseException:

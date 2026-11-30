@@ -1,6 +1,8 @@
+import type { Device } from '../equipment/equipment-api';
 import type { RadioClient } from '../equipment/radio-api';
 import type { MouseEvent, ReactNode } from 'react';
 import { formatMetric, formatVolume } from '../equipment/network-format';
+import { formatPPUptime } from '../equipment/pppoe-format';
 import { radioMetric, radioRatePair } from './radio-table-format';
 import { FieldValue } from '../../shared/format/field-value';
 import {
@@ -36,18 +38,50 @@ function onClientClick(
   openRow();
 }
 
+function openCPEMenu(
+  e: MouseEvent,
+  client: RadioClient,
+  cpe: Device | undefined,
+  cpeName: string | undefined,
+  ws?: WorkspaceActions,
+) {
+  if (!ws || !client.cpe_id) return;
+  e.preventDefault();
+  e.stopPropagation();
+  ws.openDeviceContextMenu(
+    {
+      id: client.cpe_id,
+      name: cpe?.name || cpeName || client.cpe_id,
+      address: cpe?.address || client.last_ip || '',
+      revision: cpe?.revision ?? 0,
+      active: cpe?.active ?? true,
+      note: cpe?.note,
+      inMaintenance: false,
+    },
+    e.clientX,
+    e.clientY,
+  );
+}
+
 function onClientContextMenu(
   e: MouseEvent<HTMLTableRowElement>,
   client: RadioClient,
+  cpe: Device | undefined,
+  cpeName: string | undefined,
   ws?: WorkspaceActions,
 ) {
-  if (!ws || !client.login) return;
+  if (!ws) return;
+  if (!client.login) {
+    if (client.cpe_id) openCPEMenu(e, client, cpe, cpeName, ws);
+    return;
+  }
   e.preventDefault();
   ws.openSessionContextMenu(
     {
       login: client.login,
       ip: client.last_ip || client.session?.address || '',
       concentratorId: client.session?.concentrator_id || '',
+      observationId: client.session?.observation_id || '',
       cpeId: client.cpe_id || undefined,
       online: Boolean(client.session),
     },
@@ -62,6 +96,7 @@ export function RadioClientRow({
   open,
   openClient,
   openSession,
+  cpe,
   cpeName,
   cpeRefused,
   bind,
@@ -71,6 +106,7 @@ export function RadioClientRow({
   open?: (id: string) => void;
   openClient?: () => void;
   openSession?: () => void;
+  cpe?: Device;
   cpeName?: string;
   cpeRefused?: boolean;
   bind?: ReactNode;
@@ -90,7 +126,7 @@ export function RadioClientRow({
       data-link={linkState}
       tabIndex={0}
       onClick={(e) => onClientClick(e, client, cpeName || name, openRow, ws)}
-      onContextMenu={(e) => onClientContextMenu(e, client, ws)}
+      onContextMenu={(e) => onClientContextMenu(e, client, cpe, cpeName, ws)}
     >
       <td
         data-value={name}
@@ -107,8 +143,10 @@ export function RadioClientRow({
         <CPECell
           client={client}
           linked={Boolean(client.cpe_id && open)}
+          cpe={cpe}
           name={cpeName}
           openCPE={openCPE}
+          ws={ws}
         />
         {cpeRefused && <span className="st-aviso"> · sem acesso</span>}
         {bind && <> {bind}</>}
@@ -118,7 +156,7 @@ export function RadioClientRow({
       <td data-value={radioMetric(client.metrics, 'rate_tx')?.value ?? ''}>
         {radioRatePair(client.metrics)}
       </td>
-      <td>{client.wireless_uptime || 'Não informado nesta leitura'}</td>
+      <td>{formatPPUptime(client.wireless_uptime)}</td>
       <td>
         <FieldValue
           value={client.last_ip || client.session?.address}
@@ -185,13 +223,17 @@ function renderClientRowName({
 function CPECell({
   client,
   linked,
+  cpe,
   name,
   openCPE,
+  ws,
 }: {
   client: RadioClient;
   linked: boolean;
+  cpe?: Device;
   name?: string;
   openCPE: () => void;
+  ws?: WorkspaceActions;
 }) {
   if (!linked) {
     if (client.creating) {
@@ -212,8 +254,13 @@ function CPECell({
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
+        if ((event.ctrlKey || event.metaKey) && ws && client.cpe_id) {
+          ws.openInNewTab(deviceRoute(client.cpe_id), name || client.cpe_id);
+          return;
+        }
         openCPE();
       }}
+      onContextMenu={(event) => openCPEMenu(event, client, cpe, name, ws)}
     >
       {name || client.cpe_id || 'Abrir CPE'}
     </a>
