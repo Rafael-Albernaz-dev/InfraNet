@@ -8,6 +8,17 @@ import (
 )
 
 func (c *AccountClient) resumeFromGrant(ctx context.Context) (Response, bool) {
+	if c.relayGrant != "" {
+		r := c.exchange(ctx, Request{Op: "access.resume", Grant: c.relayGrant})
+		if r.Code == foundation.OK {
+			c.accept(r)
+		}
+		if r.Code == foundation.Unauthenticated {
+			c.relayGrant = ""
+			return Response{}, false
+		}
+		return r, true
+	}
 	if safeDir(c.dir, c.transport.uid) != nil {
 		return Response{}, false
 	}
@@ -74,7 +85,7 @@ func (c *AccountClient) retryAfterResume(
 
 func retryableAfterResume(q Request) bool {
 	switch q.Op {
-	case "access.snapshot", "company.brand-get",
+	case "access.snapshot", "access.collector-users", "company.brand-get",
 		"inventory.list", "inventory.get", "inventory.groups",
 		"inventory.register-status", "inventory.enroll-status",
 		"inventory.import-status", "inventory.table-preference-get",
@@ -102,7 +113,8 @@ func retryableAfterResume(q Request) bool {
 func preAuthOperation(op string) bool {
 	switch op {
 	case "access.login", "access.register", "access.recover", "access.reset-begin", "access.reset-complete",
-		"access.check-issued", "access.ack-issued":
+		"access.check-issued", "access.ack-issued", "access.invite-redeem",
+		"collector.import-start", "collector.import-chunk", "collector.import-finish":
 		return true
 	default:
 		return false
@@ -111,6 +123,7 @@ func preAuthOperation(op string) bool {
 func (c *AccountClient) finishCall(ctx context.Context, q Request, r Response) Response {
 	if q.Op == "access.logout" || q.Op == "access.recover" || q.Op == "access.reset-complete" {
 		c.session = ""
+		c.relayGrant = ""
 		c.profile = ""
 		c.activation = ""
 		if e := c.removeGrant(); e != nil && q.Op != "access.recover" && q.Op != "access.reset-complete" {
@@ -118,7 +131,7 @@ func (c *AccountClient) finishCall(ctx context.Context, q Request, r Response) R
 		}
 	}
 	if r.Data != nil && r.Data.Grant != "" {
-		if e := c.saveGrant(r.Data.Grant); e != nil {
+		if e := c.keepGrant(q, r.Data.Grant); e != nil {
 			// Durable token storage failed. Revoke the newly created grant, report failure.
 			c.accept(r)
 			_ = c.exchange(ctx, Request{Op: "access.logout", Session: c.session, Profile: c.profile, Activation: c.activation})
@@ -137,4 +150,13 @@ func (c *AccountClient) finishCall(ctx context.Context, q Request, r Response) R
 	}
 	c.accept(r)
 	return r
+}
+
+func (c *AccountClient) keepGrant(q Request, grant string) error {
+	if c.transport.relay != nil && q.Op == "access.login" && !q.Remember {
+		c.relayGrant = grant
+		return nil
+	}
+	c.relayGrant = ""
+	return c.saveGrant(grant)
 }

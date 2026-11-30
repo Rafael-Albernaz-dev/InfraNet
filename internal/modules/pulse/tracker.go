@@ -59,6 +59,10 @@ func (t *Tracker) Sync(targets []Target) {
 	}
 }
 func (t *Tracker) Record(target Target, outcome Outcome, now time.Time) {
+	t.recordScheduled(target, outcome, now, now)
+}
+
+func (t *Tracker) recordScheduled(target Target, outcome Outcome, now, scheduled time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	d := t.devices[target.ID]
@@ -70,7 +74,7 @@ func (t *Tracker) Record(target Target, outcome Outcome, now time.Time) {
 	if outcome == Reply && (network == NoResponse || (network == EdgeUnreachable && d.target.Edge)) {
 		t.resetFailingOthers(d)
 	}
-	d.status.CheckedAt, d.outcome = now, outcome
+	d.status.CheckedAt, d.status.ScheduledAt, d.outcome = now, scheduled, outcome
 	switch outcome {
 	case Reply:
 		if previous != Online {

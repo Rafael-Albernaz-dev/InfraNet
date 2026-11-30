@@ -10,6 +10,7 @@ import (
 func (s *Store) InterfaceAPs(ctx context.Context, company string) ([]equipment.InterfaceAPs, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}
@@ -86,6 +87,7 @@ func writeCPELogin(ctx context.Context, tx *sql.Tx, link equipment.RadioLink) eq
 func (s *Store) EnlaceSessions(ctx context.Context, company string) ([]equipment.EnlaceSession, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}

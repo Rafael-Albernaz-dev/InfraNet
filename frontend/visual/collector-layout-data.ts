@@ -1,0 +1,99 @@
+import type {
+  CollectorMachine,
+  CollectorUser,
+} from '../src/platform/wails/collector';
+const stamp = '2026-11-30T13:12:00-03:00';
+const users: CollectorUser[] = [
+  {
+    Name: 'admin-01',
+    Role: 'admin',
+    Disabled: false,
+    InviteUntil: '',
+    LastAccess: stamp,
+    MachineCount: 1,
+  },
+  {
+    Name: 'tecnico-02',
+    Role: 'technician',
+    Disabled: false,
+    InviteUntil: '',
+    LastAccess: stamp,
+    MachineCount: 2,
+  },
+  {
+    Name: 'tecnico-03',
+    Role: 'technician',
+    Disabled: false,
+    InviteUntil: '2026-12-01T10:15:00-03:00',
+    LastAccess: '',
+    MachineCount: 0,
+  },
+  {
+    Name: 'tecnico-04',
+    Role: 'technician',
+    Disabled: true,
+    InviteUntil: '',
+    LastAccess: stamp,
+    MachineCount: 1,
+  },
+];
+const machines: CollectorMachine[] = [
+  ['PC-0001', 'admin-01', '2026-11-30T10:12:00-03:00'],
+  ['PC-0002', 'tecnico-02', '2026-11-30T10:40:00-03:00'],
+  ['NOTE-0003', 'tecnico-02', '2026-11-30T11:05:00-03:00'],
+  ['PC-0004', 'tecnico-04', '2026-11-30T10:50:00-03:00'],
+].map(([id, user, registered]) => ({
+  ID: id,
+  Name: id,
+  User: user,
+  RegisteredAt: registered,
+  LastAccess: stamp,
+  UserDisabled: user === 'tecnico-04',
+  Current: id === 'PC-0001',
+}));
+
+export const collectorFixtureOperations = {
+  CollectorUsers: async () => ({ code: 'OK', data: { users, machines } }),
+  CollectorInvite: async () => ({
+    code: 'OK',
+    data: { invite: 'XXXX-XXXX-XXXX' },
+  }),
+};
+
+const eventRows = [
+  {
+    device_id: 'CCR-CENTRO',
+    device: 'CCR-CENTRO',
+    kind: 'TERMINAL_ACTIVITY',
+    subject: 'admin-01 · PC-0001',
+    started_at: '2026-11-30T13:10:00-03:00',
+    ended_at: '2026-11-30T13:10:00-03:00',
+    before: '',
+    after: 'Terminal aberto',
+    reason: '',
+    source: 'terminal',
+  },
+  {
+    device_id: 'AP-NORTE',
+    device: 'AP-NORTE',
+    kind: 'LIVE_READ_REQUEST',
+    subject: 'tecnico-02 · PC-0002',
+    started_at: '2026-11-30T13:08:00-03:00',
+    ended_at: '2026-11-30T13:08:00-03:00',
+    before: '',
+    after: 'Leitura ao vivo solicitada',
+    reason: '',
+    source: 'collector',
+  },
+];
+
+export function collectorEvents(scene: string, epoch: number) {
+  const rows = scene === 'collector-events' ? eventRows : [];
+  return {
+    rows,
+    total: rows.length,
+    more: false,
+    at: new Date(epoch - 12000).toISOString(),
+    devices: [],
+  };
+}

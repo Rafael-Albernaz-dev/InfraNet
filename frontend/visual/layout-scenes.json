@@ -170,5 +170,133 @@
     "reference": "ws-dlg-manutencao",
     "route": "equipamentos",
     "fullPage": false
+  },
+  {
+    "id": "collector-settings",
+    "reference": "collector-settings",
+    "route": "config",
+    "fullPage": true,
+    "ready": "Usuários do coletor"
+  },
+  {
+    "id": "collector-migrate",
+    "reference": "collector-migrate",
+    "route": "config",
+    "themes": ["claro"],
+    "fullPage": false,
+    "preserveScroll": true,
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Levar dados deste computador"
+      }
+    ]
+  },
+  {
+    "id": "collector-migrated",
+    "reference": "collector-migrated",
+    "route": "config",
+    "fullPage": true,
+    "ready": "Usuários do coletor"
+  },
+  {
+    "id": "collector-invite",
+    "reference": "collector-invite",
+    "route": "config",
+    "themes": ["claro"],
+    "fullPage": false,
+    "preserveScroll": true,
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Convidar usuário"
+      }
+    ]
+  },
+  {
+    "id": "collector-invite-code",
+    "reference": "collector-invite-code",
+    "route": "config",
+    "fullPage": false,
+    "preserveScroll": true,
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Convidar usuário"
+      },
+      {
+        "role": "textbox",
+        "name": "Nome de usuário",
+        "fill": "tecnico-05",
+        "dialog": true
+      },
+      {
+        "role": "button",
+        "name": "Gerar convite",
+        "dialog": true
+      }
+    ],
+    "ready": "Convite de tecnico-05"
+  },
+  {
+    "id": "collector-reset",
+    "reference": "collector-reset",
+    "route": "config",
+    "themes": ["claro"],
+    "fullPage": false,
+    "preserveScroll": true,
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Redefinir senha"
+      }
+    ]
+  },
+  {
+    "id": "collector-technician",
+    "reference": "collector-technician",
+    "route": "config",
+    "themes": ["claro"],
+    "fullPage": true,
+    "referenceQuery": "?coletor=servidor&papel=tecnico"
+  },
+  {
+    "id": "collector-login",
+    "reference": "collector-login",
+    "route": "login",
+    "fullPage": false
+  },
+  {
+    "id": "collector-join",
+    "reference": "collector-join",
+    "route": "login",
+    "fullPage": false
+  },
+  {
+    "id": "collector-invite-expired",
+    "reference": "collector-invite-expired",
+    "route": "login",
+    "themes": ["claro"],
+    "fullPage": false
+  },
+  {
+    "id": "collector-new-password",
+    "reference": "collector-new-password",
+    "route": "login",
+    "themes": ["claro"],
+    "fullPage": false
+  },
+  {
+    "id": "collector-offline",
+    "reference": "collector-offline",
+    "route": "equipamentos",
+    "fullPage": false
+  },
+  {
+    "id": "collector-events",
+    "reference": "collector-events",
+    "route": "eventos",
+    "themes": ["claro"],
+    "fullPage": false
   }
 ]

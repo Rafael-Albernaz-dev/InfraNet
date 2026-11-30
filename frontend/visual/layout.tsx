@@ -17,6 +17,7 @@ import '../src/shared/ui/kit.css';
 import '../src/shared/ui/tokens.css';
 import { credentialSceneReady, installFixture } from './layout-fixture';
 import { WorkspaceScene } from './workspace-scenes';
+import { CollectorLayoutScene } from './collector-layout-fixture';
 const query = new URLSearchParams(location.search),
   scene = query.get('scene') || 'login';
 installFixture();
@@ -261,6 +262,19 @@ export function Scene() {
     return (
       <div data-layout-ready={ready || undefined}>
         <WorkspaceScene scene={scene} theme={theme} />
+      </div>
+    );
+  }
+  if (scene.startsWith('collector-')) {
+    return (
+      <div data-layout-ready={ready || undefined}>
+        <CollectorLayoutScene
+          scene={scene}
+          theme={theme}
+          inventory={
+            <Equipment profile="visual" activation="fixture" connected />
+          }
+        />
       </div>
     );
   }

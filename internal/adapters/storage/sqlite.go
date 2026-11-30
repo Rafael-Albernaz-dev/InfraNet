@@ -19,11 +19,13 @@ import (
 var migrations embed.FS
 
 type Store struct {
+	collector                 bool
 	db                        *sql.DB
 	lock                      *os.File
-	mu                        sync.Mutex
+	mu                        *sync.Mutex
 	dir, installation, unitID string
 	unit                      *sql.DB
+	companyUnits              map[string]*Store
 	unitInfo                  os.FileInfo
 	checkpoint                func(string)
 	now                       func() time.Time
@@ -72,51 +74,69 @@ func openStore(dir string, checkpoint func(string)) (*Store, error) {
 	if e = backupBeforeSplit(db, dir); e != nil {
 		return fail(e)
 	}
-	tx, e := db.Begin()
-	if e != nil {
+	if e = migrateStore(db); e != nil {
 		return fail(e)
 	}
-	defer tx.Rollback()
-	if _, e = tx.Exec("CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, checksum TEXT NOT NULL)"); e != nil {
+	s := &Store{mu: new(sync.Mutex), db: db, lock: lock, dir: dir, checkpoint: checkpoint}
+	if e = s.initializeStore(); e != nil {
 		return fail(e)
-	}
-	if e = migrateGlobal(tx); e != nil {
-		return fail(e)
-	}
-	if e = tx.Commit(); e != nil {
-		return fail(e)
-	}
-	s := &Store{db: db, lock: lock, dir: dir, checkpoint: checkpoint}
-	s.observe("global-migrated")
-	if e = db.QueryRow("SELECT identity FROM installation WHERE id=1").Scan(&s.installation); e != nil {
-		return fail(e)
-	}
-	if e = s.reconcile(); e != nil {
-		return fail(e)
-	}
-	if _, c := s.Read(context.Background()); c != access.OK {
-		return fail(errors.New("invalid account state"))
-	}
-	st, _ := s.Read(context.Background())
-	if st.Account != nil && st.Account.Profile != "" {
-		s.unit, e = s.openUnit(st.Account.Profile)
-		if e != nil {
-			return fail(e)
-		}
-		s.unitID = st.Account.Profile
-		p, _ := s.unitPath(s.unitID)
-		s.unitInfo, e = os.Lstat(p)
-		if e != nil {
-			s.unit.Close()
-			return fail(e)
-		}
 	}
 	transfer = true
 	return s, nil
 }
+func (s *Store) initializeStore() error {
+	s.observe("global-migrated")
+	if e := s.db.QueryRow("SELECT identity FROM installation WHERE id=1").Scan(&s.installation); e != nil {
+		return e
+	}
+	if e := s.reconcile(); e != nil {
+		return e
+	}
+	st, c := s.Read(context.Background())
+	if c != access.OK {
+		return errors.New("invalid account state")
+	}
+	if st.Account == nil || st.Account.Profile == "" {
+		return nil
+	}
+	unit, err := s.openUnit(st.Account.Profile)
+	if err != nil {
+		return err
+	}
+	path, err := s.unitPath(st.Account.Profile)
+	if err != nil {
+		unit.Close()
+		return err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		unit.Close()
+		return err
+	}
+	s.unit, s.unitID, s.unitInfo = unit, st.Account.Profile, info
+	return nil
+}
+
+func migrateStore(db *sql.DB) error {
+	tx, e := db.Begin()
+	if e != nil {
+		return e
+	}
+	defer tx.Rollback()
+	// ignored: schema creation has no result rows to consume.
+	if _, e = tx.Exec("CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, checksum TEXT NOT NULL)"); e != nil {
+		return e
+	}
+	if e = migrateGlobal(tx); e != nil {
+		return e
+	}
+	return tx.Commit()
+}
+
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.closeCompanyUnits()
 	if s.unit != nil {
 		s.unit.Close()
 	}

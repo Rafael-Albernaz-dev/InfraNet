@@ -19,6 +19,10 @@ import {
 } from '../shared/ui/DetailTitle';
 import { ErrorBoundary } from '../shared/ui/ErrorBoundary';
 import { DialogHost } from '../shared/ui/dialog-host';
+import {
+  collectorClock,
+  useCollector,
+} from '../features/access/collector/collector-context';
 export { Logo } from './desktop-controls';
 export type {
   Branding,
@@ -119,6 +123,7 @@ function DesktopWorkspace(p: {
         />
         <main>
           {!desktop.secondaryWindow && desktop.tabBar}
+          {route !== 'equipment' && <CollectorOutageNotice />}
           {desktop.workspaceNotice && (
             <p className="muted" role="status">
               {desktop.workspaceNotice}
@@ -213,5 +218,18 @@ export function Desktop(
         </DialogHost>
       </SessionRoute.Provider>
     </PPPMenuProvider>
+  );
+}
+
+function CollectorOutageNotice() {
+  const { status } = useCollector();
+  if (!status.selected || status.connected) return null;
+  const until = collectorClock(status.last_response);
+  return (
+    <p className="note" role="status">
+      <span className="st-off">Coletor sem resposta desde {until}.</span> A
+      lista mostra os dados recebidos até essa hora e não se atualiza. Este
+      computador não coleta. Nenhuma queda é registrada por isso.
+    </p>
   );
 }

@@ -4,9 +4,9 @@ package composition
 import (
 	"github.com/google/uuid"
 	"infradesktop/internal/adapters/ipc"
-	"infradesktop/internal/adapters/presentation"
 	"infradesktop/internal/adapters/security"
 	"infradesktop/internal/adapters/storage"
+	"infradesktop/internal/adapters/vault"
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
@@ -26,11 +26,6 @@ func RuntimePath() string {
 		return "/invalid-infradesktop-runtime"
 	}
 	return filepath.Join("/run", "infradesktop-"+u.Username)
-}
-
-func Desktop() *presentation.App {
-	client := ipc.NewAccountClient(RuntimePath(), ClientStatePath(), uint32(os.Getuid()))
-	return presentation.New(client)
 }
 
 func StatePath() string {
@@ -69,6 +64,17 @@ func (equipmentIDs) ID() (string, equipment.Code) {
 }
 
 func Daemon(dir string) (*ipc.Server, error) {
+	return DaemonWithMode(dir, ModeLocal)
+}
+
+type Mode string
+
+const (
+	ModeLocal     Mode = "local"
+	ModeCollector Mode = "coletor"
+)
+
+func DaemonWithMode(dir string, mode Mode) (*ipc.Server, error) {
 	instance, e := ipc.RandomID()
 	if e != nil {
 		return nil, e
@@ -78,7 +84,11 @@ func Daemon(dir string) (*ipc.Server, error) {
 		return nil, e
 	}
 	uid := uint32(os.Getuid())
-	store, e := storage.Open(StatePath())
+	open := storage.Open
+	if mode == ModeCollector {
+		open = storage.OpenCollector
+	}
+	store, e := open(StatePath())
 	if e != nil {
 		return nil, e
 	}
@@ -89,9 +99,16 @@ func Daemon(dir string) (*ipc.Server, error) {
 		store.Close()
 		return server, e
 	}
-	if e = mountCapabilities(server, service, store); e != nil {
+	if e = mountCapabilities(server, service, store, mode); e != nil {
 		server.Close()
 		return nil, e
+	}
+	server.AttachCollectorTransfer(StatePath(), store, vault.New(vault.Systemd))
+	if mode == ModeCollector {
+		if e = server.EnableCollectorRelay(StatePath()); e != nil {
+			server.Close()
+			return nil, e
+		}
 	}
 	return server, nil
 }

@@ -10,6 +10,10 @@ import { InventoryBulkDialog } from './inventory-bulk-dialog';
 import { InventoryAccessTable } from './inventory-access-table';
 import { Button } from '../../shared/ui/Button';
 import { StateNotice } from '../../shared/ui/StateNotice';
+import {
+  collectorClock,
+  useCollector,
+} from '../access/collector/collector-context';
 
 type Props = ReturnType<typeof useEquipmentState> & {
   profile: string;
@@ -24,11 +28,17 @@ export function EquipmentInventoryPane(p: Props) {
   const [selectedRows, setSelectedRows] = useState<Record<string, Device>>({});
   const state = { ...p, selectedRows, setSelectedRows };
   const selected = Object.values(selectedRows);
+  const { status } = useCollector();
+  const collectorStopped = status.selected && !status.connected;
   return (
     <section hidden={p.detailOpen}>
       <div className="toolbar">
         <h1 className="grow">Equipamentos</h1>
-        <span className="muted">Atualiza sozinha a cada 5 s</span>
+        <span className="muted">
+          {collectorStopped
+            ? `Parada: dados até ${collectorClock(status.last_response)}`
+            : 'Atualiza sozinha a cada 5 s'}
+        </span>
         <Button
           kind="primary"
           data-add-trigger
@@ -43,7 +53,17 @@ export function EquipmentInventoryPane(p: Props) {
       {!p.ready && !p.listError && (
         <p role="status">Carregando equipamentos…</p>
       )}
-      {pulseNotice(p.pulseReading)}
+      {collectorStopped ? (
+        <StateNotice>
+          <span className="st-off">
+            Coletor sem resposta desde {collectorClock(status.last_response)}.
+          </span>{' '}
+          A lista mostra os dados recebidos até essa hora e não se atualiza.
+          Este computador não coleta. Nenhuma queda é registrada por isso.
+        </StateNotice>
+      ) : (
+        pulseNotice(p.pulseReading)
+      )}
       <InventoryAccessTable p={state} />
       {bulk && selected.length > 0 && (
         <InventoryBulkDialog

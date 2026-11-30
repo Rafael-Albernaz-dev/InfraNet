@@ -12,6 +12,7 @@ import (
 func (s *Store) GetTablePreference(ctx context.Context, company, table string) (*inventory.TablePreference, inventory.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, inventory.Changed
 	}
@@ -60,6 +61,7 @@ func (s *Store) initialTablePreference(ctx context.Context, table string) (*inve
 func (s *Store) SetTablePreference(ctx context.Context, company, table string, p inventory.TablePreference) inventory.Code {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return inventory.Changed
 	}

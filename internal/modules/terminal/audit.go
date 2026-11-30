@@ -15,6 +15,7 @@ type Receipt struct {
 	Kind     AuditKind
 	At       time.Time
 	Operator string
+	Computer string
 	User     string
 	Line     string
 	Duration time.Duration

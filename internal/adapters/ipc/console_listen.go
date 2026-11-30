@@ -28,6 +28,7 @@ func AttachConsole(s *Server, hooks InspectHooks, record terminalRecorder) error
 		daemon: s, hooks: hooks, record: record,
 		terminals: make(chan struct{}, 4), pings: make(chan struct{}, 4), handshakes: make(chan struct{}, 8),
 	}
+	s.consoleCapability = server
 	s.StartBackground(func(ctx context.Context) { server.serve(ctx, l) })
 	return nil
 }

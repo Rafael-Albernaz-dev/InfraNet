@@ -4,27 +4,26 @@ import { RecoveryActions } from './recovery-actions';
 import { Button } from '../../shared/ui/Button';
 import { ProductBrand } from '../../shared/ui/ProductBrand';
 import { RecoveryCode } from '../../shared/ui/RecoveryCode';
+import { useState } from 'react';
+import { CollectorJoinScreen } from './collector/collector-login';
 
 export function AccessScreen(p: AccessProps) {
   const s = useAccessFields(p);
-  const title = p.recovery
-    ? 'Guarde seu código'
-    : s.mode === 'register'
-      ? 'Criar conta'
-      : s.mode === 'recover'
-        ? 'Recuperar acesso'
-        : s.mode === 'reset'
-          ? 'Redefinir conta'
-          : 'Entrar';
-  const subtitle = p.recovery
-    ? 'Ele aparece só agora.'
-    : s.mode === 'register'
-      ? 'A conta fica só neste computador. Senha com no mínimo 8 caracteres.'
-      : s.mode === 'recover'
-        ? 'Use seu código e escolha uma senha nova, com no mínimo 8 caracteres.'
-        : s.mode === 'reset'
-          ? 'Empresas, equipamentos e credenciais continuam aqui.'
-          : 'Use a conta local deste computador.';
+  const [join, setJoin] = useState(false);
+  if (join && p.joinCollector) {
+    return (
+      <CollectorJoinScreen
+        {...p}
+        join={p.joinCollector}
+        existingHost={p.collectorHost}
+        back={() => {
+          p.contextChanged?.();
+          setJoin(false);
+        }}
+      />
+    );
+  }
+  const [title, subtitle] = accessCopy(p, s.mode);
   return (
     <div data-theme={p.theme || 'light'}>
       {p.setTheme && (
@@ -69,6 +68,7 @@ export function AccessScreen(p: AccessProps) {
             ) : (
               <AccessForm s={s} p={p} />
             )}
+            <CollectorInviteLink p={p} show={() => setJoin(true)} />
             {(p.error || s.localError) && (
               <p role="alert">{p.error || s.localError}</p>
             )}
@@ -77,5 +77,58 @@ export function AccessScreen(p: AccessProps) {
         </div>
       </div>
     </div>
+  );
+}
+
+function collectorLoginSubtitle(host?: string) {
+  return host
+    ? `Use sua conta no coletor da empresa (${host}).`
+    : 'Use a conta local deste computador.';
+}
+
+function accessCopy(p: AccessProps, mode: string): [string, string] {
+  if (p.recovery) return ['Guarde seu código', 'Ele aparece só agora.'];
+  switch (mode) {
+    case 'register':
+      return [
+        'Criar conta',
+        'A conta fica só neste computador. Senha com no mínimo 8 caracteres.',
+      ];
+    case 'recover':
+      return [
+        'Recuperar acesso',
+        'Use seu código e escolha uma senha nova, com no mínimo 8 caracteres.',
+      ];
+    case 'reset':
+      return [
+        'Redefinir conta',
+        'Empresas, equipamentos e credenciais continuam aqui.',
+      ];
+    default:
+      return ['Entrar', collectorLoginSubtitle(p.collectorHost)];
+  }
+}
+
+function CollectorInviteLink({
+  p,
+  show,
+}: {
+  p: AccessProps;
+  show: () => void;
+}) {
+  if (!p.joinCollector || p.recovery) return null;
+  return (
+    <p className="lg-alt">
+      <Button
+        className="link-control"
+        disabled={p.busy}
+        onClick={() => {
+          p.contextChanged?.();
+          show();
+        }}
+      >
+        Tenho um código de convite
+      </Button>
+    </p>
   );
 }

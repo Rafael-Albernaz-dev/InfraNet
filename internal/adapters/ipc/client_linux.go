@@ -2,6 +2,7 @@ package ipc
 
 import (
 	"context"
+	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/cfgbackup"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
@@ -11,6 +12,7 @@ import (
 
 // Client keeps all capability/session material outside JS and serializes only handshakes.
 type Client struct {
+	relay                         *collectorClient
 	dir                           string
 	uid                           uint32
 	mu                            sync.Mutex
@@ -111,6 +113,8 @@ func (c *Client) exchange(parent context.Context, q Request) Response {
 		if r.Data == nil {
 			return failure()
 		}
+	case foundation.Code(access.InviteUnavailable):
+		r.Data = nil
 	case foundation.Invalid, foundation.Version, foundation.Unauthenticated, foundation.Denied, foundation.ProfileChanged, foundation.Deadline, foundation.Busy, foundation.Unavailable, "ACCOUNT_EXISTS", "TRY_LATER", "BRAND_NAME_INVALID", "BRAND_LOGO_INVALID", "BRAND_ACCENT_INVALID", "REVISION_CONFLICT", "VAULT_UNAVAILABLE", "CREDENTIAL_NOT_FOUND", "DEVICE_INACTIVE", "TRUST_REQUIRED", "TRUST_CHANGED", "LIMIT_EXCEEDED", "CANCELLED", "PARTIAL", "COLLECTOR_DEFECT", "JOB_INTERRUPTED", "REMOTE_AUTH_FAILED", "REMOTE_PERMISSION_DENIED", "UNSUPPORTED", "CONNECT_FAILED", "SSH_NEGOTIATION_FAILED", "SSH_CONNECTION_LOST", "PERSISTENCE_FAILED", "DEVICE_NAME_INVALID", "DEVICE_ADDRESS_INVALID", "DEVICE_PORT_INVALID", "CREDENTIAL_ALIAS_INVALID", "CREDENTIAL_USER_INVALID", "CREDENTIAL_SECRET_INVALID", "OBSERVATION_UNAVAILABLE", "OBSERVATION_INCOMPATIBLE", "CURSOR_INVALID", "PING_READING_STALE", "PING_CONTEXT_UNAVAILABLE", "PING_SESSION_CHANGED", "PING_OFFLINE", "RADIO_SESSION_OFFLINE", "RADIO_CPE_UNREACHABLE", "RADIO_LINK_REQUIRED", "RADIO_LINK_UNCONFIRMED", "RADIO_FAMILY_CONFIRMATION_REQUIRED", "RADIO_LIVE_COST_REQUIRED", "RADIO_LIVE_ABORTED", "RADIO_WINDOW_ENDED", "RADIO_LOAD_UNAVAILABLE":
 		r.Data = nil
 	default:

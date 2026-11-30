@@ -18,12 +18,15 @@ type consoleAudit struct {
 	history  terminal.EchoHistory
 	ready    chan terminal.HistoryEntry
 	operator string
+	computer string
 }
 
 func newConsoleAudit(s *consoleServer, ctx context.Context, scope consoleScope, device equipment.Device) *consoleAudit {
 	a := &consoleAudit{write: s.record, scope: scope, history: terminal.EchoHistory{Dialect: routerssh.TerminalDialect(device)},
 		ready: make(chan terminal.HistoryEntry, 64)}
-	if s.hooks.AccountName != nil {
+	if s.daemon.collector != nil {
+		a.operator, a.computer = s.daemon.account.Actor(ctx, scope.uid, scope.account)
+	} else if s.hooks.AccountName != nil {
 		a.operator = s.hooks.AccountName(ctx)
 	}
 	return a
@@ -49,7 +52,7 @@ func (a *consoleAudit) record(r terminal.Receipt) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), Budget)
 	defer cancel()
-	r.Operator, r.At = a.operator, time.Now()
+	r.Operator, r.Computer, r.At = a.operator, a.computer, time.Now()
 	if code := a.write(ctx, a.scope.account.Profile, a.scope.device, r); code != equipment.OK {
 		log.Printf("terminal audit device=%s event=%s code=%s", a.scope.device, r.Kind, code)
 	}

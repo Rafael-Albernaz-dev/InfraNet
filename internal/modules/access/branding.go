@@ -44,7 +44,8 @@ func ValidBrand(b Branding) Code {
 
 // Handle holds the service lock through authorization and the short company transaction.
 func (s *Service) brand(ctx context.Context, st State, q Command) (View, Code) {
-	if q.ExpectedProfile == "" || q.ExpectedProfile != st.Account.Profile || q.ExpectedActivation != s.activation {
+	profile, activation := s.sessionCompany(st, s.sessions[q.Session])
+	if q.ExpectedProfile == "" || q.ExpectedProfile != profile || q.ExpectedActivation != activation {
 		return View{}, Changed
 	}
 	if s.brands == nil {
@@ -62,7 +63,7 @@ func (s *Service) brand(ctx context.Context, st State, q Command) (View, Code) {
 	if c != OK {
 		return View{}, c
 	}
-	v := s.view(st)
+	v := s.sessionView(st, q.Session)
 	v.Authenticated = true
 	v.Brand = &b
 	return v, OK

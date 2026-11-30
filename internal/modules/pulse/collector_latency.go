@@ -1,6 +1,9 @@
 package pulse
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 func (c *Collector) syncSamples(targets []Target, profile string) {
 	next := make(map[string][]Sample, len(targets))
@@ -107,7 +110,7 @@ func downEdgesInterface(
 	}
 	return chosen, edges > 0 && chosen != ""
 }
-func (c *Collector) recordSample(tracker *Tracker, target Target, sample Sample, iface string) {
+func (c *Collector) recordSample(tracker *Tracker, target Target, sample Sample, iface string, scheduled time.Time) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if tracker != c.tracker || c.sampleTargets[target.ID] != target {
@@ -119,7 +122,7 @@ func (c *Collector) recordSample(tracker *Tracker, target Target, sample Sample,
 		}
 		c.edgeIfaces[target.ID] = iface
 	}
-	tracker.Record(target, sample.Outcome, sample.At)
+	tracker.recordScheduled(target, sample.Outcome, sample.At, scheduled)
 	// Permission failures invalidate the displayed metric until three new probes.
 	if sample.Outcome == ProbeUnavailable {
 		c.samples[target.ID] = nil

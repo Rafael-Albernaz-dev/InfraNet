@@ -85,3 +85,18 @@ func TestSimultaneousSlicesShareOneProbeLimit(t *testing.T) {
 		t.Fatal("global limit violated", got)
 	}
 }
+
+func TestDelayedProbeRetainsScheduledAndCompletionTimes(t *testing.T) {
+	target := a
+	inv := &fakeInventory{profile: "p", targets: []Target{target}, ok: true}
+	collector := NewCollector(inv, &fakeProber{outcome: NoReply}, 1)
+	ctx := context.Background()
+	collector.refresh(ctx)
+	scheduled, completed := at(9), at(10)
+	collector.probeSlot(ctx, Slot(target.ID), scheduled, func() time.Time { return completed })
+	snapshot, ok := collector.Snapshot("p", completed)
+	status := snapshot.Devices[target.ID]
+	if !ok || !status.CheckedAt.Equal(completed) || !status.ScheduledAt.Equal(scheduled) {
+		t.Fatalf("checked=%s, scheduled=%s", status.CheckedAt, status.ScheduledAt)
+	}
+}

@@ -1,5 +1,6 @@
 export const base5Scenes = new Set([
   'equipamentos',
+  'collector-offline',
   'equipamentos-colunas',
   'equipamentos-selecao',
   'credenciais',

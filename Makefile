@@ -54,6 +54,13 @@ build: tools-check daemon-build
 package: build
 	python3 scripts/build/package.py
 
+.PHONY: package-collector
+package-collector:
+	mkdir -p build/bin
+	go build -trimpath -tags collector_headless -o build/bin/infradesktopd-collector ./cmd/infradesktopd
+	go build -trimpath -tags collector_headless -o build/bin/infranet-inspect-collector ./cmd/infranet-inspect
+	python3 packaging/linux/package-collector.py
+
 install-test: package
 	python3 packaging/linux/install-test.py
 

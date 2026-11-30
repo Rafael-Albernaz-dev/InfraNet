@@ -23,13 +23,21 @@ func (s *Service) renewalState(ctx context.Context, uid uint32, q Command) (Stat
 	if c == OK {
 		c = s.authorized(st, uid, q)
 	}
-	// A pending issuance may only be replaced by its owner explicitly.
+	if c == OK && s.sessions[q.Session].User != "" {
+		c = Unauthorized
+	}
 	if c == OK {
-		for owner := range s.pendingRecovery {
-			if owner != q.Session || !q.Replace {
-				c = Busy
-			}
-		}
+		c = s.checkPendingRenewal(q)
 	}
 	return st, c
+}
+
+func (s *Service) checkPendingRenewal(q Command) Code {
+	// A pending issuance may only be replaced by its owner explicitly.
+	for owner := range s.pendingRecovery {
+		if owner != q.Session || !q.Replace {
+			return Busy
+		}
+	}
+	return OK
 }

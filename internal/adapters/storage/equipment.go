@@ -10,6 +10,7 @@ import (
 func (s *Store) ReadEquipment(ctx context.Context, id string) (equipment.State, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, id)
 	if s.unit == nil || s.unitID != id {
 		return equipment.State{}, equipment.Changed
 	}
@@ -51,6 +52,7 @@ func (s *Store) loadEquipment(ctx context.Context, q queryer, id string) (equipm
 func (s *Store) UpdateEquipment(ctx context.Context, id string, fn func(*equipment.State) equipment.Code) equipment.Code {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, id)
 	if s.unit == nil || s.unitID != id {
 		return equipment.Changed
 	}

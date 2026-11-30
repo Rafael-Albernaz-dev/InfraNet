@@ -304,7 +304,7 @@ export default function App() {
     route === 'overview',
   );
   const perform = createPerformAction(session);
-  if (!session.view.authenticated) {
+  if (!session.view.authenticated || session.view.must_change_password) {
     return (
       <UnauthenticatedShell
         theme={theme}

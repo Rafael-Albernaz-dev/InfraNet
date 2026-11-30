@@ -14,11 +14,15 @@ import (
 func (s *Store) RecordTerminal(ctx context.Context, company, device string, receipt terminal.Receipt) equipment.Code {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.checkActive() != nil {
 		return equipment.Unavailable
 	}
 	db := s.unit
 	if s.unitID != company {
+		if s.collector {
+			return equipment.Changed
+		}
 		late, err := s.openUnit(company)
 		if err != nil {
 			return equipment.Unavailable
@@ -36,6 +40,10 @@ func recordTerminalTransaction(ctx context.Context, db *sql.DB, device string, r
 	}
 	defer tx.Rollback()
 	message := terminalMessage(receipt)
+	subject := string(receipt.Kind)
+	if receipt.Computer != "" {
+		subject = receipt.Operator + " · " + receipt.Computer
+	}
 	stamp := equipment.PPTime(receipt.At)
 	// Local receipts must not move the remote log collection watermark.
 	// ignored: only the SQL error is needed to decide whether to roll back.
@@ -49,7 +57,7 @@ func recordTerminalTransaction(ctx context.Context, db *sql.DB, device string, r
 	// ignored: The log row and event become visible together at commit.
 	_, err = tx.ExecContext(ctx,
 		`INSERT INTO device_events(device_id,kind,subject,at,last_at,count,after_value,source) VALUES(?,?,?,?,?,1,?,?)`,
-		device, terminal.Event, receipt.Kind, stamp, stamp, message, equipment.EventSourceTerminal)
+		device, terminal.Event, subject, stamp, stamp, message, equipment.EventSourceTerminal)
 	if err != nil || tx.Commit() != nil {
 		return equipment.Unavailable
 	}

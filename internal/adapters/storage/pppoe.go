@@ -14,6 +14,7 @@ func (s *Store) ppWrite(ctx context.Context, company string, fn ppTx) equipment.
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.observe("pp-phase-lock-end")
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return equipment.Changed
 	}
@@ -88,6 +89,7 @@ func setPPReadTargetFamily(d *equipment.Device, observation, radioFamily sql.Nul
 func (s *Store) ReadPPTarget(ctx context.Context, company, id string, reveal bool) (equipment.PPTarget, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return equipment.PPTarget{}, equipment.Changed
 	}
@@ -175,6 +177,7 @@ func ppMeta(ctx context.Context, q queryer, device, id string) (*equipment.PPObs
 func (s *Store) PPObservation(ctx context.Context, company, device, id string) (*equipment.PPObservation, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}
@@ -187,6 +190,7 @@ func (s *Store) PPCurrent(ctx context.Context, company, device string) (equipmen
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := equipment.PPView{}
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return v, equipment.Changed
 	}
@@ -220,6 +224,7 @@ func (s *Store) PPSession(ctx context.Context, company string, in equipment.PPIn
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := equipment.PPView{}
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return v, equipment.Changed
 	}
@@ -325,6 +330,7 @@ func (s *Store) PPReferences(ctx context.Context, company string, in equipment.P
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := equipment.PPView{References: []equipment.PPReference{}}
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return v, equipment.Changed
 	}

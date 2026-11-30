@@ -1,0 +1,78 @@
+package ipc
+
+import (
+	"context"
+	"time"
+
+	"infradesktop/internal/modules/foundation"
+)
+
+func (c *AccountClient) CloseCollectorRelay() {
+	if relay := c.transport.relay; relay != nil {
+		relay.close()
+	}
+}
+
+func (c *collectorClient) close() {
+	c.lock <- struct{}{}
+	defer func() { <-c.lock }()
+	if c.current != nil {
+		c.current.cancel()
+		c.current = nil
+	}
+}
+
+func ImportCollector(ctx context.Context, local, remote *AccountClient) Response {
+	source := local.Call(ctx, Request{Op: "collector.export-start", Collector: &CollectorInput{}})
+	if source.Code != foundation.OK || source.Data == nil || source.Data.Collector == nil {
+		return source
+	}
+	snapshot := source.Data.Collector
+	defer func() {
+		finishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		defer cancel()
+		local.Call(finishCtx, Request{Op: "collector.export-finish", Collector: &CollectorInput{ID: snapshot.ID}})
+	}()
+	keys := &CollectorInput{Keys: snapshot.Keys}
+	defer clearTransferKeys(keys)
+	start := remote.Call(ctx, Request{Op: "collector.import-start", Collector: &CollectorInput{Files: snapshot.Files}})
+	if start.Code != foundation.OK || start.Data == nil || start.Data.Collector == nil {
+		return start
+	}
+	keys.ID = start.Data.Collector.ID
+	for number, f := range snapshot.Files {
+		if code := transferCollectorFile(ctx, local, remote, collectorCopyFile{
+			Number: number, Size: f.Size, Source: snapshot.ID, Destination: keys.ID,
+		}); code != foundation.OK {
+			remote.CloseCollectorRelay()
+			return Response{Code: code}
+		}
+	}
+	return remote.Call(ctx, Request{Op: "collector.import-finish", Collector: keys})
+}
+
+type collectorCopyFile struct {
+	Source, Destination string
+	Number              int
+	Size                int64
+}
+
+func transferCollectorFile(ctx context.Context, local, remote *AccountClient, file collectorCopyFile) foundation.Code {
+	for offset := int64(0); offset < file.Size; {
+		pos := CollectorInput{ID: file.Source, Number: file.Number, Offset: offset}
+		out := local.Call(ctx, Request{Op: "collector.export-chunk", Collector: &pos})
+		if out.Code != foundation.OK {
+			return out.Code
+		}
+		if out.Data == nil || out.Data.Collector == nil || len(out.Data.Collector.Chunk) == 0 {
+			return foundation.Unavailable
+		}
+		pos.ID, pos.Chunk = file.Destination, out.Data.Collector.Chunk
+		in := remote.Call(ctx, Request{Op: "collector.import-chunk", Collector: &pos})
+		if in.Code != foundation.OK {
+			return in.Code
+		}
+		offset += int64(len(pos.Chunk))
+	}
+	return foundation.OK
+}

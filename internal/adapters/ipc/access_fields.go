@@ -25,10 +25,14 @@ func accessAllowed(q Request) (map[string]bool, foundation.Code) {
 		a["name"], a["password"], a["recovery"] = true, true, true
 	case "access.resume":
 		a["grant"] = true
+	case "access.invite-redeem":
+		a["password"], a["invite"], a["machine"], a["machine_key"] = true, true, true, true
 	case "access.snapshot", "access.logout", "company.create", "company.select", "preferences.theme",
 		"preferences.columns", "access.renew-recovery", "access.change-password", "access.ack-recovery", "company.brand-get", "company.brand-set":
 		a["session"], a["profile_id"], a["activation_id"] = true, true, true
 		addAuthenticatedAccessFields(q.Op, a)
+	default:
+		addCollectorAccessFields(q.Op, a)
 	}
 	return a, foundation.OK
 }

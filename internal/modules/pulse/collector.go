@@ -77,9 +77,9 @@ func (c *Collector) Step(ctx context.Context, second int, now time.Time) {
 	if second == 0 {
 		c.refresh(ctx)
 	}
-	c.probeSlot(ctx, second, func() time.Time { return now })
+	c.probeSlot(ctx, second, now, func() time.Time { return now })
 }
-func (c *Collector) probeSlot(ctx context.Context, second int, now func() time.Time) {
+func (c *Collector) probeSlot(ctx context.Context, second int, scheduled time.Time, now func() time.Time) {
 	c.mu.Lock()
 	targets := append([]Target(nil), c.targets...)
 	tracker := c.tracker
@@ -110,7 +110,7 @@ func (c *Collector) probeSlot(ctx context.Context, second int, now func() time.T
 				if target.Edge && sample.Outcome == Reply {
 					iface = c.routeInterface(target.Address)
 				}
-				c.recordSample(tracker, target, sample, iface)
+				c.recordSample(tracker, target, sample, iface, scheduled)
 			}
 		}(target)
 	}
@@ -167,7 +167,7 @@ func (c *Collector) runTicks(ctx context.Context, ticks <-chan time.Time) {
 	defer workers.Wait()
 	done := make(chan int, Slots)
 	busy := [Slots]bool{}
-	launch := func(second int) {
+	launch := func(second int, scheduled time.Time) {
 		if second == 0 {
 			c.refresh(ctx)
 		}
@@ -178,22 +178,22 @@ func (c *Collector) runTicks(ctx context.Context, ticks <-chan time.Time) {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
-			c.probeSlot(ctx, second, time.Now)
+			c.probeSlot(ctx, second, scheduled, time.Now)
 			done <- second
 		}()
 	}
 	second := 0
-	launch(second)
+	launch(second, time.Now())
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case slot := <-done:
 			busy[slot] = false
-		case <-ticks:
+		case tick := <-ticks:
 			second = (second + 1) % Slots
 			// At most one pending slice per slot: saturation never creates an unbounded queue.
-			launch(second)
+			launch(second, tick)
 		}
 	}
 }

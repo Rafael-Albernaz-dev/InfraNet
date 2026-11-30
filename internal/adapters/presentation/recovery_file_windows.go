@@ -9,6 +9,10 @@ import (
 )
 
 func writeRecovery(path, code string) string {
+	return writePrivateText(path, code+"\n\nCódigo de recuperação InfraNet. Guarde offline em local seguro.\n")
+}
+
+func writePrivateText(path, content string) string {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || filepath.Ext(path) != ".txt" {
 		return "SAVE_INVALID_DESTINATION"
 	}
@@ -21,7 +25,7 @@ func writeRecovery(path, code string) string {
 	}
 	defer f.Close()
 	// ignored: WriteString reports short writes as errors; only error is needed.
-	if _, err := f.WriteString(code + "\n\nCódigo de recuperação InfraNet. Guarde offline em local seguro.\n"); err != nil {
+	if _, err := f.WriteString(content); err != nil {
 		return "SAVE_UNAVAILABLE"
 	}
 	if err := f.Sync(); err != nil {

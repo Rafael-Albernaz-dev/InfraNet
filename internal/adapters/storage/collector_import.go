@@ -1,0 +1,163 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"infradesktop/internal/modules/access"
+)
+
+const collectorStatePointer = "collector-current"
+
+func OpenCollector(root string) (*Store, error) {
+	dir, err := currentCollectorDirectory(root)
+	if err != nil {
+		return nil, err
+	}
+	store, err := Open(dir)
+	if err == nil {
+		store.collector = true
+	}
+	return store, err
+}
+
+func currentCollectorDirectory(root string) (string, error) {
+	path := filepath.Join(root, collectorStatePointer)
+	if err := ownedPrivate(path, false); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return root, nil
+		}
+		return "", err
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	name := string(content)
+	if !strings.HasPrefix(name, "collector-import-") || filepath.Base(name) != name || len(name) > 80 {
+		return "", errors.New("invalid collector state pointer")
+	}
+	return filepath.Join(root, name), nil
+}
+
+func (s *Store) PromoteCollector(ctx context.Context, dir string, vault CompanyKeyImporter,
+	keys []CollectorCompanyKey, machine access.Machine,
+) error {
+	staged, err := Open(dir)
+	if err != nil {
+		return err
+	}
+	adopted := false
+	defer func() {
+		if !adopted {
+			staged.Close()
+		}
+	}()
+	if err = staged.prepareCollector(ctx, vault, keys, machine); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, err := load(ctx, s.db)
+	if err != nil || st.Account != nil || filepath.Dir(dir) != s.dir {
+		return errors.New("collector already contains data")
+	}
+	if err = publishCollectorDirectory(s.dir, filepath.Base(dir)); err != nil {
+		return err
+	}
+	s.adoptCollector(staged)
+	adopted = true
+	return nil
+}
+
+func (s *Store) prepareCollector(ctx context.Context, vault CompanyKeyImporter, keys []CollectorCompanyKey, machine access.Machine) error {
+	code := s.Update(ctx, func(st *access.State) access.Code {
+		if st.Account == nil || len(st.Users) != 0 || len(st.Machines) != 0 {
+			return access.Invalid
+		}
+		st.Grants = nil
+		st.CollectionPaused = false
+		st.Machines = []access.Machine{machine}
+		return access.OK
+	})
+	if code != access.OK {
+		return errors.New("invalid migrated account")
+	}
+	st, code := s.Read(ctx)
+	if code != access.OK {
+		return errors.New("migrated account unavailable")
+	}
+	for _, company := range st.Companies {
+		if err := s.rewrapCollectorCompany(ctx, company.ID, vault, keys); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) rewrapCollectorCompany(ctx context.Context, company string, vault CompanyKeyImporter, keys []CollectorCompanyKey) error {
+	db, err := s.openUnit(company)
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var envelope []byte
+	err = db.QueryRowContext(ctx, "SELECT envelope FROM vault_key WHERE singleton=1").Scan(&envelope)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, key := range keys {
+		if key.Company == company {
+			wrapped, err := vault.ImportCompanyKey(s.installation, company, key.KeyID, key.Key)
+			if err != nil {
+				return err
+			}
+			// ignored: the existing singleton row was verified above.
+			_, err = db.ExecContext(ctx, "UPDATE vault_key SET envelope=? WHERE singleton=1", wrapped)
+			return err
+		}
+	}
+	return errors.New("missing transferred company key")
+}
+
+func publishCollectorDirectory(root, name string) error {
+	f, err := os.CreateTemp(root, ".collector-current-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	// ignored: os.File reports a short write as an error.
+	_, err = f.WriteString(name)
+	if err == nil {
+		err = f.Sync()
+	}
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	if err = os.Rename(f.Name(), filepath.Join(root, collectorStatePointer)); err != nil {
+		return err
+	}
+	// Once the pointer is published it is the active state, even if fsync fails.
+	// ignored: caller must keep the current in-memory handle aligned with the pointer.
+	_ = syncDir(root)
+	return nil
+}
+
+func (s *Store) adoptCollector(staged *Store) {
+	s.closeCompanyUnits()
+	if s.unit != nil {
+		s.unit.Close()
+	}
+	s.db.Close()
+	s.lock.Close()
+	s.db, s.lock, s.dir = staged.db, staged.lock, staged.dir
+	s.installation, s.unitID = staged.installation, staged.unitID
+	s.unit, s.unitInfo = staged.unit, staged.unitInfo
+}

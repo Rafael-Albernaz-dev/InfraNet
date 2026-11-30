@@ -20,12 +20,14 @@ func (s *Service) Handle(ctx context.Context, uid uint32, q Command) (View, Code
 		return s.handleCredentials(ctx, uid, q)
 	case "access.check-issued", "access.ack-issued":
 		return s.handleIssuedRecovery(ctx, q)
-	case "access.change-password":
+	case "access.change-password", "access.finish-provisional":
 		return s.changePassword(ctx, uid, q)
 	case "access.renew-recovery":
 		return s.renewRecovery(ctx, uid, q)
 	case "access.resume":
 		return s.handleResume(ctx, uid, q)
+	case "access.invite-redeem":
+		return s.redeemInvitation(ctx, uid, q)
 	default:
 		return s.handleAuthenticated(ctx, uid, q)
 	}
@@ -72,36 +74,41 @@ func loginGrantPolicy(q Command) grantPolicy {
 	}
 }
 
-func (s *Service) commitOpenSession(
-	st *State, policy grantPolicy, grant string, verified *Account, out *State,
-) Code {
-	if st.Account == nil {
-		return Unauthorized
-	}
-	if verified != nil && (st.Account.Epoch != verified.Epoch ||
-		!s.crypto.Equal(st.Account.Password.Hash, verified.Password.Hash) ||
-		!s.crypto.Equal(st.Account.Password.Salt, verified.Password.Salt)) {
+type openGrant struct {
+	policy          grantPolicy
+	secret, machine string
+}
+
+func (s *Service) commitOpenSession(st *State, grant openGrant, verified User, out *State) Code {
+	current := st.principal(verified.ID)
+	if !current.active() || current.Epoch != verified.Epoch ||
+		!st.admitsMachine(verified.ID, grant.machine) ||
+		!s.crypto.Equal(current.Password.Hash, verified.Password.Hash) ||
+		!s.crypto.Equal(current.Password.Salt, verified.Password.Salt) {
 		return Unauthorized
 	}
 	st.Failures = 0
 	st.NextAttempt = time.Time{}
-	live := st.Grants[:0]
+	live := make([]Grant, 0, len(st.Grants))
 	for _, g := range st.Grants {
-		if g.Epoch == st.Account.Epoch {
+		if g.Epoch == st.principal(g.User).Epoch && st.admitsMachine(g.User, g.Machine) {
 			live = append(live, g)
 		}
 	}
 	st.Grants = live
-	switch policy {
+	switch grant.policy {
 	case forgetGrants:
-		st.Grants = nil
+		st.removeGrants(verified.ID, grant.machine)
 	case rememberGrant:
+		if grant.machine != "" {
+			st.removeGrants(verified.ID, grant.machine)
+		}
 		if len(st.Grants) >= 32 {
 			return Busy
 		}
 		st.Grants = append(
 			st.Grants,
-			Grant{Digest: s.crypto.Digest(grant), Epoch: st.Account.Epoch},
+			Grant{Digest: s.crypto.Digest(grant.secret), Epoch: current.Epoch, User: current.ID, Machine: grant.machine},
 		)
 	case keepGrants:
 		// Session-only login (infranet-inspect): the GUI's remembered login survives.
@@ -137,11 +144,16 @@ func (s *Service) handleLogin(ctx context.Context, uid uint32, q Command, st Sta
 	if st.Account == nil {
 		return View{}, Unauthorized
 	}
-	valid := s.crypto.Verify(q.Password, st.Account.Password)
-	if !valid || q.Name != st.Account.Name {
+	user := st.loginPrincipal(q.Name)
+	verifier := st.Account.Password
+	if user.active() {
+		verifier = user.Password
+	}
+	valid := s.crypto.Verify(q.Password, verifier)
+	if !valid || !user.active() || !st.admitsMachine(user.ID, q.MachineID) {
 		return View{}, Unauthorized
 	}
-	return s.open(ctx, uid, q.Owner, loginGrantPolicy(q), st.Account)
+	return s.open(ctx, uid, q, loginGrantPolicy(q), user)
 }
 
 func (s *Service) validRecoveryRequest(q Command, st State) bool {
@@ -232,7 +244,11 @@ func (s *Service) handleResume(ctx context.Context, uid uint32, q Command) (View
 	if c != OK {
 		return View{}, c
 	}
-	if st.Account == nil || !s.validResumeGrant(st, q.Grant) {
+	if st.Account == nil {
+		return View{}, Unauthorized
+	}
+	user := s.resumePrincipal(st, q)
+	if !user.active() || user.MustChangePassword {
 		return View{}, Unauthorized
 	}
 	s.pruneExpiredSessions()
@@ -243,28 +259,20 @@ func (s *Service) handleResume(ctx context.Context, uid uint32, q Command) (View
 	if c != OK {
 		return View{}, c
 	}
-	if existing := s.ownerSession(q.Owner); existing != "" {
-		id = existing
-	}
-	s.sessions[id] = session{
-		Owner: q.Owner,
-		UID:   uid,
-		Epoch: st.Account.Epoch,
-	}
-	v := s.view(st)
-	v.Session = id
-	v.Authenticated = true
-	return v, OK
+	return s.installSession(st, uid, q, user, id), OK
 }
 
-func (s *Service) validResumeGrant(st State, grant string) bool {
-	digest := s.crypto.Digest(grant)
+func (s *Service) resumePrincipal(st State, q Command) User {
+	digest := s.crypto.Digest(q.Grant)
 	for _, g := range st.Grants {
-		if s.crypto.Equal(digest, g.Digest) && g.Epoch == st.Account.Epoch {
-			return true
+		if g.Machine != q.MachineID || !s.crypto.Equal(digest, g.Digest) || !st.admitsMachine(g.User, g.Machine) {
+			continue
+		}
+		if user := st.principal(g.User); user.Epoch == g.Epoch {
+			return user
 		}
 	}
-	return false
+	return User{}
 }
 
 func (s *Service) pruneExpiredSessions() {
@@ -289,12 +297,24 @@ func (s *Service) handleAuthenticated(ctx context.Context, uid uint32, q Command
 		return s.brand(ctx, st, q)
 	}
 	if q.Op == "access.snapshot" {
-		v := s.view(st)
+		v := s.sessionView(st, q.Session)
 		v.Authenticated = true
 		return v, OK
 	}
 	if s.blockedByPendingRecovery(q.Op) {
 		return View{}, Busy
+	}
+	if q.Op == "access.collector-users" {
+		return s.collectorUsers(st, q)
+	}
+	if isCollectorAccountAction(q.Op) {
+		return s.collectorAccountAction(ctx, uid, q)
+	}
+	if q.Op == "access.logout" && (len(st.Users) > 0 || q.MachineID != "") {
+		return s.logoutCollectorUser(ctx, q)
+	}
+	if q.Op == "company.select" && s.sessions[q.Session].Machine != "" {
+		return s.selectCollectorCompany(st, q)
 	}
 	return s.mutateAuthenticatedState(ctx, uid, q, st)
 }
@@ -335,7 +355,7 @@ func (s *Service) mutateAuthenticatedState(
 		delete(s.pendingRecovery, q.Session)
 	}
 	s.activation = activation
-	v := s.view(st)
+	v := s.sessionView(st, q.Session)
 	v.Authenticated = true
 	return v, OK
 }
@@ -408,4 +428,23 @@ func applyCompanySelect(current *State, companyID string) Code {
 		}
 	}
 	return Invalid
+}
+
+func (s *Service) selectCollectorCompany(st State, q Command) (View, Code) {
+	for _, company := range st.Companies {
+		if company.ID != q.Name {
+			continue
+		}
+		activation, code := s.crypto.Token()
+		if code != OK {
+			return View{}, code
+		}
+		current := s.sessions[q.Session]
+		current.Profile, current.Activation = company.ID, activation
+		s.sessions[q.Session] = current
+		v := s.sessionView(st, q.Session)
+		v.Authenticated = true
+		return v, OK
+	}
+	return View{}, Invalid
 }

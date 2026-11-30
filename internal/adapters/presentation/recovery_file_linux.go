@@ -35,6 +35,10 @@ func recoveryDir(path string) (int, error) {
 }
 
 func writeRecovery(path, code string) string {
+	return writePrivateText(path, code+"\n\nCódigo de recuperação InfraNet. Guarde offline em local seguro.\n")
+}
+
+func writePrivateText(path, content string) string {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || filepath.Ext(path) != ".txt" {
 		return "SAVE_INVALID_DESTINATION"
 	}
@@ -68,10 +72,10 @@ func writeRecovery(path, code string) string {
 			_ = unix.Unlinkat(dir, stage, unix.AT_REMOVEDIR)
 		}
 	}()
-	return writeRecoveryAt(dir, source, filepath.Base(path), code)
+	return writeRecoveryAt(dir, source, filepath.Base(path), content)
 }
 
-func writeRecoveryAt(dir, source int, destination, code string) string {
+func writeRecoveryAt(dir, source int, destination, content string) string {
 	temp := "code"
 	fd, e := unix.Openat(source, temp, unix.O_WRONLY|unix.O_CREAT|unix.O_EXCL|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0600)
 	if e != nil {
@@ -94,7 +98,7 @@ func writeRecoveryAt(dir, source int, destination, code string) string {
 		return "SAVE_UNAVAILABLE"
 	}
 	// ignored: WriteString reports a short write as an error; only the error is needed.
-	if _, e = f.WriteString(code + "\n\nCódigo de recuperação InfraNet. Guarde offline em local seguro.\n"); e != nil {
+	if _, e = f.WriteString(content); e != nil {
 		return "SAVE_UNAVAILABLE"
 	}
 	if e = f.Sync(); e != nil {

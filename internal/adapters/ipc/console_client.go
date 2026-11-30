@@ -12,7 +12,7 @@ import (
 )
 
 type ConsoleClient struct {
-	conn    *net.UnixConn
+	conn    net.Conn
 	mu      sync.Mutex
 	reading sync.Mutex
 }
@@ -46,6 +46,9 @@ func (c *AccountClient) openConsole(ctx context.Context, hello consoleHello) (*C
 	ctx, cancel := context.WithTimeout(ctx, Budget)
 	defer cancel()
 	transport := c.transport
+	if transport.relay != nil {
+		return transport.relay.openConsole(ctx, hello)
+	}
 	capability, err := readCapability(transport.dir, transport.uid)
 	if err != nil {
 		return nil, foundation.Unavailable
@@ -66,18 +69,19 @@ func (c *AccountClient) openConsole(ctx context.Context, hello consoleHello) (*C
 		return nil, foundation.Unavailable
 	}
 	client := &ConsoleClient{conn: conn}
-	if code := client.handshake(ctx, transport.uid, hello); code != foundation.OK {
+	remote, err := peerUID(conn)
+	if err != nil || remote != transport.uid {
+		client.Close()
+		return nil, foundation.Denied
+	}
+	if code := client.handshake(ctx, hello); code != foundation.OK {
 		client.Close()
 		return nil, code
 	}
 	return client, foundation.OK
 }
 
-func (c *ConsoleClient) handshake(ctx context.Context, uid uint32, hello consoleHello) foundation.Code {
-	remote, err := peerUID(c.conn)
-	if err != nil || remote != uid {
-		return foundation.Denied
-	}
+func (c *ConsoleClient) handshake(ctx context.Context, hello consoleHello) foundation.Code {
 	if deadline, ok := ctx.Deadline(); !ok || c.conn.SetDeadline(deadline) != nil {
 		return foundation.Unavailable
 	}

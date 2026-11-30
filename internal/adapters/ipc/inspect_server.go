@@ -25,6 +25,9 @@ func (s *Server) resolveInspectOwner(q Request, peer string) string {
 }
 
 func (s *Server) isOwnerAlive(owner string) bool {
+	if strings.HasPrefix(owner, "collector:") {
+		return s.collector != nil && s.collector.hasOwner(owner)
+	}
 	if !strings.HasPrefix(owner, "inspect:") {
 		return ownerAlive(owner)
 	}

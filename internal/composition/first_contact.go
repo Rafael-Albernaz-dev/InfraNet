@@ -2,8 +2,6 @@ package composition
 
 import (
 	"context"
-	"infradesktop/internal/adapters/ipc"
-	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/inventory"
 	"infradesktop/internal/modules/pulse"
@@ -11,8 +9,11 @@ import (
 	"time"
 )
 
-func composeFirstContacts(server *ipc.Server, auth *access.Service, inv *inventory.Service, ping *pulse.Collector) {
-	server.StartBackground(func(ctx context.Context) {
+func composeFirstContacts(start backgroundStart, auth activeProfile, inv *inventory.Service, ping *pulse.Collector, slots chan struct{}) {
+	if slots == nil {
+		slots = make(chan struct{}, 2)
+	}
+	start(func(ctx context.Context) {
 		ticker := time.NewTicker(5 * time.Second)
 		defer ticker.Stop()
 		for {
@@ -20,13 +21,15 @@ func composeFirstContacts(server *ipc.Server, auth *access.Service, inv *invento
 			case <-ctx.Done():
 				return
 			case now := <-ticker.C:
-				firstContactRound(ctx, auth, inv, ping, now)
+				firstContactRound(ctx, auth, inv, ping, now, slots)
 			}
 		}
 	})
 }
 
-func firstContactRound(ctx context.Context, auth *access.Service, inv *inventory.Service, ping *pulse.Collector, now time.Time) {
+func firstContactRound(ctx context.Context, auth activeProfile, inv *inventory.Service,
+	ping *pulse.Collector, now time.Time, slots chan struct{},
+) {
 	profile, ok := auth.ActiveProfile(ctx)
 	if !ok {
 		return
@@ -44,7 +47,6 @@ func firstContactRound(ctx context.Context, auth *access.Service, inv *inventory
 		revisions[cr.Metadata.ID] = cr.Metadata.Revision
 	}
 	var workers sync.WaitGroup
-	slots := make(chan struct{}, 2)
 	for _, d := range state.Devices {
 		revision := revisions[d.CredentialID]
 		if d.CPELogin != nil || revision == 0 || snapshot.Devices[d.ID].State != pulse.Online ||

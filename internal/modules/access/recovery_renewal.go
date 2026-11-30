@@ -51,7 +51,7 @@ func (s *Service) renewRecovery(ctx context.Context, uid uint32, q Command) (Vie
 	}
 	s.authorizationVersion++
 	s.pendingRecovery[q.Session] = true
-	v := s.view(st)
+	v := s.sessionView(st, q.Session)
 	v.Authenticated = true
 	v.Recovery = recovery
 	return v, OK

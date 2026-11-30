@@ -13,6 +13,7 @@ import (
 func (s *Store) DownstreamDeviceIDs(ctx context.Context, company, rootID string) ([]string, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}

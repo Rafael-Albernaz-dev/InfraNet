@@ -61,6 +61,7 @@ type DeviceStatus struct {
 	Since         time.Time      `json:"since"`
 	LastReply     time.Time      `json:"last_reply"`
 	CheckedAt     time.Time      `json:"checked_at"`
+	ScheduledAt   time.Time      `json:"-"`
 }
 type Snapshot struct {
 	Devices         map[string]DeviceStatus

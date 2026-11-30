@@ -9,6 +9,7 @@ func accountResult(r ipcResponse) Result {
 		v.Instance, v.Activation, v.Profile, v.Heartbeat = d.Instance, d.Activation, d.Profile, d.Heartbeat
 		v.Setup, v.Authenticated, v.Name, v.Theme, v.Columns = d.Setup, d.Authenticated, d.Name, d.Theme, d.Columns
 		v.Recovery, v.Companies, v.Brand, v.ProductVersion = d.Recovery, d.Companies, d.Brand, d.ProductVersion
+		applyCollectorAccount(&v, r)
 	}
 	return v
 }

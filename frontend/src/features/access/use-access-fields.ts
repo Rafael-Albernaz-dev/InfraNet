@@ -10,6 +10,8 @@ export type AccessProps = {
   error: string;
   recovery: string;
   resetVerification?: boolean;
+  collectorHost?: string;
+  joinCollector?: (host: string, code: string, password: string) => void;
   acknowledge: () => void;
   contextChanged?: () => void;
   initialName?: string;

@@ -77,6 +77,7 @@ func (s *Store) PPPage(ctx context.Context, company string, in equipment.PPInput
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := equipment.PPView{Rows: []equipment.PPRow{}}
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return v, equipment.Changed
 	}

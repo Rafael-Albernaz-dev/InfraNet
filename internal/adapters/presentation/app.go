@@ -8,22 +8,25 @@ import (
 )
 
 type Result struct {
-	Columns        []string     `json:"columns,omitempty"`
-	Code           string       `json:"code"`
-	ErrorReason    string       `json:"error_reason,omitempty"`
-	RequestID      string       `json:"request_id"`
-	Instance       string       `json:"instance_id"`
-	Activation     string       `json:"activation_id"`
-	Profile        string       `json:"profile_id"`
-	Heartbeat      int64        `json:"heartbeat"`
-	Setup          bool         `json:"setup"`
-	Authenticated  bool         `json:"authenticated"`
-	Name           string       `json:"name"`
-	Theme          string       `json:"theme"`
-	Recovery       string       `json:"recovery"`
-	Companies      []ipcCompany `json:"companies"`
-	Brand          *ipcBranding `json:"brand,omitempty"`
-	ProductVersion string       `json:"product_version"`
+	CollectorHost      string       `json:"collector_host,omitempty"`
+	CollectorRole      string       `json:"collector_role,omitempty"`
+	MustChangePassword bool         `json:"must_change_password,omitempty"`
+	Columns            []string     `json:"columns,omitempty"`
+	Code               string       `json:"code"`
+	ErrorReason        string       `json:"error_reason,omitempty"`
+	RequestID          string       `json:"request_id"`
+	Instance           string       `json:"instance_id"`
+	Activation         string       `json:"activation_id"`
+	Profile            string       `json:"profile_id"`
+	Heartbeat          int64        `json:"heartbeat"`
+	Setup              bool         `json:"setup"`
+	Authenticated      bool         `json:"authenticated"`
+	Name               string       `json:"name"`
+	Theme              string       `json:"theme"`
+	Recovery           string       `json:"recovery"`
+	Companies          []ipcCompany `json:"companies"`
+	Brand              *ipcBranding `json:"brand,omitempty"`
+	ProductVersion     string       `json:"product_version"`
 }
 type WindowController interface {
 	OpenWindow(route string) string
@@ -32,6 +35,7 @@ type WindowController interface {
 }
 
 type App struct {
+	collector                                                       *collectorDesktop
 	terminals                                                       terminalStreams
 	windows                                                         WindowController
 	uiErrors                                                        uiErrorLog
@@ -94,7 +98,7 @@ func (a *App) call(q ipcRequest) Result {
 		}
 	}
 	a.updateRecoveryAfterCall(q, r)
-	return accountResult(r)
+	return a.collectorAccountResult(q, r)
 }
 func (a *App) Status() Result { return a.call(ipcRequest{Op: "access.bootstrap"}) }
 func (a *App) Register(name, password string) Result {

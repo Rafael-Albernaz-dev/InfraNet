@@ -3,6 +3,7 @@ package ipc
 import (
 	"context"
 	"errors"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -24,6 +25,9 @@ func clientFrameLimit(op string, response bool) int {
 }
 
 func (c *Client) exchangeFrame(ctx context.Context, q Request) (Response, error) {
+	if c.relay != nil {
+		return c.relay.exchange(ctx, q)
+	}
 	bad := errors.New("invalid IPC response")
 	if safeDir(c.dir, c.uid) != nil {
 		return Response{}, bad
@@ -51,10 +55,15 @@ func (c *Client) exchangeFrame(ctx context.Context, q Request) (Response, error)
 	if conn.SetDeadline(deadline) != nil {
 		return Response{}, bad
 	}
-	if writeFrameLimit(conn, q, clientFrameLimit(q.Op, false)) != nil {
+	return requestResponse(conn, conn, q)
+}
+
+func requestResponse(w io.Writer, r io.Reader, q Request) (Response, error) {
+	bad := errors.New("invalid IPC response")
+	if writeFrameLimit(w, q, clientFrameLimit(q.Op, false)) != nil {
 		return Response{}, bad
 	}
-	body, err := readFrameLimit(conn, uint32(clientFrameLimit(q.Op, true)))
+	body, err := readFrameLimit(r, uint32(clientFrameLimit(q.Op, true)))
 	if err != nil {
 		return Response{}, bad
 	}

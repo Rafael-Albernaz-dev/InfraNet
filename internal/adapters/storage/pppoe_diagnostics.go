@@ -69,6 +69,7 @@ func (s *Store) PPDiagnosticCurrent(ctx context.Context, company string, in equi
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := equipment.PPView{}
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return v, equipment.Changed
 	}
@@ -97,6 +98,7 @@ func (s *Store) PPDiagnosticPage(ctx context.Context, company string, in equipme
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := equipment.PPView{}
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return v, equipment.Changed
 	}
@@ -121,14 +123,19 @@ func (s *Store) PPDiagnosticPage(ctx context.Context, company string, in equipme
 		where += " AND (json_extract(row_json,'$.type')=? OR json_extract(row_json,'$.kind')=?)"
 		args = append(args, in.Query.Type, in.Query.Type)
 	}
-	if s.unit.QueryRowContext(ctx, "SELECT count(*) FROM pppoe_diagnostic_rows WHERE "+where, args...).Scan(&v.Total) != nil {
+	return loadDiagnosticRows(ctx, s.unit, in.Offset, where, args, v)
+}
+
+func loadDiagnosticRows(ctx context.Context, db *sql.DB, offset int, where string, args []any, v equipment.PPView,
+) (equipment.PPView, equipment.Code) {
+	if db.QueryRowContext(ctx, "SELECT count(*) FROM pppoe_diagnostic_rows WHERE "+where, args...).Scan(&v.Total) != nil {
 		return v, equipment.Unavailable
 	}
-	if in.Offset > v.Total {
+	if offset > v.Total {
 		return v, equipment.CursorInvalid
 	}
-	args = append(args, equipment.PageSize, in.Offset)
-	rows, err := s.unit.QueryContext(ctx, "SELECT row_json FROM pppoe_diagnostic_rows WHERE "+where+" ORDER BY ordinal LIMIT ? OFFSET ?", args...)
+	args = append(args, equipment.PageSize, offset)
+	rows, err := db.QueryContext(ctx, "SELECT row_json FROM pppoe_diagnostic_rows WHERE "+where+" ORDER BY ordinal LIMIT ? OFFSET ?", args...)
 	if err != nil {
 		return v, equipment.Unavailable
 	}
@@ -144,7 +151,7 @@ func (s *Store) PPDiagnosticPage(ctx context.Context, company string, in equipme
 	if rows.Err() != nil {
 		return v, equipment.Unavailable
 	}
-	v.NextOffset = in.Offset + len(v.DiagnosticRows)
+	v.NextOffset = offset + len(v.DiagnosticRows)
 	v.More = v.NextOffset < v.Total
 	return v, equipment.OK
 }

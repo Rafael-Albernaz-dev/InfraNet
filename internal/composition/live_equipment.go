@@ -17,6 +17,6 @@ func composeLiveEquipment(
 	if len(registry) > 0 {
 		reg = registry[0]
 	}
-	ping := composePulse(server, service, store)
-	return composeEquipment(service, store, provider, ping, nil, equipmentHost{server: server, registry: reg})
+	ping := composePulse(server.StartBackground, service, store)
+	return composeEquipment(service, store, provider, ping, nil, equipmentHost{start: server.StartBackground, registry: reg})
 }

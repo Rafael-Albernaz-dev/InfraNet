@@ -32,6 +32,12 @@ func (s *consoleServer) handle(parent context.Context, conn *net.UnixConn, relea
 	defer stop()
 	writer := &consoleWriter{conn: conn}
 	hello, scope, code := s.authorizeHello(ctx, conn)
+	s.runConsole(ctx, writer, hello, scope, code, release)
+}
+
+func (s *consoleServer) runConsole(ctx context.Context, writer *consoleWriter, hello consoleHello,
+	scope consoleScope, code foundation.Code, release func(),
+) {
 	if code != foundation.OK {
 		sendConsoleEnd(writer, code)
 		return
@@ -53,6 +59,19 @@ func (s *consoleServer) handle(parent context.Context, conn *net.UnixConn, relea
 	}
 	s.startTerminal(ctx, writer, scope, *hello.Terminal)
 	hello.Terminal.Password = ""
+}
+
+func (s *consoleServer) relayConsole(ctx context.Context, conn *net.UnixConn, hello consoleHello, owner string) {
+	code := foundation.Invalid
+	scope := consoleScope{uid: s.daemon.uid, account: access.Command{
+		Owner: owner, Session: hello.Session, Profile: hello.Profile, Activation: hello.Activation,
+		ExpectedProfile: hello.Profile, ExpectedActivation: hello.Activation,
+	}}
+	if hello.valid() && hello.Revision == ProductRevision && conn.SetDeadline(time.Time{}) == nil {
+		scope.device = hello.device()
+		code = s.authorize(ctx, scope)
+	}
+	s.runConsole(ctx, &consoleWriter{conn: conn}, hello, scope, code, func() {})
 }
 
 func (s *consoleServer) authorizeHello(ctx context.Context, conn *net.UnixConn) (consoleHello, consoleScope, foundation.Code) {
@@ -117,6 +136,11 @@ func (h consoleHello) valid() bool {
 }
 
 func (s *consoleServer) authorize(ctx context.Context, scope consoleScope) foundation.Code {
+	if s.daemon.collectorTransfer != nil && s.daemon.collector == nil {
+		if paused, code := s.daemon.account.CollectionPaused(ctx); code != access.OK || paused {
+			return foundation.Unavailable
+		}
+	}
 	return foundation.Code(s.daemon.account.WithAuthorization(ctx, scope.uid, scope.account, func(uint64) access.Code {
 		return access.OK
 	}))

@@ -1,0 +1,302 @@
+package ipc
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"infradesktop/internal/modules/access"
+	"infradesktop/internal/modules/foundation"
+)
+
+const relaySocket = "collector.sock"
+const relayIdle = 30 * time.Second
+
+type collectorRelay struct {
+	state     string
+	bootstrap collectorBootstrap
+	transfer  *collectorTransfer
+	listener  *net.UnixListener
+	mu        sync.Mutex
+	conns     map[*net.UnixConn]string
+	active    sync.WaitGroup
+	slots     chan struct{}
+}
+
+type relayHello struct {
+	Machine   string `json:"machine"`
+	Invite    bool   `json:"invite,omitempty"`
+	Bootstrap bool   `json:"bootstrap,omitempty"`
+}
+
+func (s *Server) EnableCollectorRelay(state string) error {
+	bootstrap, err := readCollectorBootstrap(state, s.uid)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(s.dir, relaySocket)
+	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		return err
+	}
+	if err = os.Chmod(path, 0600); err != nil {
+		return errors.Join(err, l.Close())
+	}
+	r := &collectorRelay{
+		state: state, bootstrap: bootstrap, transfer: s.collectorTransfer,
+		listener: l, conns: make(map[*net.UnixConn]string), slots: make(chan struct{}, 32),
+	}
+	if err = r.syncKeys(context.Background(), s.account); err != nil {
+		return errors.Join(err, l.Close())
+	}
+	s.collector = r
+	s.StartBackground(func(ctx context.Context) { r.run(ctx, s) })
+	return nil
+}
+
+func (r *collectorRelay) run(ctx context.Context, s *Server) {
+	stop := context.AfterFunc(ctx, func() {
+		r.listener.Close()
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		for conn := range r.conns {
+			conn.Close()
+		}
+	})
+	defer stop()
+	defer r.active.Wait()
+	for {
+		conn, err := r.listener.AcceptUnix()
+		if err != nil {
+			return
+		}
+		select {
+		case r.slots <- struct{}{}:
+			r.active.Add(1)
+			go r.serve(ctx, s, conn)
+		default:
+			conn.Close()
+		}
+	}
+}
+
+func (r *collectorRelay) serve(ctx context.Context, s *Server, conn *net.UnixConn) {
+	defer r.active.Done()
+	defer func() { <-r.slots }()
+	defer conn.Close()
+	hello, peer, err := identifyRelay(conn, s.uid)
+	if err != nil || !r.admit(ctx, s.account, conn, hello) {
+		return
+	}
+	defer r.remove(conn)
+	defer r.transfer.abortOwner(peer)
+	if !hello.Invite && !hello.Bootstrap {
+		peer = collectorRelayOwner(hello.Machine)
+	}
+	for ctx.Err() == nil {
+		if conn.SetReadDeadline(time.Now().Add(relayIdle)) != nil {
+			return
+		}
+		body, err := readFrameLimit(conn, MaxBrandFrame)
+		if err != nil {
+			return
+		}
+		if r.tryConsole(ctx, s, conn, hello, body) {
+			clear(body)
+			return
+		}
+		ok := r.reply(ctx, s, conn, hello, peer, body)
+		clear(body)
+		if !ok || hello.Invite || (hello.Bootstrap && !r.bootstrapAllowed(ctx, hello.Machine)) {
+			return
+		}
+	}
+}
+
+func collectorRelayOwner(machine string) string { return "collector:" + machine }
+
+func (r *collectorRelay) hasOwner(owner string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, id := range r.conns {
+		if collectorRelayOwner(id) == owner {
+			return true
+		}
+	}
+	return false
+}
+
+func (r *collectorRelay) tryConsole(ctx context.Context, s *Server, c *net.UnixConn, relay relayHello, body []byte) bool {
+	var hello consoleHello
+	if relay.Invite || relay.Bootstrap || s.consoleCapability == nil || strict(body, &hello) != nil || !hello.valid() {
+		return false
+	}
+	s.consoleCapability.relayConsole(ctx, c, hello, collectorRelayOwner(relay.Machine))
+	return true
+}
+
+func identifyRelay(conn *net.UnixConn, uid uint32) (relayHello, string, error) {
+	var hello relayHello
+	owner, err := peerUID(conn)
+	if err != nil || owner != uid || conn.SetDeadline(time.Now().Add(Budget)) != nil {
+		return hello, "", errUnsafe
+	}
+	body, err := readFrameLimit(conn, 128)
+	if err != nil {
+		return hello, "", err
+	}
+	if strict(body, &hello) != nil || !validRelayMachine(hello.Machine) || (hello.Bootstrap && hello.Invite) {
+		return hello, "", errProtocol
+	}
+	peer, err := peerOwner(conn)
+	return hello, peer, err
+}
+
+func (r *collectorRelay) admit(ctx context.Context, svc *access.Service, conn *net.UnixConn, hello relayHello) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if ctx.Err() != nil {
+		return false
+	}
+	if !r.allowedIdentity(ctx, svc, hello) {
+		return false
+	}
+	r.conns[conn] = hello.Machine
+	return true
+}
+
+func (r *collectorRelay) allowedIdentity(ctx context.Context, svc *access.Service, hello relayHello) bool {
+	if hello.Bootstrap {
+		return r.bootstrapAllowed(ctx, hello.Machine)
+	}
+	if hello.Invite {
+		invites, code := svc.ActiveInvitations(ctx)
+		return code == access.OK && allowedInvitation(invites, hello.Machine)
+	}
+	machines, code := svc.AuthorizedMachines(ctx)
+	return code == access.OK && knownRelayMachine(machines, hello.Machine)
+}
+
+func (r *collectorRelay) remove(conn *net.UnixConn) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.conns, conn)
+}
+
+func (r *collectorRelay) closeRevoked(ctx context.Context, svc *access.Service) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	machines, code := svc.AuthorizedMachines(ctx)
+	for conn, id := range r.conns {
+		if code != access.OK || !knownRelayMachine(machines, id) {
+			conn.Close()
+		}
+	}
+}
+
+func knownRelayMachine(machines []access.Machine, id string) bool {
+	for _, m := range machines {
+		if m.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func validRelayMachine(id string) bool {
+	if len(id) != 64 || strings.ToLower(id) != id {
+		return false
+	}
+	// ignored: only the validity of the hexadecimal machine identity is needed.
+	_, err := hex.DecodeString(id)
+	return err == nil
+}
+
+func (r *collectorRelay) reply(ctx context.Context, s *Server, conn *net.UnixConn, hello relayHello, owner string, body []byte) bool {
+	ctx, cancel := context.WithTimeout(ctx, Budget)
+	defer cancel()
+	q, code := validate(body)
+	res := Response{Version: 1, RequestID: q.RequestID, Code: code}
+	if !validID(q.RequestID) {
+		res.RequestID = ""
+	}
+	if code == foundation.OK && relayOperationAllowed(hello, q.Op) {
+		q.Capability, q.machineID = s.capability, hello.Machine
+		if hello.Invite {
+			q.invitationID = hello.Machine
+		}
+		if q.Op == "access.invite-redeem" {
+			res = s.redeemCollectorRelay(ctx, q, owner)
+		} else if isCollectorTransfer(q.Op) {
+			res = s.dispatchCollector(ctx, s.uid, q, owner, hello.Bootstrap)
+		} else {
+			res = s.dispatchAccess(ctx, s.uid, q, owner)
+		}
+	} else if code == foundation.OK {
+		res.Code = foundation.Denied
+	}
+	// ignored: this context always owns the per-request timeout.
+	deadline, _ := ctx.Deadline()
+	return conn.SetWriteDeadline(deadline) == nil && writeFrameLimit(conn, res, clientFrameLimit(q.Op, true)) == nil
+}
+
+func relayOperationAllowed(hello relayHello, op string) bool {
+	if hello.Bootstrap {
+		return op == "access.bootstrap" || op == "collector.status" || isCollectorImport(op)
+	}
+	if hello.Invite {
+		return op == "access.invite-redeem"
+	}
+	if op == "collector.status" {
+		return true
+	}
+	switch op {
+	case "access.register", "access.reset-begin", "access.reset-complete", "access.invite-redeem", "config.export", "config.download":
+		return false
+	default:
+		return !isInspect(op) && !isCollectorTransfer(op)
+	}
+}
+
+func RunCollectorRelay(runtime, machine string, invite, bootstrap bool, in, out *os.File) error {
+	uid := uint32(os.Getuid())
+	if !validRelayMachine(machine) || safeDir(runtime, uid) != nil {
+		return errUnsafe
+	}
+	path := filepath.Join(runtime, relaySocket)
+	// ignored: the socket must only pass file type and ownership validation.
+	if _, err := privateFile(path, uid, os.ModeSocket); err != nil {
+		return err
+	}
+	conn, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if err = writeFrameLimit(conn, relayHello{Machine: machine, Invite: invite, Bootstrap: bootstrap}, 128); err != nil {
+		return err
+	}
+	return copyRelay(conn, in, out)
+}
+
+func copyRelay(conn *net.UnixConn, in io.Reader, out io.Writer) error {
+	go func() {
+		// ignored: the relay exposes only transfer success or failure.
+		_, err := io.Copy(conn, in)
+		if err != nil {
+			conn.Close()
+			return
+		}
+		conn.CloseWrite()
+	}()
+	// ignored: transport byte counts have no effect on an IPC frame.
+	_, err := io.Copy(out, conn)
+	return err
+}

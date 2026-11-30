@@ -19,6 +19,7 @@ const (
 	Unavailable         Code = "SERVICE_UNAVAILABLE"
 	Conflict            Code = "ACCOUNT_EXISTS"
 	Limited             Code = "TRY_LATER"
+	InviteUnavailable   Code = "INVITE_UNAVAILABLE"
 	SessionTTL               = 12 * time.Hour
 	GrantTTL                 = 30 * 24 * time.Hour
 )
@@ -39,16 +40,21 @@ type Account struct {
 }
 type Company struct{ ID, Name string }
 type Grant struct {
-	Digest  []byte
-	Epoch   uint64
-	Expires time.Time
+	Digest        []byte
+	Epoch         uint64
+	Expires       time.Time
+	User, Machine string
 }
 type State struct {
-	Account     *Account
-	Companies   []Company
-	Grants      []Grant
-	Failures    uint32
-	NextAttempt time.Time
+	Account            *Account
+	Companies          []Company
+	Grants             []Grant
+	Failures           uint32
+	NextAttempt        time.Time
+	Users              []User
+	Machines           []Machine
+	RevokedMachineKeys [][]byte
+	CollectionPaused   bool
 }
 
 // Store serializes short, atomic updates. A rejected callback never commits.
@@ -78,12 +84,16 @@ type Command struct {
 	Op, Session, Grant, Name, Password, Recovery, Profile, Activation, Theme, Operation string
 	ExpectedProfile, ExpectedActivation, ResetNonce, CurrentPassword                    string
 	Brand                                                                               Branding
+	Role                                                                                Role
+	Invite, MachineKey, Machine, User                                                   string
 	Remember, Replace                                                                   bool
 	// KeepGrants opens a session-only login without issuing a remembered grant
 	// and without forgetting the ones other clients hold. Server-set, never a wire field.
 	KeepGrants bool
 	// Owner is a transport-authenticated opaque process identity, never a wire field.
-	Owner string
+	Owner        string
+	MachineID    string
+	InvitationID string
 }
 type View struct {
 	Columns                                                                             []string
@@ -91,12 +101,19 @@ type View struct {
 	Name, Theme, Profile, Activation, Session, Grant, Recovery, ResetNonce, ErrorReason string
 	Companies                                                                           []Company
 	Brand                                                                               *Branding
+	Role                                                                                Role
+	Invite, Provisional                                                                 string
+	MustChangePassword                                                                  bool
+	Users                                                                               []UserSummary
+	Machines                                                                            []MachineSummary
 }
 type session struct {
-	Owner   string
-	UID     uint32
-	Epoch   uint64
-	Expires time.Time
+	Owner               string
+	UID                 uint32
+	Epoch               uint64
+	Expires             time.Time
+	User, Machine       string
+	Profile, Activation string
 }
 type Service struct {
 	store                Store
@@ -144,12 +161,22 @@ func expired(now, expires time.Time) bool {
 	return !expires.IsZero() && !now.Before(expires)
 }
 func (s *Service) authorized(st State, uid uint32, q Command) Code {
+	return s.authorizeSession(st, uid, q, false)
+}
+
+func (s *Service) authorizeSession(st State, uid uint32, q Command, passwordChange bool) Code {
 	v, ok := s.sessions[q.Session]
 	if !ok || uid != s.uid || v.UID != uid || v.Owner != q.Owner ||
-		st.Account == nil || v.Epoch != st.Account.Epoch || expired(s.now(), v.Expires) {
+		st.Account == nil || expired(s.now(), v.Expires) {
 		return Unauthorized
 	}
-	if q.Profile != st.Account.Profile || q.Activation != s.activation {
+	user := st.principal(v.User)
+	if !user.active() || v.Epoch != user.Epoch || !st.admitsMachine(v.User, v.Machine) ||
+		(user.MustChangePassword && !passwordChange) {
+		return Unauthorized
+	}
+	profile, activation := s.sessionCompany(st, v)
+	if q.Profile != profile || q.Activation != activation {
 		return Changed
 	}
 	return OK
@@ -158,6 +185,7 @@ func (s *Service) view(st State) View {
 	v := View{Setup: st.Account == nil, Theme: "light", Companies: []Company{}}
 	if st.Account != nil {
 		v.Name = st.Account.Name
+		v.Role = RoleAdmin
 		v.Theme = st.Account.Theme
 		v.Columns = append([]string(nil), st.Account.Columns...)
 		v.Profile = st.Account.Profile
@@ -167,7 +195,7 @@ func (s *Service) view(st State) View {
 	return v
 }
 func (s *Service) open(
-	ctx context.Context, uid uint32, owner string, policy grantPolicy, verified *Account,
+	ctx context.Context, uid uint32, q Command, policy grantPolicy, verified User,
 ) (View, Code) {
 	id, grant, c := s.issueOpenTokens(policy == rememberGrant)
 	if c != OK {
@@ -176,31 +204,17 @@ func (s *Service) open(
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.pruneExpiredSessions()
-	if len(s.sessions) >= 32 && s.ownerSession(owner) == "" {
+	if len(s.sessions) >= 32 && s.ownerSession(q.Owner) == "" {
 		return View{}, Busy
 	}
 	var state State
 	c = s.store.Update(ctx, func(st *State) Code {
-		return s.commitOpenSession(st, policy, grant, verified, &state)
+		return s.commitOpenSession(st, openGrant{policy, grant, q.MachineID}, verified, &state)
 	})
 	if c != OK {
 		return View{}, c
 	}
-	s.pruneExpiredSessions()
-	if len(s.sessions) >= 32 && s.ownerSession(owner) == "" {
-		return View{}, Busy
-	}
-	if existing := s.ownerSession(owner); existing != "" {
-		id = existing
-	}
-	s.sessions[id] = session{
-		Owner: owner,
-		UID:   uid,
-		Epoch: state.Account.Epoch,
-	}
-	v := s.view(state)
-	v.Authenticated = true
-	v.Session = id
+	v := s.installSession(state, uid, q, verified, id)
 	v.Grant = grant
 	return v, OK
 }

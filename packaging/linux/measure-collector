@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Read-only sampling coverage by company; outputs counts without subscriber data."""
+import argparse
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+import time
+
+STATE = Path("/var/lib/infradesktop-infranet-collector")
+SOURCES = ("device_events", "device_pulse_events", "session_history", "network_events")
+
+
+def row_count(db, table):
+    return db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+
+
+def report(path, start, end, index):
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
+        check = db.execute("PRAGMA quick_check").fetchone()[0]
+        inventory = row_count(db, "devices")
+        credentials = row_count(db, "credentials")
+        events = sum(row_count(db, table) for table in SOURCES)
+        samples = db.execute("SELECT count(*) FROM device_context_samples WHERE at>=?", (end - 604800,)).fetchone()[0]
+        log = row_count(db, "device_log_lines")
+        saved = row_count(db, "config_versions")
+        print(f"empresa {index} quick_check={check} equipamentos={inventory} credenciais={credentials} "
+              f"eventos={events} amostras_7d={samples} log={log} configuracoes={saved}", flush=True)
+        gaps, coverage = int(check != "ok"), {}
+        for kind, cadence in (("ping", 10), ("metric", 60)):
+            wanted, found, successes = sample_coverage(db, kind, cadence, start, end)
+            print(f"empresa {index} {kind} esperadas={wanted} gravadas={found} sucesso={successes} lacunas={wanted-found}")
+            gaps += wanted - found
+            coverage[kind] = wanted
+        return gaps, coverage
+
+
+def sample_coverage(db, kind, cadence, start, end):
+    first, after = ((start + cadence - 1) // cadence) * cadence, (end // cadence) * cadence
+    slots = max(0, (after - first) // cadence)
+    query = """
+        WITH cohort AS (
+            SELECT DISTINCT device_id FROM collector_samples
+            WHERE kind=? AND at_bucket BETWEEN ? AND ?
+        )
+        SELECT (SELECT count(*) FROM cohort), count(*), coalesce(sum(success),0)
+        FROM collector_samples
+        WHERE kind=? AND at_bucket>=? AND at_bucket<? AND device_id IN cohort
+    """
+    devices, found, successes = db.execute(query, (kind, first - 120, first + 120, kind, first, after)).fetchone()
+    return slots * devices, found, successes
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--state", type=Path, default=STATE)
+    parser.add_argument("--end", type=int, default=int(time.time()))
+    parser.add_argument("--seconds", type=int, required=True)
+    args = parser.parse_args()
+    if not 120 <= args.seconds <= 172800:
+        parser.error("a janela deve ter entre 120 e 172800 s")
+    state = args.state.resolve(strict=True)
+    pointer = state / "collector-current"
+    if pointer.is_file():
+        name = pointer.read_text().strip()
+        if not name.startswith("collector-import-") or Path(name).name != name:
+            raise SystemExit("ponteiro de estado inválido")
+        state /= name
+    gaps, coverage = 0, {"ping": 0, "metric": 0}
+    for index, path in enumerate(sorted((state / "companies").glob("*.db")), 1):
+        missing, expected = report(path, args.end - args.seconds, args.end, index)
+        gaps += missing
+        for kind in coverage:
+            coverage[kind] += expected[kind]
+    print(f"total esperadas_ping={coverage['ping']} esperadas_metric={coverage['metric']} lacunas={gaps}")
+    raise SystemExit(int(gaps != 0 or min(coverage.values()) == 0))
+
+
+if __name__ == "__main__":
+    main()

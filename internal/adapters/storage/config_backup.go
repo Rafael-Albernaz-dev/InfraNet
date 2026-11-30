@@ -10,6 +10,7 @@ import (
 func (s *Store) ConfigVersions(ctx context.Context, profile, device string) ([]cfgbackup.Stored, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, profile)
 	if s.unit == nil || s.unitID != profile {
 		return nil, equipment.Changed
 	}
@@ -40,6 +41,7 @@ func (s *Store) ConfigStatus(ctx context.Context, profile, device string) (cfgba
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var status cfgbackup.Status
+	s = s.companyLocked(ctx, profile)
 	if s.unit == nil || s.unitID != profile {
 		return status, equipment.Changed
 	}
@@ -57,6 +59,7 @@ func (s *Store) SaveConfig(ctx context.Context, profile string, device equipment
 	v *cfgbackup.Stored, status cfgbackup.Status) equipment.Code {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, profile)
 	if s.unit == nil || s.unitID != profile {
 		return equipment.Changed
 	}
@@ -105,6 +108,7 @@ func (s *Store) ConfigVersion(ctx context.Context, profile, device, id string) (
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var v cfgbackup.Stored
+	s = s.companyLocked(ctx, profile)
 	if s.unit == nil || s.unitID != profile {
 		return v, equipment.Changed
 	}

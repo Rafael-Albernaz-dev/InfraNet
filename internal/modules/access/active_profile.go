@@ -7,7 +7,7 @@ func (s *Service) ActiveProfile(ctx context.Context) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, code := s.store.Read(ctx)
-	if code != OK || st.Account == nil || st.Account.Profile == "" {
+	if code != OK || st.Account == nil || st.Account.Profile == "" || st.CollectionPaused {
 		return "", false
 	}
 	for _, company := range st.Companies {

@@ -146,6 +146,8 @@ func TestLiveBackgroundReadsWithoutSessionAndStopsBeforeStore(t *testing.T) {
 	d := equipment.Device{ID: id, Role: equipment.RoleConcentrator, Active: true, Transport: equipment.TransportSSH,
 		Address: "127.0.0.1", Port: peer.Port(), CredentialID: "c", Fingerprint: peer.Fingerprint(), Revision: 3}
 	inv, store := liveTestInventory(d)
+	auth := access.New(store, nil, time.Now, uint32(os.Getuid()), "a")
+	inv.access = auth
 	store.credentials[0].Metadata.User = "reader"
 	store.target = equipment.PPTarget{Company: "p", Device: d, Credential: store.credentials[0]}
 	root := t.TempDir()
@@ -154,7 +156,7 @@ func TestLiveBackgroundReadsWithoutSessionAndStopsBeforeStore(t *testing.T) {
 	}
 	var reader *pulse.ReadCollector
 	closedBeforeStore := false
-	server, err := ipc.ListenAccess(root, uint32(os.Getuid()), inv.access, foundation.Status{}, func() error {
+	server, err := ipc.ListenAccess(root, uint32(os.Getuid()), auth, foundation.Status{}, func() error {
 		_, ok := reader.Snapshot("p", time.Now())
 		closedBeforeStore = !ok
 		store.closed.Store(true)

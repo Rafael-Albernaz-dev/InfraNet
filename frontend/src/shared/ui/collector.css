@@ -1,0 +1,40 @@
+.collector-settings {
+  max-width: 720px;
+}
+
+.collector-users-card {
+  max-width: 960px;
+}
+
+.collector-settings h2,
+.collector-users-card h2 {
+  margin-top: 0;
+}
+
+.collector-modes {
+  border: 0;
+  padding: 0;
+  margin: 0 0 12px;
+}
+
+.collector-modes label {
+  display: block;
+  margin: 8px 0;
+}
+
+.collector-modes label:first-of-type {
+  margin-top: 0;
+}
+
+.collector-modes label:last-of-type {
+  margin-bottom: 0;
+}
+
+.collector-code {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.collector-users-card .tb-tools .primary {
+  order: 1;
+}

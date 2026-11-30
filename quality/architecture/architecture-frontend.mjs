@@ -6,6 +6,7 @@ const sourceRoot = path.resolve("frontend/src");
 const wailsAdapter = path.join(sourceRoot, "platform/wails");
 const terminalEmulator = path.join(sourceRoot, "features/terminal/console-emulator.ts");
 const terminalBridge = path.join(wailsAdapter, "console.ts");
+const collectorBridge = path.join(wailsAdapter, "collector.ts");
 const entrypoint = path.join(sourceRoot, "main.tsx");
 const errorBoundary = path.join(sourceRoot, "shared/ui/ErrorBoundary.tsx");
 const errorBridge = path.join(wailsAdapter, "ui-error.ts");
@@ -387,6 +388,12 @@ function inspect(name, code) {
         if (filename === terminalBridge) {
           for (const binding of ["TerminalOpen", "TerminalPing", "TerminalNext", "TerminalSend", "TerminalClose",
             "OpenConsoleWindow", "ConsoleWindowData", "WaitConsoleWindow", "CloseConsoleWindow"])
+            approved.add(binding);
+        }
+        if (filename === collectorBridge) {
+          for (const binding of ["CollectorStatus", "CollectorTest", "CollectorConfigure", "CollectorMigrate",
+            "CollectorUsers", "CollectorInvite", "CollectorSaveInvite", "CollectorClearInvite", "CollectorChangeUser", "CollectorRevokeMachine", "CollectorJoin",
+            "CollectorFinishPassword"])
             approved.add(binding);
         }
         const clause = n.importClause;

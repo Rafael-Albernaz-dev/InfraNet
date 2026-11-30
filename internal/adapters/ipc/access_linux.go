@@ -46,14 +46,16 @@ func (s *Server) dispatchAccess(ctx context.Context, uid uint32, q Request, owne
 	r := Response{Version: 1, RequestID: q.RequestID, Code: foundation.Invalid}
 	peer := owner
 	owner = s.resolveInspectOwner(q, owner)
-	if resp, handled := s.dispatchCapability(ctx, uid, q, peer, owner); handled {
-		return resp
-	}
-	if !isAccessOperation(q.Op) {
+	if s.localCollectionSuspended(ctx, q.Op) {
+		r.Code = foundation.Unavailable
 		return r
 	}
-	if subtle.ConstantTimeCompare([]byte(q.Capability), []byte(s.capability)) != 1 {
-		r.Code = foundation.Unauthenticated
+	if resp, handled := s.dispatchCapability(ctx, uid, q, peer, owner); handled {
+		s.recordCollectorRead(ctx, uid, q, owner, resp)
+		return resp
+	}
+	if code := s.authorizeAccessRequest(q); code != foundation.OK {
+		r.Code = code
 		return r
 	}
 	s.reapSessions()
@@ -62,6 +64,9 @@ func (s *Server) dispatchAccess(ctx context.Context, uid uint32, q Request, owne
 		brand = access.Branding{Name: q.Brand.Name, Logo: q.Brand.Logo, Accent: q.Brand.Accent}
 	}
 	v, c := s.account.Handle(ctx, uid, accessCommand(q, owner, brand))
+	if c == access.OK {
+		c = s.publishCollectorAccountChange(ctx, q.Op)
+	}
 	r.Code = foundation.Code(c)
 	if c != access.OK {
 		if c == access.Unauthorized && v.ErrorReason == access.WrongPasswordReason {
@@ -83,9 +88,38 @@ func (s *Server) dispatchAccess(ctx context.Context, uid uint32, q Request, owne
 	return s.finishInspectAudit(uid, peer, q, r)
 }
 
+func (s *Server) authorizeAccessRequest(q Request) foundation.Code {
+	if !isAccessOperation(q.Op) || (isCollectorAccessOperation(q.Op) && s.collector == nil) {
+		return foundation.Invalid
+	}
+	if q.Op == "access.invite-redeem" && q.invitationID == "" {
+		return foundation.Denied
+	}
+	if subtle.ConstantTimeCompare([]byte(q.Capability), []byte(s.capability)) != 1 {
+		return foundation.Unauthenticated
+	}
+	return foundation.OK
+}
+
+func (s *Server) localCollectionSuspended(ctx context.Context, op string) bool {
+	if s.collector != nil || s.collectorTransfer == nil || isAccessOperation(op) {
+		return false
+	}
+	paused, code := s.account.CollectionPaused(ctx)
+	return code != access.OK || paused
+}
+
+func (s *Server) publishCollectorAccountChange(ctx context.Context, op string) access.Code {
+	if s.collector != nil && s.refreshCollectorAccess(ctx, op) != nil {
+		return access.Unavailable
+	}
+	return access.OK
+}
+
 // AccountClient serializes client state, never exposes authorization tokens to JS.
 type AccountClient struct {
 	transport                         *Client
+	relayGrant                        string
 	dir, session, profile, activation string
 	pendingCreation, pendingName      string
 }
@@ -94,9 +128,17 @@ func NewAccountClient(runtime, dir string, uid uint32) *AccountClient {
 	return &AccountClient{transport: NewClient(runtime, uid), dir: dir}
 }
 func (c *AccountClient) exchange(ctx context.Context, q Request) Response {
-	cap, e := readCapability(c.transport.dir, c.transport.uid)
-	if e != nil {
-		return Response{Code: foundation.Unavailable}
+	if c.transport.relay != nil {
+		q.Capability = "0000000000000000000000000000000000000000000000000000000000000000"
+		if q.Op == "access.login" {
+			q.Remember = true
+		}
+	} else {
+		cap, err := readCapability(c.transport.dir, c.transport.uid)
+		if err != nil {
+			return Response{Code: foundation.Unavailable}
+		}
+		q.Capability = cap
 	}
 	id, e := RandomID()
 	if e != nil {
@@ -105,7 +147,6 @@ func (c *AccountClient) exchange(ctx context.Context, q Request) Response {
 	q.ContractRevision = ProductRevision
 	q.Version = 1
 	q.RequestID = id
-	q.Capability = cap
 	r := c.transport.exchange(ctx, q)
 	if r.Code == foundation.OK && (r.Data == nil || r.Data.ContractRevision != ProductRevision) {
 		return Response{Code: foundation.Version}

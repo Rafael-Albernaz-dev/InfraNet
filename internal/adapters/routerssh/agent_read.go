@@ -3,6 +3,7 @@ package routerssh
 import (
 	"context"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -78,6 +79,14 @@ var numericDiagnostic = regexp.MustCompile(`^(?:[A-Za-z_()]+: +)?[0-9][0-9 ,.:%+
 var uptimeDiagnostic = regexp.MustCompile(`^ *[0-9:]+ up [0-9:, a-z]+,  load average: [0-9., ]+$`)
 
 func safeAgentRead(command, out string) string {
+	if command == terminal.RouterOSChangeCount || command == terminal.RouterOSHistoryCount {
+		count := strings.TrimSpace(out)
+		// ignored: only a validated decimal string may leave the diagnostic reader.
+		if _, err := strconv.ParseUint(count, 10, 32); err == nil {
+			return count
+		}
+		return ""
+	}
 	if command == "uptime" || strings.HasPrefix(command, "cat /proc/") {
 		var safe []string
 		for _, line := range strings.Split(out, "\n") {

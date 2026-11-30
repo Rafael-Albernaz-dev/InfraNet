@@ -20,6 +20,10 @@ import {
   createBase5List,
   prepareBase5Scene,
 } from './inventory-layout-fixture';
+import {
+  collectorEvents,
+  collectorFixtureOperations,
+} from './collector-layout-data';
 import { concentratorLayoutRead } from './concentrator-layout-fixture';
 import savedReadings from './layout-readings.json';
 import {
@@ -297,6 +301,7 @@ export function installFixture() {
             time,
           ),
           ...importFixtureOperations(visualScene, result),
+          ...collectorFixtureOperations,
           Status: async () => ({ code: 'OK', columns: savedColumns }),
           SetInventoryColumns: async (columns: string[]) => {
             savedColumns = columns;
@@ -568,14 +573,7 @@ export function installFixture() {
             }),
           CancelPPPoEReadOperation: async () => result(),
           CancelPPPoERead: async () => result(),
-          ListEvents: async () =>
-            result({
-              rows: [],
-              total: 0,
-              more: false,
-              at: new Date(time - 12000).toISOString(),
-              devices: [],
-            }),
+          ListEvents: async () => result(collectorEvents(visualScene, time)),
         },
       },
     },

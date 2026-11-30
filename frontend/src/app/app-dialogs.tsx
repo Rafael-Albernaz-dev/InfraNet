@@ -8,6 +8,8 @@ import { Statusbar } from './desktop';
 import type { Intent } from '../features/access/microcopy';
 import { access } from '../platform/wails/presentation';
 import { Button } from '../shared/ui/Button';
+import { collectorAPI } from '../platform/wails/collector';
+import { CollectorProvisionalScreen } from '../features/access/collector/collector-login';
 function accessOperation(
   mode: string,
   name: string,
@@ -43,37 +45,58 @@ export function UnauthenticatedShell(props: {
   return (
     <div className="app" data-theme={theme} data-route="access" data-page="1">
       <div className="client">
-        <AccessScreen
-          key={session.resetVerification ? 'verify-reset' : 'access'}
-          resetVerification={session.resetVerification}
-          theme={theme}
-          setTheme={setTheme}
-          setup={view.setup}
-          busy={busy}
-          connected={connected}
-          error={error}
-          recovery={recovery}
-          acknowledge={() =>
-            void perform(
-              () => access.ackRecovery(),
-              () => setRecovery(''),
-              false,
-              'ack',
-            )
-          }
-          contextChanged={() => {
-            invalidate();
-            setError('');
-          }}
-          submit={(mode, name, password, code, remember) =>
-            void perform(
-              () => accessOperation(mode, name, password, code, remember),
-              undefined,
-              true,
-              mode as Intent,
-            )
-          }
-        />
+        {view.must_change_password ? (
+          <CollectorProvisionalScreen
+            theme={theme}
+            user={view.name}
+            busy={busy}
+            error={error}
+            save={(password) =>
+              void perform(
+                () => collectorAPI.finishPassword(password),
+                undefined,
+                true,
+                'password',
+              )
+            }
+          />
+        ) : (
+          <AccessScreen
+            key={session.resetVerification ? 'verify-reset' : 'access'}
+            resetVerification={session.resetVerification}
+            theme={theme}
+            setTheme={setTheme}
+            setup={view.setup && !view.collector_host}
+            collectorHost={view.collector_host}
+            joinCollector={(host, code, password) =>
+              void perform(() => collectorAPI.join(host, code, password))
+            }
+            busy={busy}
+            connected={connected}
+            error={error}
+            recovery={recovery}
+            acknowledge={() =>
+              void perform(
+                () => access.ackRecovery(),
+                () => setRecovery(''),
+                false,
+                'ack',
+              )
+            }
+            contextChanged={() => {
+              invalidate();
+              setError('');
+            }}
+            submit={(mode, name, password, code, remember) =>
+              void perform(
+                () => accessOperation(mode, name, password, code, remember),
+                undefined,
+                true,
+                mode as Intent,
+              )
+            }
+          />
+        )}
         {connected && <Statusbar connected />}
       </div>
     </div>

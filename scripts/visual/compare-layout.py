@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 from PIL import Image, ImageChops
 
-reference, capture, output = map(Path, sys.argv[1:])
+reference, capture, output = map(Path, sys.argv[1:4])
 a, b = (Image.open(p).convert('RGB') for p in (reference, capture))
 if a.size != b.size:
     print(json.dumps({'pass': False, 'reason': 'dimensions', 'reference': a.size, 'capture': b.size}))

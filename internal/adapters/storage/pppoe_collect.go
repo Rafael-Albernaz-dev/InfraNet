@@ -394,6 +394,7 @@ func (s *Store) PPContextCounts(
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := equipment.PPView{}
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return v, equipment.Changed
 	}

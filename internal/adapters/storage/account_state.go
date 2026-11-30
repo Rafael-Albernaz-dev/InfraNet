@@ -18,7 +18,10 @@ func load(ctx context.Context, q queryer) (access.State, error) {
 	if err := loadCatalog(ctx, q, &st); err != nil {
 		return st, err
 	}
-	err := loadGrants(ctx, q, &st)
+	if err := loadGrants(ctx, q, &st); err != nil {
+		return st, err
+	}
+	err := loadCollectorAccess(ctx, q, &st)
 	return st, err
 }
 
@@ -85,7 +88,7 @@ func loadCatalog(ctx context.Context, q queryer, st *access.State) error {
 }
 
 func loadGrants(ctx context.Context, q queryer, st *access.State) error {
-	rows, err := q.QueryContext(ctx, "SELECT digest,epoch,expires FROM grants")
+	rows, err := q.QueryContext(ctx, "SELECT digest,epoch,expires,user_id,machine_id FROM grants")
 	if err != nil {
 		return err
 	}
@@ -93,7 +96,7 @@ func loadGrants(ctx context.Context, q queryer, st *access.State) error {
 	for rows.Next() {
 		var g access.Grant
 		var expiry int64
-		if err = rows.Scan(&g.Digest, &g.Epoch, &expiry); err != nil {
+		if err = rows.Scan(&g.Digest, &g.Epoch, &expiry, &g.User, &g.Machine); err != nil {
 			return err
 		}
 		if expiry > 0 {
@@ -169,6 +172,9 @@ func persistAccessState(ctx context.Context, tx *sql.Tx, st access.State) error 
 			return err
 		}
 	}
+	if err := persistCollectorAccess(ctx, tx, st); err != nil {
+		return err
+	}
 	return persistAccessCatalog(ctx, tx, st)
 }
 
@@ -187,8 +193,9 @@ func persistAccessCatalog(ctx context.Context, tx *sql.Tx, st access.State) erro
 		if !g.Expires.IsZero() {
 			expiry = g.Expires.UnixNano()
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO grants(digest,epoch,expires) VALUES(?,?,?)",
-			g.Digest, g.Epoch, expiry); err != nil {
+		query := "INSERT INTO grants(digest,epoch,expires,user_id,machine_id) VALUES(?,?,?,?,?)"
+		// ignored: a successful insert needs no generated identity.
+		if _, err := tx.ExecContext(ctx, query, g.Digest, g.Epoch, expiry, g.User, g.Machine); err != nil {
 			return err
 		}
 	}

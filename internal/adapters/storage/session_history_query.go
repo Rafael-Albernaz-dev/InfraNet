@@ -22,6 +22,7 @@ func (s *Store) PPSessionHistory(ctx context.Context, company string, in equipme
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v := equipment.PPView{History: []equipment.PPSessionHistory{}}
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return v, equipment.Changed
 	}

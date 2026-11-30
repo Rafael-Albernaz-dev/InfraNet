@@ -14,6 +14,7 @@ import (
 )
 
 func migrateGlobal(tx *sql.Tx) error {
+	files := [...]string{"001_access.sql", "002_company_units.sql", "003_inventory_columns.sql", "004_collector_access.sql"}
 	rows, e := tx.Query("SELECT version,checksum FROM schema_migrations ORDER BY version")
 	if e != nil {
 		return e
@@ -27,9 +28,12 @@ func migrateGlobal(tx *sql.Tx) error {
 			return e
 		}
 		count++
-		name := map[int]string{1: "001_access.sql", 2: "002_company_units.sql", 3: "003_inventory_columns.sql"}[v]
-		b, err := migrations.ReadFile("migrations/" + name)
-		if err != nil || v != count || h != checksum(b) {
+		if v != count || v > len(files) {
+			rows.Close()
+			return errors.New("migration mismatch or unknown schema")
+		}
+		b, err := migrations.ReadFile("migrations/" + files[v-1])
+		if err != nil || h != checksum(b) {
 			rows.Close()
 			return errors.New("migration mismatch or unknown schema")
 		}
@@ -45,9 +49,11 @@ func migrateGlobal(tx *sql.Tx) error {
 			return errors.New("unversioned database")
 		}
 	}
-	for v := count + 1; v <= 3; v++ {
-		name := map[int]string{1: "001_access.sql", 2: "002_company_units.sql", 3: "003_inventory_columns.sql"}[v]
-		b, _ := migrations.ReadFile("migrations/" + name)
+	for v := count + 1; v <= len(files); v++ {
+		b, err := migrations.ReadFile("migrations/" + files[v-1])
+		if err != nil {
+			return err
+		}
 		if _, e = tx.Exec(string(b)); e != nil {
 			return e
 		}

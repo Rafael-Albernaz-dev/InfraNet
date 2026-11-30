@@ -37,6 +37,7 @@ func (s *Store) RadioCurrent(ctx context.Context,
 	equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, nil, equipment.Changed
 	}
@@ -124,6 +125,7 @@ func (s *Store) ConfirmRadioFamily(ctx context.Context,
 func (s *Store) RadioLinks(ctx context.Context, company, concentrator, login string) ([]equipment.RadioLink, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}
@@ -195,6 +197,7 @@ func (s *Store) SaveRadioLink(ctx context.Context, company string,
 func (s *Store) RadioAPReadings(ctx context.Context, company string) ([]equipment.RadioReading, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}

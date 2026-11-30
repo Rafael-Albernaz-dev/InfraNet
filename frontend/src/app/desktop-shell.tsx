@@ -1,6 +1,10 @@
 import { ConsoleWorkspaceContext } from '../features/terminal/console-context';
 import { PPPMenuLinks } from '../features/pppoe/ppp-menu-links';
 import { NetworkBadge } from '../features/equipment/network-pulse';
+import {
+  collectorClock,
+  useCollector,
+} from '../features/access/collector/collector-context';
 import { useContext, useEffect, useRef, useState } from 'react';
 import {
   NavigationControlsContext,
@@ -271,12 +275,28 @@ export function Topbar({
 }
 
 function SidebarBrand({ connected }: { connected: boolean }) {
+  const { status } = useCollector();
   return (
     <>
       <div className="nome">
         <ProductBrand />
       </div>
-      <NetworkBadge connected={connected} />
+      {status.selected && !status.connected ? (
+        <span
+          className="selo-rede sem"
+          role="status"
+          aria-live="polite"
+          title={`Servidor ${status.host} sem resposta`}
+        >
+          Coletor sem resposta
+          <small>
+            Dados até {collectorClock(status.last_response)} · servidor{' '}
+            {status.host} sem resposta.
+          </small>
+        </span>
+      ) : (
+        <NetworkBadge connected={connected} />
+      )}
     </>
   );
 }

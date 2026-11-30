@@ -15,7 +15,15 @@ const (
 
 const MaxCommandBytes = 1024
 
+const (
+	RouterOSChangeCount  = `/log print count-only where message~"changed by"`
+	RouterOSHistoryCount = "/system history print count-only"
+)
+
 func AgentAllowed(dialect Dialect, line string) bool {
+	if dialect == RouterOS && line == RouterOSChangeCount {
+		return true
+	}
 	if len(line) > MaxCommandBytes || !safeText(line, " ._:/=|%-") {
 		return false
 	}

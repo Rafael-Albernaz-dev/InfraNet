@@ -9,6 +9,7 @@ import (
 func (s *Store) RadioDeviceLinks(ctx context.Context, company, device string) ([]equipment.RadioLink, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}

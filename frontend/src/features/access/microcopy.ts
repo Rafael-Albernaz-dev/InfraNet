@@ -43,6 +43,8 @@ export function message(code: string, intent: Intent, reason?: string): string {
       'Não foi possível abrir a autorização de administrador neste computador.',
     VERSION_INCOMPATIBLE: 'Atualize o InfraNet para abrir esta instalação.',
     TRY_LATER: 'Aguarde alguns instantes e tente novamente.',
+    INVITE_UNAVAILABLE:
+      'CÓDIGO VENCIDO OU JÁ USADO · peça outro ao administrador',
     BUSY: 'Há uma operação em andamento. Aguarde e tente novamente.',
     ACCOUNT_EXISTS:
       'Já existe uma conta nesta instalação. Entre ou recupere o acesso.',

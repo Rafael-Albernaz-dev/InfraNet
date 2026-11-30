@@ -218,6 +218,7 @@ func (s *Store) ListDeviceLog(
 ) ([]equipment.LogRow, int, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, 0, equipment.Changed
 	}

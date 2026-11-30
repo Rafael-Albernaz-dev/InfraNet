@@ -1,5 +1,8 @@
 import type { DesktopProps } from '../features/access/desktop-model';
 import { SettingsPassword } from '../features/access/settings-password';
+import { CollectorSettings } from '../features/access/collector/collector-settings';
+import { useCollector } from '../features/access/collector/collector-context';
+import '../shared/ui/collector.css';
 import { Button } from '../shared/ui/Button';
 import { DataTable } from '../shared/ui/DataTable';
 import { ProductBrand } from '../shared/ui/ProductBrand';
@@ -73,16 +76,20 @@ export function CompanyList({ p }: { p: DesktopProps }) {
   );
 }
 export function Settings({ p }: { p: DesktopProps }) {
+  const { technician } = useCollector();
   return (
     <>
       <h1>Configurações</h1>
       <SettingsPassword p={p} />
-      <div className="card settings-card">
-        <h2>Código de recuperação</h2>
-        <Button onClick={p.security} disabled={p.busy || !p.connected}>
-          Gerar novo código
-        </Button>
-      </div>
+      {!technician && (
+        <div className="card settings-card">
+          <h2>Código de recuperação</h2>
+          <Button onClick={p.security} disabled={p.busy || !p.connected}>
+            Gerar novo código
+          </Button>
+        </div>
+      )}
+      <CollectorSettings />
     </>
   );
 }

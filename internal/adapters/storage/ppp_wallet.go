@@ -189,6 +189,7 @@ func (s *Store) ReadPPPRemovals(
 ) ([]equipment.PPPEntry, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}
@@ -226,6 +227,7 @@ func (s *Store) ReadPPPWallet(
 ) (map[string]bool, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}

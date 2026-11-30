@@ -70,7 +70,7 @@ func TestServerCollectsWithoutWindowAndStopsBeforeStoreClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer server.Close()
-	collector := composePulse(server, auth, store)
+	collector := composePulse(server.StartBackground, auth, store)
 	// Loopback ping runs with no client, window, session, credential or SSH adapter.
 	done := make(chan struct{})
 	server.StartBackground(func(ctx context.Context) { <-ctx.Done(); close(done) })

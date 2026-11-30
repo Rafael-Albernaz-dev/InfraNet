@@ -8,6 +8,7 @@ const replacedObservation = new Set([
   'OBSERVATION_INCOMPATIBLE',
 ]);
 const retryDelays = [5000, 15000, 30000];
+const samplerHandoffDelays = [350, 350, 350, ...retryDelays];
 export function scheduleTraffic(c: ReadContext, delay: number) {
   const l = c.life.current;
   clearTimeout(l.renewalTimer);
@@ -26,12 +27,20 @@ export function scheduleTraffic(c: ReadContext, delay: number) {
 export async function trafficFailed(c: ReadContext, code: string) {
   const l = c.life.current,
     g = l.generation,
-    { traffic, automaticLive } = c.latest.current;
+    { traffic, automaticLive, rows } = c.latest.current;
+  // The previous view may have cancelled its sampler while the daemon is still releasing it.
+  const delays =
+    code === 'BUSY' &&
+    automaticLive &&
+    rows.length === 1 &&
+    !c.state.current.result
+      ? samplerHandoffDelays
+      : retryDelays;
   if ((traffic || automaticLive) && replacedObservation.has(code)) {
     l.expiredObservation = l.targetObservation;
   } else if (
     !['BUSY', 'DEADLINE_EXCEEDED', 'SERVICE_UNAVAILABLE'].includes(code) ||
-    l.retries >= retryDelays.length
+    l.retries >= delays.length
   )
     l.terminalStopped = true;
   try {
@@ -46,7 +55,7 @@ export async function trafficFailed(c: ReadContext, code: string) {
   }
   c.send({ type: 'metadata', values: { job: '', pending: false } });
   if (!canResumeTraffic(c)) return;
-  scheduleTraffic(c, retryDelays[l.retries++]);
+  scheduleTraffic(c, delays[l.retries++]);
 }
 async function pauseTraffic(c: ReadContext) {
   c.life.current.history = c.life.current.window || c.life.current.history;

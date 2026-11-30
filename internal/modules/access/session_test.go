@@ -67,18 +67,21 @@ func TestSessionOwnerAuthorization(t *testing.T) {
 func TestSessionLimitAndOwnerReuse(t *testing.T) {
 	now := time.Now()
 	store := &sessionStore{State{Account: &Account{Epoch: 1, Theme: "light"}}}
-	service := New(store, &sessionCrypto{}, func() time.Time { return now }, 1000, "activation")
+	service := New(store, &resumeCrypto{}, func() time.Time { return now }, 1000, "activation")
 	ctx := context.Background()
+	open := func(owner string) (View, Code) {
+		return service.open(ctx, 1000, Command{Owner: owner}, forgetGrants, store.state.principal(""))
+	}
 	for i := 0; i < 32; i++ {
-		if _, code := service.open(ctx, 1000, fmt.Sprint(i), forgetGrants, nil); code != OK {
+		if _, code := open(fmt.Sprint(i)); code != OK {
 			t.Fatalf("owner %d: %s", i, code)
 		}
 	}
-	if _, code := service.open(ctx, 1000, "33rd", forgetGrants, nil); code != Busy {
+	if _, code := open("33rd"); code != Busy {
 		t.Fatalf("33rd: %s", code)
 	}
 	old := service.ownerSession("0")
-	view, code := service.open(ctx, 1000, "0", forgetGrants, nil)
+	view, code := open("0")
 	if code != OK || view.Session != old || len(service.sessions) != 32 {
 		t.Fatal("existing owner cannot reuse at limit")
 	}
@@ -86,7 +89,7 @@ func TestSessionLimitAndOwnerReuse(t *testing.T) {
 	if len(service.sessions) != 31 {
 		t.Fatal("dead owner not reaped")
 	}
-	if _, code := service.open(ctx, 1000, "33rd", forgetGrants, nil); code != OK {
+	if _, code := open("33rd"); code != OK {
 		t.Fatalf("reaped slot not reusable: %s", code)
 	}
 	// Grant-based resume has the same ceiling; grants and sessions are distinct.

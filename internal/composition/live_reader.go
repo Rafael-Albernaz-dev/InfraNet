@@ -7,7 +7,6 @@ import (
 
 	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/adapters/routerssh"
-	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/inventory"
 	"infradesktop/internal/modules/pulse"
@@ -19,9 +18,10 @@ type liveStore interface {
 	RadioCurrent(context.Context, string, string) (*equipment.RadioReading, *equipment.RadioProfile, equipment.Code)
 }
 type liveInventory struct {
-	access *access.Service
-	store  liveStore
-	follow func(context.Context, string, []equipment.EnlaceSession) equipment.Code
+	access    activeProfile
+	store     liveStore
+	dialSlots chan struct{}
+	follow    func(context.Context, string, []equipment.EnlaceSession) equipment.Code
 }
 
 func (i liveInventory) ReadTargets(ctx context.Context) (string, []pulse.ReadTarget, bool) {
@@ -111,22 +111,34 @@ func (d liveDialer) Dial(ctx context.Context, want pulse.ReadTarget) (pulse.Read
 	if code != equipment.OK {
 		return nil, pulse.ReadLost
 	}
-	session, fault := routerssh.OpenLiveWithRegistry(ctx, d.registry, target.Device, target.Credential.Metadata.User, secret)
+	session, fault := d.openLive(ctx, target, secret)
 	secret = ""
 	if fault == pulse.ReadOK {
 		return &identityReadSession{ReadSession: session, inventory: d.inventory, profile: profile, target: target, clock: d.clock}, fault
 	}
 	return session, fault
 }
+func (d liveDialer) openLive(ctx context.Context, target equipment.PPTarget, secret string) (pulse.ReadSession, pulse.ReadFault) {
+	if slots := d.inventory.dialSlots; slots != nil {
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+		case <-ctx.Done():
+			return nil, pulse.ReadLost
+		}
+	}
+	return routerssh.OpenLiveWithRegistry(ctx, d.registry, target.Device, target.Credential.Metadata.User, secret)
+}
+
 func composeLiveReader(server *ipc.Server,
 	inv liveInventory,
 	vault equipment.Vault,
 	ping *pulse.Collector,
 	clock ...*inventory.Service) *pulse.ReadCollector {
-	return composeLiveReaderWithRegistry(server, inv, vault, ping, nil, clock...)
+	return composeLiveReaderWithRegistry(server.StartBackground, inv, vault, ping, nil, clock...)
 }
 
-func composeLiveReaderWithRegistry(server *ipc.Server,
+func composeLiveReaderWithRegistry(start backgroundStart,
 	inv liveInventory,
 	vault equipment.Vault,
 	ping *pulse.Collector,
@@ -142,6 +154,6 @@ func composeLiveReaderWithRegistry(server *ipc.Server,
 	}
 	collector := pulse.NewReadCollector(inv, dialer, reachable, 4)
 	collector.SetReporter(log.Printf)
-	server.StartBackground(collector.Run)
+	start(collector.Run)
 	return collector
 }

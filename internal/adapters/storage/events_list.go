@@ -11,6 +11,7 @@ func (s *Store) ListEvents(
 ) ([]equipment.EventRow, int, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, 0, equipment.Changed
 	}
@@ -59,6 +60,7 @@ func (s *Store) ListEvents(
 func (s *Store) ListEventDevices(ctx context.Context, company string) ([]equipment.EventDevice, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}

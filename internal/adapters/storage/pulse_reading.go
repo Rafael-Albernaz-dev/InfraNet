@@ -38,6 +38,15 @@ func (s *Store) SavePulseReading(ctx context.Context, company string, target equ
 		if err := pulseHistoryGC(ctx, tx, reading.At); err != nil {
 			return equipment.Unavailable
 		}
+		if s.collector {
+			sample := collectorSample{"metric", target.Device.ID, reading.At, 60, true}
+			if err := saveCollectorSample(ctx, tx, sample); err != nil {
+				return equipment.Unavailable
+			}
+			if err := pruneCollectorSamples(ctx, tx, reading.At); err != nil {
+				return equipment.Unavailable
+			}
+		}
 		return equipment.OK
 	})
 }

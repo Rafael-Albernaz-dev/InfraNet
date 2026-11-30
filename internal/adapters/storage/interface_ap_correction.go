@@ -12,6 +12,7 @@ import (
 func (s *Store) InterfaceAPRevision(ctx context.Context, company string) (uint64, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return 0, equipment.Changed
 	}

@@ -77,6 +77,7 @@ func (s *Store) ReadPPPCatalog(
 ) ([]equipment.PPPEntry, map[string]string, bool, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, nil, false, equipment.Changed
 	}
@@ -114,6 +115,7 @@ func (s *Store) ReadPPPCatalog(
 func (s *Store) PPPDropsToday(ctx context.Context, company, device, start string) (int, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return 0, equipment.Changed
 	}
@@ -132,6 +134,7 @@ func (s *Store) PPPDropsToday(ctx context.Context, company, device, start string
 func (s *Store) PPPRadioLinks(ctx context.Context, company, device string) ([]equipment.RadioLink, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}

@@ -14,6 +14,7 @@ func (s *Store) LoadPresence(ctx context.Context, company string) (map[string]pu
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := map[string]pulse.DeviceStatus{}
+	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return out, nil
 	}
@@ -59,6 +60,12 @@ func (s *Store) SavePresence(ctx context.Context, company string, snap pulse.Sna
 			if err := savePresence(ctx, tx, id, value, at); err != nil {
 				failure = err
 				return equipment.Unavailable
+			}
+			if s.collector {
+				if err := saveCollectorPing(ctx, tx, id, value); err != nil {
+					failure = err
+					return equipment.Unavailable
+				}
 			}
 		}
 		if err := reconcileNetworkEvents(ctx, tx, snap, at); err != nil {

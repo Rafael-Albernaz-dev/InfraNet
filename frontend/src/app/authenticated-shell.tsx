@@ -35,6 +35,7 @@ import { useWorkspaceController } from './workspace-controller';
 import type { SessionRouteTarget } from '../features/equipment/session-navigation';
 import { ConsoleWorkspace } from './console-workspace';
 import { NativeConsole } from './native-console';
+import { CollectorProvider } from '../features/access/collector/collector-provider';
 
 function renderInventory(p: {
   brandKey: string;
@@ -424,15 +425,21 @@ function AuthenticatedContent(props: AuthenticatedShellProps) {
           theme={props.theme}
           selected={inv.inventoryDetail ? inv.inventoryTarget.id : ''}
         >
-          <Desktop {...desktopProps} tabBar={tabBar}>
-            <AuthenticatedOverlays
-              session={session}
-              perform={perform}
-              close={close}
-              setPage={setPage}
-            />
-            {ws.controller.renderOverlays()}
-          </Desktop>
+          <CollectorProvider
+            account={session.view.name}
+            technician={session.view.collector_role === 'technician'}
+            settings={props.route === 'settings'}
+          >
+            <Desktop {...desktopProps} tabBar={tabBar}>
+              <AuthenticatedOverlays
+                session={session}
+                perform={perform}
+                close={close}
+                setPage={setPage}
+              />
+              {ws.controller.renderOverlays()}
+            </Desktop>
+          </CollectorProvider>
         </ConsoleWorkspace>
       </NavigationGuard.Provider>
     </WorkspaceContext.Provider>

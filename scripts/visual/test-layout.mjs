@@ -48,13 +48,26 @@ try {
         }
         if (scene.ready) await page.getByText(scene.ready, { exact: true }).first().waitFor();
       }
+      for (const step of scene.collectorActions || []) {
+        const region = step.dialog ? page.getByRole('dialog') : page;
+        const control = region.getByRole(step.role, { name: step.name, exact: true }).first();
+        if (step.fill === undefined) await control.click();
+        else await control.fill(step.fill);
+      }
+      if (scene.ready && !scene.device) await page.getByText(scene.ready, { exact: true }).first().waitFor();
       await page.mouse.move(0, 0);
-      await page.evaluate(() => window.scrollTo(0, 0));
+      if (!scene.preserveScroll) await page.evaluate(() => window.scrollTo(0, 0));
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}' });
       const capture = path.join(out, id + '.png');
       await page.screenshot({ path: capture, fullPage: scene.fullPage ?? true });
-      const compared = spawnSync('python3', ['scripts/visual/compare-layout.py', `${scene.referenceDir || reference}/${scene.reference}-${suffix}.png`, capture, path.join(out, id)], { encoding: 'utf8' });
+      const compare = [
+        'scripts/visual/compare-layout.py',
+        `${scene.referenceDir || reference}/${scene.reference}-${suffix}.png`,
+        capture,
+        path.join(out, id),
+      ];
+      const compared = spawnSync('python3', compare, { encoding: 'utf8' });
       const metric = compared.stdout.trim() ? JSON.parse(compared.stdout) : { pass: false, reason: compared.stderr };
       results.push({ id, ...metric, errors, pass: metric.pass && errors.length === 0 });
       console.log(id, JSON.stringify(results.at(-1)));

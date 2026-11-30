@@ -1,0 +1,151 @@
+#!/usr/bin/env python3
+"""Install or update the collector while retaining its database and SSH configuration."""
+from datetime import datetime, timezone
+from pathlib import Path
+import os
+import pwd
+import shutil
+import secrets
+import sqlite3
+import subprocess
+import sys
+import tempfile
+
+USER = "infranet-collector"
+UNIT = f"infradesktopd@{USER}.service"
+STATE = Path(f"/var/lib/infradesktop-{USER}")
+SSH_CONFIG = Path("/etc/ssh/sshd_config.d/91-infradesktop-collector.conf")
+MODE_CONFIG = Path(f"/etc/systemd/system/{UNIT}.d/mode.conf")
+SSH = f"""Match User {USER}
+    AllowUsers {USER}
+    AuthenticationMethods publickey
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    AuthorizedKeysFile {STATE}/authorized_keys
+    PermitTTY no
+    PermitUserRC no
+    AllowAgentForwarding no
+    AllowStreamLocalForwarding no
+    AllowTcpForwarding no
+    X11Forwarding no
+    PermitTunnel no
+Match all
+"""
+MODE = f"""[Service]
+ExecStart=
+ExecStart=/usr/lib/infradesktop/infradesktopd --mode coletor --runtime /run/infradesktop-{USER} --state {STATE}
+"""
+
+
+def run(*args):
+    subprocess.run(args, check=True)
+
+
+def backup_db(source, directory):
+    target = directory / source.name
+    target.touch(mode=0o600, exist_ok=False)
+    with sqlite3.connect(source.as_uri() + "?mode=ro", uri=True) as database, sqlite3.connect(target) as backup:
+        database.backup(backup)
+        if backup.execute("PRAGMA quick_check").fetchone() != ("ok",):
+            raise RuntimeError("collector database backup failed quick_check")
+
+
+def backup_state():
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+    backup = Path(tempfile.mkdtemp(prefix=stamp + "-", dir="/var/backups/infradesktop-coletor"))
+    copy_private(Path("/etc/ssh/sshd_config"), backup / "sshd_config")
+    if SSH_CONFIG.is_file():
+        copy_private(SSH_CONFIG, backup / SSH_CONFIG.name)
+    for source in sorted(STATE.rglob("*.db")):
+        if source.is_symlink():
+            raise RuntimeError("unexpected database symlink")
+        relative = source.relative_to(STATE)
+        directory = backup / "state" / relative.parent
+        directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        backup_db(source, directory)
+    print(f"Backup (quick_check): {backup}", flush=True)
+
+
+def copy_private(source, destination):
+    with destination.open("xb") as target:
+        os.fchmod(target.fileno(), 0o600)
+        with source.open("rb") as content:
+            shutil.copyfileobj(content, target)
+
+
+def publish(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as temp:
+        temp.write(content)
+        temp.flush()
+        os.fsync(temp.fileno())
+        name = temp.name
+    os.replace(name, path)
+
+
+def ensure_user():
+    try:
+        pwd.getpwnam(USER)
+    except KeyError:
+        run("useradd", "--system", "--home-dir", STATE, "--no-create-home", "--shell", "/bin/sh", USER)
+
+
+def bootstrap(key_path):
+    user = pwd.getpwnam(USER)
+    STATE.mkdir(mode=0o700, exist_ok=True)
+    os.chown(STATE, user.pw_uid, user.pw_gid)
+    key = key_path.read_text().strip().split()
+    if len(key) < 2 or key[0] != "ssh-ed25519":
+        raise RuntimeError("expected an Ed25519 public key")
+    if (STATE / "collector-current").exists():
+        raise RuntimeError("collector already contains data")
+    destination = STATE / "collector-bootstrap"
+    public_key = " ".join(key[:2])
+    if destination.exists():
+        if destination.read_text().splitlines()[-1] != public_key:
+            raise RuntimeError("a different initial computer is already registered")
+        return
+    run("ssh-keygen", "-l", "-f", key_path)
+    publish(destination, (secrets.token_hex(32) + "\n" + public_key + "\n").encode())
+    os.chown(destination, user.pw_uid, user.pw_gid)
+
+
+def configure():
+    publish(MODE_CONFIG, MODE.encode())
+    prior = SSH_CONFIG.read_bytes() if SSH_CONFIG.exists() else None
+    try:
+        publish(SSH_CONFIG, SSH.encode())
+        run("/usr/sbin/sshd", "-t")
+        run("systemctl", "reload", "ssh.service")
+    except (OSError, subprocess.SubprocessError):
+        if prior is None:
+            SSH_CONFIG.unlink(missing_ok=True)
+        else:
+            publish(SSH_CONFIG, prior)
+        raise
+
+
+def main():
+    if os.geteuid() != 0 or len(sys.argv) not in {2, 3}:
+        raise SystemExit("Uso: sudo install-collector pacote-coletor.deb [chave-publica-inicial]")
+    package = Path(sys.argv[1]).resolve(strict=True)
+    result = subprocess.check_output(["dpkg-deb", "-f", package, "Package"], text=True)
+    if result.strip() != "infradesktop-coletor":
+        raise SystemExit("O pacote precisa ser infradesktop-coletor.")
+    os.umask(0o077)
+    Path("/var/backups/infradesktop-coletor").mkdir(mode=0o700, exist_ok=True)
+    backup_state()
+    ensure_user()
+    if len(sys.argv) == 3:
+        bootstrap(Path(sys.argv[2]).resolve(strict=True))
+    run("dpkg", "-i", package)
+    run("/usr/lib/infradesktop/provision-vault", USER)
+    configure()
+    run("systemctl", "daemon-reload")
+    run("systemctl", "enable", UNIT)
+    run("systemctl", "restart", UNIT)
+    run("systemctl", "is-active", UNIT)
+
+
+if __name__ == "__main__":
+    main()

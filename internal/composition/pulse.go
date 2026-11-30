@@ -7,15 +7,13 @@ import (
 	"time"
 
 	"infradesktop/internal/adapters/icmpprobe"
-	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/adapters/netlocal"
-	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/pulse"
 )
 
 type pulseInventory struct {
-	access *access.Service
+	access activeProfile
 	store  equipment.Store
 }
 
@@ -42,13 +40,17 @@ func (i pulseInventory) Targets(ctx context.Context) (string, []pulse.Target, bo
 	}
 	return profile, targets, true
 }
-func composePulse(server *ipc.Server, service *access.Service, store equipment.Store) *pulse.Collector {
-	collector := pulse.NewCollector(pulseInventory{service, store}, icmpprobe.Probe{}, 16)
+func composePulse(start backgroundStart, service activeProfile, store equipment.Store) *pulse.Collector {
+	return composePulseWithProber(start, service, store, icmpprobe.Probe{})
+}
+
+func composePulseWithProber(start backgroundStart, service activeProfile, store equipment.Store, prober pulse.Prober) *pulse.Collector {
+	collector := pulse.NewCollector(pulseInventory{service, store}, prober, 16)
 	collector.SetReporter(log.Printf)
 	collector.SetLocalNetwork(netlocal.New())
 	if history, ok := store.(pulse.PresenceStore); ok {
 		collector.SetPresenceStore(history)
 	}
-	server.StartBackground(collector.Run)
+	start(collector.Run)
 	return collector
 }

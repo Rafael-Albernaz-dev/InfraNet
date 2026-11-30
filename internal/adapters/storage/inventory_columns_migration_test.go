@@ -8,8 +8,11 @@ func TestInventoryColumnsGlobalMigrationRollbackAndUpgrade(t *testing.T) {
 	if err := j.st.db.QueryRow("SELECT name FROM account WHERE id=1").Scan(&name); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := j.st.db.Exec(`DROP TABLE account_inventory_preferences;
-		DELETE FROM schema_migrations WHERE version=3;
+	if _, err := j.st.db.Exec(`DROP TABLE collector_access;
+		ALTER TABLE grants DROP COLUMN machine_id;
+		ALTER TABLE grants DROP COLUMN user_id;
+		DROP TABLE account_inventory_preferences;
+		DELETE FROM schema_migrations WHERE version>=3;
 		CREATE TRIGGER reject_column_migration BEFORE INSERT ON schema_migrations
 		WHEN NEW.version=3 BEGIN SELECT RAISE(ABORT,'injected migration failure'); END`); err != nil {
 		t.Fatal(err)
@@ -58,7 +61,7 @@ func verifyColumnsMigrationUpgrade(t *testing.T, j *journey) {
 	if err = tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	if err = j.st.db.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&version); err != nil || version != 3 {
+	if err = j.st.db.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&version); err != nil || version != 4 {
 		t.Fatal("upgrade failed", version, err)
 	}
 }

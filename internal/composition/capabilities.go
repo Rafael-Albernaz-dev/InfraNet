@@ -8,10 +8,11 @@ import (
 	"infradesktop/internal/adapters/vault"
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
+	"infradesktop/internal/modules/radio"
 	"os"
 )
 
-func mountCapabilities(server *ipc.Server, service *access.Service, store *storage.Store) error {
+func mountCapabilities(server *ipc.Server, service *access.Service, store *storage.Store, mode Mode) error {
 	provider := vault.Provider(vault.Systemd)
 	if path := os.Getenv("INFRADESKTOP_DEV_VAULT_KEY"); path != "" && devVaultEnabled == "true" {
 		provider = func() ([]byte, error) { return vault.ReadKey(path) }
@@ -21,10 +22,21 @@ func mountCapabilities(server *ipc.Server, service *access.Service, store *stora
 		<-ctx.Done()
 		registry.Close()
 	})
-	ipc.AttachEquipment(server, composeLiveEquipment(server, service, store, provider, registry))
+	if mode == ModeCollector {
+		inv := newInventory(service, store, provider, registry)
+		limits := collectionLimits{ping: make(chan struct{}, 16), dial: make(chan struct{}, 4), contact: make(chan struct{}, 2)}
+		rounds := &collectorRounds{companies: make(map[string]companyRounds)}
+		inv.Pulse, inv.Live = rounds, collectorLive{rounds}
+		ipc.AttachEquipment(server, composeEquipmentHandler(service, store, inv, radio.New(inv)))
+		server.AttachConfig(newConfig(service, store, provider, registry))
+		collection := companyCollection{auth: service, provider: provider, registry: registry, interactive: inv, limits: limits}
+		server.StartBackground(func(ctx context.Context) { rounds.run(ctx, store, collection.start) })
+	} else {
+		ipc.AttachEquipment(server, composeLiveEquipment(server, service, store, provider, registry))
+		composeConfig(server, service, store, provider, registry)
+	}
 	ipc.AttachEvents(server, store)
 	ipc.AttachDeviceLog(server, store, routerssh.NewDeviceLogReader(store, vault.New(provider), registry))
-	composeConfig(server, service, store, provider, registry)
 	return composeInspect(server, store, registry, vault.New(provider))
 }
 

@@ -60,15 +60,17 @@ function LoginControls({ s, p }: { s: Fields; p: AccessProps }) {
       >
         {p.busy ? 'Aguarde…' : 'Entrar'}
       </Button>
-      <p className="lg-alt">
-        <Button
-          className="link-control"
-          disabled={!p.setup}
-          onClick={() => s.change('register')}
-        >
-          Criar conta
-        </Button>
-      </p>
+      {!p.collectorHost && (
+        <p className="lg-alt">
+          <Button
+            className="link-control"
+            disabled={!p.setup}
+            onClick={() => s.change('register')}
+          >
+            Criar conta
+          </Button>
+        </p>
+      )}
     </>
   );
 }

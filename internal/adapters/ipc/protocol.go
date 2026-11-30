@@ -28,6 +28,9 @@ const Budget = 3 * time.Second * foundation.RaceScale
 var errProtocol = errors.New("invalid frame")
 
 type Request struct {
+	Collector          *CollectorInput `json:"collector,omitempty"`
+	machineID          string
+	invitationID       string
 	DeviceLog          *equipment.LogInput    `json:"device_log,omitempty"`
 	Events             *equipment.EventsInput `json:"events,omitempty"`
 	Inspect            *InspectInput          `json:"inspect,omitempty"`
@@ -58,6 +61,11 @@ type Request struct {
 	ExpectedProfile    string                 `json:"expected_profile,omitempty"`
 	ExpectedActivation string                 `json:"expected_activation,omitempty"`
 	Brand              *Branding              `json:"brand,omitempty"`
+	Role               string                 `json:"role,omitempty"`
+	Invite             string                 `json:"invite,omitempty"`
+	Machine            string                 `json:"machine,omitempty"`
+	MachineKey         string                 `json:"machine_key,omitempty"`
+	User               string                 `json:"user,omitempty"`
 }
 type Branding struct {
 	Name   string `json:"name"`
@@ -69,6 +77,8 @@ type Company struct {
 	Name string `json:"name"`
 }
 type Data struct {
+	Collector        *CollectorResult      `json:"collector,omitempty"`
+	CollectorAccess  *CollectorAccessView  `json:"collector_access,omitempty"`
 	DeviceLog        *equipment.LogView    `json:"device_log,omitempty"`
 	Events           *equipment.EventsView `json:"events,omitempty"`
 	Inspect          *InspectView          `json:"inspect,omitempty"`
@@ -255,7 +265,9 @@ func validate(b []byte) (Request, foundation.Code) {
 		"access.reset-begin", "access.reset-complete",
 		"access.snapshot", "access.logout", "company.create", "company.select", "preferences.theme",
 		"preferences.columns", "access.renew-recovery", "access.change-password", "access.ack-recovery", "access.check-issued",
-		"access.ack-issued", "company.brand-get", "company.brand-set":
+		"access.ack-issued", "company.brand-get", "company.brand-set", "access.collector-users", "access.user-invite",
+		"access.invite-redeem", "access.invite-renew", "access.invite-cancel", "access.user-reset", "access.user-disable",
+		"access.user-enable", "access.machine-revoke", "access.finish-provisional":
 		var code foundation.Code
 		allowed, code = accessAllowed(q)
 		if code != foundation.OK {
@@ -268,6 +280,9 @@ func validate(b []byte) (Request, foundation.Code) {
 }
 
 func validateCapability(b []byte, q Request, fields map[string]json.RawMessage) (Request, foundation.Code) {
+	if isCollectorTransfer(q.Op) {
+		return validateCollector(b, q, fields)
+	}
 	if isDeviceLog(q.Op) {
 		return validateDeviceLog(b, q, fields)
 	}

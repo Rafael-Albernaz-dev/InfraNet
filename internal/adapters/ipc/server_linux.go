@@ -17,6 +17,9 @@ import (
 )
 
 type Server struct {
+	collectorTransfer     *collectorTransfer
+	consoleCapability     *consoleServer
+	collector             *collectorRelay
 	deviceLog             equipment.DeviceLogStore
 	deviceLogReader       equipment.DeviceLogReader
 	events                equipment.EventsStore
@@ -180,6 +183,7 @@ func (s *Server) handle(ctx context.Context, c *net.UnixConn) {
 		_ = writeFrame(c, Response{Version: 1, Code: foundation.Invalid})
 		return
 	}
+	defer clear(b)
 	q, code := validate(b)
 	r := Response{Version: 1, RequestID: q.RequestID, Code: code}
 	if !validID(q.RequestID) {
@@ -190,6 +194,8 @@ func (s *Server) handle(ctx context.Context, c *net.UnixConn) {
 			owner, err := peerOwner(c)
 			if err != nil {
 				r.Code = foundation.Unavailable
+			} else if isCollectorTransfer(q.Op) {
+				r = s.dispatchCollector(ctx, uid, q, owner, false)
 			} else {
 				r = s.dispatchAccess(ctx, uid, q, owner)
 			}
