@@ -86,7 +86,7 @@ func (c *AccountClient) retryAfterResume(
 func retryableAfterResume(q Request) bool {
 	switch q.Op {
 	case "access.snapshot", "access.collector-users", "company.brand-get",
-		"inventory.list", "inventory.get", "inventory.groups",
+		"inventory.list", "inventory.get", "inventory.groups", "inventory.counters",
 		"inventory.register-status", "inventory.enroll-status",
 		"inventory.import-status", "inventory.table-preference-get",
 		"credential.list",

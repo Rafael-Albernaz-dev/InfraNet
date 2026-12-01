@@ -88,25 +88,40 @@ async function refreshSaved(c: SharedCtx, scope: ReadScope) {
 export function useSavedSessions(p: SharedCtx) {
   const latest = useLatestRef(p);
   const enabled = p.tab === 'sessions';
+  const { workspaceRef } = p;
   useEffect(() => {
     if (!enabled) return;
+    const doc = workspaceRef.current?.ownerDocument;
     let stopped = false;
+    let pending = false;
     let timer: ReturnType<typeof setTimeout>;
     const scope = { current: () => latest.current, accept: () => !stopped };
     const refresh = async () => {
+      if (stopped || pending || doc?.hidden) return;
+      pending = true;
       try {
         await refreshSaved(latest.current, scope);
       } catch {
         if (!stopped)
           latest.current.setError('Falhou a atualização da lista salva.');
       } finally {
+        pending = false;
         if (!stopped) timer = setTimeout(() => void refresh(), 5000);
       }
     };
     timer = setTimeout(() => void refresh(), 5000);
+    const resume = () => {
+      if (doc?.hidden || pending) return;
+      clearTimeout(timer);
+      void refresh();
+    };
+    doc?.defaultView?.addEventListener('focus', resume);
+    doc?.addEventListener('visibilitychange', resume);
     return () => {
       stopped = true;
       clearTimeout(timer);
+      doc?.defaultView?.removeEventListener('focus', resume);
+      doc?.removeEventListener('visibilitychange', resume);
     };
-  }, [latest, enabled, p.profile, p.activation, p.device.id]);
+  }, [latest, enabled, p.profile, p.activation, p.device.id, workspaceRef]);
 }

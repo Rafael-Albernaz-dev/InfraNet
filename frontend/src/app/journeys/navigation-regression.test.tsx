@@ -76,6 +76,7 @@ const data = {
   },
 };
 beforeEach(() => {
+  localStorage.clear();
   vi.resetAllMocks();
   vi.mocked(access.status).mockResolvedValue(account);
   vi.mocked(access.selectCompany).mockResolvedValue(account);
@@ -328,7 +329,10 @@ it('clears navigation history across logout and login', async () => {
     vi.mocked(access.status).mockResolvedValue(loggedOut);
     return loggedOut;
   });
-  vi.mocked(access.login).mockResolvedValue(account);
+  vi.mocked(access.login).mockImplementation(async () => {
+    vi.mocked(access.status).mockResolvedValue(account);
+    return account;
+  });
   await inventory();
   fireEvent.click(screen.getByRole('button', { name: /Conta:/ }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Sair da conta' }));

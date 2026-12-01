@@ -1,9 +1,16 @@
 import { PPPServerAPs } from './ppp-server-aps';
 import { PPPExportActions } from './ppp-export-actions';
 import { usePPPPageSamples } from './ppp-page-samples';
+import { SessionRates } from './session-rate-store';
 import type { Device } from '../equipment/equipment-api';
 import { PPPServerPolicy } from './ppp-server-policy';
-import { cloneElement, useContext, useState, type ReactNode } from 'react';
+import {
+  cloneElement,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
 import { SessionRoute } from '../equipment/session-navigation';
 import { Button } from '../../shared/ui/Button';
 import {
@@ -26,14 +33,14 @@ import {
   pppValue,
 } from './ppp-columns';
 import {
-  pppBlockAge,
   pppReadingDates,
   pppSessionFreshness,
   type PPPSessionFreshness,
 } from './ppp-source-freshness';
+import { PPPReadingAge } from './ppp-reading-age';
 import { PPPSourceNotices } from './ppp-source-notices';
-import { SessionPlanSummary } from './pppoe-plan-cell';
-import { PPPSecretsHeader, PPPStateCell } from './ppp-wallet-ui';
+import { pppSpecialCell } from './ppp-special-cell';
+import { PPPSecretsHeader } from './ppp-wallet-ui';
 import { usePPPTable, type PPPTableInput } from './use-ppp-table';
 type CatalogPanelInput = PPPTableInput & {
   devices?: Device[];
@@ -41,7 +48,9 @@ type CatalogPanelInput = PPPTableInput & {
   highlightInterface?: string;
   concentratorName?: string;
   openEquipment?: (id: string) => void;
+  onCatalogDates?: (dates: Record<string, string>) => void;
 };
+const noCatalogDates = {};
 function canOpenPPPEntry(entry: PPPEntry) {
   if (entry.kind === 'removed' || entry.state === 'REMOVED') return false;
   return Boolean(entry.session && entry.observation_id);
@@ -81,16 +90,19 @@ function pppBlockTitle(p: CatalogPanelInput) {
   return PPP_SCREENS.find(([id]) => id === p.screen)?.[1] || 'PPP';
 }
 
-export function PPPCatalogPanel(p: CatalogPanelInput) {
-  const [showRemoved, setShowRemoved] = useState(false);
-  const viewingRemoved = p.screen === 'secrets' && showRemoved;
-  const activeScreen = viewingRemoved ? 'removed' : p.screen;
-  const table = resolveCatalogTable(
-    usePPPTable({ ...p, screen: activeScreen }),
-    p.linkageOnly,
-  );
-  const navigation = useContext(SessionRoute);
+function usePPPCatalogData(
+  p: CatalogPanelInput,
+  table: ReturnType<typeof usePPPTable>,
+) {
   const data = table.result?.data || table.previous?.data;
+  const { active, onCatalogDates } = p;
+  const catalogDates =
+    table.result?.code === 'OK'
+      ? (table.result.data?.catalog_dates ?? noCatalogDates)
+      : undefined;
+  useEffect(() => {
+    if (active !== false && catalogDates) onCatalogDates?.(catalogDates);
+  }, [active, catalogDates, onCatalogDates]);
   const entries = data?.entries || [];
   const sampled = usePPPPageSamples({
     profile: p.profile,
@@ -100,6 +112,20 @@ export function PPPCatalogPanel(p: CatalogPanelInput) {
   });
   const dates = pppReadingDates(p.screen, entries, data?.catalog_dates);
   const freshness = pppSessionFreshness(p.screen, data?.sources, data?.counts);
+  return { entries, sampled, dates, freshness };
+}
+
+export function PPPCatalogPanel(p: CatalogPanelInput) {
+  const [showRemoved, setShowRemoved] = useState(false);
+  const viewingRemoved = p.screen === 'secrets' && showRemoved;
+  const activeScreen = viewingRemoved ? 'removed' : p.screen;
+  const [owner, setOwner] = useState<Document | null>(null);
+  const table = resolveCatalogTable(
+    usePPPTable({ ...p, screen: activeScreen }, owner),
+    p.linkageOnly,
+  );
+  const navigation = useContext(SessionRoute);
+  const { entries, sampled, dates, freshness } = usePPPCatalogData(p, table);
   const toggleRemoved = () => {
     table.setPage(1);
     setShowRemoved((v) => !v);
@@ -108,31 +134,41 @@ export function PPPCatalogPanel(p: CatalogPanelInput) {
     <>
       {' '}
       {sampled.samplers}
-      <PPPTable
-        p={p}
-        table={table}
-        entries={sampled.entries}
-        freshness={freshness}
-        showRemoved={viewingRemoved}
-        onToggleRemoved={toggleRemoved}
-        open={(e) => {
-          if (!canOpenPPPEntry(e)) return;
-          navigation?.open({
-            device: e.device_id,
-            observation: e.observation_id!,
-            row: e.session!.row_id,
-            login: e.name,
-            originPPP: !p.device,
-          });
-        }}
-      />
+      <SessionRates.Provider value={sampled.rates}>
+        <PPPTable
+          p={p}
+          table={table}
+          entries={sampled.entries}
+          freshness={freshness}
+          showRemoved={viewingRemoved}
+          onToggleRemoved={toggleRemoved}
+          open={(e) => {
+            if (!canOpenPPPEntry(e)) return;
+            navigation?.open({
+              device: e.device_id,
+              observation: e.observation_id!,
+              row: e.session!.row_id,
+              login: e.name,
+              originPPP: !p.device,
+            });
+          }}
+        />
+      </SessionRates.Provider>
     </>
   );
   return (
     <DataBlock
+      rootRef={(node) => {
+        if (node) setOwner(node.ownerDocument);
+      }}
       title={pppBlockTitle(p)}
       source={p.device ? 'SSH' : 'SSH · todos os concentradores'}
-      age={pppBlockAge(freshness, dates)}
+      age={
+        <PPPReadingAge
+          at={freshness.noneFresh ? undefined : dates[0]}
+          lastClock={freshness.noneFresh ? freshness.latestClock : undefined}
+        />
+      }
       data={tableData(table, content, entries.length > 0)}
     />
   );
@@ -391,35 +427,6 @@ function pppFilters(screen: PPPTableInput['screen'], linkageOnly = false) {
     return ['profile', 'registration', 'state', 'last_disconnect_reason'];
   return [];
 }
-function isAlertDrop(
-  entry: PPPEntry,
-  policy: { threshold: number; minimum: number },
-) {
-  return (
-    entry.drop !== undefined &&
-    entry.peak !== undefined &&
-    entry.drop >= policy.threshold &&
-    entry.peak >= policy.minimum
-  );
-}
-function pppSpecialCell(
-  entry: PPPEntry,
-  column: string,
-  value: string | number,
-  policy: { threshold: number; minimum: number },
-) {
-  if (column === 'profile' && entry.kind === 'session' && entry.session)
-    return <SessionPlanSummary row={entry.session} />;
-  if (column === 'drop' && isAlertDrop(entry, policy))
-    return <span className="st-off">{value}</span>;
-  if (column !== 'state') return undefined;
-  return entry.kind === 'server' ? (
-    <span className={pppStateClass(value)}>{value}</span>
-  ) : (
-    <PPPStateCell entry={entry} value={value} />
-  );
-}
-
 function isNonVlanServer(entry: PPPEntry): boolean {
   return (
     entry.kind === 'server' &&
@@ -482,10 +489,4 @@ function PPPTableCell({
     return <PPPServerAPs entry={entry} context={context} changed={changed} />;
   }
   return pppSpecialCell(entry, column, value, policy) ?? value;
-}
-
-function pppStateClass(value: string | number) {
-  if (value === 'OFFLINE' || value === 'Inválido') return 'st-off';
-  if (value === 'ONLINE' || value === 'Válido') return 'st-on';
-  return undefined;
 }

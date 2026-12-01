@@ -224,11 +224,17 @@ func validPPPFilters(filters map[string]string) bool {
 	return true
 }
 func matchesPPP(e equipment.PPPEntry, q *equipment.PPPQuery) bool {
+	if q.Search == "" && len(q.Filters) == 0 {
+		return true
+	}
 	values := PPPValues(e)
 	for key, want := range q.Filters {
 		if want != "" && !matchesPPPFilter(e, key, want, values) {
 			return false
 		}
+	}
+	if q.Search == "" {
+		return true
 	}
 	all := []string{}
 	for _, value := range values {
@@ -244,9 +250,9 @@ func matchesPPPFilter(e equipment.PPPEntry, key, want string, values map[string]
 	return pppFilterValue(e, key, values) == want
 }
 func lessPPP(x, y equipment.PPPEntry, q *equipment.PPPQuery) bool {
-	a, b := PPPValues(x)[q.Sort], PPPValues(y)[q.Sort]
-	if q.Sort == "" {
-		a, b = x.Concentrator+x.Name, y.Concentrator+y.Name
+	a, b := x.Concentrator+x.Name, y.Concentrator+y.Name
+	if q.Sort != "" {
+		a, b = PPPValues(x)[q.Sort], PPPValues(y)[q.Sort]
 	}
 	if a == "" || b == "" {
 		return a != "" && b == ""

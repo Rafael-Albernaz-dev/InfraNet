@@ -363,6 +363,8 @@ export function installFixture() {
                 transport: RadioTransports.ssh,
               })),
             }),
+          EquipmentCounters: async () =>
+            result({ trashed_count: trashedFixtureDevices.length }),
           ListCredentials: async () =>
             result({
               credentials,

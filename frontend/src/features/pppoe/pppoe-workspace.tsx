@@ -1,4 +1,4 @@
-import { readingAge } from '../equipment/equipment-reading-format';
+import { PPPReadingAge } from './ppp-reading-age';
 import { PPPCatalogPanel } from './ppp-catalog-panel';
 import { PPPHistoryPanel } from './ppp-history-panel';
 import { usePPPCatalogRefresh } from './use-ppp-catalog-refresh';
@@ -37,7 +37,7 @@ function ObservationBlock(p: WorkspaceProps) {
           : PPPOE_TABS.find(([id]) => id === s.tab)?.[1] || 'Sessões PPPoE'
       }
       source="SSH"
-      age={readingAge(s.current?.provenance.ended_at)}
+      age={<PPPReadingAge at={s.current?.provenance.ended_at} />}
       data={readingUpdateState(
         <PPPoETabContent
           s={s}
@@ -67,9 +67,11 @@ export function PPPoEWorkspace(p: WorkspaceProps) {
     s.tab === 'l2tp'
       ? s.tab
       : undefined;
-  const { focusedControlRef, detailIntentRef, detailTriggerRef } = refs;
+  const { focusedControlRef, detailIntentRef, detailTriggerRef, workspaceRef } =
+    refs;
   return (
     <section
+      ref={workspaceRef}
       className="pppoe-workspace"
       onFocusCapture={(event) => {
         focusedControlRef.current = event.target as HTMLElement;
@@ -108,6 +110,7 @@ export function PPPoEWorkspace(p: WorkspaceProps) {
           screen={catalogScreen}
           openEquipment={p.openEquipment}
           refresh={catalog.refresh}
+          onCatalogDates={catalog.setDates}
         />
       )}
       {!catalogScreen && s.tab !== 'history' && <ObservationBlock {...p} />}

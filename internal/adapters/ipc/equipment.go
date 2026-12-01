@@ -28,6 +28,7 @@ var equipmentFields = map[string][]string{
 	"inventory.enroll": {"operation_id", "id", "name", "role", "address", "port",
 		"transport", "user", "secret", "block", "group_id"},
 	"inventory.enroll-status": {"operation_id", "id"},
+	"inventory.counters":      {},
 	"inventory.list": {"all",
 		"search",
 		"cursor",

@@ -33,6 +33,9 @@ func (a *App) equipmentCall(op, profile, activation string, input ipcEquipmentIn
 func (a *App) ListEquipment(profile, activation, search string, cursor int, inactive bool) EquipmentResult {
 	return a.equipmentCall("inventory.list", profile, activation, ipcEquipmentInput{Search: search, Cursor: cursor, Inactive: inactive})
 }
+func (a *App) EquipmentCounters(profile, activation string) EquipmentResult {
+	return a.equipmentCall("inventory.counters", profile, activation, ipcEquipmentInput{})
+}
 func (a *App) GetEquipment(profile, activation, id string) EquipmentResult {
 	return a.equipmentCall("inventory.get", profile, activation, ipcEquipmentInput{ID: id})
 }

@@ -60,6 +60,7 @@ const result = (data: PPResult['data'] = { total: 0 }): PPResult => ({
   data,
 });
 beforeEach(() => {
+  localStorage.clear();
   vi.resetAllMocks();
   vi.mocked(monitoringAPI.current).mockResolvedValue(result());
   vi.mocked(readAPI.start).mockResolvedValue({ ...result(), code: 'BUSY' });

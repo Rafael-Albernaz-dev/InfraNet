@@ -76,6 +76,8 @@ func (s *Store) ppTableOptions(ctx context.Context, observation string, v *equip
 	return equipment.OK
 }
 
-const ppClientColumn = `(SELECT CASE WHEN count(*)=1 THEN json_extract(j.value,'$.client') END
- FROM ppp_catalog c,json_each(c.body) j WHERE c.device_id=(SELECT device_id FROM pppoe_observations o WHERE o.id=r.observation_id)
- AND json_extract(j.value,'$.kind')='secret' AND json_extract(j.value,'$.name')=r.login)`
+const ppClientColumn = "clients.client"
+const ppClientCatalogSQL = `clients AS MATERIALIZED (
+ SELECT json_extract(j.value,'$.name') AS login, CASE WHEN count(*)=1 THEN json_extract(j.value,'$.client') END AS client
+ FROM ppp_catalog c,json_each(c.body) j WHERE c.device_id=? AND json_extract(j.value,'$.kind')='secret' GROUP BY 1)`
+const ppJoinClients = " LEFT JOIN clients ON clients.login=r.login"

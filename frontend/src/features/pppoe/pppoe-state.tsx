@@ -33,6 +33,7 @@ export type PPPoERefs = {
   exportFocusRef: React.MutableRefObject<'sanitized' | 'operational' | ''>;
   lifeRef: React.MutableRefObject<{ generation: number }>;
   primaryRef: React.RefObject<HTMLButtonElement | null>;
+  workspaceRef: React.RefObject<HTMLElement | null>;
   detailIntentRef: React.MutableRefObject<number>;
 };
 

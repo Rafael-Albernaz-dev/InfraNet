@@ -5,7 +5,8 @@ import {
   type PPPScreen,
 } from '../../platform/wails/presentation';
 import type { PPResult } from '../../platform/wails/pppoe-types';
-import { useTablePreference } from '../../shared/ui/table-preferences';
+import { useLocalTablePreference } from '../../shared/ui/use-local-table-preference';
+import { shareInFlight } from '../../shared/in-flight';
 import { pppColumns } from './ppp-columns';
 export type PPPTableInput = {
   profile: string;
@@ -21,6 +22,22 @@ type PPPTarget = {
   device?: string;
   body: string;
 };
+type PPPResponse = { scope: string; queryKey: string; result: PPResult };
+const sharePage = shareInFlight<PPResult>();
+
+function listPage(target: PPPTarget, cursor: string) {
+  const { profile, activation, device = '', body } = target;
+  const key = JSON.stringify([profile, activation, device, body, cursor]);
+  return sharePage(key, () =>
+    pppCatalogAPI.list(
+      profile,
+      activation,
+      device,
+      JSON.parse(body) as PPPQuery,
+      cursor,
+    ),
+  );
+}
 
 async function fetchCachedPPPPage(
   target: PPPTarget,
@@ -28,20 +45,21 @@ async function fetchCachedPPPPage(
   cursors: Record<number, string>,
   alive: () => boolean,
 ): Promise<PPResult | undefined> {
-  const result = await pppCatalogAPI.list(
-    target.profile,
-    target.activation,
-    target.device || '',
-    JSON.parse(target.body) as PPPQuery,
-    cursors[page],
-  );
-  if (!alive()) return undefined;
+  const result = await listPage(target, cursors[page]);
+  if (!alive() || !belongsTo(target, result)) return undefined;
   if (result.code === 'OK' && result.data?.next_cursor) {
     cursors[page + 1] = result.data.next_cursor;
   } else if (result.code === 'OK') {
     delete cursors[page + 1];
   }
   return result;
+}
+
+function belongsTo(target: PPPTarget, result: PPResult) {
+  return (
+    result.profile_id === target.profile &&
+    result.activation_id === target.activation
+  );
 }
 
 async function fetchPPPPage(
@@ -53,37 +71,18 @@ async function fetchPPPPage(
   if (cursors[page] !== undefined) {
     return fetchCachedPPPPage(target, page, cursors, alive);
   }
-  const query = JSON.parse(target.body) as PPPQuery;
   let cursor = '';
   let result: PPResult | undefined;
   for (let i = 1; i <= page; i++) {
     cursors[i] = cursor;
-    result = await pppCatalogAPI.list(
-      target.profile,
-      target.activation,
-      target.device || '',
-      query,
-      cursor,
-    );
-    if (!alive()) return undefined;
+    result = await listPage(target, cursor);
+    if (!alive() || !belongsTo(target, result)) return undefined;
     const next = result.code === 'OK' ? result.data?.next_cursor : undefined;
     if (next) cursors[i + 1] = next;
     if (!next || i === page) break;
     cursor = next;
   }
   return result;
-}
-
-function usePPPAutoReload(
-  screen: PPPScreen,
-  active: boolean | undefined,
-  bump: () => void,
-) {
-  useEffect(() => {
-    if (screen !== 'sessions' || active === false) return;
-    const timer = setInterval(bump, 5000);
-    return () => clearInterval(timer);
-  }, [screen, active, bump]);
 }
 
 function defaultPPPPreference(columns: ReturnType<typeof pppColumns>) {
@@ -100,40 +99,118 @@ function defaultPPPPreference(columns: ReturnType<typeof pppColumns>) {
   };
 }
 
-function pppTableResponse(
-  p: PPPTableInput,
-  queryKey: string,
-  response?: { queryKey: string; result: PPResult },
+function usePPPPage(
+  target: PPPTarget,
+  page: number,
+  active: boolean,
+  doc: Document | null,
+  refresh?: number,
 ) {
-  const result = response?.queryKey === queryKey ? response.result : undefined;
-  const valid =
-    result?.profile_id === p.profile && result.activation_id === p.activation;
-  const current = valid ? result : undefined;
-  return {
-    result: current,
-    previous: response?.result,
-    total: (current ?? response?.result)?.data?.total || 0,
-  };
-}
-
-export function usePPPTable(p: PPPTableInput) {
-  const columns = pppColumns(p.screen, !p.device);
-  const preference = useTablePreference(
-    'ppp-' + p.screen + (p.device ? '-device' : '-all'),
-    defaultPPPPreference(columns),
-  );
-  const [page, setPage] = useState(1);
-  const [reload, bump] = useState(0);
-  const [response, setResponse] = useState<{
-    queryKey: string;
-    result: PPResult;
-  }>();
+  const [response, setResponse] = useState<PPPResponse>();
+  const [previous, savePrevious] = useState<PPPResponse>();
+  const readNow = useRef<() => void>(undefined);
   const cursorsRef = useRef<{ context: string; map: Record<number, string> }>({
     context: '',
     map: { 1: '' },
   });
-  const triggerBump = useCallback(() => bump((n) => n + 1), []);
-  usePPPAutoReload(p.screen, p.active, triggerBump);
+  const { profile, activation, device, body } = target;
+  const { screen } = JSON.parse(body) as PPPQuery;
+  const scope = JSON.stringify([profile, activation, device, screen]);
+  const cursorContext = JSON.stringify([scope, body]);
+  const queryKey = JSON.stringify([cursorContext, page]);
+  useEffect(() => {
+    if (!active || !doc) return;
+    if (cursorsRef.current.context !== cursorContext) {
+      cursorsRef.current = { context: cursorContext, map: { 1: '' } };
+    }
+    let alive = true;
+    let pending = false;
+    const read = async () => {
+      if (!alive || pending || doc.hidden) return;
+      pending = true;
+      try {
+        const result = await fetchPPPPage(
+          { profile, activation, device, body },
+          page,
+          cursorsRef.current.map,
+          () => alive,
+        );
+        if (
+          !alive ||
+          !result ||
+          result.profile_id !== profile ||
+          result.activation_id !== activation
+        )
+          return;
+        const next = { scope, queryKey, result };
+        setResponse((old) => retainPPPResponse(old, next));
+        if (result.code === 'OK')
+          savePrevious((old) => retainPPPResponse(old, next));
+      } catch {
+        if (alive)
+          setResponse({
+            scope,
+            queryKey,
+            result: {
+              code: 'UNAVAILABLE',
+              profile_id: profile,
+              activation_id: activation,
+            },
+          });
+      } finally {
+        pending = false;
+      }
+    };
+    const run = () => void read();
+    readNow.current = run;
+    run();
+    const timer = setInterval(run, screen === 'sessions' ? 5000 : 10_000);
+    doc.defaultView?.addEventListener('focus', run);
+    doc.addEventListener('visibilitychange', run);
+    return () => {
+      alive = false;
+      readNow.current = undefined;
+      clearInterval(timer);
+      doc.defaultView?.removeEventListener('focus', run);
+      doc.removeEventListener('visibilitychange', run);
+    };
+  }, [
+    active,
+    activation,
+    body,
+    cursorContext,
+    device,
+    doc,
+    page,
+    profile,
+    queryKey,
+    refresh,
+    scope,
+    screen,
+  ]);
+  const retry = useCallback(() => readNow.current?.(), []);
+  return {
+    retry,
+    result: response?.queryKey === queryKey ? response.result : undefined,
+    previous: previous?.scope === scope ? previous.result : undefined,
+  };
+}
+
+function retainPPPResponse(old: PPPResponse | undefined, next: PPPResponse) {
+  return old?.queryKey === next.queryKey &&
+    JSON.stringify(old.result) === JSON.stringify(next.result)
+    ? old
+    : next;
+}
+
+export function usePPPTable(p: PPPTableInput, doc: Document | null) {
+  const columns = pppColumns(p.screen, !p.device);
+  const preference = useLocalTablePreference(
+    p.profile,
+    'ppp-' + p.screen + (p.device ? '-device' : '-all'),
+    defaultPPPPreference(columns),
+  );
+  const [page, setPage] = useState(1);
   const state = preference.state;
   const body = JSON.stringify({
     screen: p.screen,
@@ -143,61 +220,23 @@ export function usePPPTable(p: PPPTableInput) {
     desc: !!state.sort?.desc,
     page_size: state.page_size,
   } satisfies PPPQuery);
-  const cursorContext = [p.profile, p.activation, p.device, body].join('|');
-  const queryKey = [cursorContext, page].join('|');
-  useEffect(() => {
-    if (!preference.loaded) return;
-    if (cursorsRef.current.context !== cursorContext) {
-      cursorsRef.current = { context: cursorContext, map: { 1: '' } };
-    }
-    let alive = true;
-    const target = {
-      profile: p.profile,
-      activation: p.activation,
-      device: p.device,
-      body,
-    };
-    void fetchPPPPage(target, page, cursorsRef.current.map, () => alive)
-      .then((result) => {
-        if (alive && result) setResponse({ queryKey, result });
-      })
-      .catch(() => {
-        if (alive)
-          setResponse({
-            queryKey,
-            result: {
-              code: 'UNAVAILABLE',
-              profile_id: p.profile,
-              activation_id: p.activation,
-            },
-          });
-      });
-    return () => {
-      alive = false;
-    };
-  }, [
-    queryKey,
-    cursorContext,
-    body,
+  const out = usePPPPage(
+    { profile: p.profile, activation: p.activation, device: p.device, body },
     page,
-    reload,
+    p.active !== false,
+    doc,
     p.refresh,
-    p.profile,
-    p.activation,
-    p.device,
-    preference.loaded,
-  ]);
-  const out = pppTableResponse(p, queryKey, response);
+  );
   return {
     columns,
     preference,
     page,
     setPage,
-    retry: triggerBump,
+    retry: out.retry,
     result: out.result,
     previous: out.previous,
     service: {
-      total: out.total,
+      total: (out.result?.data ?? out.previous?.data)?.total ?? 0,
       page,
       busy: !out.result,
       onPage: setPage,

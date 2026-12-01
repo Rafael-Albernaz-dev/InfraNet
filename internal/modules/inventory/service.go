@@ -133,11 +133,29 @@ func (s *Service) dispatchAuthorized(ctx context.Context, q Command, v *View) Co
 		return s.handleImport(ctx, q, v)
 	case "inventory.bulk-update":
 		return s.bulkUpdate(ctx, q, v)
+	case "inventory.counters":
+		return s.readCounters(ctx, q.Scope.Profile, v)
 	case "inventory.list", "inventory.get", "credential.list", "inventory.enroll-status":
 		return s.handleReadOp(ctx, q, v)
 	default:
 		return s.mutate(ctx, q, v)
 	}
+}
+
+func (s *Service) readCounters(ctx context.Context, profile string, v *View) Code {
+	store, ok := s.Store.(interface {
+		CountTrashedEquipment(context.Context, string) (int, Code)
+	})
+	if !ok {
+		return Unavailable
+	}
+	count, code := store.CountTrashedEquipment(ctx, profile)
+	if code != OK {
+		return code
+	}
+	v.TrashedCount = count
+	s.readPulseMetadata(profile, v)
+	return OK
 }
 
 func (s *Service) handleReadOp(ctx context.Context, q Command, v *View) Code {

@@ -9,10 +9,10 @@ import type { EquipmentResult } from './equipment-api';
 vi.mock('../../platform/wails/presentation', async () =>
   (await import('../../shared/testing/presentation-mock')).presentationMock({}),
 );
-function result(pulse: string): EquipmentResult {
+function result(pulse: string, profile = 'p'): EquipmentResult {
   return {
     code: 'OK',
-    profile_id: 'p',
+    profile_id: profile,
     activation_id: 'a',
     data: {
       devices: [],
@@ -45,7 +45,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
   vi.spyOn(testDoc, 'visibilityState', 'get').mockReturnValue('visible');
-  vi.mocked(equipmentAPI.list).mockResolvedValue(result('ok'));
+  vi.mocked(equipmentAPI.counters).mockResolvedValue(result('ok'));
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -55,11 +55,11 @@ it('renews the shell badge after five seconds and service loss overrides the las
   const view = render(<Badge />);
   await flush();
   expect(screen.getByText('Conectado à rede')).toBeVisible();
-  vi.mocked(equipmentAPI.list).mockResolvedValue(result('no_response'));
+  vi.mocked(equipmentAPI.counters).mockResolvedValue(result('no_response'));
   await act(async () => {
     await vi.advanceTimersByTimeAsync(4999);
   });
-  expect(equipmentAPI.list).toHaveBeenCalledTimes(1);
+  expect(equipmentAPI.counters).toHaveBeenCalledTimes(1);
   await act(async () => {
     await vi.advanceTimersByTimeAsync(1);
   });
@@ -70,14 +70,16 @@ it('renews the shell badge after five seconds and service loss overrides the las
 });
 it('does not poll hidden windows or accept a late reading from the previous company', async () => {
   let finish: (r: EquipmentResult) => void = () => {};
-  vi.mocked(equipmentAPI.list).mockImplementationOnce(
+  vi.mocked(equipmentAPI.counters).mockImplementationOnce(
     () =>
       new Promise((resolve) => {
         finish = resolve;
       }),
   );
   const view = render(<Badge />);
-  vi.mocked(equipmentAPI.list).mockResolvedValue(result('probe_blocked'));
+  vi.mocked(equipmentAPI.counters).mockResolvedValue(
+    result('probe_blocked', 'other'),
+  );
   view.rerender(<Badge profile="other" />);
   await flush();
   expect(screen.getByText('Ping sem permissão')).toBeVisible();
@@ -87,11 +89,11 @@ it('does not poll hidden windows or accept a late reading from the previous comp
   expect(screen.getByText('Ping sem permissão')).toBeVisible();
   vi.spyOn(testDoc, 'visibilityState', 'get').mockReturnValue('hidden');
   fireEvent(testDoc, new Event('visibilitychange'));
-  const calls = vi.mocked(equipmentAPI.list).mock.calls.length;
+  const calls = vi.mocked(equipmentAPI.counters).mock.calls.length;
   await act(async () => {
     await vi.advanceTimersByTimeAsync(10000);
   });
-  expect(equipmentAPI.list).toHaveBeenCalledTimes(calls);
+  expect(equipmentAPI.counters).toHaveBeenCalledTimes(calls);
 });
 function ListReader() {
   const { register, publish } = useContext(NetworkPulse);
@@ -110,16 +112,16 @@ it('reuses the mounted list reader instead of starting a second polling loop', a
   await flush();
   fireEvent.click(screen.getByText('Leitura da lista'));
   expect(screen.getByText('Coletor sem rede')).toBeVisible();
-  const calls = vi.mocked(equipmentAPI.list).mock.calls.length;
+  const calls = vi.mocked(equipmentAPI.counters).mock.calls.length;
   await act(async () => {
     await vi.advanceTimersByTimeAsync(15000);
   });
-  expect(equipmentAPI.list).toHaveBeenCalledTimes(calls);
+  expect(equipmentAPI.counters).toHaveBeenCalledTimes(calls);
 });
 
 it('shows unified Sem acesso à rede badge with verified and observed reasons in small text', async () => {
   const since = '2026-11-19T14:02:00Z';
-  vi.mocked(equipmentAPI.list).mockResolvedValue({
+  vi.mocked(equipmentAPI.counters).mockResolvedValue({
     ...result('no_edge'),
     data: {
       ...result('no_edge').data!,
@@ -142,7 +144,7 @@ it('shows unified Sem acesso à rede badge with verified and observed reasons in
     'Conexão VPN (ppp0) desligada neste computador.',
   );
 
-  vi.mocked(equipmentAPI.list).mockResolvedValue({
+  vi.mocked(equipmentAPI.counters).mockResolvedValue({
     ...result('no_edge'),
     data: {
       ...result('no_edge').data!,
@@ -157,7 +159,7 @@ it('shows unified Sem acesso à rede badge with verified and observed reasons in
     'Interface eth0 desligada neste computador.',
   );
 
-  vi.mocked(equipmentAPI.list).mockResolvedValue({
+  vi.mocked(equipmentAPI.counters).mockResolvedValue({
     ...result('no_edge'),
     data: {
       ...result('no_edge').data!,
@@ -172,7 +174,7 @@ it('shows unified Sem acesso à rede badge with verified and observed reasons in
     /^Nenhum roteador de borda responde desde \d{2}:\d{2}\.$/,
   );
 
-  vi.mocked(equipmentAPI.list).mockResolvedValue({
+  vi.mocked(equipmentAPI.counters).mockResolvedValue({
     ...result('no_response'),
     data: {
       ...result('no_response').data!,

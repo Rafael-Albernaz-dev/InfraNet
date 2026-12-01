@@ -177,6 +177,7 @@ function fixtureDaemon() {
         return eq();
       },
     ),
+    ListPPP: vi.fn(async () => pp({ entries: [], catalog_dates: {} })),
     GetPPPoECurrent: vi.fn(async () => pp({ current })),
     ListPPPoEReferences: vi.fn(async () => pp({ references: [] })),
     ListPPPoESessions: vi.fn(async () => pp({ rows: [row], total: 1 })),
@@ -211,7 +212,59 @@ function fixtureDaemon() {
   };
   return { bindings, devices };
 }
-afterEach(() => vi.stubGlobal('go', undefined));
+afterEach(() => {
+  vi.stubGlobal('go', undefined);
+  localStorage.clear();
+});
+
+it('reads only the visible PPP table in the authenticated app', async () => {
+  const { bindings, devices } = fixtureDaemon();
+  devices.push({
+    id: 'fixture-ccr',
+    name: 'Concentrador sintético',
+    role: 'concentrator',
+    address: '192.0.2.1',
+    port: 22,
+    revision: 1,
+    transport: RadioTransports.ssh,
+    active: true,
+  } as Device);
+  vi.stubGlobal('go', { presentation: { App: bindings } });
+  render(<App />);
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Entrar' })).toBeEnabled(),
+  );
+  fireEvent.change(screen.getByLabelText('Usuário'), {
+    target: { value: 'operador' },
+  });
+  fireEvent.change(screen.getByLabelText('Senha', { exact: true }), {
+    target: { value: 'senha exclusivamente sintética' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Entrar' }));
+  fireEvent.doubleClick(
+    await screen.findByRole('cell', { name: 'Empresa sintética' }),
+  );
+  const nav = await screen.findByRole('navigation', { name: 'Menu' });
+  fireEvent.click(within(nav).getByRole('link', { name: 'PPP' }));
+  await screen.findByRole('table', { name: 'Sessões PPPoE' });
+  expect(bindings.ListPPP).toHaveBeenCalledExactlyOnceWith(
+    'company',
+    'a',
+    '',
+    expect.objectContaining({ screen: 'sessions' }),
+    '',
+  );
+  fireEvent.click(await screen.findByRole('link', { name: 'Planos' }));
+  await screen.findByRole('table', { name: 'Planos' });
+  expect(bindings.ListPPP).toHaveBeenCalledTimes(2);
+  expect(bindings.ListPPP).toHaveBeenLastCalledWith(
+    'company',
+    'a',
+    '',
+    expect.objectContaining({ screen: 'profiles' }),
+    '',
+  );
+});
 
 it('mantém o percurso de conta, empresa, cadastro, credencial, ficha e sessão ligado aos bindings existentes', async () => {
   const { bindings, devices } = fixtureDaemon();

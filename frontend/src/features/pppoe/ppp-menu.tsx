@@ -49,6 +49,7 @@ export function PPPMenu(p: Props) {
               devices={p.devices}
               openEquipment={p.openEquipment}
               refresh={catalog.refresh}
+              onCatalogDates={catalog.setDates}
             />
           </div>
         ))}

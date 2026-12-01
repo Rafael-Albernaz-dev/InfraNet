@@ -94,8 +94,7 @@ func (s *Store) PPPage(ctx context.Context, company string, in equipment.PPInput
 		return v, c
 	}
 	where, args := ppSessionWhere(in.ObservationID, q)
-	if s.unit.QueryRowContext(ctx, ppTableStatement("SELECT count(*) FROM pppoe_row_values r WHERE "+where),
-		append([]any{in.ObservationID}, args...)...).Scan(&v.Total) != nil {
+	if s.ppSessionTotal(ctx, o, &v, where, args, q.Search != "") != nil {
 		return v, equipment.Unavailable
 	}
 	if in.Offset > v.Total {
@@ -108,10 +107,10 @@ func (s *Store) PPPage(ctx context.Context, company string, in equipment.PPInput
 		}
 	}
 	args = append(args, size, in.Offset)
-	rows, e := s.unit.QueryContext(ctx, ppTableStatement("SELECT json_set(r.row_json,'$.client',COALESCE("+
+	rows, e := s.unit.QueryContext(ctx, "WITH "+ppClientCatalogSQL+", "+ppTableStatement("SELECT json_set(r.row_json,'$.client',COALESCE("+
 		ppClientColumn+",''),'$.linked_ap_name',"+ppTableColumn("linked_ap")+"),"+ppOnlineDuplicateCount+","+
-		ppTableColumn("linked_device")+" FROM pppoe_row_values r WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?"),
-		append([]any{in.ObservationID}, args...)...)
+		ppTableColumn("linked_device")+" FROM pppoe_row_values r"+ppJoinClients+" WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?"),
+		append([]any{o.DeviceID, in.ObservationID}, args...)...)
 	if e != nil {
 		return v, equipment.Unavailable
 	}
@@ -121,6 +120,20 @@ func (s *Store) PPPage(ctx context.Context, company string, in equipment.PPInput
 	v.NextOffset = in.Offset + len(v.Rows)
 	v.More = v.NextOffset < v.Total
 	return v, equipment.OK
+}
+
+func (s *Store) ppSessionTotal(ctx context.Context, o *equipment.PPObservation, v *equipment.PPView,
+	where string, args []any, search bool,
+) error {
+	from := "SELECT count(*) FROM pppoe_row_values r"
+	prefix := "WITH "
+	params := []any{o.ID}
+	if search {
+		from += ppJoinClients
+		prefix += ppClientCatalogSQL + ", "
+		params = []any{o.DeviceID, o.ID}
+	}
+	return s.unit.QueryRowContext(ctx, prefix+ppTableStatement(from+" WHERE "+where), append(params, args...)...).Scan(&v.Total)
 }
 
 func validPPSessionPage(in equipment.PPInput) (*equipment.PPQuery, int, equipment.Code) {
@@ -155,7 +168,7 @@ func readPPSessionRows(rows *sql.Rows, v *equipment.PPView, q *equipment.PPQuery
 	return equipment.OK
 }
 func ppTableStatement(statement string) string {
-	const counts = "WITH duplicates AS MATERIALIZED (SELECT login,count(*) AS total FROM pppoe_row_values " +
+	const counts = "duplicates AS MATERIALIZED (SELECT login,count(*) AS total FROM pppoe_row_values " +
 		"WHERE observation_id=? AND COALESCE(json_extract(row_json,'$.state'),'ONLINE')='ONLINE' GROUP BY login) "
 	return counts + strings.ReplaceAll(statement, ppOnlineDuplicateCount, "COALESCE((SELECT total FROM duplicates WHERE login=r.login),0)")
 }

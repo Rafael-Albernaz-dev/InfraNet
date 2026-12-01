@@ -4,6 +4,7 @@ import type {
   SessionContextTarget,
 } from '../shared/workspace-context';
 import { equipmentAPI, workspaceAPI } from '../platform/wails/presentation';
+import { readEquipmentCounters } from '../features/equipment/equipment-counters';
 import {
   WorkspaceOverlays,
   type WorkspaceDialogState,
@@ -30,22 +31,24 @@ function useTrashedCountPoll(p: ControllerInput) {
       return;
     const doc = p.doc;
     let alive = true;
+    let pending = false;
     const poll = async () => {
-      if (doc?.hidden) return;
+      if (pending || doc?.hidden) return;
+      pending = true;
       try {
-        const res = await equipmentAPI.listTrashed(
-          p.profile,
-          p.activation,
-          '',
-          0,
-        );
-        if (alive && res.code === 'OK') {
-          setTrashedCount(
-            res.data?.trashed_count ?? res.data?.devices?.length ?? 0,
-          );
+        const res = await readEquipmentCounters(p.profile, p.activation);
+        if (
+          alive &&
+          res.code === 'OK' &&
+          res.profile_id === p.profile &&
+          res.activation_id === p.activation
+        ) {
+          setTrashedCount(res.data?.trashed_count ?? 0);
         }
       } catch {
         // Ignore transient poll errors.
+      } finally {
+        pending = false;
       }
     };
     const initial = setTimeout(() => void poll(), 0);

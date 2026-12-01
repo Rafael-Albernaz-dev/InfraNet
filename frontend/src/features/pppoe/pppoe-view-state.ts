@@ -1,5 +1,5 @@
-import { SESSION_DEFAULT_COLUMNS } from './session-table-control';
-import { useTablePreference } from '../../shared/ui/table-preferences';
+import { SESSION_DEFAULT_COLUMNS, sessionQuery } from './session-table-control';
+import { useLocalTablePreference } from '../../shared/ui/use-local-table-preference';
 import { useLayoutEffect, useState } from 'react';
 import { acceptEquipmentAuthority } from '../access/equipment-receipts';
 import { FRESH_QUERY } from './pppoe-context-actions';
@@ -48,8 +48,8 @@ function usePPPoEPageStatus() {
     setHistoryPeriod,
   };
 }
-function usePPPoEListState() {
-  const tablePreference = useTablePreference('sessions', {
+function usePPPoEListState(profile: string) {
+  const tablePreference = useLocalTablePreference(profile, 'sessions', {
     columns: SESSION_DEFAULT_COLUMNS,
     filters: {},
     search: '',
@@ -59,7 +59,10 @@ function usePPPoEListState() {
   });
   const [options, setOptions] = useState<Record<string, string[]>>({});
   const [rows, setRows] = useState<PPRow[]>([]);
-  const [query, setQuery] = useState(FRESH_QUERY);
+  const [query, setQuery] = useState(() => ({
+    ...FRESH_QUERY(),
+    ...sessionQuery(tablePreference.state),
+  }));
   const [cursor, setCursor] = useState('');
   const [next, setNext] = useState('');
   const [history, setHistory] = useState<string[]>([]);
@@ -138,7 +141,7 @@ export function usePPPoEViewState(
   }, [profile, activation]);
   return {
     ...usePPPoEPageStatus(),
-    ...usePPPoEListState(),
+    ...usePPPoEListState(profile),
     ...usePPPoESelectionState(initialTab),
     ...usePPPoEJobState(),
   };

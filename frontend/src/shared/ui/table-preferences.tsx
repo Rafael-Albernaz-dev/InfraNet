@@ -10,6 +10,7 @@ import type { SetStateAction } from 'react';
 import type { TablePreference } from './table-model';
 export type TablePreferencePort = {
   scope: string;
+  saveImmediately?: boolean;
   load: (id: string) => Promise<TablePreference | undefined>;
   save: (id: string, p: TablePreference) => Promise<void>;
 };
@@ -61,7 +62,7 @@ export function useTablePreference(id: string, initial: TablePreference) {
     const body = JSON.stringify(state);
     if (!loaded || !port || body === saved.current) return;
     let alive = true;
-    const timer = setTimeout(() => {
+    const save = () => {
       void port
         .save(id, state)
         .then(() => {
@@ -73,7 +74,9 @@ export function useTablePreference(id: string, initial: TablePreference) {
         .catch(() => {
           if (alive) setError('Não foi possível salvar a arrumação');
         });
-    }, 500);
+    };
+    const timer = port.saveImmediately ? undefined : setTimeout(save, 500);
+    if (port.saveImmediately) save();
     return () => {
       alive = false;
       clearTimeout(timer);

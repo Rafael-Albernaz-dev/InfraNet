@@ -143,16 +143,18 @@ func (s *Service) pppDeviceSessions(
 	if current.Current == nil {
 		return nil, source, OK
 	}
-	o, code := s.ppLoad(ctx, store, company, d.ID, current.Current.ID)
+	o, code := s.inv.Store.(equipment.PPPCatalogStore).PPPCatalogObservation(ctx, company, d.ID, current.Current.ID)
 	if code != OK {
 		return nil, source, code
 	}
 	MarkBlocked(o.Rows, catalog)
+	clients := sessionClients(catalog)
 	source.ReadAt = o.Provenance.Ended
 	source.Fresh = pppSourceFresh(o.Provenance.Ended, now)
-	entries := []equipment.PPPEntry{}
+	entries := make([]equipment.PPPEntry, 0, len(o.Rows))
 	for _, row := range o.Rows {
 		rowCopy := row
+		rowCopy.Client = clients[row.Login]
 		e := equipment.PPPEntry{ID: rowCopy.ID, Kind: "session", Name: rowCopy.Login, DeviceID: d.ID, Concentrator: name,
 			At: o.Provenance.Ended, ObservationID: o.ID, State: rowCopy.State, Blocked: rowCopy.Blocked,
 			Session: &rowCopy, Client: rowCopy.Client}
@@ -165,6 +167,22 @@ func (s *Service) pppDeviceSessions(
 		entries = append(entries, e)
 	}
 	return entries, source, OK
+}
+
+func sessionClients(catalog []equipment.PPPEntry) map[string]string {
+	clients := make(map[string]string)
+	for _, entry := range catalog {
+		if entry.Kind != "secret" {
+			continue
+		}
+		// ignored: Only presence matters, including a uniquely empty client label.
+		if _, found := clients[entry.Name]; found {
+			clients[entry.Name] = ""
+		} else {
+			clients[entry.Name] = entry.Client
+		}
+	}
+	return clients
 }
 
 func applyServerDrop(e *equipment.PPPEntry) {

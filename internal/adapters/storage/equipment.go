@@ -5,6 +5,23 @@ import (
 	"infradesktop/internal/modules/equipment"
 )
 
+func (s *Store) CountTrashedEquipment(ctx context.Context, id string) (int, equipment.Code) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s = s.companyLocked(ctx, id)
+	if s.unit == nil || s.unitID != id {
+		return 0, equipment.Changed
+	}
+	if s.checkActive() != nil {
+		return 0, equipment.Unavailable
+	}
+	var count int
+	if err := s.unit.QueryRowContext(ctx, "SELECT count(*) FROM devices WHERE trashed_at<>''").Scan(&count); err != nil {
+		return 0, equipment.Unavailable
+	}
+	return count, equipment.OK
+}
+
 // All callbacks are short and serialized with active-unit changes. Network IO is
 // never performed inside this transaction or while retaining the active unit.
 func (s *Store) ReadEquipment(ctx context.Context, id string) (equipment.State, equipment.Code) {

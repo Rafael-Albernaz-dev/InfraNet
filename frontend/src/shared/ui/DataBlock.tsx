@@ -74,13 +74,15 @@ export function DataBlock({
   data,
   actions,
   className,
+  rootRef,
 }: {
   title: string;
   source: string;
-  age?: string;
+  age?: ReactNode;
   data: DataState;
   actions?: ReactNode;
   className?: string;
+  rootRef?: React.Ref<HTMLDivElement>;
 }) {
   const showAge = data.state !== 'unread' && data.state !== 'loading' && age;
   let content: ReactNode;
@@ -92,6 +94,7 @@ export function DataBlock({
   return (
     <ErrorBoundary block={title}>
       <div
+        ref={rootRef}
         className={className ? `block ${className}` : 'block'}
         data-state={data.state}
       >
@@ -105,7 +108,7 @@ export function DataBlock({
           {actions && <div className="block-actions">{actions}</div>}
           <span>
             {source}
-            {showAge ? ` · ${age}` : ''}
+            {typeof showAge === 'string' && showAge ? ` · ${showAge}` : showAge}
           </span>
         </div>
         <div className="bb">

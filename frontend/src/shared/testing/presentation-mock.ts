@@ -49,6 +49,7 @@ const equipmentAPIMock = (fallback: Record<string, unknown> = {}) => ({
   status: mockMethod(fallback.status),
   cancel: mockMethod(fallback.cancel),
   list: mockMethod(fallback.list),
+  counters: mockMethod(fallback.counters),
   bulk: mockMethod(fallback.bulk),
 });
 const inventoryImportAPIMock = (fallback: Record<string, unknown> = {}) => ({

@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
 import type { PPQuery } from '../../platform/wails/pppoe-types';
-import { useTablePreference } from '../../shared/ui/table-preferences';
+import { useLocalTablePreference } from '../../shared/ui/use-local-table-preference';
 import type { TablePreference, TableFilter } from '../../shared/ui/table-model';
 import { useLatestRef } from '../../shared/hooks/use-latest-ref';
 export type SessionTableControl = {
-  tablePreference?: ReturnType<typeof useTablePreference>;
+  tablePreference?: ReturnType<typeof useLocalTablePreference>;
   query: PPQuery;
   change: (q: Partial<PPQuery>) => void;
   total: number;
@@ -26,7 +26,7 @@ export const SESSION_DEFAULT_COLUMNS = [
   'state',
   'linked_device',
 ];
-function sessionQuery(p: TablePreference): Partial<PPQuery> {
+export function sessionQuery(p: TablePreference): Partial<PPQuery> {
   return {
     search: p.search,
     sort: p.sort?.column || '',
@@ -40,8 +40,12 @@ function sessionQuery(p: TablePreference): Partial<PPQuery> {
     duplicates_only: false,
   };
 }
-export function useSessionTable(control: SessionTableControl | undefined) {
-  const fallback = useTablePreference(
+export function useSessionTable(
+  control: SessionTableControl | undefined,
+  profile = '',
+) {
+  const fallback = useLocalTablePreference(
+    profile,
     control?.tablePreference ? '' : 'sessions',
     {
       columns: SESSION_DEFAULT_COLUMNS,

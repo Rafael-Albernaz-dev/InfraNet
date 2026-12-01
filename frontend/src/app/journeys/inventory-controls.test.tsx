@@ -1,6 +1,10 @@
 import { TablePreferenceProvider } from '../table-preference-provider';
 import type { ComponentProps } from 'react';
-import type { TablePreference } from '../../shared/ui/table-model';
+import {
+  localTableKey,
+  readLocalTable,
+} from '../../shared/ui/local-table-storage';
+import { tablePreferenceAPI } from '../../platform/wails/presentation';
 import {
   fireEvent,
   render,
@@ -17,37 +21,11 @@ import type {
 } from '../../features/equipment/equipment-api';
 import { RadioRoles } from '../../features/equipment/radio-contract';
 
-const prefs = vi.hoisted(() => ({ saved: [] as string[] }));
 vi.mock('../../platform/wails/presentation', async () =>
-  (await import('../../shared/testing/presentation-mock')).presentationMock({
-    tablePreferenceAPI: {
-      get: vi.fn(async () =>
-        prefs.saved.length
-          ? {
-              columns: prefs.saved,
-              filters: {},
-              search: '',
-              sort: null,
-              manual: [],
-              page_size: 50,
-            }
-          : undefined,
-      ),
-      set: vi.fn(
-        async (_p: string, _a: string, _id: string, state: TablePreference) => {
-          prefs.saved = state.columns;
-        },
-      ),
-    },
-    access: {
-      status: vi.fn(async () => ({ code: 'OK', columns: prefs.saved })),
-      setColumns: vi.fn(async (columns: string[]) => {
-        prefs.saved = columns;
-        return { code: 'OK', columns };
-      }),
-    },
-  }),
+  (await import('../../shared/testing/presentation-mock')).presentationMock(),
 );
+const savedColumns = () =>
+  readLocalTable(localTableKey('X', 'equipment'))?.columns ?? [];
 
 const rows = [
   {
@@ -92,7 +70,7 @@ const result = (profile: string, devices: Device[]) =>
     },
   }) as EquipmentResult;
 beforeEach(() => {
-  prefs.saved = [];
+  localStorage.clear();
   vi.clearAllMocks();
   vi.mocked(equipmentAPI.list).mockImplementation(
     async (profile, _activation, search, _cursor, _inactive, filters) => {
@@ -166,8 +144,8 @@ it('persists a hidden column after remount and closes the menu only on escape or
     screen.queryByRole('menu', { name: 'Colunas' }),
   ).not.toBeInTheDocument();
   await waitFor(() => {
-    expect(prefs.saved.length).toBeGreaterThan(0);
-    expect(prefs.saved).not.toContain('cpu');
+    expect(savedColumns().length).toBeGreaterThan(0);
+    expect(savedColumns()).not.toContain('cpu');
   });
   first.unmount();
   render(<Subject profile="X" activation="a" connected />);
@@ -176,7 +154,9 @@ it('persists a hidden column after remount and closes the menu only on escape or
       screen.queryByRole('columnheader', { name: 'CPU' }),
     ).not.toBeInTheDocument(),
   );
-  expect(prefs.saved).not.toContain('cpu');
+  expect(savedColumns()).not.toContain('cpu');
+  expect(tablePreferenceAPI.get).not.toHaveBeenCalled();
+  expect(tablePreferenceAPI.set).not.toHaveBeenCalled();
 });
 
 it('submits selected device revisions to the bulk service without opening the sheet', async () => {
@@ -219,7 +199,7 @@ it('reorders visible columns and restores the default order', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Subir Papel' }));
   fireEvent.click(screen.getByRole('button', { name: 'Subir Papel' }));
   await waitFor(() =>
-    expect(prefs.saved.slice(0, 4)).toEqual([
+    expect(savedColumns().slice(0, 4)).toEqual([
       'role',
       'status',
       'last_online',
@@ -232,7 +212,7 @@ it('reorders visible columns and restores the default order', async () => {
   expect(headers.indexOf('Papel')).toBeLessThan(headers.indexOf('Estado'));
   fireEvent.click(screen.getByRole('button', { name: 'Restaurar padrão' }));
   await waitFor(() =>
-    expect(prefs.saved.slice(0, 4)).toEqual([
+    expect(savedColumns().slice(0, 4)).toEqual([
       'status',
       'last_online',
       'role',

@@ -374,6 +374,7 @@ function inspect(name, code) {
           "ListEquipment",
           "ListEquipmentFiltered",
           "ListTrashedEquipment",
+          "EquipmentCounters",
           "BulkUpdateEquipment",
           "RestoreEquipment",
           "SetEquipmentNote",

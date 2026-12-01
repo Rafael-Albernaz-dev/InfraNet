@@ -9,30 +9,13 @@ import (
 func (s *Service) enrichPPPServers(
 	ctx context.Context, company string, catalog, sessions []equipment.PPPEntry, names map[string]string,
 ) Code {
-	store, ok := s.inv.Store.(interface {
-		PPContextCounts(context.Context, string, PPInput) (PPView, Code)
-	})
-	if !ok {
-		return Unavailable
+	devices, observations := catalogServerObservations(catalog, sessions)
+	if len(devices) == 0 {
+		return OK
 	}
-	groups := map[string][]equipment.PPGroup{}
-	observations := map[string]string{}
-	for _, e := range sessions {
-		observations[e.DeviceID] = e.ObservationID
-	}
-	for device, observation := range observations {
-		in := PPInput{DeviceID: device, ObservationID: observation}
-		for {
-			page, code := store.PPContextCounts(ctx, company, in)
-			if code != OK {
-				return code
-			}
-			groups[device] = append(groups[device], page.Groups...)
-			if !page.More {
-				break
-			}
-			in.Offset = page.NextOffset
-		}
+	groups, code := s.catalogServerGroups(ctx, company, observations)
+	if code != OK {
+		return code
 	}
 	bindings := []equipment.InterfaceAPs{}
 	if store, ok := s.inv.Store.(equipment.EnlaceStore); ok {
@@ -65,6 +48,49 @@ func (s *Service) enrichPPPServers(
 		serverPeak(e, groups[e.DeviceID])
 	}
 	return OK
+}
+
+func (s *Service) catalogServerGroups(
+	ctx context.Context, company string, observations map[string]string,
+) (map[string][]equipment.PPGroup, Code) {
+	store, ok := s.inv.Store.(interface {
+		PPContextCounts(context.Context, string, PPInput) (PPView, Code)
+	})
+	if !ok {
+		return nil, Unavailable
+	}
+	groups := map[string][]equipment.PPGroup{}
+	for device, observation := range observations {
+		in := PPInput{DeviceID: device, ObservationID: observation}
+		for {
+			page, code := store.PPContextCounts(ctx, company, in)
+			if code != OK {
+				return nil, code
+			}
+			groups[device] = append(groups[device], page.Groups...)
+			if !page.More {
+				break
+			}
+			in.Offset = page.NextOffset
+		}
+	}
+	return groups, OK
+}
+
+func catalogServerObservations(catalog, sessions []equipment.PPPEntry) (map[string]bool, map[string]string) {
+	devices := map[string]bool{}
+	for _, entry := range catalog {
+		if entry.Kind == "server" {
+			devices[entry.DeviceID] = true
+		}
+	}
+	observations := map[string]string{}
+	for _, entry := range sessions {
+		if devices[entry.DeviceID] {
+			observations[entry.DeviceID] = entry.ObservationID
+		}
+	}
+	return devices, observations
 }
 
 func serverAPs(e equipment.PPPEntry, links []equipment.RadioLink, sessions []equipment.PPPEntry, names map[string]string) map[string]bool {
