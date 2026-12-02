@@ -8,7 +8,11 @@ func TestInventoryColumnsGlobalMigrationRollbackAndUpgrade(t *testing.T) {
 	if err := j.st.db.QueryRow("SELECT name FROM account WHERE id=1").Scan(&name); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := j.st.db.Exec(`DROP TABLE collector_access;
+	if _, err := j.st.db.Exec(`DROP TABLE ai_live_rate_limit;
+		DROP TABLE ai_query_audit;
+		DROP TABLE ai_pseudonyms;
+		DROP TABLE ai_pseudonym_seq;
+		DROP TABLE collector_access;
 		ALTER TABLE grants DROP COLUMN machine_id;
 		ALTER TABLE grants DROP COLUMN user_id;
 		DROP TABLE account_inventory_preferences;
@@ -61,7 +65,7 @@ func verifyColumnsMigrationUpgrade(t *testing.T, j *journey) {
 	if err = tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	if err = j.st.db.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&version); err != nil || version != 4 {
+	if err = j.st.db.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&version); err != nil || version != 5 {
 		t.Fatal("upgrade failed", version, err)
 	}
 }

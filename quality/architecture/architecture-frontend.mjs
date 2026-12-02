@@ -7,6 +7,7 @@ const wailsAdapter = path.join(sourceRoot, "platform/wails");
 const terminalEmulator = path.join(sourceRoot, "features/terminal/console-emulator.ts");
 const terminalBridge = path.join(wailsAdapter, "console.ts");
 const collectorBridge = path.join(wailsAdapter, "collector.ts");
+const aiDiagBridge = path.join(wailsAdapter, "aidiag.ts");
 const entrypoint = path.join(sourceRoot, "main.tsx");
 const errorBoundary = path.join(sourceRoot, "shared/ui/ErrorBoundary.tsx");
 const errorBridge = path.join(wailsAdapter, "ui-error.ts");
@@ -408,6 +409,10 @@ function inspect(name, code) {
             "CollectorFinishPassword", "CollectorPreviewInvite", "CollectorReadInvite",
             "CollectorServerIdentity", "CollectorBeginInstall", "CollectorInstallProgress",
             "CollectorAcknowledgeInstall", "CollectorUseExisting", "CollectorCreateLocal", "CollectorLoginCompany"])
+            approved.add(binding);
+        }
+        if (filename === aiDiagBridge) {
+          for (const binding of ["AIStatus", "AIAskStart", "AIAskStatus", "AIAskCancel", "AIHistory"])
             approved.add(binding);
         }
         const clause = n.importClause;

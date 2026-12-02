@@ -331,9 +331,13 @@ function EventsPageHeader({
   period: EventPeriod;
   onPeriod: (next: EventPeriod) => void;
 }) {
+  const ws = useWorkspace();
   return (
     <>
       <PageHeader title="Eventos gerais">
+        {ws?.openAI && (
+          <Button onClick={() => ws.openAI?.('eventos')}>Perguntar à IA</Button>
+        )}
         <label>
           Período{' '}
           <Select

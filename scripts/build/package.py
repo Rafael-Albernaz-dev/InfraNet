@@ -16,6 +16,7 @@ binaries = {
     'infradesktop': 'usr/bin/infradesktop',
     'infranet-inspect': 'usr/bin/infranet-inspect',
     'infranet-inspect-mcp': 'usr/bin/infranet-inspect-mcp',
+    'infranet-ai-mcp': 'usr/bin/infranet-ai-mcp',
     'infradesktopd': 'usr/lib/infradesktop/infradesktopd',
 }
 for binary, target in binaries.items():

@@ -60,6 +60,7 @@ function DesktopMain({ route, p }: { route: RouteName; p: DesktopProps }) {
   if (route === 'overview') return <h1>Visão geral</h1>;
   if (route === 'settings') return <Settings p={p} />;
   if (route === 'events') return p.events;
+  if (route === 'ai') return p.ai;
   return p.inventory;
 }
 function CompanyShell({ p }: { p: DesktopProps }) {

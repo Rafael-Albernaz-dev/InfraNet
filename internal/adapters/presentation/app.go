@@ -47,6 +47,7 @@ type WindowController interface {
 type App struct {
 	collector                                                       *collectorDesktop
 	terminals                                                       terminalStreams
+	aiDiag                                                          aiDiagJobs
 	windows                                                         WindowController
 	uiErrors                                                        uiErrorLog
 	resetAuthorize                                                  func(context.Context, string, string) string

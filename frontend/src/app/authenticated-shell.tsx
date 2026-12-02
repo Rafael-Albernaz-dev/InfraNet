@@ -16,6 +16,7 @@ import {
 } from '../features/access/desktop-model';
 import { Equipment } from './pages/equipment';
 import { EventsPage } from './pages/events-page';
+import { AIDiagPage } from '../features/aidiag/ai-diag-page';
 import type { EventsSubPage } from './navigation-controls';
 import { useEquipmentOperations } from '../features/equipment/equipment-operations';
 import type { useInventoryNavigation } from '../features/inventory/inventory-navigation';
@@ -207,6 +208,7 @@ function useShellWorkspace(props: AuthenticatedShellProps) {
   const secondaryApplied = useRef(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [editRequest, setEditRequest] = useState<{ id: string; seq: number }>();
+  const [aiScope, setAIScope] = useState('');
   const [deviceLabels, setDeviceLabels] = useState<Record<string, string>>({});
   const registerDeviceLabel = useCallback((id: string, name: string) => {
     if (id && name)
@@ -294,6 +296,8 @@ function useShellWorkspace(props: AuthenticatedShellProps) {
     registerDeviceLabel,
     wsTabs,
     controller,
+    aiScope,
+    setAIScope,
   };
 }
 
@@ -330,6 +334,17 @@ function buildDesktopProps(
       editRequest: ws.editRequest,
     }),
     events: renderEvents(props, openEquipment),
+    ai:
+      route === 'ai' ? (
+        <AIDiagPage
+          key={`${view.profile_id}|${view.activation_id}`}
+          profile={view.profile_id}
+          activation={view.activation_id}
+          scope={ws.aiScope}
+          onClearScope={() => ws.setAIScope('')}
+          onOpenEvents={() => setPage('events')}
+        />
+      ) : undefined,
     addEquipment: () => setPage('adicionar'),
     page: route,
     navigate: createDesktopNavigator(props, close),
@@ -428,6 +443,10 @@ function AuthenticatedContent(props: AuthenticatedShellProps) {
         openDeviceContextMenu: ws.controller.openDeviceContextMenu,
         openSessionContextMenu: ws.controller.openSessionContextMenu,
         registerDeviceLabel: ws.registerDeviceLabel,
+        openAI: (scope = '') => {
+          ws.setAIScope(scope);
+          setPage('ai');
+        },
         trashedCount: ws.controller.trashedCount,
         setTrashedCount: ws.controller.setTrashedCount,
       }}

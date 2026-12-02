@@ -36,6 +36,7 @@ func mountCapabilities(server *ipc.Server, service *access.Service, store *stora
 		composeConfig(server, service, store, provider, registry)
 	}
 	ipc.AttachEvents(server, store)
+	ipc.AttachAIDiag(server, store.AIDiagStore(vault.New(provider)))
 	ipc.AttachDeviceLog(server, store, routerssh.NewDeviceLogReader(store, vault.New(provider), registry))
 	return composeInspect(server, store, registry, vault.New(provider))
 }

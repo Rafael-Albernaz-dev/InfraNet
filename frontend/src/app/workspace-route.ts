@@ -4,6 +4,7 @@ import type { EventsSubPage } from './navigation-controls';
 export type ParsedWorkspaceRoute = {
   page: RouteName;
   deviceId?: string;
+  aiScope?: string;
   eventsSub?: EventsSubPage;
   session?: { login: string; device?: string; observation?: string };
 };
@@ -20,6 +21,12 @@ export function detectSecondaryWindow(): {
     return { isSecondary: true, initialRoute: hash.slice('#win:'.length) };
   }
   return { isSecondary: false, initialRoute: '' };
+}
+
+function parseEventsSub(arg: string): EventsSubPage {
+  if (arg === 'quedas') return 'drops';
+  if (arg === 'logs') return 'logs';
+  return 'general';
 }
 
 export function parseWorkspaceRoute(raw: string): ParsedWorkspaceRoute {
@@ -42,12 +49,10 @@ export function parseWorkspaceRoute(raw: string): ParsedWorkspaceRoute {
     };
   }
   if (head === 'eventos') {
-    let sub: EventsSubPage = 'general';
-    if (arg === 'quedas') sub = 'drops';
-    else if (arg === 'logs') sub = 'logs';
-    return { page: 'events', eventsSub: sub };
+    return { page: 'events', eventsSub: parseEventsSub(arg) };
   }
   if (head === 'ppp') return { page: 'pppoe' };
+  if (head === 'ia') return { page: 'ai', aiScope: decoded || undefined };
   const map: Record<string, RouteName> = {
     visao: 'overview',
     equipamentos: 'equipment',
@@ -91,6 +96,7 @@ export function formatWorkspaceRoute(p: {
     lixeira: 'lixeira',
     adicionar: 'adicionar',
     pppoe: 'ppp/sessoes',
+    ai: 'ia',
     settings: 'config',
   };
   return map[p.route] || 'equipamentos';
@@ -106,6 +112,7 @@ export function workspaceRouteLabel(
   if (head === 'ficha') return deviceLabels[decoded] || decoded || 'Ficha';
   if (head === 'sessao') return decoded || 'Sessão PPPoE';
   if (head === 'ppp') return 'PPP · Sessões PPPoE';
+  if (head === 'ia') return 'Perguntar à IA';
   if (head === 'eventos') {
     if (arg === 'quedas') return 'Eventos · Quedas PPP';
     if (arg === 'logs') return 'Eventos · Logs';

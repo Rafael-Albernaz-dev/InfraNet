@@ -18,6 +18,7 @@ import '../src/shared/ui/tokens.css';
 import { credentialSceneReady, installFixture } from './layout-fixture';
 import { WorkspaceScene } from './workspace-scenes';
 import { CollectorLayoutScene } from './collector-layout-fixture';
+import { AIDiagLayoutScene } from './ai-diag-layout-fixture';
 const query = new URLSearchParams(location.search),
   scene = query.get('scene') || 'login';
 installFixture();
@@ -262,6 +263,13 @@ export function Scene() {
     return (
       <div data-layout-ready={ready || undefined}>
         <WorkspaceScene scene={scene} theme={theme} />
+      </div>
+    );
+  }
+  if (scene.startsWith('ia-')) {
+    return (
+      <div data-layout-ready={ready || undefined}>
+        <AIDiagLayoutScene scene={scene} theme={theme} />
       </div>
     );
   }

@@ -1,0 +1,48 @@
+import type { AIHistoryItem } from '../../platform/wails/aidiag';
+import { DataBlock } from '../../shared/ui/DataBlock';
+import { DataTable } from '../../shared/ui/DataTable';
+
+export function AIDiagHistory({ items }: { items: AIHistoryItem[] }) {
+  return (
+    <DataBlock
+      title="Perguntas anteriores"
+      source="registro"
+      age="agora"
+      data={{
+        state: 'ready',
+        content: (
+          <DataTable
+            tableId="iahist"
+            aria-label="Perguntas anteriores"
+            emptyMessage={() => 'Nenhuma pergunta ainda'}
+          >
+            <thead>
+              <tr>
+                <th>Quando</th>
+                <th>Quem</th>
+                <th>IA</th>
+                <th>Sobre</th>
+                <th>Pergunta</th>
+                <th>O que leu</th>
+                <th>Tempo</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((row) => (
+                <tr key={row.id}>
+                  <td>{row.when}</td>
+                  <td>{row.who}</td>
+                  <td>{row.ai}</td>
+                  <td>{row.scope}</td>
+                  <td>{row.question}</td>
+                  <td>{row.what_read}</td>
+                  <td>{row.duration}</td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        ),
+      }}
+    />
+  );
+}
