@@ -15,9 +15,8 @@ func nextEquipModSeq() *atomic.Uint64 {
 }
 
 func (s *Store) CountTrashedEquipment(ctx context.Context, id string) (int, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, id)
+	s, unlock := s.lockCompany(ctx, id)
+	defer unlock()
 	if s.unit == nil || s.unitID != id {
 		return 0, equipment.Changed
 	}
@@ -34,9 +33,8 @@ func (s *Store) CountTrashedEquipment(ctx context.Context, id string) (int, equi
 // All callbacks are short and serialized with active-unit changes. Network IO is
 // never performed inside this transaction or while retaining the active unit.
 func (s *Store) ReadEquipment(ctx context.Context, id string) (equipment.State, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, id)
+	s, unlock := s.lockCompany(ctx, id)
+	defer unlock()
 	if s.unit == nil || s.unitID != id {
 		return equipment.State{}, equipment.Changed
 	}
@@ -76,9 +74,8 @@ func (s *Store) loadEquipment(ctx context.Context, q queryer, id string) (equipm
 	return st, nil
 }
 func (s *Store) UpdateEquipment(ctx context.Context, id string, fn func(*equipment.State) equipment.Code) equipment.Code {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, id)
+	s, unlock := s.lockCompany(ctx, id)
+	defer unlock()
 	if s.unit == nil || s.unitID != id {
 		return equipment.Changed
 	}

@@ -91,6 +91,9 @@ type Command struct {
 	// KeepGrants opens a session-only login without issuing a remembered grant
 	// and without forgetting the ones other clients hold. Server-set, never a wire field.
 	KeepGrants bool
+	// ReadOnly allows the authorization lease to coexist with other reads.
+	// A trusted adapter sets it only for a known read operation.
+	ReadOnly bool
 	// Owner is a transport-authenticated opaque process identity, never a wire field.
 	Owner        string
 	MachineID    string
@@ -125,7 +128,7 @@ type Service struct {
 	now                  func() time.Time
 	uid                  uint32
 	kdf                  chan struct{}
-	mu                   sync.Mutex
+	mu                   sync.RWMutex
 	sessions             map[string]session
 	activation           string
 	authorizationVersion uint64
@@ -227,6 +230,19 @@ func (s *Service) open(
 func (s *Service) Reap(alive func(string) bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.reapLocked(alive)
+}
+
+// TryReap lets a poll proceed while an authorized operation already runs.
+// Session validation still checks expiry and the calling owner's identity.
+func (s *Service) TryReap(alive func(string) bool) {
+	if s.mu.TryLock() {
+		defer s.mu.Unlock()
+		s.reapLocked(alive)
+	}
+}
+
+func (s *Service) reapLocked(alive func(string) bool) {
 	for owner := range s.resetChallenges {
 		if !alive(owner) {
 			delete(s.resetChallenges, owner)

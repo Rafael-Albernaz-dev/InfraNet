@@ -146,7 +146,7 @@ func (a *App) loadExportCatalogLogins(profile, activation string, generation uin
 }
 
 func (a *App) deviceLogCallLocked(op, profile, activation string, input equipment.LogInput) DeviceLogResult {
-	r := a.client.Call(a.ctx, ipcRequest{
+	r := a.callClientLocked(ipcRequest{
 		Op:                 op,
 		ExpectedProfile:    profile,
 		ExpectedActivation: activation,

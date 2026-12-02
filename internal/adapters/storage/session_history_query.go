@@ -19,10 +19,9 @@ func (s *Store) clockNow() time.Time {
 }
 
 func (s *Store) PPSessionHistory(ctx context.Context, company string, in equipment.PPInput) (equipment.PPView, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	v := equipment.PPView{History: []equipment.PPSessionHistory{}}
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return v, equipment.Changed
 	}

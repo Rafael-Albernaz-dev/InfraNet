@@ -48,6 +48,14 @@ func (s *Server) reapSessions() {
 	}
 }
 
+func (s *Server) reapSessionsFor(q Request) {
+	if s.account != nil && (collectorPriority(q.Op) || collectorParallelRead(q.Op)) {
+		s.account.TryReap(s.isOwnerAlive)
+		return
+	}
+	s.reapSessions()
+}
+
 func (s *Server) finishInspectAudit(uid uint32, peer string, q Request, r Response) Response {
 	st := s.ensureInspect()
 	st.mu.Lock()

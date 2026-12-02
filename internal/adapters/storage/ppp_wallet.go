@@ -187,9 +187,8 @@ func countRemovalStates(existing map[string]secretRemovalState) (int, int) {
 func (s *Store) ReadPPPRemovals(
 	ctx context.Context, company, device string,
 ) ([]equipment.PPPEntry, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}
@@ -225,9 +224,8 @@ func (s *Store) ReadPPPRemovals(
 func (s *Store) ReadPPPWallet(
 	ctx context.Context, company, device string,
 ) (map[string]bool, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}

@@ -68,21 +68,19 @@ func pruneCollectorSamples(ctx context.Context, tx *sql.Tx, now time.Time) error
 
 func (s *Store) CollectorSamplingStatus(ctx context.Context, now time.Time) (int, int64) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if !s.collector || s.db == nil {
+		defer s.mu.Unlock()
 		return s.companySamplingStatus(ctx, now)
 	}
 	var state access.State
-	if err := loadCatalog(ctx, s.db, &state); err != nil {
+	err := loadCatalog(ctx, s.db, &state)
+	s.mu.Unlock()
+	if err != nil {
 		return 0, -1
 	}
 	devices, age := 0, int64(-1)
 	for _, company := range state.Companies {
-		unit := s.companyLocked(ctx, company.ID)
-		if unit.unitID != company.ID {
-			continue
-		}
-		n, elapsed := unit.companySamplingStatus(ctx, now)
+		n, elapsed := s.CollectorCompanySamplingStatus(ctx, company.ID, now)
 		devices += n
 		age = max(age, elapsed)
 	}
@@ -90,12 +88,11 @@ func (s *Store) CollectorSamplingStatus(ctx context.Context, now time.Time) (int
 }
 
 func (s *Store) CollectorCompanySamplingStatus(ctx context.Context, profile string, now time.Time) (int, int64) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	if profile == "" {
 		return 0, -1
 	}
-	unit := s.companyLocked(ctx, profile)
+	unit, unlock := s.lockCompany(ctx, profile)
+	defer unlock()
 	if unit.unitID != profile {
 		return 0, -1
 	}

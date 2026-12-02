@@ -75,10 +75,10 @@ func (c *collectorDesktop) selectedClient() (*ipc.AccountClient, error) {
 	return ipc.NewCollectorAccountClient(endpoint, grant, c.uid)
 }
 
-func (c *collectorDesktop) status(ctx context.Context) CollectorStatusView {
+func (a *App) collectorStatusLocked(c *collectorDesktop) CollectorStatusView {
 	out := c.statusView()
 	if c.remote != nil {
-		r := c.remote.Call(ctx, ipc.Request{Op: "collector.status", Collector: &ipc.CollectorInput{}})
+		r := a.callOnClientLocked(a.ctx, c.remote, ipc.Request{Op: "collector.status", Collector: &ipc.CollectorInput{}})
 		c.applyCollectorHealth(&out, r)
 	}
 	return out
@@ -141,8 +141,11 @@ func parseCollectorVersion(version string) ([3]int, bool) {
 }
 
 func (a *App) CollectorConfigure(host string, useServer bool) CollectorStatusView {
+	a.accountMu.Lock()
+	defer a.accountMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	defer a.beginCompanyTransitionLocked()()
 	c := a.collector
 	if c == nil {
 		return CollectorStatusView{Code: "SERVICE_UNAVAILABLE"}
@@ -159,7 +162,7 @@ func (a *App) CollectorConfigure(host string, useServer bool) CollectorStatusVie
 	if err != nil {
 		return CollectorStatusView{Code: "INVALID_REQUEST"}
 	}
-	r := remote.Call(a.ctx, ipc.Request{Op: "collector.status", Collector: &ipc.CollectorInput{}})
+	r := a.callOnClientLocked(a.ctx, remote, ipc.Request{Op: "collector.status", Collector: &ipc.CollectorInput{}})
 	if r.Code != "OK" || r.Data == nil || r.Data.Collector == nil {
 		remote.CloseCollectorRelay()
 		return CollectorStatusView{Code: "SERVICE_UNAVAILABLE"}
@@ -190,7 +193,7 @@ func (a *App) saveCollectorEndpoint(c *collectorDesktop, remote *ipc.AccountClie
 	if active {
 		a.client = remote
 	}
-	return c.status(a.ctx)
+	return a.collectorStatusLocked(c)
 }
 
 func (a *App) returnLocal(c *collectorDesktop) CollectorStatusView {
@@ -222,8 +225,11 @@ func (c *collectorDesktop) pause(ctx context.Context, paused bool) string {
 }
 
 func (a *App) CollectorMigrate() CollectorStatusView {
+	a.accountMu.Lock()
+	defer a.accountMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	defer a.beginCompanyTransitionLocked()()
 	c := a.collector
 	if c == nil || c.remote == nil || c.config.OnServer {
 		return CollectorStatusView{Code: "INVALID_REQUEST"}
@@ -231,7 +237,8 @@ func (a *App) CollectorMigrate() CollectorStatusView {
 	if code := c.pause(a.ctx, true); code != "OK" {
 		return CollectorStatusView{Code: code}
 	}
-	r := ipc.ImportCollector(a.ctx, c.local, c.remote)
+	ctx, local, remote := a.ctx, c.local, c.remote
+	r := withoutAppLock(a, func() ipcResponse { return ipc.ImportCollector(ctx, local, remote) })
 	if r.Code != "OK" {
 		return a.collectorMigrationFailed(c, string(r.Code))
 	}
@@ -244,12 +251,12 @@ func (a *App) CollectorMigrate() CollectorStatusView {
 	c.closeCollectorHealth()
 	c.remote.CloseCollectorRelay()
 	a.client = c.remote
-	return c.status(a.ctx)
+	return a.collectorStatusLocked(c)
 }
 
 func (a *App) collectorMigrationFailed(c *collectorDesktop, code string) CollectorStatusView {
 	c.remote.CloseCollectorRelay()
-	status := c.status(a.ctx)
+	status := a.collectorStatusLocked(c)
 	if status.Connected && status.MigrationOpen {
 		if unpause := c.pause(a.ctx, false); unpause != "OK" {
 			code = unpause
@@ -277,7 +284,7 @@ func (a *App) collectorAccountResult(q ipc.Request, r ipc.Response) Result {
 		v.Setup = false
 	}
 	if v.Authenticated {
-		c.recordAuthenticatedCompanies(a.ctx, &v)
+		a.recordAuthenticatedCompanies(c, &v)
 		c.trackCollectorContact(a.ctx)
 		v.OpenCompany = q.Op == "access.bootstrap" && v.Profile != "" && c.config.SelectedCompany == v.Profile
 	}
@@ -305,11 +312,11 @@ func (c *collectorDesktop) applyCollectorSession(op string, view Result) Result 
 	return view
 }
 
-func (c *collectorDesktop) recordAuthenticatedCompanies(ctx context.Context, view *Result) {
+func (a *App) recordAuthenticatedCompanies(c *collectorDesktop, view *Result) {
 	if c.config.OnServer && c.config.ActiveCollector == "" && !c.legacyChecked && view.Name != "" {
 		c.legacyChecked = true
 		// ignored: a failed migration leaves the original transport and credentials intact.
-		_ = c.migrateLegacySite(ctx, *view)
+		_ = a.migrateLegacySite(c, a.ctx, *view)
 	}
 	if id := c.config.ActiveCollector; id != "" {
 		next := c.withSite(id, c.config.Servers[id], *view)

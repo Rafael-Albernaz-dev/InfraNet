@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"regexp"
 	"strconv"
+	"sync"
 )
 
 var collectorHostName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.:-]{0,252}$`)
@@ -18,17 +19,32 @@ type CollectorEndpoint struct {
 }
 
 type collectorClient struct {
-	endpoint CollectorEndpoint
-	lock     chan struct{}
-	current  *relayProcess
+	command, priority *collectorLane
+	reads             chan *collectorLane
+	lanes             []*collectorLane
+	endpoint          CollectorEndpoint
+}
+
+type collectorLane struct {
+	connect func() (*relayProcess, error)
+	mu      sync.Mutex
+	current *relayProcess
+	slots   chan struct{}
 }
 
 type relayProcess struct {
-	cmd    *exec.Cmd
-	cancel context.CancelFunc
-	reader io.ReadCloser
-	writer io.WriteCloser
-	done   chan struct{}
+	cancel  context.CancelFunc
+	reader  io.ReadCloser
+	writer  io.WriteCloser
+	done    chan struct{}
+	write   chan struct{}
+	mu      sync.Mutex
+	pending map[string]chan relayReply
+}
+
+type relayReply struct {
+	response Response
+	size     int
 }
 
 func NewCollectorAccountClient(endpoint CollectorEndpoint, dir string, uid uint32) (*AccountClient, error) {
@@ -36,33 +52,44 @@ func NewCollectorAccountClient(endpoint CollectorEndpoint, dir string, uid uint3
 		return nil, errUnsafe
 	}
 	client := NewAccountClient("", dir, uid)
-	client.transport.relay = &collectorClient{endpoint: endpoint, lock: make(chan struct{}, 1)}
+	client.transport.relay = newCollectorClient(endpoint, endpoint.connect)
 	return client, nil
 }
 
-func (c *collectorClient) exchange(ctx context.Context, q Request) (Response, error) {
-	select {
-	case c.lock <- struct{}{}:
-		defer func() { <-c.lock }()
-	case <-ctx.Done():
-		return Response{}, ctx.Err()
-	}
-	if c.current == nil || c.current.ended() {
-		var err error
-		c.current, err = c.endpoint.connect()
-		if err != nil {
-			return Response{}, err
+func newCollectorClient(endpoint CollectorEndpoint, connect func() (*relayProcess, error)) *collectorClient {
+	c := &collectorClient{endpoint: endpoint, reads: make(chan *collectorLane, (CollectorRelayLanes-1)*collectorRelayInFlight)}
+	c.command = c.addLane(connect, 1)
+	c.priority = c.addLane(connect, collectorRelayInFlight)
+	for range CollectorRelayLanes - 1 {
+		lane := c.addLane(connect, collectorRelayInFlight)
+		for range collectorRelayInFlight {
+			c.reads <- lane
 		}
 	}
-	p := c.current
-	stop := context.AfterFunc(ctx, p.cancel)
-	defer stop()
-	r, err := requestResponse(p.writer, p.reader, q)
-	if err != nil {
-		p.cancel()
-		c.current = nil
+	return c
+}
+
+func (c *collectorClient) addLane(connect func() (*relayProcess, error), limit int) *collectorLane {
+	lane := &collectorLane{connect: connect, slots: make(chan struct{}, limit)}
+	c.lanes = append(c.lanes, lane)
+	return lane
+}
+
+func (c *collectorClient) exchange(ctx context.Context, q Request) (Response, error) {
+	switch {
+	case collectorPriority(q.Op):
+		return c.priority.exchange(ctx, q)
+	case collectorParallelRead(q.Op) && c.reads != nil:
+		select {
+		case lane := <-c.reads:
+			defer func() { c.reads <- lane }()
+			return lane.exchange(ctx, q)
+		case <-ctx.Done():
+			return Response{}, ctx.Err()
+		}
+	default:
+		return c.command.exchange(ctx, q)
 	}
-	return r, err
 }
 
 func (p *relayProcess) ended() bool {
@@ -91,17 +118,7 @@ func (endpoint CollectorEndpoint) connect() (*relayProcess, error) {
 		cancel()
 		return nil, errors.Join(err, in.Close(), out.Close())
 	}
-	p := &relayProcess{cmd: cmd, cancel: cancel, reader: out, writer: in, done: make(chan struct{})}
-	go p.wait()
-	return p, nil
-}
-
-func (p *relayProcess) wait() {
-	defer close(p.done)
-	defer p.cancel()
-	// A loopback transport shutdown is detected by the IPC reader and surfaced as unavailable.
-	// ignored: the SSH process may exit normally on the other side after revocation.
-	_ = p.cmd.Wait()
+	return newRelayProcess(cancel, out, in, cmd.Wait), nil
 }
 
 func (ep CollectorEndpoint) args() []string {

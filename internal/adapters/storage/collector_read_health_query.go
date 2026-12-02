@@ -54,9 +54,8 @@ func (s *Store) ReadCollectorHealth(ctx context.Context, company string, now tim
 }
 
 func (s *Store) resolveHealthDBPath(ctx context.Context, company string) (string, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	unit := s.companyLocked(ctx, company)
+	unit, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if unit.unit == nil || unit.unitID != company || unit.checkActive() != nil {
 		return "", false
 	}

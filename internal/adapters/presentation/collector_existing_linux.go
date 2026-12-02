@@ -9,8 +9,11 @@ import (
 
 // CollectorUseExisting creates the company with an already enrolled administrator.
 func (a *App) CollectorUseExisting(req CollectorInstallRequest) Result {
+	a.accountMu.Lock()
+	defer a.accountMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	defer a.beginCompanyTransitionLocked()()
 	c := a.collector
 	if c == nil || !access.ValidName(req.Company) || !access.ValidName(req.Admin) {
 		return Result{Code: "INVALID_REQUEST"}
@@ -20,7 +23,8 @@ func (a *App) CollectorUseExisting(req CollectorInstallRequest) Result {
 		return Result{Code: "COLLECTOR_NOT_REGISTERED"}
 	}
 	q := ipc.Request{Op: "access.login", Name: req.Admin, Password: req.AdminPassword, Remember: true}
-	login := c.authenticateSite(a.ctx, id, q)
+	ctx := a.ctx
+	login := withoutAppLock(a, func() collectorLoginResult { return c.authenticateSite(ctx, id, q) })
 	if login.view.CollectorRole != string(access.RoleAdmin) || !login.view.Authenticated {
 		if login.view.Code != "OK" {
 			return login.view
@@ -46,7 +50,7 @@ func (a *App) createOnExistingCollector(id string, server ipc.DesktopCollector, 
 	for _, item := range login.view.Companies {
 		before[item.ID] = true
 	}
-	r := client.Call(a.ctx, ipc.Request{Op: "company.create", Name: company})
+	r := a.callOnClientLocked(a.ctx, client, ipc.Request{Op: "company.create", Name: company})
 	view := accountResult(r)
 	if r.Code != "OK" {
 		client.CloseCollectorRelay()
@@ -62,13 +66,16 @@ func (a *App) createOnExistingCollector(id string, server ipc.DesktopCollector, 
 }
 
 func (a *App) CollectorCreateLocal(company string) Result {
+	a.accountMu.Lock()
+	defer a.accountMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	defer a.beginCompanyTransitionLocked()()
 	c := a.collector
 	if c == nil {
 		return Result{Code: "SERVICE_UNAVAILABLE"}
 	}
-	view := accountResult(c.local.Call(a.ctx, ipc.Request{Op: "access.bootstrap"}))
+	view := accountResult(a.callOnClientLocked(a.ctx, c.local, ipc.Request{Op: "access.bootstrap"}))
 	if !view.Authenticated {
 		return Result{Code: "UNAUTHENTICATED"}
 	}
@@ -76,7 +83,7 @@ func (a *App) CollectorCreateLocal(company string) Result {
 	for _, item := range view.Companies {
 		before[item.ID] = true
 	}
-	view = accountResult(c.local.Call(a.ctx, ipc.Request{Op: "company.create", Name: company}))
+	view = accountResult(a.callOnClientLocked(a.ctx, c.local, ipc.Request{Op: "company.create", Name: company}))
 	if view.Code != "OK" {
 		return view
 	}

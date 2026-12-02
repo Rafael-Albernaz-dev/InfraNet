@@ -74,10 +74,9 @@ func scanPPSessionRow(rows interface{ Scan(...any) error }) (equipment.PPRow, eq
 }
 
 func (s *Store) PPPage(ctx context.Context, company string, in equipment.PPInput) (equipment.PPView, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	v := equipment.PPView{Rows: []equipment.PPRow{}}
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return v, equipment.Changed
 	}

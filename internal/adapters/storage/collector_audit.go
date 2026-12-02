@@ -8,9 +8,8 @@ import (
 )
 
 func (s *Store) RecordCollectorRead(ctx context.Context, company, device, actor string) equipment.Code {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company || s.checkActive() != nil {
 		return equipment.Unavailable
 	}

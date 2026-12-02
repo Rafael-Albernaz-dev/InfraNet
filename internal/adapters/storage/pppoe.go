@@ -10,11 +10,16 @@ import (
 type ppTx func(*sql.Tx) equipment.Code
 
 func (s *Store) ppWrite(ctx context.Context, company string, fn ppTx) equipment.Code {
+	return s.ppWriteUnit(ctx, company, func(_ *Store, tx *sql.Tx) equipment.Code { return fn(tx) })
+}
+
+// ppWriteUnit runs fn with the company unit already locked, so callers never
+// resolve the unit again inside the transaction.
+func (s *Store) ppWriteUnit(ctx context.Context, company string, fn func(*Store, *sql.Tx) equipment.Code) equipment.Code {
 	s.observe("pp-phase-lock-start")
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	s.observe("pp-phase-lock-end")
-	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return equipment.Changed
 	}
@@ -26,7 +31,7 @@ func (s *Store) ppWrite(ctx context.Context, company string, fn ppTx) equipment.
 		return equipment.Unavailable
 	}
 	defer tx.Rollback()
-	if c := fn(tx); c != equipment.OK {
+	if c := fn(s, tx); c != equipment.OK {
 		return c
 	}
 	s.observe("before-pppoe-commit")
@@ -87,9 +92,8 @@ func setPPReadTargetFamily(d *equipment.Device, observation, radioFamily sql.Nul
 }
 
 func (s *Store) ReadPPTarget(ctx context.Context, company, id string, reveal bool) (equipment.PPTarget, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return equipment.PPTarget{}, equipment.Changed
 	}
@@ -175,9 +179,8 @@ func ppMeta(ctx context.Context, q queryer, device, id string) (*equipment.PPObs
 	return &o, equipment.OK
 }
 func (s *Store) PPObservation(ctx context.Context, company, device, id string) (*equipment.PPObservation, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}
@@ -187,10 +190,9 @@ func (s *Store) PPObservation(ctx context.Context, company, device, id string) (
 	return ppMeta(ctx, s.unit, device, id)
 }
 func (s *Store) PPCurrent(ctx context.Context, company, device string) (equipment.PPView, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	v := equipment.PPView{}
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return v, equipment.Changed
 	}
@@ -221,10 +223,9 @@ func (s *Store) PPCurrent(ctx context.Context, company, device string) (equipmen
 	return v, equipment.OK
 }
 func (s *Store) PPSession(ctx context.Context, company string, in equipment.PPInput) (equipment.PPView, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	v := equipment.PPView{}
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return v, equipment.Changed
 	}
@@ -327,10 +328,9 @@ func (s *Store) SavePPReference(ctx context.Context, company string, in equipmen
 	return v, c
 }
 func (s *Store) PPReferences(ctx context.Context, company string, in equipment.PPInput) (equipment.PPView, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	v := equipment.PPView{References: []equipment.PPReference{}}
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return v, equipment.Changed
 	}

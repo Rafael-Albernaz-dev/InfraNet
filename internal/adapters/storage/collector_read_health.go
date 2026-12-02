@@ -162,9 +162,8 @@ func upsertReadFailingEvent(ctx context.Context, tx *sql.Tx, deviceID, stamp str
 }
 
 func (s *Store) IsReadCredentialRefused(ctx context.Context, company, deviceID string, credRev uint64) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	unit := s.companyLocked(ctx, company)
+	unit, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if unit.unit == nil || unit.unitID != company {
 		return false
 	}

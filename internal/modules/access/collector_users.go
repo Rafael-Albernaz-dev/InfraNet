@@ -248,8 +248,8 @@ func (s *Service) OpenMigratedAdmin(ctx context.Context, uid uint32, q Command) 
 }
 
 func (s *Service) Actor(ctx context.Context, uid uint32, q Command) (string, string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.mu.RLock()
+	defer s.mu.RUnlock()
 	st, code := s.store.Read(ctx)
 	if code != OK || s.authorized(st, uid, q) != OK {
 		return "", ""

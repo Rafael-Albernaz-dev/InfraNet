@@ -65,11 +65,14 @@ func (a *App) loginRegisteredCollectors(q ipcRequest) Result {
 	c := a.collector
 	ids := matchingCollectorSites(c.config.Servers, q.Name)
 	both := append(slices.Clone(ids), "")
-	results := authenticateCollectorSites(a.ctx, both, func(ctx context.Context, id string) collectorLoginResult {
-		if id == "" {
-			return collectorLoginResult{view: accountResult(c.local.Call(ctx, q)), client: c.local, since: time.Now()}
-		}
-		return c.authenticateSite(ctx, id, q)
+	ctx := a.ctx
+	results := withoutAppLock(a, func() map[string]collectorLoginResult {
+		return authenticateCollectorSites(ctx, both, func(ctx context.Context, id string) collectorLoginResult {
+			if id == "" {
+				return collectorLoginResult{view: accountResult(c.local.Call(ctx, q)), client: c.local, since: time.Now()}
+			}
+			return c.authenticateSite(ctx, id, q)
+		})
 	})
 	view := results[""].view
 	for _, id := range ids {
@@ -181,7 +184,7 @@ func (a *App) activateCompany(
 	client *ipc.AccountClient, q ipcRequest, id string, server ipc.DesktopCollector,
 ) Result {
 	c := a.collector
-	login := client.Call(a.ctx, ipc.Request{Op: "access.bootstrap"})
+	login := a.callOnClientLocked(a.ctx, client, ipc.Request{Op: "access.bootstrap"})
 	if login.Code != foundation.OK {
 		return Result{Code: string(login.Code)}
 	}
@@ -189,7 +192,7 @@ func (a *App) activateCompany(
 		client.CloseCollectorRelay()
 		return Result{Code: string(foundation.Unauthenticated)}
 	}
-	r := client.Call(a.ctx, q)
+	r := a.callOnClientLocked(a.ctx, client, q)
 	if r.Code != foundation.OK {
 		if c.remote != client {
 			client.CloseCollectorRelay()
@@ -237,7 +240,7 @@ func (a *App) logoutRegisteredCollectors(q ipcRequest) Result {
 	c := a.collector
 	c.closeCollectorHealth()
 	// ignored: a collector may be unreachable; the PC still clears its local access.
-	_ = a.client.Call(a.ctx, q)
+	_ = a.callClientLocked(q)
 	if err := c.local.ForgetDesktopSession(); err != nil {
 		return Result{Code: "SERVICE_UNAVAILABLE"}
 	}
@@ -263,16 +266,19 @@ func (a *App) resumeRegisteredCompany() (Result, bool) {
 		return Result{}, false
 	}
 	profile := c.config.SelectedCompany
-	status := c.remote.Call(a.ctx, ipc.Request{Op: "access.bootstrap"})
+	status := a.callOnClientLocked(a.ctx, c.remote, ipc.Request{Op: "access.bootstrap"})
 	if status.Code == foundation.OK && status.Data != nil && status.Data.Authenticated && status.Data.Profile != profile {
-		status = c.remote.Call(a.ctx, ipc.Request{Op: "company.select", Name: profile})
+		status = a.callOnClientLocked(a.ctx, c.remote, ipc.Request{Op: "company.select", Name: profile})
 	}
 	return a.collectorAccountResult(ipc.Request{Op: "access.bootstrap"}, status), true
 }
 
 func (a *App) CollectorLoginCompany(id, name, password string, remember bool) Result {
+	a.accountMu.Lock()
+	defer a.accountMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	defer a.beginCompanyTransitionLocked()()
 	c := a.collector
 	if c == nil {
 		return Result{Code: "SERVICE_UNAVAILABLE"}
@@ -281,7 +287,7 @@ func (a *App) CollectorLoginCompany(id, name, password string, remember bool) Re
 	site := c.config.Servers[link.Collector]
 	q := ipc.Request{Op: "access.login", Name: name, Password: password, Remember: remember}
 	if !found {
-		r := c.local.Call(a.ctx, q)
+		r := a.callOnClientLocked(a.ctx, c.local, q)
 		if r.Code != "OK" {
 			return accountResult(r)
 		}
@@ -290,7 +296,8 @@ func (a *App) CollectorLoginCompany(id, name, password string, remember bool) Re
 	if !strings.EqualFold(site.User, name) {
 		return Result{Code: "UNAUTHENTICATED"}
 	}
-	login := c.authenticateSite(a.ctx, link.Collector, q)
+	ctx := a.ctx
+	login := withoutAppLock(a, func() collectorLoginResult { return c.authenticateSite(ctx, link.Collector, q) })
 	if !login.view.Authenticated {
 		return login.view
 	}

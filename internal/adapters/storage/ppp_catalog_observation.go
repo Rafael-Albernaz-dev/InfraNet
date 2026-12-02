@@ -8,10 +8,10 @@ import (
 )
 
 func (s *Store) PPPCatalogObservation(ctx context.Context, company, device, id string) (*equipment.PPObservation, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
+	// The read cache belongs to the locked unit, so companies never share it.
 	cache := &s.pppReads
-	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}

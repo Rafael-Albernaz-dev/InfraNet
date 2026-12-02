@@ -78,7 +78,7 @@ func (c *collectorDesktop) pinSite(server ipc.DesktopCollector, key ssh.PublicKe
 	return id, err
 }
 
-func (c *collectorDesktop) migrateLegacySite(ctx context.Context, view Result) error {
+func (a *App) migrateLegacySite(c *collectorDesktop, ctx context.Context, view Result) error {
 	endpoint, err := ipc.DesktopCollectorEndpoint(c.dir, c.config.Host, filepath.Join(c.dir, "collector_ed25519"))
 	if err != nil {
 		return err
@@ -90,7 +90,9 @@ func (c *collectorDesktop) migrateLegacySite(ctx context.Context, view Result) e
 	ctx, cancel := context.WithTimeout(ctx, collectorLoginTimeout)
 	defer cancel()
 	addr := collectorssh.Server{Host: endpoint.Host, Port: 22}
+	a.mu.Unlock()
 	hostKey, err := addr.KnownHostKey(ctx, verify)
+	a.mu.Lock()
 	if err != nil {
 		return err
 	}

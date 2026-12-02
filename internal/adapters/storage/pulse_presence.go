@@ -11,10 +11,9 @@ import (
 )
 
 func (s *Store) LoadPresence(ctx context.Context, company string) (map[string]pulse.DeviceStatus, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	out := map[string]pulse.DeviceStatus{}
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return out, nil
 	}
@@ -58,8 +57,8 @@ func (s *Store) SavePresence(ctx context.Context, company string, snap pulse.Sna
 	var unit *Store
 	var updates map[string]cachedPresence
 	var ranGC bool
-	code := s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
-		unit = s.companyLocked(ctx, company)
+	code := s.ppWriteUnit(ctx, company, func(locked *Store, tx *sql.Tx) equipment.Code {
+		unit = locked
 		var err error
 		updates, ranGC, err = savePresenceTx(ctx, unit, tx, snap, at)
 		if err != nil {

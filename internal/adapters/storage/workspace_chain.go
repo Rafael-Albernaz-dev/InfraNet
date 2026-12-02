@@ -11,9 +11,8 @@ import (
 // DownstreamDeviceIDs returns all known device IDs below rootID in the computed
 // Concentrator -> AP -> CPE chain (from radio_links and pppoe_ap_maps).
 func (s *Store) DownstreamDeviceIDs(ctx context.Context, company, rootID string) ([]string, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}

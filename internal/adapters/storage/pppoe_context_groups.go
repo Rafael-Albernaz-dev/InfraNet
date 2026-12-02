@@ -32,9 +32,8 @@ func (s *Store) PPContextGroups(
 func (s *Store) readPPContextGroups(
 	ctx context.Context, company, device, observation string, loaded []equipment.PPRow,
 ) (*equipment.PPObservation, []equipment.PPGroup, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return nil, nil, equipment.Changed
 	}

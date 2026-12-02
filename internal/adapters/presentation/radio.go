@@ -14,7 +14,7 @@ type RadioResult struct {
 func (a *App) radioCall(op, p, act string, in equipment.RadioInput) RadioResult {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	r := a.client.Call(a.ctx, ipcRequest{Op: op, ExpectedProfile: p, ExpectedActivation: act, Radio: &in})
+	r := a.callClientLocked(ipcRequest{Op: op, ExpectedProfile: p, ExpectedActivation: act, Radio: &in})
 	v := RadioResult{Code: string(r.Code), Profile: p, Activation: act}
 	if r.Data != nil {
 		v.Data = r.Data.Radio
