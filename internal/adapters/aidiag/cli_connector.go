@@ -3,7 +3,6 @@ package aidiag
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -21,20 +20,26 @@ import (
 const (
 	MaxProviderOutput = 1024 * 1024
 	DefaultAskTimeout = 120 * time.Second
+	PrepareTimeout    = 10 * time.Second
 )
 
 type AskRequest struct {
-	QueryID    string
-	Provider   domaidiag.Provider
-	Model      string
-	ScopeLabel string
-	Question   string
-	Session    domaidiag.SessionContext
-	Reader     domaidiag.NetworkReader
-	ExtraTerms []KnownTerm
-	MCPBinary  string
-	MCPArgs    []string
-	Timeout    time.Duration
+	QueryID      string
+	Provider     domaidiag.Provider
+	Model        string
+	ScopeLabel   string
+	Question     string
+	Session      domaidiag.SessionContext
+	Reader       domaidiag.NetworkReader
+	ExtraTerms   []KnownTerm
+	Effort       string
+	Progress     func(Progress)
+	Cache        *PreparationCache
+	scrubThought func(string) string
+	MCPBinary    string
+	MCPArgs      []string
+	MCP          *MCPServer
+	Timeout      time.Duration
 }
 
 type AskResponse struct {
@@ -70,7 +75,7 @@ func (c *CLIConnector) SetReader(reader domaidiag.NetworkReader) {
 // Ask runs the technician's local subscription CLI inside a temporary isolated
 // workspace with the product MCP as the sole tool, then unmasks pseudonyms
 // strictly in the local return value.
-func (c *CLIConnector) Ask(ctx context.Context, req AskRequest) (*AskResponse, error) {
+func (c *CLIConnector) Ask(ctx context.Context, req AskRequest) (_ *AskResponse, resultErr error) {
 	if code := domaidiag.AuthorizeSession(req.Session, req.Session.CompanyID); code != domaidiag.CodeOK {
 		return nil, fmt.Errorf("sessao nao autorizada (%s); faca login antes de perguntar a IA", code)
 	}
@@ -82,69 +87,113 @@ func (c *CLIConnector) Ask(ctx context.Context, req AskRequest) (*AskResponse, e
 		return nil, fmt.Errorf("provedor %q invalido; use claude, codex ou agy", req.Provider)
 	}
 	req.Provider = provider
+	if req.QueryID == "" {
+		req.QueryID = uuid.NewString()
+	}
+	if req.MCP == nil {
+		if reader, server := c.productMCP(&req); server != nil {
+			req.Reader, req.MCP = reader, server
+			defer reader.Close()
+		}
+	}
+	started := c.now()
+	phase := PhasePrepare
+	prepared := preparedQuestion{scope: "Toda a empresa", question: "Pergunta indisponível"}
+	defer func() {
+		status, reason := askOutcome(ctx, phase, resultErr)
+		auditCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		defer cancel()
+		c.writeAskAudit(auditCtx, req, askAuditMeta{
+			scope: prepared.scope, question: prepared.question, durationMS: c.now().Sub(started).Milliseconds(),
+			status: status, reason: reason,
+		})
+	}()
+
+	req.report(Progress{Phase: phase})
+	var err error
+	prepared, err = c.prepareQuestion(ctx, req, prepared)
+	if err != nil {
+		return nil, err
+	}
+	req.report(Progress{Phase: phase, Done: true})
+	phase = PhaseConnect
+	return c.answerQuestion(ctx, req, prepared, &phase)
+}
+
+func (c *CLIConnector) productMCP(req *AskRequest) (*IPCReader, *MCPServer) {
+	reader, ok := req.Reader.(*IPCReader)
+	limiter, rateOK := c.audit.(domaidiag.LiveRateLimiter)
+	if !ok || !rateOK || c.pseudo == nil {
+		return reader, nil
+	}
+	reader.client.PinAIDiagnosticCompany(req.Session.CompanyID)
+	if req.Cache == nil {
+		req.Cache = &PreparationCache{}
+	}
+	server := NewMCPServer(MCPServerConfig{
+		Pseudonyms: c.pseudo.store, Audit: c.audit, Limiter: limiter, Reader: reader,
+		Provider: req.Provider, Model: req.Model, QueryID: req.QueryID, ExpectedCompanyID: req.Session.CompanyID,
+		Session:     func(context.Context) domaidiag.SessionContext { return req.Session },
+		Preparation: req.Cache,
+	})
+	return reader, server
+}
+
+func (c *CLIConnector) answerQuestion(
+	ctx context.Context, req AskRequest, prepared preparedQuestion, phase *AskPhase,
+) (*AskResponse, error) {
 	if req.Timeout <= 0 {
 		req.Timeout = DefaultAskTimeout
 	}
 	runCtx, cancel := context.WithTimeout(ctx, req.Timeout)
 	defer cancel()
-
-	started := c.now()
-	if req.QueryID == "" {
-		req.QueryID = uuid.NewString()
-	}
-	safeQuestion := strings.TrimSpace(req.Question)
-	safeScope := strings.TrimSpace(req.ScopeLabel)
-	if safeScope == "" {
-		safeScope = "Toda a empresa"
+	req.report(Progress{Phase: PhaseConnect})
+	original := req.Progress
+	req.Progress = func(progress Progress) {
+		if progress.Phase == PhaseWrite {
+			*phase = PhaseWrite
+		}
+		if original != nil {
+			original(progress)
+		}
 	}
 	if c.pseudo != nil {
-		reader := req.Reader
-		if reader == nil {
-			reader = c.reader
+		req.scrubThought = func(text string) string {
+			text = strings.TrimSpace(text)
+			if len(text) > 2048 {
+				text = strings.ToValidUTF8(text[:2048], "")
+			}
+			safe, err := c.pseudo.ScrubTextWithTerms(runCtx, req.Session.CompanyID, text, prepared.terms)
+			if err != nil {
+				return ""
+			}
+			return safe
 		}
-		known := CollectKnownTerms(runCtx, reader, req.Session.CompanyID)
-		known = append(known, req.ExtraTerms...)
-		scrubbed, err := c.pseudo.ScrubTextWithTerms(runCtx, req.Session.CompanyID, safeQuestion, known)
-		if err != nil {
-			return nil, fmt.Errorf("falha ao pseudonimizar pergunta: %w", err)
-		}
-		safeQuestion = scrubbed
-		scrubbedScope, scopeErr := c.pseudo.ScrubTextWithTerms(runCtx, req.Session.CompanyID, safeScope, known)
-		if scopeErr != nil {
-			return nil, fmt.Errorf("falha ao pseudonimizar contexto: %w", scopeErr)
-		}
-		safeScope = scrubbedScope
 	}
-	prompt := buildDiagnosticPrompt(safeScope, safeQuestion)
-	rawAnswer, err := c.runProvider(runCtx, req, prompt)
-	elapsedMS := c.now().Sub(started).Milliseconds()
+	rawAnswer, err := c.runProvider(runCtx, req, prepared.prompt)
 	if err != nil {
-		status, reason := domaidiag.CodeUnavailable, err.Error()
-		if errors.Is(ctx.Err(), context.Canceled) {
-			status, reason = domaidiag.CodeCancelled, "cancelada"
-		}
-		c.writeAskAudit(context.Background(), req, askAuditMeta{
-			scope: safeScope, question: safeQuestion, durationMS: elapsedMS, status: status, reason: reason,
-		})
-		return nil, err
+		return nil, fmt.Errorf("%s: %w", phase.Label(), err)
 	}
 	localAnswer := rawAnswer
 	if c.pseudo != nil {
-		unmasked, code := c.pseudo.Unmask(ctx, req.Session, rawAnswer)
+		unmasked, code := c.pseudo.Unmask(runCtx, req.Session, rawAnswer)
 		if code != domaidiag.CodeOK {
-			return nil, fmt.Errorf("nao foi possivel desfazer pseudonimos localmente (%s)", code)
+			return nil, fmt.Errorf("%s: não foi possível desfazer pseudônimos (%s)", PhaseWrite.Label(), code)
 		}
 		localAnswer = unmasked
 	}
-	c.writeAskAudit(ctx, req, askAuditMeta{
-		scope: safeScope, question: safeQuestion, durationMS: elapsedMS, status: domaidiag.CodeOK,
-	})
-	return &AskResponse{
-		Provider:      req.Provider,
-		Model:         req.Model,
-		Pseudonymized: rawAnswer,
-		Answer:        localAnswer,
-	}, nil
+	req.report(Progress{Phase: PhaseWrite, Done: true})
+	return &AskResponse{Provider: req.Provider, Model: req.Model, Pseudonymized: rawAnswer, Answer: localAnswer}, nil
+}
+
+func askOutcome(ctx context.Context, phase AskPhase, err error) (domaidiag.Code, string) {
+	if err == nil {
+		return domaidiag.CodeOK, ""
+	}
+	if errors.Is(ctx.Err(), context.Canceled) {
+		return domaidiag.CodeCancelled, "Cancelada"
+	}
+	return domaidiag.CodeUnavailable, phase.Result()
 }
 
 func buildDiagnosticPrompt(scope, question string) string {
@@ -159,6 +208,18 @@ func buildDiagnosticPrompt(scope, question string) string {
 }
 
 func (c *CLIConnector) runProvider(ctx context.Context, req AskRequest, prompt string) (string, error) {
+	if req.MCP != nil {
+		// ignored: the provider owns execution of the MCP binary.
+		if _, err := c.lookPath(req.MCPBinary); err != nil {
+			return "", errors.New("binário infranet-ai-mcp indisponível")
+		}
+		bridge, err := req.MCP.ListenBridge(ctx)
+		if err != nil {
+			return "", err
+		}
+		defer bridge.Close()
+		req.MCPArgs = bridge.Args()
+	}
 	dir, err := os.MkdirTemp("", "infranet-ai-")
 	if err != nil {
 		return "", err
@@ -176,14 +237,14 @@ func (c *CLIConnector) runProvider(ctx context.Context, req AskRequest, prompt s
 	if err != nil {
 		return "", fmt.Errorf("CLI %s nao encontrada no PATH; instale e faca login por assinatura", spec.binary)
 	}
-	outBytes, err := execIsolatedCLI(ctx, binPath, workspace, spec)
+	outBytes, err := execIsolatedCLI(ctx, binPath, workspace, spec, req)
 	if err != nil {
 		return "", err
 	}
 	return parseProviderOutput(req.Provider, outBytes)
 }
 
-func execIsolatedCLI(ctx context.Context, binPath, workspace string, spec providerInvocation) ([]byte, error) {
+func execIsolatedCLI(ctx context.Context, binPath, workspace string, spec providerInvocation, req AskRequest) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, binPath, spec.args...)
 	cmd.Dir = workspace
 	cmd.Env = spec.env
@@ -195,10 +256,10 @@ func execIsolatedCLI(ctx context.Context, binPath, workspace string, spec provid
 		}
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
-	cmd.WaitDelay = 2 * time.Second
+	cmd.WaitDelay = 500 * time.Millisecond
 	out := &limitedBuffer{limit: MaxProviderOutput}
 	stderr := &tailBuffer{limit: 4096}
-	cmd.Stdout = out
+	cmd.Stdout = newProviderStream(out, req)
 	cmd.Stderr = stderr
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
@@ -317,8 +378,8 @@ type claudeEnvelope struct {
 }
 
 func extractClaudeError(data []byte) string {
-	var env claudeEnvelope
-	if json.Unmarshal(data, &env) == nil && env.IsError {
+	env := claudeResult(data)
+	if env.IsError {
 		return env.Result
 	}
 	return ""

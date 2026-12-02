@@ -49,6 +49,7 @@ export function renderSidePages(
           scope={ws.aiScope}
           onClearScope={() => ws.setAIScope('')}
           onOpenEvents={() => setPage('events')}
+          onConfigure={() => setPage('settings')}
         />
       ) : undefined,
   };

@@ -1,11 +1,9 @@
 import type { AIAskJob } from '../../platform/wails/aidiag';
-import { Button } from '../../shared/ui/Button';
 import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
+import { effortLabels, modelLabel } from './ai-options';
 
 type Props = {
   job: AIAskJob;
-  onCancel: () => void;
-  onRetry: () => void;
   onOpenEvents: () => void;
 };
 
@@ -29,24 +27,7 @@ function renderAnswerParagraphs(answer: string) {
 }
 
 function buildAnswerState(props: Props): DataState {
-  const { job, onRetry, onOpenEvents } = props;
-  if (job.state === 'RUNNING') {
-    return { state: 'loading' };
-  }
-  if (job.state === 'CANCELLED') {
-    return {
-      state: 'empty',
-      message: 'Consulta cancelada pelo usuário.',
-    };
-  }
-  if (job.state === 'FAILED') {
-    return {
-      state: 'failed',
-      reason: job.error || 'A consulta à IA falhou.',
-      technical: `provider=${job.provider} elapsed=${job.elapsed_sec}s`,
-      retry: onRetry,
-    };
-  }
+  const { job, onOpenEvents } = props;
   const cited = job.cited_events || [];
   const whatRead = job.what_read || 'somente leitura via MCP';
   return {
@@ -83,22 +64,21 @@ function buildAnswerState(props: Props): DataState {
 }
 
 export function AIDiagAnswer(props: Props) {
-  const { job, onCancel } = props;
-  const source =
-    job.state === 'RUNNING'
-      ? job.provider_label
-      : `${job.provider_label} · ${job.elapsed_sec} s`;
+  const { job } = props;
+  const source = [
+    job.provider_label,
+    modelLabel(job.provider, job.model || ''),
+    job.effort && effortLabels[job.effort],
+    `${job.elapsed_sec} s`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const age = job.completed_at || 'agora';
   return (
     <DataBlock
       title="Resposta"
       source={source}
-      age={age}
-      actions={
-        job.state === 'RUNNING' ? (
-          <Button onClick={onCancel}>Parar</Button>
-        ) : undefined
-      }
+      age={/^\d{2}:\d{2}$/.test(age) ? `hoje ${age}` : age}
       data={buildAnswerState(props)}
     />
   );

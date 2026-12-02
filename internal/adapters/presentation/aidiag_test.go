@@ -132,9 +132,11 @@ func waitForPID(t *testing.T, pidFile string) int {
 
 func waitForExit(t *testing.T, pid int) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
+	started := time.Now()
+	deadline := started.Add(time.Second)
 	for time.Now().Before(deadline) {
 		if syscall.Kill(pid, 0) != nil {
+			t.Logf("provider process exited in %s", time.Since(started))
 			return
 		}
 		time.Sleep(25 * time.Millisecond)
@@ -174,7 +176,17 @@ func TestAIAskCancelTerminatesProcessAndRecordsCancelledAudit(t *testing.T) {
 	app.aiDiag.stateDir = root
 	app.aiDiag.mcpBin = fakeMCP
 	app.aiDiag.reader = aidiag.NewMemoryReader()
-	started := app.AIAskStart("company-alpha", "act-1", "claude", "", "AP-NORTE", "o que houve?")
+	if err := aidiag.SaveBindingSettings(root, aidiag.BindingSettings{
+		Default: domaidiag.ProviderClaude, TimeoutSec: 120,
+		Providers: map[domaidiag.Provider]aidiag.ProviderBinding{
+			domaidiag.ProviderClaude: {Provider: domaidiag.ProviderClaude, Model: "sonnet", Effort: "medium"},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	started := app.AIAskStart(AIQuestionInput{
+		Profile: "company-alpha", Activation: "act-1", Provider: "claude", Scope: "AP-NORTE", Question: "o que houve?",
+	})
 	if started.Code != "OK" || started.Job == nil {
 		t.Fatalf("AIAskStart failed: %+v", started)
 	}

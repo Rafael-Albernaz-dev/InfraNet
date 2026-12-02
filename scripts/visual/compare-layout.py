@@ -6,6 +6,8 @@ from PIL import Image, ImageChops
 
 reference, capture, output = map(Path, sys.argv[1:4])
 a, b = (Image.open(p).convert('RGB') for p in (reference, capture))
+if len(sys.argv) == 5:
+    a = a.crop(tuple(json.loads(sys.argv[4])))
 if a.size != b.size:
     print(json.dumps({'pass': False, 'reason': 'dimensions', 'reference': a.size, 'capture': b.size}))
     sys.exit(1)

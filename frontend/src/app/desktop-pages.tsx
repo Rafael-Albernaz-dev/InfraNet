@@ -5,6 +5,7 @@ import type {
   DesktopProps,
 } from '../features/access/desktop-model';
 import { SettingsPassword } from '../features/access/settings-password';
+import { AISettings } from '../features/aidiag/ai-settings';
 import { CollectorSettings } from '../features/access/collector/collector-settings';
 import {
   collectorClock,
@@ -201,6 +202,7 @@ export function Settings({ p }: { p: DesktopProps }) {
         </div>
       )}
       <CollectorSettings healthCard={healthCard} />
+      <AISettings />
     </>
   );
 }

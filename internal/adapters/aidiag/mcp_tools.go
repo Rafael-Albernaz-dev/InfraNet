@@ -98,7 +98,9 @@ func (s *MCPServer) CallTool(ctx context.Context, name domaidiag.ToolName, rawAr
 	if s.cfg.Reader == nil || s.pseudo == nil {
 		return errorToolResult(domaidiag.CodeUnavailable, "Leitor de diagnostico indisponivel")
 	}
+	step := s.beginTool(name, args)
 	res, targets, status, reason := s.dispatchTool(ctx, session, name, args)
+	step()
 	s.recordAudit(ctx, session, name, targets, status, reason)
 	return res
 }
@@ -140,15 +142,13 @@ func (s *MCPServer) resolveCompanyDevices(
 	if code != domaidiag.CodeOK {
 		return nil, nil, nil, code
 	}
-	idToAlias := make(map[string]string, len(devs))
+	idToAlias, err := s.pseudo.deviceAliases(ctx, companyID, devs)
+	if err != nil {
+		return nil, nil, nil, domaidiag.CodeVaultUnavailable
+	}
 	aliasToDev := make(map[string]equipment.Device, len(devs))
 	for _, d := range devs {
-		alias, err := s.pseudo.Pseudonymize(ctx, companyID, domaidiag.KindDevice, d.ID)
-		if err != nil {
-			return nil, nil, nil, domaidiag.CodeVaultUnavailable
-		}
-		idToAlias[d.ID] = alias
-		aliasToDev[alias] = d
+		aliasToDev[idToAlias[d.ID]] = d
 	}
 	return devs, idToAlias, aliasToDev, domaidiag.CodeOK
 }
@@ -207,7 +207,7 @@ func (s *MCPServer) toolSummary(ctx context.Context, companyID string) (ToolResu
 func (s *MCPServer) toolEvents(
 	ctx context.Context, companyID string, args toolArgs,
 ) (ToolResult, []string, domaidiag.Code, string) {
-	// ignored: raw device slice is not needed because CollectKnownTerms reads company devices.
+	// ignored: only the alias maps are needed to resolve the event scope.
 	_, idToAlias, aliasToDev, code := s.resolveCompanyDevices(ctx, companyID)
 	if code != domaidiag.CodeOK {
 		return errorToolResult(code, "Falha ao listar equipamentos"), nil, code, "falha ao listar equipamentos"
@@ -226,7 +226,11 @@ func (s *MCPServer) toolEvents(
 	if code != domaidiag.CodeOK {
 		return errorToolResult(code, "Falha ao ler eventos"), targets, code, "falha ao ler eventos"
 	}
-	known := CollectKnownTerms(ctx, s.cfg.Reader, companyID)
+	snapshot, err := s.cfg.Preparation.get(ctx, s.cfg.Reader, companyID, s.cfg.Now)
+	if err != nil {
+		return vocabularyError()
+	}
+	known := snapshot.terms
 	type outEvent struct {
 		Tipo        string `json:"tipo"`
 		Equipamento string `json:"equipamento,omitempty"`
@@ -267,7 +271,11 @@ func (s *MCPServer) toolLog(
 	if code != domaidiag.CodeOK {
 		return errorToolResult(code, "Falha ao ler log"), []string{alias}, code, "falha ao ler log"
 	}
-	known := CollectKnownTerms(ctx, s.cfg.Reader, companyID)
+	snapshot, err := s.cfg.Preparation.get(ctx, s.cfg.Reader, companyID, s.cfg.Now)
+	if err != nil {
+		return vocabularyError()
+	}
+	known := snapshot.terms
 	type outRow struct {
 		Em        string `json:"em"`
 		Categoria string `json:"categoria"`
@@ -433,7 +441,11 @@ func (s *MCPServer) toolReadNow(
 	if runCode != domaidiag.CodeOK {
 		return errorToolResult(runCode, "Falha na leitura ao vivo"), []string{alias}, runCode, "falha na leitura ao vivo"
 	}
-	known := CollectKnownTerms(ctx, s.cfg.Reader, companyID)
+	snapshot, err := s.cfg.Preparation.get(ctx, s.cfg.Reader, companyID, s.cfg.Now)
+	if err != nil {
+		return vocabularyError()
+	}
+	known := snapshot.terms
 	scrubbed, err := s.pseudo.ScrubTextWithTerms(ctx, companyID, rawOut, known)
 	if err != nil {
 		return errorToolResult(domaidiag.CodeVaultUnavailable, "Cofre indisponivel"),
