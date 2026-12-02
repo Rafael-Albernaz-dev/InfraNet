@@ -99,11 +99,11 @@ func DaemonWithMode(dir string, mode Mode) (*ipc.Server, error) {
 		store.Close()
 		return server, e
 	}
+	server.AttachCollectorTransfer(StatePath(), store, vault.New(vault.Systemd))
 	if e = mountCapabilities(server, service, store, mode); e != nil {
 		server.Close()
 		return nil, e
 	}
-	server.AttachCollectorTransfer(StatePath(), store, vault.New(vault.Systemd))
 	if mode == ModeCollector {
 		if e = server.EnableCollectorRelay(StatePath()); e != nil {
 			server.Close()

@@ -16,6 +16,7 @@ import {
 } from '../features/access/desktop-model';
 import { Equipment } from './pages/equipment';
 import { EventsPage } from './pages/events-page';
+import { CollectorHealthPage } from '../features/monitoring/collector-health-page';
 import type { EventsSubPage } from './navigation-controls';
 import { useEquipmentOperations } from '../features/equipment/equipment-operations';
 import type { useInventoryNavigation } from '../features/inventory/inventory-navigation';
@@ -92,6 +93,7 @@ function renderInventory(p: {
 function renderEvents(
   props: AuthenticatedShellProps,
   openEquipment: (id: string) => void,
+  initialDeviceId: string,
 ) {
   if (props.route !== 'events') return undefined;
   const { view, connected } = props.session;
@@ -103,6 +105,7 @@ function renderEvents(
       connected={connected}
       sub={props.eventsSub}
       openEquipment={openEquipment}
+      initialDeviceId={initialDeviceId || undefined}
     />
   );
 }
@@ -208,6 +211,12 @@ function useShellWorkspace(props: AuthenticatedShellProps) {
   const [reloadTick, setReloadTick] = useState(0);
   const [editRequest, setEditRequest] = useState<{ id: string; seq: number }>();
   const [deviceLabels, setDeviceLabels] = useState<Record<string, string>>({});
+  const [eventsDeviceId, setEventsDeviceId] = useState('');
+  const openDeviceEvents = (id: string) => {
+    setEventsDeviceId(id);
+    props.setEventsSub('general');
+    setPage('events');
+  };
   const registerDeviceLabel = useCallback((id: string, name: string) => {
     if (id && name)
       setDeviceLabels((prev) =>
@@ -291,6 +300,8 @@ function useShellWorkspace(props: AuthenticatedShellProps) {
     secondary,
     reloadTick,
     editRequest,
+    eventsDeviceId,
+    openDeviceEvents,
     registerDeviceLabel,
     wsTabs,
     controller,
@@ -329,7 +340,15 @@ function buildDesktopProps(
       reloadTick: ws.reloadTick,
       editRequest: ws.editRequest,
     }),
-    events: renderEvents(props, openEquipment),
+    events: renderEvents(props, openEquipment, ws.eventsDeviceId),
+    collectorHealth:
+      route === 'saude' ? (
+        <CollectorHealthPage
+          onBack={() => setPage('settings')}
+          openEquipment={openEquipment}
+          openDeviceEvents={ws.openDeviceEvents}
+        />
+      ) : undefined,
     addEquipment: () => setPage('adicionar'),
     page: route,
     navigate: createDesktopNavigator(props, close),

@@ -6,6 +6,7 @@ import {
   CollectorConfigure,
   CollectorCreateLocal,
   CollectorFinishPassword,
+  CollectorHealth,
   CollectorInstallProgress,
   CollectorInvite,
   CollectorJoin,
@@ -81,6 +82,57 @@ type CollectorUserResult = {
   };
 };
 
+export type CollectorCoverageWindow = {
+  expected: number;
+  found: number;
+  successes: number;
+  gaps: number;
+};
+
+export type CollectorServerResources = {
+  cpu_percent: number;
+  memory_bytes: number;
+  db_bytes: number;
+  disk_free_bytes: number;
+};
+
+export type CollectorDeviceReadHealth = {
+  device_id: string;
+  name: string;
+  role: string;
+  status: 'ok' | 'failing' | 'no_access' | 'offline' | 'ping_only';
+  last_read_at: string;
+  success_24h_pct: number;
+  has_success_24h: boolean;
+  ping_only: boolean;
+  gaps_24h: number;
+  has_gaps_24h: boolean;
+  common_error: string;
+  common_error_count: number;
+  common_error_window: string;
+  slowest_ms: number;
+};
+
+export type CollectorReadHealth = {
+  measured_at: string;
+  ping_24h: CollectorCoverageWindow;
+  metric_24h: CollectorCoverageWindow;
+  explained_gaps: number;
+  failing_count: number;
+  no_access_count: number;
+  offline_count: number;
+  queue_pending: number;
+  slowest_ms: number;
+  slowest_device: string;
+  server: CollectorServerResources;
+  devices: CollectorDeviceReadHealth[];
+};
+
+export type CollectorReadHealthResult = {
+  code: string;
+  health?: CollectorReadHealth;
+};
+
 export const collectorAPI = {
   acknowledgeInstall: CollectorAcknowledgeInstall,
   serverIdentity: CollectorServerIdentity,
@@ -99,6 +151,7 @@ export const collectorAPI = {
   previewInvite: CollectorPreviewInvite,
   readInvite: CollectorReadInvite,
   status: CollectorStatus as () => Promise<CollectorStatus>,
+  health: CollectorHealth as () => Promise<CollectorReadHealthResult>,
   test: CollectorTest as (host: string) => Promise<CollectorStatus>,
   configure: CollectorConfigure as (
     host: string,

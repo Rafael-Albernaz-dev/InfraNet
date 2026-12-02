@@ -334,7 +334,31 @@ func pulseHistoryGC(ctx context.Context, tx *sql.Tx, at time.Time) error {
 	if _, err = tx.ExecContext(ctx, "DELETE FROM device_equipment_events WHERE at<?", at.Add(-pulse.HistoryRetention).Unix()); err != nil {
 		return err
 	}
+	if err = pruneCollectorHealthHistory(ctx, tx, at); err != nil {
+		return err
+	}
 	return purgeExpiredTrashSQL(ctx, tx, at)
+}
+
+func pruneCollectorHealthHistory(ctx context.Context, tx *sql.Tx, at time.Time) error {
+	cutUnix := at.Add(-collectorSampleRetention).Unix()
+	// ignored: only the SQL error is relevant to retention.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM collector_read_attempts WHERE at_unix < ?", cutUnix); err != nil {
+		return err
+	}
+	const pruneBuckets = "DELETE FROM collector_sample_buckets WHERE kind IN ('ping','metric') AND bucket < ?"
+	// ignored: only the SQL error is relevant to retention.
+	if _, err := tx.ExecContext(ctx, pruneBuckets, (cutUnix/900)*900); err != nil {
+		return err
+	}
+	hourCut := (cutUnix / 3600) * 3600
+	// ignored: only the SQL error is relevant to retention.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM collector_read_attempt_hourly WHERE hour_bucket < ?", hourCut); err != nil {
+		return err
+	}
+	// ignored: only the SQL error is relevant to retention.
+	_, err := tx.ExecContext(ctx, "DELETE FROM collector_read_fault_hourly WHERE hour_bucket < ?", hourCut)
+	return err
 }
 
 func deviceInMaintenanceSQL(ctx context.Context, tx *sql.Tx, id, at string) bool {

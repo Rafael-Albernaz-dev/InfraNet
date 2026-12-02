@@ -15,6 +15,16 @@ func (c *AccountClient) CollectorHealthQuery() CollectorHealthQuery {
 // CollectorHealthReader owns a separate relay for status requests on the same
 // pinned machine identity. Closing it cannot cancel an interactive request.
 func (c *AccountClient) CollectorHealthReader(lifetime context.Context) func(context.Context, CollectorHealthQuery) Response {
+	return c.collectorLaneReader(lifetime, "collector.status")
+}
+
+// CollectorReadHealthReader reads the 24h collection health snapshot on an
+// independent relay so it never blocks interactive equipment requests.
+func (c *AccountClient) CollectorReadHealthReader(lifetime context.Context) func(context.Context, CollectorHealthQuery) Response {
+	return c.collectorLaneReader(lifetime, "collector.health")
+}
+
+func (c *AccountClient) collectorLaneReader(lifetime context.Context, op string) func(context.Context, CollectorHealthQuery) Response {
 	client := NewAccountClient(c.transport.dir, c.dir, c.transport.uid)
 	if relay := c.transport.relay; relay != nil {
 		client.transport.relay = &collectorClient{endpoint: relay.endpoint, lock: make(chan struct{}, 1)}
@@ -24,7 +34,7 @@ func (c *AccountClient) CollectorHealthReader(lifetime context.Context) func(con
 		ctx, cancel := context.WithTimeout(ctx, Budget)
 		defer cancel()
 		return client.exchange(ctx, Request{
-			Op: "collector.status", Collector: &CollectorInput{},
+			Op: op, Collector: &CollectorInput{},
 			Session: query.session, Profile: query.profile, Activation: query.activation,
 		})
 	}

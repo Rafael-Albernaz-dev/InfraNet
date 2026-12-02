@@ -11,7 +11,9 @@ import (
 
 	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/modules/access"
+	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
+	"infradesktop/internal/modules/pulse"
 )
 
 const CollectorChunkBytes = 40 * 1024
@@ -43,6 +45,7 @@ type CollectorResult struct {
 	Keys           []storage.CollectorCompanyKey `json:"keys,omitempty"`
 	Chunk          []byte                        `json:"chunk,omitempty"`
 	Empty          bool                          `json:"empty"`
+	Health         *pulse.CollectorHealth        `json:"health,omitempty"`
 }
 
 type collectorVault interface {
@@ -54,6 +57,8 @@ type collectorTransfer struct {
 	root     string
 	store    *storage.Store
 	vault    collectorVault
+	pending  func(string) int
+	metrics  processMetricSampler
 	mu       sync.Mutex
 	export   *collectorExport
 	incoming *collectorImport
@@ -77,9 +82,16 @@ func (s *Server) AttachCollectorTransfer(root string, store *storage.Store, vaul
 	s.collectorTransfer = &collectorTransfer{root: root, store: store, vault: vault}
 }
 
+func (s *Server) SetCollectorPending(fn func(string) int) {
+	if s.collectorTransfer != nil {
+		s.collectorTransfer.pending = fn
+	}
+}
+
 func isCollectorTransfer(op string) bool {
 	switch op {
-	case "collector.status", "collector.pause-local", "collector.export-start", "collector.export-chunk", "collector.export-finish",
+	case "collector.status", "collector.health", "collector.pause-local",
+		"collector.export-start", "collector.export-chunk", "collector.export-finish",
 		"collector.import-start", "collector.import-chunk", "collector.import-finish":
 		return true
 	}
@@ -117,6 +129,8 @@ func (s *Server) collectorNonImport(ctx context.Context, uid uint32, q Request, 
 	switch {
 	case q.Op == "collector.status":
 		return s.collectorHealth(ctx, uid, command), foundation.OK
+	case q.Op == "collector.health":
+		return s.collectorReadHealth(ctx, uid, command)
 	case s.collector != nil || isCollectorImport(q.Op):
 		return CollectorResult{}, foundation.Denied
 	case q.Op == "collector.pause-local":
@@ -141,6 +155,25 @@ func (s *Server) collectorHealth(ctx context.Context, uid uint32, command access
 		out.EquipmentCount, out.CollectionAge = store.CollectorCompanySamplingStatus(ctx, command.Profile, time.Now())
 	}
 	return out
+}
+
+func (s *Server) collectorReadHealth(ctx context.Context, uid uint32, command access.Command) (CollectorResult, foundation.Code) {
+	// ignored: only actor authentication is needed; machine name is unused here.
+	if name, _ := s.account.Actor(ctx, uid, command); name == "" || command.Profile == "" {
+		return CollectorResult{}, foundation.Denied
+	}
+	t := s.collectorTransfer
+	health, code := t.store.ReadCollectorHealth(ctx, command.Profile, time.Now())
+	if code != equipment.OK {
+		return CollectorResult{}, foundation.Code(code)
+	}
+	srv := t.metrics.sample(t.root)
+	srv.DBBytes = health.Server.DBBytes
+	health.Server = srv
+	if t.pending != nil {
+		health.QueuePending = t.pending(command.Profile)
+	}
+	return CollectorResult{Health: &health, CollectionAge: -1}, foundation.OK
 }
 
 func (s *Server) finishCollectorImport(ctx context.Context, uid uint32, q Request, command access.Command, r Response) Response {
