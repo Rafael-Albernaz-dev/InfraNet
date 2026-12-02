@@ -1,17 +1,13 @@
 package presentation
 
 import (
-	"encoding/pem"
-	"path/filepath"
-
-	"golang.org/x/crypto/ssh"
 	"infradesktop/internal/adapters/ipc"
-	"infradesktop/internal/adapters/security"
 )
 
 type CollectorUsersView struct {
-	Code string                   `json:"code"`
-	Data *ipc.CollectorAccessView `json:"data,omitempty"`
+	VerificationCode string                   `json:"verification_code,omitempty"`
+	Code             string                   `json:"code"`
+	Data             *ipc.CollectorAccessView `json:"data,omitempty"`
 }
 
 func (a *App) CollectorUsers() CollectorUsersView {
@@ -59,6 +55,8 @@ func (a *App) collectorAccessCall(q ipc.Request) CollectorUsersView {
 			}
 			out.Data.Invite = a.collector.formatInvitation(name, out.Data)
 			a.collector.inviteReceipt = out.Data.Invite
+			site := a.collector.config.Servers[a.collector.config.ActiveCollector]
+			out.VerificationCode = collectorVerificationCode(site.Fingerprint)
 		}
 	}
 	return out
@@ -71,24 +69,6 @@ func (a *App) CollectorJoin(host, invite, password string) Result {
 		return Result{Code: "INVALID_REQUEST"}
 	}
 	return a.joinTicket(invite, password)
-}
-
-func invitationIdentity(dir, code string) (string, error) {
-	private, err := security.InvitationPrivateKey(code)
-	if err != nil {
-		return "", err
-	}
-	defer clear(private)
-	key, err := ssh.MarshalPrivateKey(private, "InfraNet invitation")
-	if err != nil {
-		return "", err
-	}
-	defer clear(key.Bytes)
-	const name = "key"
-	data := pem.EncodeToMemory(key)
-	defer clear(data)
-	err = writeCollectorFile(dir, name, data)
-	return filepath.Join(dir, name), err
 }
 
 // CollectorSaveInvite saves only a received invitation, via the native picker.

@@ -31,9 +31,15 @@ func (a *App) finishCompanyMigration(ctx context.Context, fresh freshCollector) 
 }
 
 func (a *App) transferCompany(ctx context.Context, fresh freshCollector) Result {
-	r := ipc.ImportCollectorCompany(ctx, a.collector.local, fresh.client)
-	if r.Code != "OK" {
-		return Result{Code: string(r.Code)}
+	if r := recoverCompanyMigration(ctx, fresh); r.Code != "OK" {
+		r = ipc.ImportCollectorCompany(ctx, a.collector.local, fresh.client)
+		if r.Code != "OK" {
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectorLoginTimeout)
+			defer cancel()
+			if recovered := recoverCompanyMigration(cleanup, fresh); recovered.Code != "OK" {
+				return Result{Code: string(r.Code)}
+			}
+		}
 	}
 	fresh.client.CloseCollectorRelay()
 	view := accountResult(fresh.client.Call(ctx, ipc.Request{Op: "access.bootstrap"}))
@@ -41,4 +47,9 @@ func (a *App) transferCompany(ctx context.Context, fresh freshCollector) Result 
 		return Result{Code: "SERVICE_UNAVAILABLE"}
 	}
 	return a.acceptFreshCollectorLocked(fresh, view)
+}
+
+func recoverCompanyMigration(ctx context.Context, fresh freshCollector) ipc.Response {
+	fresh.client.CloseCollectorRelay()
+	return fresh.client.Call(ctx, ipc.Request{Op: "collector.import-recover", Collector: &ipc.CollectorInput{ID: fresh.profile}})
 }

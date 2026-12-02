@@ -180,11 +180,11 @@ func (c *AccountClient) Call(ctx context.Context, q Request) Response {
 	q.Profile = c.profile
 	q.Activation = c.activation
 	// Pre-auth fields are operation specific: do not leak a prior session into them.
-	if preAuthOperation(q.Op) {
+	if preAuthOperation(q.Op) || collectorSessionlessOperation(q.Op) {
 		q.Session, q.Profile, q.Activation = "", "", ""
 	}
 	r := c.exchange(ctx, q)
-	if r.Code == foundation.Unauthenticated {
+	if r.Code == foundation.Unauthenticated && !collectorSessionlessOperation(q.Op) {
 		r = c.retryAfterResume(ctx, q, prevActivation, r)
 	}
 	if r.Code != foundation.OK {
@@ -282,4 +282,8 @@ func (c *AccountClient) removeGrant() error {
 		return e
 	}
 	return syncDirectory(c.dir)
+}
+
+func collectorSessionlessOperation(op string) bool {
+	return op == "collector.import-recover"
 }

@@ -32,28 +32,32 @@ type CollectorStatusView struct {
 type collectorConfiguration = ipc.CollectorConfiguration
 
 type collectorDesktop struct {
-	local, remote  *ipc.AccountClient
-	dir            string
-	uid            uint32
-	config         collectorConfiguration
-	health         *collectorHealthLane
-	lastReply      time.Time
-	version        string
-	provisional    Result
-	inviteReceipt  string
-	detached       *Result
-	loginResults   map[string]collectorLoginResult
-	legacyChecked  bool
-	localCompanies []ipcCompany
-	install        collectorInstallJob
+	local, remote      *ipc.AccountClient
+	dir                string
+	uid                uint32
+	config             collectorConfiguration
+	health             *collectorHealthLane
+	lastReply          time.Time
+	version            string
+	provisional        Result
+	inviteReceipt      string
+	detached           *Result
+	loginResults       map[string]collectorLoginResult
+	legacyChecked      bool
+	localCompanies     []ipcCompany
+	localAuthenticated bool
+	nextLogoutRetry    time.Time
+	install            collectorInstallJob
 }
 
 func NewCollectorDesktop(local *ipc.AccountClient, dir string, uid uint32) *App {
 	a := New(local)
 	c := &collectorDesktop{local: local, dir: dir, uid: uid}
 	a.collector = c
+	removeExpiredPairingStages(dir, uid, time.Now())
 	if cfg, err := ipc.ReadCollectorConfiguration(dir, uid); err == nil {
 		c.config = cfg
+		c.localCompanies = cfg.LocalCompanies
 		if cfg.Host != "" {
 			// ignored: invalid persisted endpoints are reported as disconnected in settings.
 			c.remote, _ = c.selectedClient()
@@ -271,7 +275,11 @@ func (a *App) collectorAccountResult(q ipc.Request, r ipc.Response) Result {
 		return v
 	}
 	v.CollectorWorkflows = true
+	v.PendingCollectorLogouts = len(c.config.LogoutPending)
 	if len(c.config.Servers) > 0 {
+		if q.Op == "access.bootstrap" && !v.Authenticated && !c.config.OnServer {
+			v.LoginChoices = c.loginChoices(!v.Setup)
+		}
 		v.Setup = false
 	}
 	if v.Authenticated {
@@ -316,7 +324,7 @@ func (c *collectorDesktop) recordAuthenticatedCompanies(ctx context.Context, vie
 			_ = c.saveSite(next)
 		}
 	} else if !c.config.OnServer {
-		c.localCompanies = view.Companies
+		c.recordLocalCompanies(view.Companies)
 	}
 	c.addCompanyAccess(view)
 }
@@ -350,4 +358,16 @@ func (a *App) CollectorTest(host string) CollectorStatusView {
 	defer remote.CloseCollectorRelay()
 	r := remote.Call(ctx, ipc.Request{Op: "collector.status", Collector: &ipc.CollectorInput{}})
 	return CollectorStatusView{Code: string(r.Code), Host: host, Connected: r.Code == "OK"}
+}
+
+func (c *collectorDesktop) recordLocalCompanies(companies []ipcCompany) {
+	c.localAuthenticated = true
+	c.localCompanies = companies
+	if len(c.config.Servers) == 0 || slices.Equal(c.config.LocalCompanies, companies) {
+		return
+	}
+	next := c.config
+	next.LocalCompanies = slices.Clone(companies)
+	// ignored: a catalog write failure leaves the current local inventory usable.
+	_ = c.saveSite(next)
 }

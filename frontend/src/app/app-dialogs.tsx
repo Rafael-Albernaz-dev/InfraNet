@@ -9,6 +9,7 @@ import type { Intent } from '../features/access/microcopy';
 import { access } from '../platform/wails/presentation';
 import { Button } from '../shared/ui/Button';
 import { collectorAPI } from '../platform/wails/collector';
+import { LoginDestination } from './login-destination';
 import { CollectorProvisionalScreen } from '../features/access/collector/collector-login';
 function accessOperation(
   mode: string,
@@ -68,6 +69,17 @@ export function UnauthenticatedShell(props: {
             setTheme={setTheme}
             setup={view.setup && !view.collector_host}
             collectorHost={view.collector_host}
+            logoutPending={view.pending_collector_logouts}
+            loginChoice={
+              view.login_choices?.length ? (
+                <LoginDestination
+                  companies={view.login_choices}
+                  busy={busy}
+                  error={error}
+                  perform={perform}
+                />
+              ) : undefined
+            }
             joinCollector={(host, code, password) =>
               void perform(() => collectorAPI.join(host, code, password))
             }

@@ -8,6 +8,7 @@ export function CompanyLogin(p: {
   company: Company;
   account: string;
   host?: string;
+  showDestination?: boolean;
   busy: boolean;
   error: string;
   close: () => void;
@@ -25,11 +26,13 @@ export function CompanyLogin(p: {
   return (
     <Dialog title={`Entrar em ${p.company.name}`} close={p.close}>
       <form onSubmit={(event) => void submit(event)}>
-        <p className="muted">
-          {p.host
-            ? `Coletor ${p.host} · use sua conta deste coletor.`
-            : 'Conta local deste computador.'}
-        </p>
+        {p.showDestination !== false && (
+          <p className="muted">
+            {p.host
+              ? `Coletor ${p.host} · use sua conta deste coletor.`
+              : 'Conta local deste computador.'}
+          </p>
+        )}
         <Field
           label="Usuário"
           autoComplete="username"

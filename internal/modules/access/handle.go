@@ -24,6 +24,8 @@ func (s *Service) Handle(ctx context.Context, uid uint32, q Command) (View, Code
 		return s.changePassword(ctx, uid, q)
 	case "access.renew-recovery":
 		return s.renewRecovery(ctx, uid, q)
+	case CollectorForgetMachine:
+		return s.forgetCollectorMachine(ctx, q)
 	case "access.resume":
 		return s.handleResume(ctx, uid, q)
 	case "access.invite-redeem":
@@ -81,7 +83,7 @@ type openGrant struct {
 
 func (s *Service) commitOpenSession(st *State, grant openGrant, verified User, out *State) Code {
 	current := st.principal(verified.ID)
-	if !current.active() || current.Epoch != verified.Epoch ||
+	if !current.active() || !current.acceptsPasswordAt(s.now()) || current.Epoch != verified.Epoch ||
 		!st.admitsMachine(verified.ID, grant.machine) ||
 		!s.crypto.Equal(current.Password.Hash, verified.Password.Hash) ||
 		!s.crypto.Equal(current.Password.Salt, verified.Password.Salt) {
@@ -89,13 +91,7 @@ func (s *Service) commitOpenSession(st *State, grant openGrant, verified User, o
 	}
 	st.Failures = 0
 	st.NextAttempt = time.Time{}
-	live := make([]Grant, 0, len(st.Grants))
-	for _, g := range st.Grants {
-		if g.Epoch == st.principal(g.User).Epoch && st.admitsMachine(g.User, g.Machine) {
-			live = append(live, g)
-		}
-	}
-	st.Grants = live
+	st.removeExpiredGrants(s.now())
 	switch grant.policy {
 	case forgetGrants:
 		st.removeGrants(verified.ID, grant.machine)
@@ -108,7 +104,8 @@ func (s *Service) commitOpenSession(st *State, grant openGrant, verified User, o
 		}
 		st.Grants = append(
 			st.Grants,
-			Grant{Digest: s.crypto.Digest(grant.secret), Epoch: current.Epoch, User: current.ID, Machine: grant.machine},
+			Grant{Digest: s.crypto.Digest(grant.secret), Epoch: current.Epoch, User: current.ID,
+				Machine: grant.machine, Expires: s.collectorGrantExpiry(grant.machine)},
 		)
 	case keepGrants:
 		// Session-only login (infranet-inspect): the GUI's remembered login survives.
@@ -117,18 +114,37 @@ func (s *Service) commitOpenSession(st *State, grant openGrant, verified User, o
 	return OK
 }
 
+func (st *State) removeExpiredGrants(now time.Time) {
+	live := make([]Grant, 0, len(st.Grants))
+	for _, g := range st.Grants {
+		if grantValidAt(now, g) && g.Epoch == st.principal(g.User).Epoch && st.admitsMachine(g.User, g.Machine) {
+			live = append(live, g)
+		}
+	}
+	st.Grants = live
+}
+
 func (s *Service) handleCredentials(ctx context.Context, uid uint32, q Command) (View, Code) {
 	if c := admitCredentialInput(q); c != OK {
 		return View{}, c
 	}
+	kdf := s.kdf
+	if q.MachineID != "" {
+		kdf = s.collectorKDF
+		if c := s.collectorAttempts.reserve(s.now(), q); c != OK {
+			return View{}, c
+		}
+	}
 	select {
-	case s.kdf <- struct{}{}:
-		defer func() { <-s.kdf }()
+	case kdf <- struct{}{}:
+		defer func() { <-kdf }()
 	default:
 		return View{}, Busy
 	}
-	if c := s.reserve(ctx); c != OK {
-		return View{}, c
+	if q.MachineID == "" {
+		if c := s.reserve(ctx); c != OK {
+			return View{}, c
+		}
 	}
 	st, c := s.store.Read(ctx)
 	if c != OK {
@@ -150,7 +166,7 @@ func (s *Service) handleLogin(ctx context.Context, uid uint32, q Command, st Sta
 		verifier = user.Password
 	}
 	valid := s.crypto.Verify(q.Password, verifier)
-	if !valid || !user.active() || !st.admitsMachine(user.ID, q.MachineID) {
+	if !valid || !user.active() || !user.acceptsPasswordAt(s.now()) || !st.admitsMachine(user.ID, q.MachineID) {
 		return View{}, Unauthorized
 	}
 	return s.open(ctx, uid, q, loginGrantPolicy(q), user)
@@ -265,7 +281,7 @@ func (s *Service) handleResume(ctx context.Context, uid uint32, q Command) (View
 func (s *Service) resumePrincipal(st State, q Command) User {
 	digest := s.crypto.Digest(q.Grant)
 	for _, g := range st.Grants {
-		if g.Machine != q.MachineID || !s.crypto.Equal(digest, g.Digest) || !st.admitsMachine(g.User, g.Machine) {
+		if !grantValidAt(s.now(), g) || g.Machine != q.MachineID || !s.crypto.Equal(digest, g.Digest) || !st.admitsMachine(g.User, g.Machine) {
 			continue
 		}
 		if user := st.principal(g.User); user.Epoch == g.Epoch {
@@ -308,6 +324,9 @@ func (s *Service) handleAuthenticated(ctx context.Context, uid uint32, q Command
 		return s.collectorUsers(st, q)
 	}
 	if isCollectorAccountAction(q.Op) {
+		if st.principal(s.sessions[q.Session].User).Role != RoleAdmin {
+			return View{}, Unauthorized
+		}
 		return s.collectorAccountAction(ctx, uid, q)
 	}
 	if q.Op == "access.logout" && (len(st.Users) > 0 || q.MachineID != "") {

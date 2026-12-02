@@ -227,6 +227,7 @@ export function IdentityFields({ state: s }: { state: InstallState }) {
   const createAdmin = s.mode === 'company' && !existing;
   const next = () => {
     if (existing) {
+      s.patch({ ServerPassword: '' });
       s.setStep('existing');
       return;
     }
@@ -247,12 +248,21 @@ export function IdentityFields({ state: s }: { state: InstallState }) {
         {existing
           ? 'Já existe um coletor InfraNet neste servidor.'
           : 'Confira a identidade com quem administra o servidor.'}
+        {!existing && s.identity?.ConsoleCommand && (
+          <>
+            {' '}
+            No console, execute <code>{s.identity.ConsoleCommand}</code> e
+            compare a impressão digital.
+          </>
+        )}
       </p>
       <KeyValues
         rows={[
           ['Servidor', `${s.data.Host}:${s.data.Port}`],
           ['Identidade', s.data.Fingerprint],
-          ['Tipo', s.identity?.KeyType],
+          s.identity?.VerificationCode
+            ? ['Código de verificação', s.identity.VerificationCode]
+            : ['Tipo', s.identity?.KeyType],
         ]}
       />
     </InstallForm>
@@ -310,7 +320,15 @@ function InstallAdminLogin({
 export function ExistingCollectorFields({ state: s }: { state: InstallState }) {
   const submit = () =>
     void s.run(async () => {
-      const result = await collectorAPI.useExisting(s.data);
+      const { Host, Port, Fingerprint, Admin, AdminPassword, Company } = s.data;
+      const result = await collectorAPI.useExisting({
+        Host,
+        Port,
+        Fingerprint,
+        Admin,
+        AdminPassword,
+        Company,
+      });
       if (result.code === 'OK') s.accept(result);
       else s.error(result.code);
     });

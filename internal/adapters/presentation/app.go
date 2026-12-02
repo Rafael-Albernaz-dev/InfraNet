@@ -8,28 +8,30 @@ import (
 )
 
 type Result struct {
-	OpenCompany        bool                     `json:"open_company,omitempty"`
-	CollectorWorkflows bool                     `json:"collector_workflows,omitempty"`
-	CompanyAccess      map[string]CompanyAccess `json:"company_access,omitempty"`
-	CollectorHost      string                   `json:"collector_host,omitempty"`
-	CollectorRole      string                   `json:"collector_role,omitempty"`
-	MustChangePassword bool                     `json:"must_change_password,omitempty"`
-	Columns            []string                 `json:"columns,omitempty"`
-	Code               string                   `json:"code"`
-	ErrorReason        string                   `json:"error_reason,omitempty"`
-	RequestID          string                   `json:"request_id"`
-	Instance           string                   `json:"instance_id"`
-	Activation         string                   `json:"activation_id"`
-	Profile            string                   `json:"profile_id"`
-	Heartbeat          int64                    `json:"heartbeat"`
-	Setup              bool                     `json:"setup"`
-	Authenticated      bool                     `json:"authenticated"`
-	Name               string                   `json:"name"`
-	Theme              string                   `json:"theme"`
-	Recovery           string                   `json:"recovery"`
-	Companies          []ipcCompany             `json:"companies"`
-	Brand              *ipcBranding             `json:"brand,omitempty"`
-	ProductVersion     string                   `json:"product_version"`
+	PendingCollectorLogouts int                      `json:"pending_collector_logouts,omitempty"`
+	LoginChoices            []ipcCompany             `json:"login_choices,omitempty"`
+	OpenCompany             bool                     `json:"open_company,omitempty"`
+	CollectorWorkflows      bool                     `json:"collector_workflows,omitempty"`
+	CompanyAccess           map[string]CompanyAccess `json:"company_access,omitempty"`
+	CollectorHost           string                   `json:"collector_host,omitempty"`
+	CollectorRole           string                   `json:"collector_role,omitempty"`
+	MustChangePassword      bool                     `json:"must_change_password,omitempty"`
+	Columns                 []string                 `json:"columns,omitempty"`
+	Code                    string                   `json:"code"`
+	ErrorReason             string                   `json:"error_reason,omitempty"`
+	RequestID               string                   `json:"request_id"`
+	Instance                string                   `json:"instance_id"`
+	Activation              string                   `json:"activation_id"`
+	Profile                 string                   `json:"profile_id"`
+	Heartbeat               int64                    `json:"heartbeat"`
+	Setup                   bool                     `json:"setup"`
+	Authenticated           bool                     `json:"authenticated"`
+	Name                    string                   `json:"name"`
+	Theme                   string                   `json:"theme"`
+	Recovery                string                   `json:"recovery"`
+	Companies               []ipcCompany             `json:"companies"`
+	Brand                   *ipcBranding             `json:"brand,omitempty"`
+	ProductVersion          string                   `json:"product_version"`
 }
 
 type CompanyAccess struct {

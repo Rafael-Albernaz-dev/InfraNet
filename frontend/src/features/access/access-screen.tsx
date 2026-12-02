@@ -70,6 +70,12 @@ export function AccessScreen(p: AccessProps) {
             {(p.error || s.localError) && (
               <p role="alert">{p.error || s.localError}</p>
             )}
+            {!!p.logoutPending && (
+              <p role="status">
+                Saída neste computador concluída. A confirmação de{' '}
+                {p.logoutPending} coletor(es) está pendente.
+              </p>
+            )}
             {!p.connected && <p role="status">Aguardando serviço local</p>}
           </div>
         </div>
@@ -107,7 +113,11 @@ function AccessFormOrRecovery({
   s: ReturnType<typeof useAccessFields>;
   welcome: boolean;
 }) {
-  if (!p.recovery) return welcome ? null : <AccessForm p={p} s={s} />;
+  if (!p.recovery) {
+    if (welcome) return null;
+    if (p.loginChoice && s.mode === 'login') return p.loginChoice;
+    return <AccessForm p={p} s={s} />;
+  }
   return (
     <>
       <RecoveryCode value={p.recovery} />

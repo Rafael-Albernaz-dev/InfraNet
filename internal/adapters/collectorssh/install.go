@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -16,16 +17,21 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 )
 
+// Link-time values belong to the packaged desktop binary.
+var bundledInstallerSHA256, bundledCollectorSHA256 string
+
 type Credentials struct {
 	User, Password string
 	UseAgent       bool
 }
 
 type Installer struct {
-	client   *ssh.Client
-	password string
-	dir      string
-	ticket   string
+	client        *ssh.Client
+	password      []byte
+	dir           string
+	ticket        string
+	transaction   *privilegedSession
+	machineDigest string
 }
 
 func (s Server) Installer(ctx context.Context, key ssh.PublicKey, credentials Credentials) (*Installer, error) {
@@ -48,7 +54,7 @@ func (s Server) Installer(ctx context.Context, key ssh.PublicKey, credentials Cr
 	// ignored: crypto/rand fills the fixed buffer and aborts if system entropy fails.
 	_, _ = rand.Read(ticket[:])
 	id := hex.EncodeToString(ticket[:])
-	return &Installer{client: client, password: credentials.Password, dir: "/tmp/infradesktop-" + id, ticket: id}, nil
+	return &Installer{client: client, password: []byte(credentials.Password), dir: "/tmp/infradesktop-" + id, ticket: id}, nil
 }
 
 func (i *Installer) Existing(ctx context.Context) (bool, error) {
@@ -58,6 +64,9 @@ func (i *Installer) Existing(ctx context.Context) (bool, error) {
 }
 
 func (i *Installer) Stage(ctx context.Context, public string, progress func(int)) error {
+	if !validBundleDigest(bundledInstallerSHA256) || !validBundleDigest(bundledCollectorSHA256) {
+		return errors.New("collector package manifest missing or invalid")
+	}
 	if err := i.run(ctx, "umask 077; mkdir -- "+i.dir, nil, io.Discard); err != nil {
 		return err
 	}
@@ -70,6 +79,8 @@ func (i *Installer) Stage(ctx context.Context, public string, progress func(int)
 	if public == "" {
 		return nil
 	}
+	digest := sha256.Sum256([]byte(public + "\n"))
+	i.machineDigest = hex.EncodeToString(digest[:])
 	return i.upload(ctx, "machine.pub", strings.NewReader(public+"\n"))
 }
 
@@ -120,32 +131,41 @@ func (i *Installer) upload(ctx context.Context, name string, body io.Reader) err
 }
 
 func (i *Installer) Install(ctx context.Context, report io.Writer) error {
-	return i.sudo(ctx, " --app-fresh "+i.packagePath()+" "+i.dir+"/machine.pub "+i.ticket, report)
+	transaction, err := i.startCollectorPrivilege(ctx, "fresh", report)
+	i.transaction = transaction
+	return err
 }
 
 func (i *Installer) Update(ctx context.Context, report io.Writer) error {
-	return i.sudo(ctx, " --app-update "+i.packagePath(), report)
+	// ignored: an update closes its privileged session before returning.
+	_, err := i.startCollectorPrivilege(ctx, "update", report)
+	return err
 }
 
 func (i *Installer) Rollback(ctx context.Context) error {
-	return i.sudo(ctx, " --app-rollback "+i.ticket, io.Discard)
+	return i.finalizeCollector(ctx, "rollback")
 }
 
 func (i *Installer) Finish(ctx context.Context) error {
-	return i.sudo(ctx, " --app-finish "+i.ticket, io.Discard)
+	return i.finalizeCollector(ctx, "finish")
 }
 
 func (i *Installer) packagePath() string { return i.dir + "/infradesktop-coletor.deb" }
 
-func (i *Installer) sudo(ctx context.Context, args string, report io.Writer) error {
-	command := " /usr/bin/python3 " + i.dir + "/install-collector" + args
-	if i.password == "" {
-		return i.run(ctx, "sudo -n --"+command, nil, report)
-	}
-	return i.run(ctx, "sudo -S -p '' --"+command, strings.NewReader(i.password+"\n"), report)
+func validBundleDigest(value string) bool {
+	decoded, err := hex.DecodeString(value)
+	return err == nil && len(decoded) == 32 && value == strings.ToLower(value)
+}
+
+func shellQuote(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", `'"'"'`) + "'"
 }
 
 func (i *Installer) run(ctx context.Context, command string, in io.Reader, out io.Writer) error {
+	return i.runWithStderr(ctx, command, in, out, io.Discard)
+}
+
+func (i *Installer) runWithStderr(ctx context.Context, command string, in io.Reader, out, stderr io.Writer) error {
 	session, err := i.client.NewSession()
 	if err != nil {
 		return err
@@ -153,12 +173,17 @@ func (i *Installer) run(ctx context.Context, command string, in io.Reader, out i
 	defer session.Close()
 	stop := context.AfterFunc(ctx, func() { session.Close() })
 	defer stop()
-	session.Stdin, session.Stdout, session.Stderr = in, out, io.Discard
+	session.Stdin, session.Stdout, session.Stderr = in, out, stderr
 	return session.Run(command)
 }
 
 func (i *Installer) Close(ctx context.Context) error {
-	i.password = ""
+	clear(i.password)
+	i.password = nil
+	if i.transaction != nil {
+		i.transaction.session.Close()
+		i.transaction = nil
+	}
 	return errors.Join(i.run(ctx, "rm -f -- "+i.dir+"/machine.pub "+i.packagePath()+" "+i.dir+"/install-collector; rmdir -- "+i.dir,
 		nil, io.Discard), i.client.Close())
 }

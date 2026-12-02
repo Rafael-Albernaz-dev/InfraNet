@@ -51,24 +51,29 @@ func (v *Vault) sealPurpose(scope binding, secret string, wrapped []byte) ([]byt
 	return b, wrapped, equipment.OK
 }
 func (v *Vault) openPurpose(scope binding, b, wrapped []byte) (string, equipment.Code) {
+	plain, code := v.openPurposeBytes(scope, b, wrapped)
+	defer clear(plain)
+	return string(plain), code
+}
+
+func (v *Vault) openPurposeBytes(scope binding, b, wrapped []byte) ([]byte, equipment.Code) {
 	master, err := v.master()
 	if err != nil {
-		return "", equipment.VaultUnavailable
+		return nil, equipment.VaultUnavailable
 	}
 	defer clear(master)
 	key, keyID, err := v.dataKey(scope.installation, scope.company, wrapped, master)
 	if err != nil {
-		return "", equipment.VaultUnavailable
+		return nil, equipment.VaultUnavailable
 	}
 	defer clear(key)
 	e, err := decodeLimit(b, scope.maximum)
 	if err != nil || e.KeyID != keyID {
-		return "", equipment.VaultUnavailable
+		return nil, equipment.VaultUnavailable
 	}
 	plain, err := open(key, e, scope.aad())
 	if err != nil {
-		return "", equipment.VaultUnavailable
+		return nil, equipment.VaultUnavailable
 	}
-	defer clear(plain)
-	return string(plain), equipment.OK
+	return plain, equipment.OK
 }

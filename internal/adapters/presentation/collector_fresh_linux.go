@@ -75,8 +75,12 @@ func (a *App) installFreshCollector(
 		return
 	}
 	if err := installer.Finish(ctx); err != nil {
-		job.finish(result, "COMMIT_RECEIPT_FAILED", false)
-		return
+		retry, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectorLoginTimeout)
+		defer cancel()
+		if err := installer.Finish(retry); err != nil {
+			job.finish(result, "COMMIT_RECEIPT_FAILED", false)
+			return
+		}
 	}
 	job.finish(result, "OK", false)
 }
@@ -89,9 +93,6 @@ func (a *App) finishFreshCollector(ctx context.Context, job *collectorInstallJob
 	created := fresh.client.InitializeCollector(ctx, ipc.CollectorAdminSetup{
 		Admin: fresh.req.Admin, Password: fresh.req.AdminPassword, Company: fresh.req.Company,
 	})
-	if created.Code != "OK" || created.Data == nil {
-		return Result{Code: string(created.Code)}
-	}
 	fresh.client.CloseCollectorRelay()
 	login := fresh.client.Call(ctx, ipc.Request{
 		Op: "access.login", Name: fresh.req.Admin, Password: fresh.req.AdminPassword, Remember: true,
@@ -100,7 +101,9 @@ func (a *App) finishFreshCollector(ctx context.Context, job *collectorInstallJob
 		return Result{Code: string(login.Code)}
 	}
 	view := a.acceptFreshCollector(fresh, accountResult(login))
-	view.Recovery = created.Data.Recovery
+	if created.Data != nil {
+		view.Recovery = created.Data.Recovery
+	}
 	if view.Code == "OK" {
 		a.mu.Lock()
 		a.recovery = view.Recovery

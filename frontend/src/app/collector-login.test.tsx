@@ -79,3 +79,22 @@ it('after login shows independently authorized, denied and unreachable collector
   expect(screen.getByRole('dialog')).toHaveTextContent('Entrar em Empresa B');
   expect(access.selectCompany).not.toHaveBeenCalled();
 });
+
+it('collects a password only after choosing a company when there is no previous destination', async () => {
+  vi.mocked(access.status).mockResolvedValue({
+    ...status(false),
+    login_choices: [
+      { id: 'a', name: 'Empresa A' },
+      { id: 'b', name: 'Empresa B' },
+    ],
+  });
+  render(<App />);
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Escolher empresa' }),
+  );
+  expect(screen.queryByLabelText('Senha', { exact: true })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Empresa B' }));
+  expect(screen.getByRole('dialog')).toHaveTextContent('Entrar em Empresa B');
+  expect(screen.getByLabelText('Senha', { exact: true })).toBeVisible();
+  expect(access.login).not.toHaveBeenCalled();
+});

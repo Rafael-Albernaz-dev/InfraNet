@@ -18,6 +18,9 @@ type CompanyKeyExporter interface {
 
 type CompanyKeyImporter interface {
 	ImportCompanyKey(installation, company, keyID string, key []byte) ([]byte, error)
+	Ready(installation, company string, wrapped []byte) bool
+	VerifyCredential(installation, company, id string, revision uint64, body, wrapped []byte) bool
+	VerifyConfig(installation, company, id string, body, wrapped []byte) bool
 }
 
 type CollectorCompanyKey struct {
@@ -38,16 +41,20 @@ func (s *Store) CollectorSnapshot(ctx context.Context, vault CompanyKeyExporter)
 func (s *Store) CollectorCompanySnapshot(ctx context.Context, vault CompanyKeyExporter, profile string) (*CollectorSnapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	dir, err := os.MkdirTemp(s.dir, "collector-backup-")
+	dir, err := os.MkdirTemp("/dev/shm", "infranet-collector-snapshot-")
 	if err != nil {
 		return nil, err
 	}
 	out := &CollectorSnapshot{Directory: dir, Files: []string{collectorCatalog}}
 	if err = s.snapshotDatabases(ctx, out, vault, profile); err != nil {
-		out.ClearKeys()
-		return nil, err
+		return nil, errors.Join(err, out.Close())
 	}
 	return out, nil
+}
+
+func (sn *CollectorSnapshot) Close() error {
+	sn.ClearKeys()
+	return os.RemoveAll(sn.Directory)
 }
 
 func (sn *CollectorSnapshot) ClearKeys() {
@@ -97,14 +104,33 @@ func scopeCollectorCatalog(ctx context.Context, catalog, profile string) error {
 		return err
 	}
 	defer db.Close()
-	// ignored: export only the selected company's catalog row and invalidate the source grants in the copy.
-	_, err = db.ExecContext(ctx, "PRAGMA secure_delete=ON; DELETE FROM companies WHERE id<>?;", profile)
+	// ignored: enabling secure deletion returns no result rows.
+	if _, err = db.ExecContext(ctx, "PRAGMA secure_delete=ON"); err != nil {
+		return err
+	}
+	if err = filterCollectorCatalog(ctx, db, profile); err != nil {
+		return err
+	}
+	// ignored: VACUUM compacts the scoped copy and returns no result rows.
+	_, err = db.ExecContext(ctx, "VACUUM")
+	return err
+}
+
+func filterCollectorCatalog(ctx context.Context, db *sql.DB, profile string) error {
+	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	// ignored: maintenance statements have no result data.
-	_, err = db.ExecContext(ctx, "DELETE FROM grants; DELETE FROM collector_access; VACUUM;")
-	return err
+	defer tx.Rollback()
+	// ignored: mutations to the export copy do not need affected row counts.
+	if _, err = tx.ExecContext(ctx, "DELETE FROM unit_intents WHERE id<>?; DELETE FROM companies WHERE id<>?;", profile, profile); err != nil {
+		return err
+	}
+	// ignored: the destination issues its own grants and operator access.
+	if _, err = tx.ExecContext(ctx, "DELETE FROM grants; DELETE FROM collector_access;"); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) snapshotCompany(ctx context.Context, out *CollectorSnapshot, company string, vault CompanyKeyExporter) error {
@@ -161,21 +187,4 @@ func snapshotSQLite(ctx context.Context, db *sql.DB, target string) error {
 func (s *Store) CollectorEmpty(ctx context.Context) bool {
 	st, code := s.Read(ctx)
 	return code == access.OK && st.Account == nil && len(st.Companies) == 0
-}
-
-func (s *Store) BackupEmptyCollector(ctx context.Context) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	st, err := load(ctx, s.db)
-	if err != nil || st.Account != nil || len(st.Companies) > 0 {
-		return errors.New("collector already contains data")
-	}
-	dir, err := os.MkdirTemp(s.dir, "collector-backup-")
-	if err != nil {
-		return err
-	}
-	if err = snapshotSQLite(ctx, s.db, filepath.Join(dir, collectorCatalog)); err != nil {
-		return err
-	}
-	return syncDir(dir)
 }

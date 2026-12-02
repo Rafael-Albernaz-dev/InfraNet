@@ -153,7 +153,12 @@ function InvitePassword(p: {
         rows={[
           ['Empresa', ticket.Company],
           ['Servidor', `${ticket.Host}:${ticket.Port}`],
-          ['Identidade', `${ticket.Fingerprint} · conferida pelo convite`],
+          [
+            'Identidade',
+            ticket.VerificationCode
+              ? `${ticket.Fingerprint} · código ${ticket.VerificationCode}`
+              : `${ticket.Fingerprint} · conferida pelo convite`,
+          ],
           ['Usuário', ticket.User],
           ['Vale até', collectorDate(ticket.Expires)],
         ]}
@@ -176,7 +181,9 @@ function InvitePassword(p: {
         onChange={(e) => setConfirm(e.target.value)}
       />
       <p className="lg-sub">
-        Este computador fica registrado no coletor com uma chave própria.
+        {ticket.VerificationCode
+          ? 'Compare o código de verificação com quem enviou o convite.'
+          : 'Este computador fica registrado no coletor com uma chave própria.'}
       </p>
       {error && (
         <p role="alert" className="msg-erro">

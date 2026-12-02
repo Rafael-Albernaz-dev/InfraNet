@@ -71,14 +71,14 @@ func (s *Server) inspectDeviceDiagnostics(ctx context.Context, uid uint32, q Req
 	}
 	st := s.ensureInspect()
 	st.mu.Lock()
-	hooks, recorded := st.hooks, st.errors[dev.ID]
+	hooks, recorded := st.hooks, st.errors[inspectDeviceKey(q, dev.ID)]
 	st.mu.Unlock()
 	if q.Op == "inspect.ssh" {
 		if hooks.Registry == nil {
 			return inspectError(q, foundation.Unavailable)
 		}
 		snapshot := hooks.Registry.InspectSSH(dev.ID)
-		return s.inspectResponse(q, &InspectView{SSH: &snapshot})
+		return s.finishInspectDiagnostics(ctx, uid, q, scope, &InspectView{SSH: &snapshot})
 	}
 	view := projectInspectDevice(dev, recorded, time.Now())
 	if dev.Role != equipment.RoleConcentrator && hooks.RadioCurrent != nil {
@@ -91,7 +91,7 @@ func (s *Server) inspectDeviceDiagnostics(ctx context.Context, uid uint32, q Req
 			view.setRadio(reading, time.Now())
 		}
 	}
-	return s.inspectResponse(q, &InspectView{Device: &view})
+	return s.finishInspectDiagnostics(ctx, uid, q, scope, &InspectView{Device: &view})
 }
 
 func projectInspectDevice(dev equipment.Device, recorded InspectDeviceError, now time.Time) InspectDeviceView {

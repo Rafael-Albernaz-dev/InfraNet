@@ -125,6 +125,9 @@ type Service struct {
 	now                  func() time.Time
 	uid                  uint32
 	kdf                  chan struct{}
+	collectorKDF         chan struct{}
+	passwordChangeKDF    chan struct{}
+	collectorAttempts    collectorAttempts
 	mu                   sync.Mutex
 	sessions             map[string]session
 	activation           string
@@ -143,6 +146,7 @@ func New(store Store, crypto Crypto, now func() time.Time, uid uint32, activatio
 	return &Service{
 		store: store, brands: brandStore, issued: map[string][]byte{}, crypto: crypto,
 		now: now, uid: uid, kdf: make(chan struct{}, 1), sessions: map[string]session{},
+		collectorKDF: make(chan struct{}, 2), passwordChangeKDF: make(chan struct{}, 1),
 		pendingRecovery: map[string]bool{}, resetChallenges: map[string]resetChallenge{},
 		activation: activation, authorizationVersion: 1,
 	}
@@ -162,6 +166,17 @@ func (s *Service) reserve(ctx context.Context) Code {
 func expired(now, expires time.Time) bool {
 	return !expires.IsZero() && !now.Before(expires)
 }
+func (s *Service) collectorGrantExpiry(machine string) time.Time {
+	if machine == "" {
+		return time.Time{}
+	}
+	return s.now().Add(GrantTTL)
+}
+
+func grantValidAt(now time.Time, g Grant) bool {
+	return (!g.Expires.IsZero() || g.Machine == "") && !expired(now, g.Expires)
+}
+
 func (s *Service) authorized(st State, uid uint32, q Command) Code {
 	return s.authorizeSession(st, uid, q, false)
 }
@@ -199,6 +214,9 @@ func (s *Service) view(st State) View {
 func (s *Service) open(
 	ctx context.Context, uid uint32, q Command, policy grantPolicy, verified User,
 ) (View, Code) {
+	if verified.MustChangePassword {
+		policy = forgetGrants
+	}
 	id, grant, c := s.issueOpenTokens(policy == rememberGrant)
 	if c != OK {
 		return View{}, c

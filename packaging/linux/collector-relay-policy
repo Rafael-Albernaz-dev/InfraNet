@@ -1,0 +1,59 @@
+#!/usr/bin/python3 -I
+"""Enforce the root-owned SSH command and socket policy for the collector relay."""
+import os
+import pwd
+import re
+import stat
+import sys
+
+DAEMON = "infranet-collectord"
+RELAY = "infranet-collector"
+STATE_KEYS = "/var/lib/infradesktop-infranet-collector/authorized_keys"
+RUNTIME = "/run/infradesktop-collector-relay"
+EXECUTABLE = "/usr/lib/infradesktop/infradesktopd"
+MACHINE = r"(--machine|--invite-machine|--bootstrap-machine) ([a-f0-9]{64})"
+COMMAND = re.escape(EXECUTABLE) + " " + MACHINE
+KEY = re.compile(
+    r'^restrict,command="' + COMMAND + r'"(?:,expiry-time="([0-9]{14}Z)")? ssh-ed25519 ([a-zA-Z0-9+/=]+)$'
+)
+
+
+def authorized_keys(key_type, encoded):
+    if os.geteuid() != 0 or key_type != "ssh-ed25519":
+        return
+    fd = os.open(STATE_KEYS, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, encoding="ascii") as body:
+        info = os.fstat(body.fileno())
+        uid = pwd.getpwnam(DAEMON).pw_uid
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != uid or stat.S_IMODE(info.st_mode) != 0o600:
+            raise RuntimeError("unsafe relay key projection")
+        content = body.read(262145)
+        if len(content) > 262144:
+            raise RuntimeError("relay key projection exceeds limit")
+    for line in content.splitlines():
+        match = KEY.fullmatch(line)
+        if match and match[4] == encoded and (match[1] == "--machine" or match[3]):
+            print(line)
+
+
+def relay(command):
+    if os.getuid() != pwd.getpwnam(RELAY).pw_uid:
+        raise RuntimeError("invalid relay identity")
+    if os.environ.get("SSH_ORIGINAL_COMMAND") != "relay":
+        raise RuntimeError("invalid relay request")
+    match = re.fullmatch(COMMAND, command)
+    if match is None:
+        raise RuntimeError("invalid relay command")
+    os.execve(EXECUTABLE, [EXECUTABLE, "--runtime", RUNTIME, *match.groups()], {"PATH": "/usr/bin:/bin"})
+
+
+if __name__ == "__main__":
+    try:
+        if len(sys.argv) == 4 and sys.argv[1] == "keys":
+            authorized_keys(*sys.argv[2:])
+        elif len(sys.argv) == 3 and sys.argv[1] == "-c":
+            relay(sys.argv[2])
+        else:
+            raise RuntimeError("invalid relay entry point")
+    except (OSError, UnicodeError, ValueError, KeyError, RuntimeError):
+        sys.exit(1)
