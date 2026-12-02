@@ -1,7 +1,11 @@
 package presentation
 
 import (
+	"context"
+
 	"encoding/json"
+	"infradesktop/internal/adapters/ipc"
+	"infradesktop/internal/modules/foundation"
 
 	"infradesktop/internal/modules/equipment"
 )
@@ -18,13 +22,15 @@ func (a *App) ppCall(op, profile, activation string, in equipment.PPInput) PPPoE
 	if op == "pppoe.read-start" && in.Scope == equipment.ConcAddressListPage && !decodeAddressQuery(&in) {
 		return PPPoEResult{Code: string(equipment.Invalid), Profile: profile, Activation: activation}
 	}
+	ctx, cancel := context.WithTimeout(context.Background(), ipc.Budget)
+	defer cancel()
 	if op == "pppoe.read-start" || op == "pppoe.read-cancel" {
-		a.ppCommandMu.Lock()
+		if !a.ppCommandMu.LockContext(ctx) {
+			return PPPoEResult{Code: string(foundation.Deadline), Profile: profile, Activation: activation}
+		}
 		defer a.ppCommandMu.Unlock()
 	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.ppCallLocked(op, profile, activation, in)
+	return ppBindingResult(profile, activation, a.callBinding(ctx, ppRequest(op, profile, activation, in)))
 }
 func decodeAddressQuery(input *equipment.PPInput) bool {
 	// This scope uses the observation argument to keep the existing binding signature.
@@ -34,7 +40,14 @@ func decodeAddressQuery(input *equipment.PPInput) bool {
 }
 
 func (a *App) ppCallLocked(op, profile, activation string, in equipment.PPInput) PPPoEResult {
-	r := a.callClientLocked(ipcRequest{Op: op, ExpectedProfile: profile, ExpectedActivation: activation, PPPoE: &in})
+	return ppBindingResult(profile, activation, a.callClientLocked(ppRequest(op, profile, activation, in)))
+}
+
+func ppRequest(op, profile, activation string, in equipment.PPInput) ipcRequest {
+	return ipcRequest{Op: op, ExpectedProfile: profile, ExpectedActivation: activation, PPPoE: &in}
+}
+
+func ppBindingResult(profile, activation string, r ipcResponse) PPPoEResult {
 	v := PPPoEResult{Code: string(r.Code), Profile: profile, Activation: activation, Error: r.ErrorDetail}
 	if r.Data != nil {
 		v.Data = r.Data.PPPoE

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { chromium } from '../../frontend/node_modules/@playwright/test/index.mjs';
 import { createServer } from '../../frontend/node_modules/vite/dist/node/index.js';
+import { measureWorkspaceSwitch, prepareLoadingScene } from './workspace-switch.mjs';
 import { checkLayoutGuard, validateSceneCoverage } from '../../quality/layout/layout-guard.mjs';
 
 checkLayoutGuard();
@@ -12,7 +13,8 @@ const scenes = read('frontend/visual/layout-scenes.json');
 validateSceneCoverage(scenes, reference);
 const requested = process.argv.flatMap((arg, i, args) => (arg === '--scene' ? [args[i + 1]] : [])).filter(Boolean);
 if (requested.some((id) => !scenes.some((scene) => scene.id === id))) throw Error('Cena desconhecida');
-const selected = requested.length ? scenes.filter((scene) => requested.includes(scene.id)) : scenes;
+const workspaceOnly = process.argv.includes('--workspace-only');
+const selected = workspaceOnly ? [] : requested.length ? scenes.filter((scene) => requested.includes(scene.id)) : scenes;
 const out = path.resolve('build/layout');
 fs.mkdirSync(out, { recursive: true });
 const results = [];
@@ -21,17 +23,24 @@ await server.listen();
 const address = server.httpServer.address();
 const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true });
 try {
+  if (workspaceOnly) {
+    const transition = await measureWorkspaceSwitch(browser, `http://127.0.0.1:${address.port}`);
+    console.log('workspace switch', JSON.stringify(transition));
+    if (!transition.pass) process.exitCode = 1;
+  }
   for (const scene of selected) {
     for (const [theme, suffix] of [['light', 'claro'], ['dark', 'escuro']]) {
       if (scene.themes && !scene.themes.includes(suffix)) continue;
       const id = `${scene.id}-${suffix}`;
       const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+      if (scene.elapsedMs) await page.clock.install();
       if (scene.now) await page.clock.setFixedTime(new Date(scene.now));
       const errors = [];
       page.on('pageerror', (e) => errors.push(e.message));
       await page.goto(`http://127.0.0.1:${address.port}/visual/layout.html?scene=${scene.id}&theme=${theme}`);
       await page.locator('[data-layout-ready]').waitFor({ state: 'attached' });
       await page.evaluate(() => document.fonts.ready);
+      if (scene.workspaceTab) await prepareLoadingScene(page, scene);
       if (scene.device) {
         await page.getByRole('heading', { name: scene.device, exact: true }).waitFor();
         if (scene.tab) await page.getByRole('tab', { name: scene.tab, exact: true }).click();
@@ -83,7 +92,9 @@ try {
   await browser.close();
   await server.close();
 }
-fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify({ at: new Date().toISOString(), results }, null, 2) + '\n');
-const passed = results.filter((r) => r.pass).length;
-console.log(`layout: ${passed}/${results.length} PASS`);
-if (passed !== results.length) process.exitCode = 1;
+if (!workspaceOnly) {
+  fs.writeFileSync(path.join(out, 'results.json'), JSON.stringify({ at: new Date().toISOString(), results }, null, 2) + '\n');
+  const passed = results.filter((r) => r.pass).length;
+  console.log(`layout: ${passed}/${results.length} PASS`);
+  if (passed !== results.length) process.exitCode = 1;
+}

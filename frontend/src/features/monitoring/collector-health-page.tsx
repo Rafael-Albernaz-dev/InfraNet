@@ -191,7 +191,7 @@ export function CollectorHealthPage(p: {
 }) {
   const [onlyProblem, setOnlyProblem] = useState(Boolean(p.initialOnlyProblem));
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const { health, loading, error, retry } = useCollectorHealth(
+  const { health, loading, error, retry, readStatus } = useCollectorHealth(
     true,
     container,
     p.initial,
@@ -221,6 +221,7 @@ export function CollectorHealthPage(p: {
         title="Por equipamento"
         source="coletor"
         age={age}
+        readStatus={readStatus}
         data={blockState}
       />
     </div>

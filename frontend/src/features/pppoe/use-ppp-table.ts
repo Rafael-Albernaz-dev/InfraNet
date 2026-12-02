@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import {
+  SCREEN_READ_DEADLINE_MS,
+  useScreenRead,
+} from '../../shared/hooks/use-screen-read';
 import {
   pppCatalogAPI,
   type PPPQuery,
@@ -23,7 +27,7 @@ type PPPTarget = {
   body: string;
 };
 type PPPResponse = { scope: string; queryKey: string; result: PPResult };
-const sharePage = shareInFlight<PPResult>();
+const sharePage = shareInFlight<PPResult>(SCREEN_READ_DEADLINE_MS);
 
 function listPage(target: PPPTarget, cursor: string) {
   const { profile, activation, device = '', body } = target;
@@ -108,7 +112,6 @@ function usePPPPage(
 ) {
   const [response, setResponse] = useState<PPPResponse>();
   const [previous, savePrevious] = useState<PPPResponse>();
-  const readNow = useRef<() => void>(undefined);
   const cursorsRef = useRef<{ context: string; map: Record<number, string> }>({
     context: '',
     map: { 1: '' },
@@ -118,36 +121,30 @@ function usePPPPage(
   const scope = JSON.stringify([profile, activation, device, screen]);
   const cursorContext = JSON.stringify([scope, body]);
   const queryKey = JSON.stringify([cursorContext, page]);
-  useEffect(() => {
-    if (!active || !doc) return;
-    if (cursorsRef.current.context !== cursorContext) {
-      cursorsRef.current = { context: cursorContext, map: { 1: '' } };
-    }
-    let alive = true;
-    let pending = false;
-    const read = async () => {
-      if (!alive || pending || doc.hidden) return;
-      pending = true;
+  const readStatus = useScreenRead({
+    doc: doc ?? undefined,
+    enabled: active,
+    scope: JSON.stringify([queryKey, refresh]),
+    cadence: screen === 'sessions' ? 5000 : 10_000,
+    onFocus: true,
+    read: async (current) => {
+      if (cursorsRef.current.context !== cursorContext) {
+        cursorsRef.current = { context: cursorContext, map: { 1: '' } };
+      }
       try {
         const result = await fetchPPPPage(
-          { profile, activation, device, body },
+          target,
           page,
           cursorsRef.current.map,
-          () => alive && !doc.hidden,
+          current,
         );
-        if (
-          !alive ||
-          !result ||
-          result.profile_id !== profile ||
-          result.activation_id !== activation
-        )
-          return;
+        if (!current() || !result) return;
         const next = { scope, queryKey, result };
         setResponse((old) => retainPPPResponse(old, next));
         if (result.code === 'OK')
           savePrevious((old) => retainPPPResponse(old, next));
       } catch {
-        if (alive && !doc.hidden)
+        if (current())
           setResponse({
             scope,
             queryKey,
@@ -157,40 +154,12 @@ function usePPPPage(
               activation_id: activation,
             },
           });
-      } finally {
-        pending = false;
       }
-    };
-    const run = () => void read();
-    readNow.current = run;
-    run();
-    const timer = setInterval(run, screen === 'sessions' ? 5000 : 10_000);
-    doc.defaultView?.addEventListener('focus', run);
-    doc.addEventListener('visibilitychange', run);
-    return () => {
-      alive = false;
-      readNow.current = undefined;
-      clearInterval(timer);
-      doc.defaultView?.removeEventListener('focus', run);
-      doc.removeEventListener('visibilitychange', run);
-    };
-  }, [
-    active,
-    activation,
-    body,
-    cursorContext,
-    device,
-    doc,
-    page,
-    profile,
-    queryKey,
-    refresh,
-    scope,
-    screen,
-  ]);
-  const retry = useCallback(() => readNow.current?.(), []);
+    },
+  });
   return {
-    retry,
+    retry: readStatus.retry,
+    readStatus,
     result: response?.queryKey === queryKey ? response.result : undefined,
     previous: previous?.scope === scope ? previous.result : undefined,
   };
@@ -233,6 +202,7 @@ export function usePPPTable(p: PPPTableInput, doc: Document | null) {
     page,
     setPage,
     retry: out.retry,
+    readStatus: out.readStatus,
     result: out.result,
     previous: out.previous,
     service: {

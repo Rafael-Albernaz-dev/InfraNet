@@ -1,6 +1,9 @@
 package presentation
 
 import (
+	"context"
+
+	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/modules/equipment"
 )
 
@@ -21,9 +24,9 @@ type CredentialInput struct {
 }
 
 func (a *App) equipmentCall(op, profile, activation string, input ipcEquipmentInput) EquipmentResult {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	r := a.callClientLocked(ipcRequest{Op: op, ExpectedProfile: profile, ExpectedActivation: activation, Equipment: &input})
+	ctx, cancel := context.WithTimeout(context.Background(), ipc.Budget)
+	defer cancel()
+	r := a.callBinding(ctx, ipcRequest{Op: op, ExpectedProfile: profile, ExpectedActivation: activation, Equipment: &input})
 	result := EquipmentResult{Code: string(r.Code), Profile: profile, Activation: activation}
 	if r.Data != nil {
 		result.Data = r.Data.Equipment

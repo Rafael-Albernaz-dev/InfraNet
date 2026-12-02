@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { RefObject } from 'react';
+import { useScreenActive } from '../../shared/screen-visibility';
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
 import {
   deviceLogAPI,
   type DeviceLogInput,
@@ -159,86 +160,6 @@ function cpeLogNotice(readCode: string, attemptCode = '') {
   return `Não foi possível ler o log da CPE agora (${equipmentMessage(cause)}). Mostrando as linhas salvas.`;
 }
 
-function useLogListEffect(p: {
-  profile: string;
-  activation: string;
-  deviceId: string;
-  category: string;
-  problems: boolean;
-  period: LogPeriod;
-  offset: number;
-  scope: string;
-  queryKey: string;
-  reload: number;
-  inFlightRef: RefObject<boolean>;
-  onResult: (entry: LogEntry, ok: boolean) => void;
-}) {
-  const {
-    profile,
-    activation,
-    deviceId,
-    category,
-    problems,
-    period,
-    offset,
-    scope,
-    queryKey,
-    reload,
-    inFlightRef,
-    onResult,
-  } = p;
-  useEffect(() => {
-    if (!profile || !deviceId) return;
-    let alive = true;
-    inFlightRef.current = true;
-    const req = buildLogInput(deviceId, category, problems, period, offset);
-    void deviceLogAPI
-      .list(profile, activation, req)
-      .then((result) => {
-        if (!alive || !sameScope(result, profile, activation)) return;
-        onResult(
-          { scope, queryKey, result },
-          result.code === 'OK' && Boolean(result.data),
-        );
-      })
-      .catch(() => {
-        if (!alive) return;
-        onResult(
-          {
-            scope,
-            queryKey,
-            result: {
-              code: 'SERVICE_UNAVAILABLE',
-              profile_id: profile,
-              activation_id: activation,
-            },
-          },
-          false,
-        );
-      })
-      .finally(() => {
-        if (alive) inFlightRef.current = false;
-      });
-    return () => {
-      alive = false;
-      inFlightRef.current = false;
-    };
-  }, [
-    profile,
-    activation,
-    deviceId,
-    category,
-    problems,
-    period,
-    offset,
-    scope,
-    queryKey,
-    reload,
-    inFlightRef,
-    onResult,
-  ]);
-}
-
 function useLogExport(p: {
   profile: string;
   activation: string;
@@ -294,10 +215,10 @@ function useLogExport(p: {
 }
 
 export function useDeviceLog(p: DeviceLogHookInput) {
+  const active = useScreenActive();
   const [reload, setReload] = useState(0);
   const [stored, setStored] = useState<LogEntry>();
   const [lastValid, setLastValid] = useState<LogEntry>();
-  const inFlightRef = useRef(false);
   const scope = `${p.profile}|${p.activation}|${p.device.id}`;
   const queryKey = [
     scope,
@@ -307,37 +228,37 @@ export function useDeviceLog(p: DeviceLogHookInput) {
     p.offset,
   ].join('|');
 
-  const retry = useCallback(() => setReload((n) => n + 1), []);
-  const tick = useCallback(() => {
-    if (!inFlightRef.current) setReload((n) => n + 1);
-  }, []);
-  const onResult = useCallback((entry: LogEntry, ok: boolean) => {
-    setStored(entry);
-    if (ok) setLastValid(entry);
-  }, []);
-
-  usePeriodicTrigger(
-    p.connected && Boolean(p.profile) && Boolean(p.device.id),
-    LIST_REFRESH_MS,
-    p.container,
-    tick,
-  );
-  useLogListEffect({
-    profile: p.profile,
-    activation: p.activation,
-    deviceId: p.device.id,
-    category: p.category,
-    problems: p.problems,
-    period: p.period,
-    offset: p.offset,
-    scope,
-    queryKey,
-    reload,
-    inFlightRef,
-    onResult,
+  const readStatus = useScreenRead({
+    doc: p.container?.ownerDocument,
+    enabled: Boolean(p.profile && p.device.id),
+    scope: JSON.stringify([queryKey, reload]),
+    cadence: p.connected ? LIST_REFRESH_MS : 0,
+    read: async (current) => {
+      const { profile, activation, category, problems, period, offset } = p;
+      const input = buildLogInput(
+        p.device.id,
+        category,
+        problems,
+        period,
+        offset,
+      );
+      const result = await deviceLogAPI
+        .list(profile, activation, input)
+        .catch((): DeviceLogResult => ({
+          code: 'SERVICE_UNAVAILABLE',
+          profile_id: profile,
+          activation_id: activation,
+        }));
+      if (!current() || !sameScope(result, profile, activation)) return;
+      const entry = { scope, queryKey, result };
+      setStored(entry);
+      if (result.code === 'OK' && result.data) setLastValid(entry);
+    },
   });
+  const retry = useCallback(() => setReload((n) => n + 1), []);
 
   const cpeEnabled =
+    active &&
     p.device.role === RadioRoles.cpe &&
     p.connected &&
     Boolean(p.device.active) &&
@@ -365,7 +286,8 @@ export function useDeviceLog(p: DeviceLogHookInput) {
   return {
     current: stored?.queryKey === queryKey ? stored.result : undefined,
     previous: lastValid?.scope === scope ? lastValid.result : undefined,
-    retry,
+    retry: readStatus.retry,
+    readStatus,
     cpeNotice: cpeLogNotice(cpeReadCode, p.device.last_attempt?.code),
     ...exporter,
   };

@@ -240,6 +240,27 @@ func TestCollectorAccountCancelsThirtyTwoOldCompanyCalls(t *testing.T) {
 	}
 }
 
+func TestCollectorAccountRecoversAfterFailedCompanyTransition(t *testing.T) {
+	started := make(chan struct{}, 1)
+	account := changingCompanyRelay(t, started)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	if r := account.Call(ctx, Request{Op: "access.login", Name: "second", Remember: true}); r.Code != foundation.OK {
+		t.Fatal(r.Code)
+	}
+	previous := account.accountState()
+	if r := account.Call(ctx, Request{Op: "company.select", Name: "reject"}); r.Code != foundation.Unavailable {
+		t.Fatal(r.Code)
+	}
+	if previous.ctx.Err() == nil {
+		t.Fatal("the transition did not cancel the old read scope")
+	}
+	r := account.Call(ctx, Request{Op: "inventory.list", ExpectedProfile: "second"})
+	if r.Code != foundation.OK || r.Data == nil || r.Data.Profile != "second" {
+		t.Fatalf("old company did not recover after failed selection: %s", r.Code)
+	}
+}
+
 func changingCompanyRelay(t *testing.T, started chan<- struct{}) *AccountClient {
 	t.Helper()
 	a := NewAccountClient("", t.TempDir(), 0)
@@ -247,6 +268,9 @@ func changingCompanyRelay(t *testing.T, started chan<- struct{}) *AccountClient 
 		data := &Data{ContractRevision: ProductRevision, Profile: q.Profile}
 		switch q.Op {
 		case "access.login", "company.select":
+			if q.Name == "reject" {
+				return 0, Response{Code: foundation.Unavailable}
+			}
 			data.Authenticated, data.Session, data.Activation = true, "session", q.Name
 			data.Profile = q.Name
 		case "inventory.list":

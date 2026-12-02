@@ -1,5 +1,4 @@
-import { useLatestRef } from '../../shared/hooks/use-latest-ref';
-import { useEffect } from 'react';
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
 import { equipmentMessage } from '../equipment/equipment-api';
 import { pppoeErrorMessage } from './pppoe-context-actions';
 import type { SharedCtx } from './pppoe-state';
@@ -29,59 +28,48 @@ function formatAttemptStatus(r: PPResult): string {
 }
 export function usePPPoEInitialLoad(p: SharedCtx) {
   const { context, refresh, profile, activation, device, valid, lifeRef } = p;
-  const latestRef = useLatestRef(p);
-  useEffect(() => {
-    const p = latestRef.current;
-
-    const generation = lifeRef.current.generation;
-    let stopped = false;
-    void (async () => {
-      p.setLoading(true);
-      p.setInitialFailed(false);
-      const r = await api.current(profile, activation, device.id);
-      if (stopped || generation !== lifeRef.current.generation) return;
-      if (!valid(generation, r) || r.code !== 'OK' || !r.data) {
-        p.setError(
-          r.code === 'OK'
-            ? 'Leitura de sessões indisponível.'
-            : pppoeErrorMessage(r),
+  return useScreenRead({
+    doc: p.doc,
+    enabled: Boolean(profile && activation && device.id),
+    scope: JSON.stringify([context, refresh]),
+    cadence: 5000,
+    read: async (current) => {
+      const generation = lifeRef.current.generation;
+      const owns = () => current() && generation === lifeRef.current.generation;
+      try {
+        const r = await api.current(profile, activation, device.id);
+        if (!owns()) return;
+        if (!valid(generation, r) || r.code !== 'OK' || !r.data) {
+          p.setError(
+            r.code === 'OK'
+              ? 'Leitura de sessões indisponível.'
+              : pppoeErrorMessage(r),
+          );
+          p.setInitialFailed(true);
+          return;
+        }
+        const sum = await Promise.resolve()
+          .then(() => pppCatalogAPI.summary(profile, activation, device.id))
+          .catch(() => undefined);
+        if (!owns()) return;
+        p.setCurrent((old) =>
+          !r.data?.current ||
+          old?.observation_id === r.data.current.observation_id
+            ? old
+            : r.data.current,
         );
-        p.setInitialFailed(true);
-        p.setLoading(false);
-        return;
+        p.setLastAttempt(r.data.attempt);
+        p.setAttempt(formatAttemptStatus(r));
+        p.setInitialFailed(false);
+        if (sum?.code === 'OK') p.setBlockedCount(sum.data?.summary?.blocked);
+      } catch {
+        if (current()) {
+          p.setError('Serviço indisponível. Tente abrir novamente.');
+          p.setInitialFailed(true);
+        }
+      } finally {
+        if (current()) p.setLoading(false);
       }
-      p.setCurrent((old) =>
-        !r.data?.current ||
-        old?.observation_id === r.data.current.observation_id
-          ? old
-          : r.data.current,
-      );
-      p.setLastAttempt(r.data.attempt);
-      p.setAttempt(formatAttemptStatus(r));
-      p.setLoading(false);
-      const sum = await Promise.resolve()
-        .then(() => pppCatalogAPI.summary(profile, activation, device.id))
-        .catch(() => undefined);
-      if (!stopped && sum?.code === 'OK')
-        p.setBlockedCount(sum.data?.summary?.blocked);
-    })().catch(() => {
-      if (!stopped) {
-        p.setError('Serviço indisponível. Tente abrir novamente.');
-        p.setInitialFailed(true);
-        p.setLoading(false);
-      }
-    });
-    return () => {
-      stopped = true;
-    };
-  }, [
-    latestRef,
-    context,
-    refresh,
-    profile,
-    activation,
-    device.id,
-    valid,
-    lifeRef,
-  ]);
+    },
+  });
 }

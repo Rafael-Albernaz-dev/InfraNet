@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
 import { ErrorBoundary } from './ErrorBoundary';
+import type { ScreenReadStatus as ReadStatus } from '../hooks/use-screen-read';
+import { ScreenReadSkeleton, ScreenReadStatus } from './ScreenReadStatus';
 import { Button } from './Button';
 
 export type DataState =
@@ -75,6 +77,7 @@ export function DataBlock({
   actions,
   className,
   rootRef,
+  readStatus,
 }: {
   title: string;
   source: string;
@@ -83,39 +86,75 @@ export function DataBlock({
   actions?: ReactNode;
   className?: string;
   rootRef?: React.Ref<HTMLDivElement>;
+  readStatus?: ReadStatus;
 }) {
-  const showAge = data.state !== 'unread' && data.state !== 'loading' && age;
-  let content: ReactNode;
-  if (data.state === 'ready' || data.state === 'refreshing') {
-    content = data.content;
-  } else if (data.state === 'failed') {
-    content = data.previous;
-  }
+  if (data.state === 'loading' && readStatus && !readStatus.timedOut)
+    return (
+      <div ref={rootRef} className={className}>
+        <ScreenReadSkeleton title={title} status={readStatus} />
+      </div>
+    );
+  const timedOut = Boolean(readStatus?.timedOut);
+  const renderedState = timedOut ? 'failed' : data.state;
   return (
     <ErrorBoundary block={title}>
       <div
         ref={rootRef}
         className={className ? `block ${className}` : 'block'}
-        data-state={data.state}
+        data-state={renderedState}
       >
-        <div className="bh">
-          <b>{title}</b>
-          {data.state === 'refreshing' && (
-            <span className="spin" role="status">
-              atualizando…
-            </span>
-          )}
-          {actions && <div className="block-actions">{actions}</div>}
-          <span>
-            {source}
-            {typeof showAge === 'string' && showAge ? ` · ${showAge}` : showAge}
-          </span>
-        </div>
+        <DataBlockHeader
+          title={title}
+          source={source}
+          data={data}
+          age={age}
+          actions={actions}
+        />
         <div className="bb">
-          <StateContent {...data} />
-          {content}
+          {readStatus && (
+            <ScreenReadStatus status={readStatus} operation={title} />
+          )}
+          {!timedOut && <StateContent {...data} />}
+          {previousContent(data)}
         </div>
       </div>
     </ErrorBoundary>
+  );
+}
+
+function previousContent(data: DataState) {
+  if (data.state === 'ready' || data.state === 'refreshing')
+    return data.content;
+  if (data.state === 'failed') return data.previous;
+}
+
+function DataBlockHeader({
+  title,
+  source,
+  data,
+  age,
+  actions,
+}: {
+  title: string;
+  source: string;
+  data: DataState;
+  age: ReactNode;
+  actions?: ReactNode;
+}) {
+  const showAge = data.state !== 'unread' && data.state !== 'loading' && age;
+  return (
+    <div className="bh">
+      <b>{title}</b>
+      {data.state === 'refreshing' && (
+        <span className="spin" role="status">
+          atualizando…
+        </span>
+      )}
+      {actions && <div className="block-actions">{actions}</div>}
+      <span>
+        {source}
+        {typeof showAge === 'string' && showAge ? ` · ${showAge}` : showAge}
+      </span>
+    </div>
   );
 }

@@ -27,6 +27,11 @@ func (s *Service) StatusKind(ctx context.Context, q Command, kind string) (*Job,
 			return nil, code
 		}
 	}
+	// A legacy query can persist its result just before its watcher releases
+	// the endpoint. Keep polling until another query can actually start.
+	if kind == "legacy" && q.Op == "device.query-status" && !j.Released && !j.Finished.IsZero() && j.View.State != "CANCELLED" {
+		return &Job{ID: j.View.ID, DeviceID: j.View.DeviceID, Kind: j.View.Kind, State: "RUNNING", Code: OK}, OK
+	}
 	return CopyJob(j), OK
 }
 

@@ -266,6 +266,7 @@ export function DeviceLogTab({
     current,
     previous,
     retry,
+    readStatus,
     cpeNotice,
     exporting,
     exportFeedback,
@@ -319,6 +320,7 @@ export function DeviceLogTab({
         title="Log do equipamento"
         source={live ? 'SSH' : 'leitura salva'}
         age={live ? 'ao vivo' : undefined}
+        readStatus={readStatus}
         data={logBlockState({ current, previous, content, retry })}
       />
     </div>

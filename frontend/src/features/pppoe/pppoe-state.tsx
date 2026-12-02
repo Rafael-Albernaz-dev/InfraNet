@@ -1,3 +1,4 @@
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
 import { useSavedSessions } from './use-saved-sessions';
 import { useLatestRef } from '../../shared/hooks/use-latest-ref';
 import {
@@ -45,6 +46,7 @@ export type SharedCtx = ViewState &
     activation: string;
     device: Device;
     valid: (g: number, r: PPResult) => boolean;
+    doc?: Document;
   };
 function clearPPPoEPage(p: SharedCtx, state: 'idle' | 'loading') {
   p.setRows([]);
@@ -86,43 +88,34 @@ async function loadPPPoEPageData(
   );
   if (!alive() || !p.valid(generation, r)) return;
   applyPPPoEPage(p, r);
+  return r.code === 'OK';
 }
 function usePPPoEPageLoad(p: SharedCtx) {
-  const { context, current, query, cursor, tab, profile, activation, lifeRef } =
-    p;
-  const latestRef = useLatestRef(p);
+  const { context, current, query, cursor, tab, lifeRef } = p;
   const scopeRef = useRef('');
-  useEffect(() => {
-    const p = latestRef.current;
-    const scopeKey = [context, tab, JSON.stringify(query), cursor].join('|');
-    const resetScope = scopeRef.current !== scopeKey;
-    scopeRef.current = scopeKey;
-    const generation = lifeRef.current.generation;
-    let stopped = false;
-    void loadPPPoEPageData(p, resetScope, () => !stopped, generation).catch(
-      () => {
-        if (!stopped) {
+  const [completedContext, setCompletedContext] = useState('');
+  const scopeKey = JSON.stringify([context, tab, query, cursor]);
+  const readStatus = useScreenRead({
+    doc: p.doc,
+    enabled: Boolean(current && tab === 'sessions'),
+    scope: JSON.stringify([scopeKey, current?.observation_id]),
+    cadence: 5000,
+    read: async (accept) => {
+      const resetScope = scopeRef.current !== scopeKey;
+      scopeRef.current = scopeKey;
+      const generation = lifeRef.current.generation;
+      try {
+        if (await loadPPPoEPageData(p, resetScope, accept, generation))
+          setCompletedContext(context);
+      } catch {
+        if (accept()) {
           p.setPageState('error');
           p.setError('Não foi possível carregar a página.');
         }
-      },
-    );
-    return () => {
-      stopped = true;
-    };
-  }, [
-    latestRef,
-    lifeRef,
-    context,
-    current,
-    query,
-    cursor,
-    tab,
-    profile,
-    activation,
-    p.device.id,
-    p.valid,
-  ]);
+      }
+    },
+  });
+  return { readStatus, hasCompletedPage: completedContext === context };
 }
 function usePPPoEJobPoll(p: SharedCtx) {
   const {
@@ -313,9 +306,9 @@ export function usePPPoEState(
   activation: string,
   device: Device,
   refs: PPPoERefs,
-  initialTab: PPPoETab = 'sessions',
+  options: { initialTab: PPPoETab; doc?: Document },
 ) {
-  const s = usePPPoEViewState(profile, activation, initialTab);
+  const s = usePPPoEViewState(profile, activation, options.initialTab);
   const context = [profile, activation, device.id].join('|');
   const valid = useCallback(
     (generation: number, r: PPResult) =>
@@ -332,6 +325,7 @@ export function usePPPoEState(
     activation,
     device,
     valid,
+    doc: options.doc,
   };
   const operationalSnapshot = useEquipmentSnapshot(
     profile,
@@ -343,8 +337,8 @@ export function usePPPoEState(
   const fastTrack = operationalSnapshot?.rows.find((r) => r.kind === 'resource')
     ?.health?.fasttrack_rules;
   usePPPoEFocusAndSurface(ctx);
-  usePPPoEInitialLoad(ctx);
-  usePPPoEPageLoad(ctx);
+  const initialRead = usePPPoEInitialLoad(ctx);
+  const pageRead = usePPPoEPageLoad(ctx);
   useSavedSessions(ctx);
   usePPPoEJobPoll(ctx);
   const { run, runDetail } = usePPPoERunners(ctx);
@@ -361,6 +355,9 @@ export function usePPPoEState(
     activation,
     device,
     fastTrack,
+    initialRead,
+    pageRead: pageRead.readStatus,
+    hasCompletedPage: pageRead.hasCompletedPage,
     run,
     runDetail,
     update: () => {

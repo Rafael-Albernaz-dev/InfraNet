@@ -169,6 +169,7 @@ export function PPPCatalogPanel(p: CatalogPanelInput) {
           lastClock={freshness.noneFresh ? freshness.latestClock : undefined}
         />
       }
+      readStatus={table.readStatus}
       data={tableData(table, content, entries.length > 0)}
     />
   );

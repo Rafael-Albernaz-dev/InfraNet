@@ -455,7 +455,7 @@ export function EventsView({
   const offset = offsetState.key === filterKey ? offsetState.value : 0;
   const setOffset = (value: number) =>
     setOffsetState({ key: filterKey, value });
-  const { current, previous, retry } = useEventsData({
+  const { current, previous, retry, readStatus } = useEventsData({
     profile,
     activation,
     connected,
@@ -498,6 +498,7 @@ export function EventsView({
         title={singleDevice ? 'Histórico do equipamento' : 'Eventos da rede'}
         source="coleta local"
         age={eventBlockAge(activeData?.at)}
+        readStatus={readStatus}
         data={eventsBlockState({
           current,
           previous,

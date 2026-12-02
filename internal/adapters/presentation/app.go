@@ -5,6 +5,8 @@ import (
 	"context"
 	"strings"
 	"sync"
+
+	"infradesktop/internal/adapters/ctxlock"
 )
 
 type Result struct {
@@ -56,9 +58,9 @@ type App struct {
 	ppGeneration, recoveryGeneration                                uint64
 	ppExporting                                                     bool
 	client                                                          ipcClient
-	mu                                                              sync.Mutex
+	mu                                                              ctxlock.Mutex
 	accountMu                                                       sync.Mutex
-	ppCommandMu                                                     sync.Mutex
+	ppCommandMu                                                     ctxlock.Mutex
 	bindingCtx                                                      context.Context
 	cancelBindings                                                  context.CancelFunc
 	switchingCompany                                                bool
