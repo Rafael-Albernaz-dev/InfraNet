@@ -158,7 +158,7 @@ func (s *Store) RadioLinks(ctx context.Context, company, concentrator, login str
 }
 func (s *Store) SaveRadioLink(ctx context.Context, company string,
 	link equipment.RadioLink, operation string, source equipment.PPInput) equipment.Code {
-	return s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
+	return s.ppWriteEquipment(ctx, company, func(tx *sql.Tx) equipment.Code {
 		body, stamp, code := encodeRadioLinkEffect(link)
 		if code != equipment.OK {
 			return code

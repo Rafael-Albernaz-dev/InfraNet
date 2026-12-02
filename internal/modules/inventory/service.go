@@ -49,6 +49,49 @@ type Service struct {
 	Origin          time.Time
 	// PersistRetry overrides how long a finished result retries its write (tests only).
 	PersistRetry PersistRetryLimits
+	invalidated  chan struct{}
+	jobReleased  chan struct{}
+}
+
+// InvalidationSignal returns a channel closed whenever a device, credential,
+// or service lifecycle invalidation occurs.
+func (s *Service) InvalidationSignal() <-chan struct{} {
+	s.Mu.Lock()
+	defer s.Mu.Unlock()
+	if s.invalidated == nil {
+		s.invalidated = make(chan struct{})
+	}
+	return s.invalidated
+}
+
+// NotifyInvalidation wakes every active watcher after an inventory mutation.
+func (s *Service) NotifyInvalidation() {
+	s.Mu.Lock()
+	if s.invalidated != nil {
+		close(s.invalidated)
+		s.invalidated = make(chan struct{})
+	}
+	s.Mu.Unlock()
+}
+
+// JobReleasedSignal returns a channel closed whenever any running job releases.
+func (s *Service) JobReleasedSignal() <-chan struct{} {
+	s.Mu.Lock()
+	defer s.Mu.Unlock()
+	if s.jobReleased == nil {
+		s.jobReleased = make(chan struct{})
+	}
+	return s.jobReleased
+}
+
+// NotifyJobReleased wakes callers waiting for an in-flight job to release.
+func (s *Service) NotifyJobReleased() {
+	s.Mu.Lock()
+	if s.jobReleased != nil {
+		close(s.jobReleased)
+		s.jobReleased = make(chan struct{})
+	}
+	s.Mu.Unlock()
 }
 
 func New(auth Authorizer, store Store, vault Vault, remote Remote, ids IDs, now func() time.Time) *Service {

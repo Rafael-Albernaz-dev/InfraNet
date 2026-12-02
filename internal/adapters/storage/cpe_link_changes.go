@@ -27,7 +27,7 @@ func validateCPELinkOwner(ctx context.Context, tx *sql.Tx, link equipment.RadioL
 }
 
 func (s *Store) UnlinkCPE(ctx context.Context, company string, request equipment.CPEUnlink) equipment.Code {
-	return s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
+	return s.ppWriteEquipment(ctx, company, func(tx *sql.Tx) equipment.Code {
 		pair := request.Pair
 		scope := equipment.PPScope
 		if request.Scope == equipment.APClientLinkScope {
@@ -122,7 +122,7 @@ func oneCPELinkChange(result sql.Result, err error) equipment.Code {
 }
 
 func (s *Store) CorrectCPELink(ctx context.Context, company string, request equipment.CPELinkCorrection) equipment.Code {
-	return s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
+	return s.ppWriteEquipment(ctx, company, func(tx *sql.Tx) equipment.Code {
 		old, next := request.Previous, request.Next
 		stamp := fmt.Sprintf("link-switch:%q:%q:%q:%q:%q:%d",
 			old.CPE, old.Concentrator, old.Login, next.Concentrator, next.Login, request.Revision)

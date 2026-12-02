@@ -3,7 +3,16 @@ package storage
 import (
 	"context"
 	"infradesktop/internal/modules/equipment"
+	"sync/atomic"
 )
+
+var processEquipModSeq atomic.Uint64
+
+func nextEquipModSeq() *atomic.Uint64 {
+	seq := new(atomic.Uint64)
+	seq.Store(processEquipModSeq.Add(1))
+	return seq
+}
 
 func (s *Store) CountTrashedEquipment(ctx context.Context, id string) (int, equipment.Code) {
 	s.mu.Lock()
@@ -99,5 +108,97 @@ func (s *Store) UpdateEquipment(ctx context.Context, id string, fn func(*equipme
 	if tx.Commit() != nil {
 		return equipment.Unavailable
 	}
+	s.bumpEquipSeq()
 	return equipment.OK
+}
+
+// EquipmentModSeq returns a monotonic counter bumped whenever a company's
+// equipment or credential rows commit, letting background schedulers skip
+// full inventory reloads when nothing changed.
+func (s *Store) EquipmentModSeq(company string) uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.collector && s.unitID != company {
+		if unit := s.companyUnits[company]; unit != nil && unit.equipSeq != nil {
+			return unit.equipSeq.Load()
+		}
+		return 0
+	}
+	if s.unitID != company || s.equipSeq == nil {
+		return 0
+	}
+	return s.equipSeq.Load()
+}
+
+func (s *Store) bumpEquipSeq() {
+	if s.equipSeq != nil {
+		s.equipSeq.Store(processEquipModSeq.Add(1))
+	}
+}
+
+func (s *Store) bumpPPPoESeq() {
+	if s.pppoeSeq != nil {
+		s.pppoeSeq.Store(processEquipModSeq.Add(1))
+	}
+}
+
+// PPPoESessionsModSeq returns a monotonic counter bumped whenever a company's
+// current PPPoE session snapshot commits.
+func (s *Store) PPPoESessionsModSeq(company string) uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.collector && s.unitID != company {
+		if unit := s.companyUnits[company]; unit != nil && unit.pppoeSeq != nil {
+			return unit.pppoeSeq.Load()
+		}
+		return 0
+	}
+	if s.unitID != company || s.pppoeSeq == nil {
+		return 0
+	}
+	return s.pppoeSeq.Load()
+}
+
+func (s *Store) bumpCompanyPPPoESeq(company string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.collector && s.unitID != company {
+		if unit := s.companyUnits[company]; unit != nil {
+			unit.bumpPPPoESeq()
+		}
+		return
+	}
+	if s.unitID == company {
+		s.bumpPPPoESeq()
+	}
+}
+
+func (s *Store) bumpCompanyEquipSeq(company string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.collector && s.unitID != company {
+		if unit := s.companyUnits[company]; unit != nil {
+			unit.bumpEquipSeq()
+		}
+		return
+	}
+	if s.unitID == company {
+		s.bumpEquipSeq()
+	}
+}
+
+func (s *Store) ppWriteEquipment(ctx context.Context, company string, fn ppTx) equipment.Code {
+	code := s.ppWrite(ctx, company, fn)
+	if code == equipment.OK {
+		s.bumpCompanyEquipSeq(company)
+	}
+	return code
+}
+
+func (s *Store) ppWritePPPoE(ctx context.Context, company string, bump bool, fn ppTx) equipment.Code {
+	code := s.ppWrite(ctx, company, fn)
+	if code == equipment.OK && bump {
+		s.bumpCompanyPPPoESeq(company)
+	}
+	return code
 }

@@ -133,6 +133,7 @@ type Service struct {
 	resetOperationMu     sync.Mutex
 	resetProof           ResetProof
 	resetChallenges      map[string]resetChallenge
+	invalidated          chan struct{}
 }
 
 func New(store Store, crypto Crypto, now func() time.Time, uid uint32, activation string, brands ...BrandStore) *Service {
@@ -236,11 +237,16 @@ func (s *Service) Reap(alive func(string) bool) {
 			delete(s.issued, owner)
 		}
 	}
+	removedSession := false
 	for id, v := range s.sessions {
 		if expired(s.now(), v.Expires) || !alive(v.Owner) {
 			delete(s.sessions, id)
 			delete(s.pendingRecovery, id)
+			removedSession = true
 		}
+	}
+	if removedSession {
+		s.notifyInvalidationLocked()
 	}
 }
 

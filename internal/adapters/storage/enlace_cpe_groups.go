@@ -9,7 +9,7 @@ import (
 
 // InheritEnlaceCPEGroups applies the same rule to links saved before the group was set.
 func (s *Store) InheritEnlaceCPEGroups(ctx context.Context, company string, links []equipment.RadioLink) equipment.Code {
-	return s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
+	return s.ppWriteEquipment(ctx, company, func(tx *sql.Tx) equipment.Code {
 		for _, link := range links {
 			if code := inheritCPEGroup(ctx, tx, link); code != equipment.OK {
 				return code

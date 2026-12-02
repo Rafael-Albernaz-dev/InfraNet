@@ -9,7 +9,7 @@ import (
 )
 
 func (s *Store) SaveVerifiedCPEBind(ctx context.Context, company string, effect equipment.CPEBindEffect) equipment.Code {
-	return s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
+	return s.ppWriteEquipment(ctx, company, func(tx *sql.Tx) equipment.Code {
 		body, stamp, code := encodeRadioLinkEffect(effect.Link)
 		if code != equipment.OK {
 			return code

@@ -37,11 +37,7 @@ func (s *identityReadSession) Read(ctx context.Context, target pulse.ReadTarget)
 	if !active || profile != s.profile {
 		return pulse.Reading{}, pulse.ReadLost
 	}
-	state, code := s.inventory.store.ReadEquipment(ctx, profile)
-	if code != equipment.OK {
-		return pulse.Reading{}, pulse.ReadLost
-	}
-	current, code := liveIdentityDevice(&state, s.target)
+	current, code := s.verifyLiveTarget(ctx, profile)
 	if code != equipment.OK {
 		return pulse.Reading{}, pulse.ReadLost
 	}
@@ -71,6 +67,31 @@ func (s *identityReadSession) Read(ctx context.Context, target pulse.ReadTarget)
 		return pulse.Reading{}, pulse.ReadLost
 	}
 	return reading, fault
+}
+
+func (s *identityReadSession) verifyLiveTarget(ctx context.Context, profile string) (equipment.Device, equipment.Code) {
+	// ignored: only checking whether the store supports EquipmentModSeq.
+	if _, isSQLite := s.inventory.store.(equipmentModSeqStore); isSQLite {
+		fresh, code := s.inventory.store.ReadPPTarget(ctx, profile, s.target.Device.ID, false)
+		if code != equipment.OK {
+			return equipment.Device{}, code
+		}
+		if fresh.Device.Revision != s.target.Device.Revision || !fresh.Device.Active ||
+			equipment.PPConnection(fresh.Device) != equipment.PPConnection(s.target.Device) ||
+			fresh.Credential.Metadata.Revision != s.target.Credential.Metadata.Revision {
+			return equipment.Device{}, equipment.Revision
+		}
+		return fresh.Device, equipment.OK
+	}
+	state, code := s.inventory.store.ReadEquipment(ctx, profile)
+	if code != equipment.OK {
+		return equipment.Device{}, code
+	}
+	current, code := liveIdentityDevice(&state, s.target)
+	if code != equipment.OK {
+		return equipment.Device{}, code
+	}
+	return *current, equipment.OK
 }
 
 // markGap records that the session list was not read in this cycle.

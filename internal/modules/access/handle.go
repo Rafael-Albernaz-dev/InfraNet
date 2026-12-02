@@ -9,6 +9,14 @@ func (s *Service) Handle(ctx context.Context, uid uint32, q Command) (View, Code
 	if uid != s.uid {
 		return View{}, Unauthorized
 	}
+	v, c := s.dispatchHandle(ctx, uid, q)
+	if c == OK && !isReadOnlyAccessOp(q.Op) {
+		s.notifyInvalidation()
+	}
+	return v, c
+}
+
+func (s *Service) dispatchHandle(ctx context.Context, uid uint32, q Command) (View, Code) {
 	switch q.Op {
 	case "access.reset-begin":
 		return s.resetBegin(ctx, q)

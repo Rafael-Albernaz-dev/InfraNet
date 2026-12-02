@@ -219,12 +219,27 @@ func matchingPPTarget(t PPTarget, j *RunningJob) bool {
 		t.Credential.Metadata.Revision == j.CredentialRevision
 }
 
+type invalidationNotifier interface {
+	InvalidationSignal() <-chan struct{}
+}
+
 func (s *Service) Watch(ctx context.Context, j *RunningJob) func() {
 	watcherDone := make(chan struct{})
 	watcherExit := make(chan struct{})
+	authNotifier, hasAuthSignal := s.Auth.(invalidationNotifier)
+	invSig := s.InvalidationSignal()
+	var authSig <-chan struct{}
+	if hasAuthSignal {
+		authSig = authNotifier.InvalidationSignal()
+	}
 	go func() {
 		defer close(watcherExit)
-		ticker := time.NewTicker(40 * time.Millisecond)
+		interval := 250 * time.Millisecond
+		if hasAuthSignal {
+			// Safety net: signals anticipate changes; 800ms guarantees silent expirations cut within <= 1s.
+			interval = 800 * time.Millisecond
+		}
+		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
 			select {
@@ -232,12 +247,19 @@ func (s *Service) Watch(ctx context.Context, j *RunningJob) func() {
 				return
 			case <-watcherDone:
 				return
+			case <-invSig:
+			case <-authSig:
 			case <-ticker.C:
-				// ignored: only the validation outcome is needed here.
-				if _, _, c := s.Check(ctx, j, false); c != OK {
-					j.Cancel()
-					return
-				}
+			}
+			// Capture next signals BEFORE check so an invalidation during check is never lost.
+			invSig = s.InvalidationSignal()
+			if hasAuthSignal {
+				authSig = authNotifier.InvalidationSignal()
+			}
+			// ignored: only the validation outcome is needed here.
+			if _, _, c := s.Check(ctx, j, false); c != OK {
+				j.Cancel()
+				return
 			}
 		}
 	}()
@@ -246,7 +268,7 @@ func (s *Service) Watch(ctx context.Context, j *RunningJob) func() {
 
 func (s *Service) run(ctx context.Context, j *RunningJob) {
 	defer s.WG.Done()
-	defer func() { s.Mu.Lock(); j.Released = true; s.Mu.Unlock() }()
+	defer func() { s.Mu.Lock(); j.Released = true; s.Mu.Unlock(); s.NotifyJobReleased() }()
 	defer j.Cancel()
 	defer s.Watch(ctx, j)()
 	result, fingerprint, c := s.executeRemoteQuery(ctx, j)

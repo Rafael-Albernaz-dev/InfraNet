@@ -12,11 +12,21 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 //go:embed migrations/*.sql migrations/company/*.sql
 var migrations embed.FS
+
+type cachedPresence struct {
+	address     string
+	state       string
+	savedAt     int64
+	pingBucket  int64
+	pingSuccess bool
+	hasPing     bool
+}
 
 type Store struct {
 	collector                 bool
@@ -29,6 +39,12 @@ type Store struct {
 	unitInfo                  os.FileInfo
 	checkpoint                func(string)
 	now                       func() time.Time
+	equipSeq                  *atomic.Uint64
+	pppoeSeq                  *atomic.Uint64
+	presenceCache             map[string]cachedPresence
+	lastPulseGC               time.Time
+	lastSamplePrune           time.Time
+	eventsClean               bool
 }
 type queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
@@ -77,7 +93,8 @@ func openStore(dir string, checkpoint func(string)) (*Store, error) {
 	if e = migrateStore(db); e != nil {
 		return fail(e)
 	}
-	s := &Store{mu: new(sync.Mutex), db: db, lock: lock, dir: dir, checkpoint: checkpoint}
+	s := &Store{mu: new(sync.Mutex), db: db, lock: lock, dir: dir, checkpoint: checkpoint,
+		equipSeq: nextEquipModSeq(), pppoeSeq: nextEquipModSeq()}
 	if e = s.initializeStore(); e != nil {
 		return fail(e)
 	}

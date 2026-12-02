@@ -164,7 +164,6 @@ func (s *Service) applyTrustConfirmation(st *State, q Command, stamp, candidate 
 
 func (s *Service) Invalidate(profile, id string, cred bool) {
 	s.Mu.Lock()
-	defer s.Mu.Unlock()
 	for _, j := range s.Jobs {
 		if j.Command.Scope.Profile == profile && jobMatchesTarget(j, id, cred) {
 			j.Cancel()
@@ -177,6 +176,11 @@ func (s *Service) Invalidate(profile, id string, cred bool) {
 			j.View.State = "CANCELLED"
 		}
 	}
+	if s.invalidated != nil {
+		close(s.invalidated)
+		s.invalidated = make(chan struct{})
+	}
+	s.Mu.Unlock()
 }
 
 func jobMatchesTarget(j *RunningJob, id string, cred bool) bool {
