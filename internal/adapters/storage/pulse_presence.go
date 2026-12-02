@@ -55,32 +55,14 @@ func historyTime(at time.Time) string {
 
 func (s *Store) SavePresence(ctx context.Context, company string, snap pulse.Snapshot, at time.Time) error {
 	var failure error
+	var unit *Store
+	var updates map[string]cachedPresence
+	var ranGC bool
 	code := s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
-		for id, value := range snap.Devices {
-			if err := savePresence(ctx, tx, id, value, at); err != nil {
-				failure = err
-				return equipment.Unavailable
-			}
-			if s.collector {
-				if err := saveCollectorPing(ctx, tx, id, value); err != nil {
-					failure = err
-					return equipment.Unavailable
-				}
-			}
-		}
-		if err := reconcileNetworkEvents(ctx, tx, snap, at); err != nil {
-			failure = err
-			return equipment.Unavailable
-		}
-		if err := reconcileConnectivityEvents(ctx, tx, snap, at); err != nil {
-			failure = err
-			return equipment.Unavailable
-		}
-		if err := reconcileBurstEvents(ctx, tx, snap.Bursts, at); err != nil {
-			failure = err
-			return equipment.Unavailable
-		}
-		if err := pulseHistoryGC(ctx, tx, at); err != nil {
+		unit = s.companyLocked(ctx, company)
+		var err error
+		updates, ranGC, err = savePresenceTx(ctx, unit, tx, snap, at)
+		if err != nil {
 			failure = err
 			return equipment.Unavailable
 		}
@@ -92,6 +74,11 @@ func (s *Store) SavePresence(ctx context.Context, company string, snap pulse.Sna
 	if code != equipment.OK {
 		return errPresenceUnavailable
 	}
+	s.mu.Lock()
+	if unit != nil {
+		applyPresenceCache(unit, updates, snap, at, ranGC)
+	}
+	s.mu.Unlock()
 	return nil
 }
 

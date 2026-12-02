@@ -4,7 +4,6 @@ import (
 	"context"
 	"infradesktop/internal/modules/equipment"
 	"strings"
-	"time"
 )
 
 // Inspection sends no password; the pin transaction precedes credential access.
@@ -48,7 +47,7 @@ func (s *Service) inspectRadioTOFU(ctx context.Context, d Device, guard func() C
 	inspectCtx, cancel := context.WithTimeout(ctx, QueryBudget)
 	done, exited := make(chan struct{}), make(chan struct{})
 	authFailure := make(chan Code, 1)
-	go watchRadioTOFU(inspectCtx, guard, cancel, done, exited, authFailure)
+	go s.watchRadioTOFU(inspectCtx, guard, cancel, done, exited, authFailure)
 	fingerprint, code := s.Remote.Inspect(inspectCtx, d)
 	close(done)
 	<-exited
@@ -61,25 +60,17 @@ func (s *Service) inspectRadioTOFU(ctx context.Context, d Device, guard func() C
 	return fingerprint, code
 }
 
-func watchRadioTOFU(ctx context.Context, guard func() Code, cancel context.CancelFunc,
+func (s *Service) watchRadioTOFU(ctx context.Context, guard func() Code, cancel context.CancelFunc,
 	done, exited chan struct{}, authFailure chan Code) {
 	defer close(exited)
-	ticker := time.NewTicker(40 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-done:
-			return
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			if code := guard(); code != OK {
-				authFailure <- code
-				cancel()
-				return
-			}
+	s.watchInvalidation(ctx, done, func() bool {
+		if code := guard(); code != OK {
+			authFailure <- code
+			cancel()
+			return false
 		}
-	}
+		return true
+	})
 }
 
 func (s *Service) recordRadioTOFU(ctx context.Context, q Command, d Device, fingerprint string) (Device, Code) {

@@ -14,7 +14,7 @@ func (s *Store) FinishPPCollection(
 	ctx context.Context, company string, target equipment.PPTarget,
 	job string, a equipment.PPAttempt, o *equipment.PPObservation,
 ) equipment.Code {
-	return s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
+	return s.ppWritePPPoE(ctx, company, o != nil, func(tx *sql.Tx) equipment.Code {
 		s.observe("pp-phase-read-start")
 		t, code := s.verifyCollectionTarget(ctx, tx, company, target, job)
 		if code != equipment.OK {

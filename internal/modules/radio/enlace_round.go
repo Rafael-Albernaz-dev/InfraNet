@@ -24,10 +24,23 @@ func enlaceKey(profile, concentrator, login string) string {
 	return profile + "|" + concentrator + "|" + login
 }
 
+type pppoeSessionSeqStore interface {
+	PPPoESessionsModSeq(string) uint64
+}
+
+type enlaceIdleState struct {
+	profile    string
+	mapRev     uint64
+	equipSeq   uint64
+	sessionSeq uint64
+	nextCheck  time.Time
+}
+
 // RunEnlace is daemon-only; IPC cannot supply the active-company guard.
 func (s *Service) RunEnlace(ctx context.Context, active func() (string, bool)) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
+	var idle enlaceIdleState
 	for {
 		select {
 		case <-ctx.Done():
@@ -37,15 +50,55 @@ func (s *Service) RunEnlace(ctx context.Context, active func() (string, bool)) {
 			if !ok {
 				continue
 			}
-			guard := func() bool { current, ok := active(); return ok && current == profile && ctx.Err() == nil }
-			s.EnlaceRound(ctx, profile, guard)
+			s.runEnlaceTick(ctx, profile, active, &idle)
 		}
 	}
 }
+
+func (idle enlaceIdleState) shouldSkip(profile string, mapRev, equipSeq, sessionSeq uint64, now time.Time) bool {
+	return idle.profile == profile && idle.mapRev == mapRev &&
+		idle.equipSeq == equipSeq && idle.sessionSeq == sessionSeq &&
+		now.Before(idle.nextCheck)
+}
+
+func (s *Service) runEnlaceTick(ctx context.Context, profile string, active func() (string, bool), idle *enlaceIdleState) {
+	var mapRev, equipSeq, sessionSeq uint64
+	if maps, ok := s.Store.(equipment.APMapStore); ok {
+		// ignored: failure to read the optional map revision must not stop Enlace.
+		mapRev, _ = maps.InterfaceAPRevision(ctx, profile)
+	}
+	seqStore, hasEquipSeq := s.Store.(equipmentSeqStore)
+	if hasEquipSeq {
+		equipSeq = seqStore.EquipmentModSeq(profile)
+	}
+	sessStore, hasSessionSeq := s.Store.(pppoeSessionSeqStore)
+	if hasSessionSeq {
+		sessionSeq = sessStore.PPPoESessionsModSeq(profile)
+	}
+	now := s.Now()
+	if hasEquipSeq && hasSessionSeq && idle.shouldSkip(profile, mapRev, equipSeq, sessionSeq, now) {
+		return
+	}
+	guard := func() bool { current, ok := active(); return ok && current == profile && ctx.Err() == nil }
+	didWork := s.enlaceRoundWithResult(ctx, profile, guard)
+	if !didWork && hasEquipSeq && hasSessionSeq {
+		*idle = enlaceIdleState{
+			profile: profile, mapRev: mapRev, equipSeq: equipSeq,
+			sessionSeq: sessionSeq, nextCheck: now.Add(time.Minute),
+		}
+		return
+	}
+	idle.nextCheck = time.Time{}
+}
+
 func (s *Service) EnlaceRound(ctx context.Context, profile string, active func() bool) {
+	s.enlaceRoundWithResult(ctx, profile, active)
+}
+
+func (s *Service) enlaceRoundWithResult(ctx context.Context, profile string, active func() bool) bool {
 	store, ok := s.Store.(equipment.EnlaceStore)
 	if !ok || !active() {
-		return
+		return false
 	}
 	var revision uint64
 	if maps, ok := s.Store.(equipment.APMapStore); ok {
@@ -54,24 +107,31 @@ func (s *Service) EnlaceRound(ctx context.Context, profile string, active func()
 	}
 	bindings, code := store.InterfaceAPs(ctx, profile)
 	if code != OK {
-		return
+		return false
 	}
 	sessions, code := store.EnlaceSessions(ctx, profile)
 	if code != OK {
-		return
+		return false
 	}
 	s.pruneEnlaceViews(profile, sessions)
 	if code = s.FollowEnlaceSessions(ctx, profile, sessions); code != OK {
-		return
+		return false
 	}
 	if code = s.resolveEnlaceSessions(ctx, profile, sessions); code != OK {
-		return
+		return false
 	}
 	s.recordAPMapDivergences(ctx, profile, revision, bindings, sessions)
+	if len(sessions) == 0 && len(bindings) == 0 {
+		return false
+	}
 	work := s.enlaceWork(ctx, profile, sessions, bindings, active)
+	if len(work) == 0 {
+		return false
+	}
 	var mu sync.Mutex
 	var workers sync.WaitGroup
-	for i := 0; i < 4; i++ {
+	limit := min(4, len(work))
+	for i := 0; i < limit; i++ {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
@@ -87,6 +147,7 @@ func (s *Service) EnlaceRound(ctx context.Context, profile string, active func()
 		}()
 	}
 	workers.Wait()
+	return true
 }
 func (s *Service) nextEnlaceWork(profile string, work *[]enlaceWork) (enlaceWork, bool) {
 	if len(*work) == 0 {

@@ -69,35 +69,69 @@ func (run *persistentRadioRun) loadCurrent() {
 
 }
 
-func (run *persistentRadioRun) watchAuthorization() {
-	defer close(run.watchExited)
-	ticker := time.NewTicker(40 * time.Millisecond)
+type invalidationNotifier interface {
+	InvalidationSignal() <-chan struct{}
+}
+
+func (s *Service) watchInvalidation(ctx context.Context, done <-chan struct{}, check func() bool) {
+	authNotifier, hasAuthSignal := s.Auth.(invalidationNotifier)
+	interval := 250 * time.Millisecond
+	if hasAuthSignal {
+		// Safety net: signals anticipate changes; 800ms guarantees silent expirations cut within <= 1s.
+		interval = 800 * time.Millisecond
+	}
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	invSig := s.InvalidationSignal()
+	var authSig <-chan struct{}
+	if hasAuthSignal {
+		authSig = authNotifier.InvalidationSignal()
+	}
 	for {
 		select {
-		case <-run.ctx.Done():
+		case <-ctx.Done():
 			return
-		case <-run.watchDone:
+		case <-done:
 			return
+		case <-invSig:
+		case <-authSig:
 		case <-ticker.C:
-			for i, d := range run.j.RadioDevices {
-				copy := runningJob{Command: run.j.Command, Device: d, CredentialRevision: run.revisions[i]}
-				_, _, c := run.service.check(run.ctx, &copy, false)
-				if c == OK {
-					_, c = run.service.radioRow(run.ctx, run.j.Command, run.j.RadioInput)
-				}
-				if c != OK {
-					select {
-					case run.authFailure <- c:
-					default:
-					}
-					run.cancel()
-					return
-				}
-			}
+		}
+		// Capture next signals BEFORE check so an invalidation during check is never lost.
+		invSig = s.InvalidationSignal()
+		if hasAuthSignal {
+			authSig = authNotifier.InvalidationSignal()
+		}
+		if !check() {
+			return
 		}
 	}
+}
 
+func (run *persistentRadioRun) watchAuthorization() {
+	defer close(run.watchExited)
+	run.service.watchInvalidation(run.ctx, run.watchDone, run.recheckAuthorization)
+}
+
+func (run *persistentRadioRun) recheckAuthorization() bool {
+	for i, d := range run.j.RadioDevices {
+		copy := runningJob{Command: run.j.Command, Device: d, CredentialRevision: run.revisions[i]}
+		// ignored: only the authorization code is needed here.
+		_, _, c := run.service.check(run.ctx, &copy, false)
+		if c == OK {
+			// ignored: only the row validity code is needed here.
+			_, c = run.service.radioRow(run.ctx, run.j.Command, run.j.RadioInput)
+		}
+		if c != OK {
+			select {
+			case run.authFailure <- c:
+			default:
+			}
+			run.cancel()
+			return false
+		}
+	}
+	return true
 }
 
 func (run *persistentRadioRun) openSides() {

@@ -35,7 +35,8 @@ func (s *Store) SavePulseReading(ctx context.Context, company string, target equ
 				return equipment.Unavailable
 			}
 		}
-		if err := pulseHistoryGC(ctx, tx, reading.At); err != nil {
+		unit := s.companyLocked(ctx, company)
+		if err := unit.maybePulseHistoryGC(ctx, tx, reading.At); err != nil {
 			return equipment.Unavailable
 		}
 		if s.collector {
@@ -43,7 +44,7 @@ func (s *Store) SavePulseReading(ctx context.Context, company string, target equ
 			if err := saveCollectorSample(ctx, tx, sample); err != nil {
 				return equipment.Unavailable
 			}
-			if err := pruneCollectorSamples(ctx, tx, reading.At); err != nil {
+			if err := unit.maybePruneCollectorSamples(ctx, tx, reading.At); err != nil {
 				return equipment.Unavailable
 			}
 		}

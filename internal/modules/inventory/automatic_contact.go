@@ -119,6 +119,54 @@ func (s *Service) AutomaticContactDue(profile string, d Device, credential uint6
 	return s.ContactAttempts[profile+":"+d.ID].due(d, credential, now)
 }
 
+// NextAutomaticContactAt reports the earliest timestamp when d can next become
+// eligible for automatic first contact without an inventory mutation.
+func (s *Service) NextAutomaticContactAt(profile string, d Device, credential uint64, now time.Time) (time.Time, bool) {
+	if !CollectionActive(d) || d.Fingerprint != "" || d.CredentialID == "" {
+		return time.Time{}, false
+	}
+	if s.AutomaticContactDue(profile, d, credential, now) {
+		return now, true
+	}
+	next, ok := contactRetryAt(d, credential)
+	if !ok {
+		return time.Time{}, false
+	}
+	s.Mu.Lock()
+	attempt := s.ContactAttempts[profile+":"+d.ID]
+	s.Mu.Unlock()
+	if attempt.revision == d.Revision && attempt.credential == credential {
+		if attempt.outcome == equipment.RadioCodeRemoteAuthFailed {
+			return time.Time{}, false
+		}
+		if attempt.inFlight {
+			return now.Add(5 * time.Second), true
+		}
+		if retry := attempt.at.Add(10 * time.Minute); retry.After(next) {
+			next = retry
+		}
+	}
+	return next, true
+}
+
+func contactRetryAt(d Device, credential uint64) (time.Time, bool) {
+	a := d.LastAttempt
+	if a == nil || a.DeviceRevision != d.Revision || a.CredentialRevision != credential {
+		return time.Time{}, true
+	}
+	if a.Code == equipment.RadioCodeRemoteAuthFailed {
+		if d.Role != equipment.RoleCPE && a.AuthPolicy < SSHAuthPolicy {
+			return time.Time{}, true
+		}
+		return time.Time{}, false
+	}
+	at, err := time.Parse(time.RFC3339Nano, a.At)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return at.Add(10 * time.Minute), true
+}
+
 func (a contactAttempt) due(d Device, credential uint64, now time.Time) bool {
 	if a.revision != d.Revision || a.credential != credential {
 		return true
