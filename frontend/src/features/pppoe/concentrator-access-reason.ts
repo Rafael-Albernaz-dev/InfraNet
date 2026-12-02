@@ -2,7 +2,7 @@ import { equipmentAccessFailure } from '../equipment/equipment-access-state';
 import type { Device } from '../equipment/equipment-api';
 import { RadioRoles } from '../equipment/radio-contract';
 
-export function concentratorBlockReason(device: Device, blocked: boolean) {
+export function concentratorBlockReason(device: Device) {
   const failure = equipmentAccessFailure(device);
   if (failure) {
     const subject =
@@ -14,6 +14,5 @@ export function concentratorBlockReason(device: Device, blocked: boolean) {
   if (!device.active) return 'Equipamento inativo.';
   if (!device.credential_id) return 'Selecione uma credencial em Acesso.';
   if (!device.fingerprint) return 'Confirme a chave SSH em Acesso.';
-  if (blocked) return 'A leitura está indisponível agora.';
   return '';
 }

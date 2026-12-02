@@ -14,7 +14,7 @@ export type ConcentratorReaderProps = {
   profile: string;
   activation: string;
   device: Device;
-  blocked: boolean;
+  blockReason?: string;
 };
 
 type Props = ConcentratorReaderProps & {
@@ -32,7 +32,7 @@ type Props = ConcentratorReaderProps & {
 };
 
 export function ConcentratorRead(p: Props) {
-  const reason = concentratorBlockReason(p.device, p.blocked);
+  const reason = p.blockReason || concentratorBlockReason(p.device);
   if (reason)
     return (
       <DataBlock

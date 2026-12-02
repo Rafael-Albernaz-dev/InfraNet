@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"infradesktop/internal/adapters/ipc"
@@ -37,6 +38,7 @@ type collectorDesktop struct {
 	uid            uint32
 	config         collectorConfiguration
 	health         *collectorHealthLane
+	contact        atomic.Pointer[collectorHealthLane]
 	lastReply      time.Time
 	version        string
 	provisional    Result
@@ -276,6 +278,7 @@ func (a *App) collectorAccountResult(q ipc.Request, r ipc.Response) Result {
 	}
 	if v.Authenticated {
 		c.recordAuthenticatedCompanies(a.ctx, &v)
+		c.trackCollectorContact(a.ctx)
 		v.OpenCompany = q.Op == "access.bootstrap" && v.Profile != "" && c.config.SelectedCompany == v.Profile
 	}
 	if c.config.OnServer {

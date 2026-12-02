@@ -446,6 +446,7 @@ function AuthenticatedContent(props: AuthenticatedShellProps) {
             account={session.view.name}
             technician={session.view.collector_role === 'technician'}
             settings={props.route === 'settings'}
+            onContact={session.acceptCollectorPulse}
           >
             <Desktop {...desktopProps} tabBar={tabBar}>
               <AuthenticatedOverlays

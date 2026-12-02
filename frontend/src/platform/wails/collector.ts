@@ -4,6 +4,7 @@ import {
   CollectorChangeUser,
   CollectorClearInvite,
   CollectorConfigure,
+  CollectorContact,
   CollectorCreateLocal,
   CollectorFinishPassword,
   CollectorInstallProgress,
@@ -82,6 +83,7 @@ type CollectorUserResult = {
 };
 
 export const collectorAPI = {
+  contact: CollectorContact,
   acknowledgeInstall: CollectorAcknowledgeInstall,
   serverIdentity: CollectorServerIdentity,
   beginInstall: CollectorBeginInstall,

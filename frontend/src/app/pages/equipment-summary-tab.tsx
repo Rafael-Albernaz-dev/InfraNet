@@ -8,7 +8,12 @@ import type { Props } from './equipment-detail';
 import { EquipmentReading } from '../../features/equipment/equipment-reading';
 import { queryFailureOwnsDetail } from '../../features/equipment/equipment-query-failure';
 import { EquipmentSummaryStatistics } from '../../features/equipment/equipment-summary-statistics';
-import { equipmentReadBlocked } from './equipment-query-policy';
+import {
+  equipmentQueryRunning,
+  equipmentReadBlocked,
+  equipmentReadBlockReason,
+  runningEquipmentQuery,
+} from './equipment-query-policy';
 import { DataBlock } from '../../shared/ui/DataBlock';
 
 export function SummaryTab({
@@ -57,7 +62,7 @@ export function SummaryTab({
         ) : undefined
       }
       status={{
-        refreshing: p.job?.state === 'RUNNING' || p.busy,
+        refreshing: equipmentQueryRunning(p),
         error: queryFailureOwnsDetail(p) ? p.error : undefined,
         code: p.job?.code,
         retry: () => void p.startOperation('query', p.selected),
@@ -96,7 +101,7 @@ export function SummaryTab({
           title="Equipamento"
           source="SSH"
           data={{
-            state: p.job?.state === 'RUNNING' ? 'loading' : 'unread',
+            state: runningEquipmentQuery(p) ? 'loading' : 'unread',
             action: () =>
               void p.startOperation(
                 p.selected.fingerprint ? 'query' : 'inspect',
@@ -118,7 +123,7 @@ function LiveResources({ p }: { p: Props }) {
       device={p.selected}
       scope="conc-summary"
       title="Recursos"
-      blocked={!p.ready || !p.connected || equipmentReadBlocked(p)}
+      blockReason={equipmentReadBlockReason(p)}
       embedded
     >
       {(result) => <ConcentratorSummaryResources result={result} />}

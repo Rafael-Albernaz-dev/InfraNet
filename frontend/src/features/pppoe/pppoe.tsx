@@ -16,7 +16,7 @@ export type PPPoEProps = {
   controlledTab?: PPPoETab;
   onTabChange?: (tab: PPPoETab) => void;
   section?: 'sessions' | 'services';
-  refreshAvailable?: boolean;
+  readBlockReason?: string;
   sessionTarget?: LinkedSessionTarget;
   onSessionConsumed?: () => void;
   openEquipment?: (id: string) => void;
@@ -105,6 +105,7 @@ export function PPPoE(p: PPPoEProps) {
       s={s}
       refs={refs}
       disabled={disabled}
+      readBlockReason={p.readBlockReason}
       section={section}
       openEquipment={openEquipment}
       onOpenSession={openSession}

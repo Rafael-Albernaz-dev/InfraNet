@@ -10,6 +10,8 @@ import { message } from './microcopy';
 import type { Result } from '../../platform/wails/presentation';
 import { access } from '../../platform/wails/presentation';
 
+const CONNECTION_EXPIRY_MS = 8000;
+
 export const initial: Result = {
   code: 'SERVICE_UNAVAILABLE',
   request_id: '',
@@ -90,30 +92,59 @@ export function useStatusPoll(
   setConnected: (v: boolean) => void,
   invalidate: () => void,
 ) {
+  const collectorPulseRef = useRef<() => void>(() => {});
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
+    let responseDeadline: ReturnType<typeof setTimeout>;
+    let collectorDeadline: ReturnType<typeof setTimeout>;
+    let collectorEpoch: number | undefined;
     let failures = 0;
+    let failureEpoch = epoch.current;
+    const hasCollectorPulse = () => collectorEpoch === epoch.current;
+    // The collector's independent relay can confirm contact while account calls wait.
+    const renewCollectorDeadline = () => {
+      const generation = epoch.current;
+      clearTimeout(collectorDeadline);
+      collectorDeadline = setTimeout(() => {
+        if (generation === epoch.current && !working.current)
+          setConnected(false);
+      }, CONNECTION_EXPIRY_MS);
+    };
+    collectorPulseRef.current = () => {
+      if (working.current) return;
+      collectorEpoch = epoch.current;
+      setConnected(true);
+      renewCollectorDeadline();
+    };
+    const recordFailure = () => {
+      failures++;
+      if (failures === 2 && !hasCollectorPulse()) setConnected(false);
+    };
     const request = async () => {
       const generation = epoch.current;
+      if (failureEpoch !== generation) {
+        failureEpoch = generation;
+        failures = 0;
+      }
       if (working.current) return;
+      // The native call can wait for the collector queue before its IPC budget starts.
+      responseDeadline = setTimeout(() => {
+        if (!stopped && generation === epoch.current && !hasCollectorPulse())
+          setConnected(false);
+      }, CONNECTION_EXPIRY_MS);
       try {
         const r = await access.status();
-        if (!stopped && generation === epoch.current) {
-          if (r.code === 'OK') {
-            failures = 0;
-            accept(r);
-          } else {
-            failures++;
-            setConnected(false);
-            if (r.code === 'UNAUTHENTICATED') accept(r);
-          }
-        }
+        if (stopped || generation !== epoch.current) return;
+        if (r.code === 'OK' || r.code === 'UNAUTHENTICATED') {
+          failures = 0;
+          accept(r);
+          if (r.code === 'OK' && hasCollectorPulse()) renewCollectorDeadline();
+        } else recordFailure();
       } catch {
-        if (!stopped && generation === epoch.current) {
-          failures++;
-          setConnected(false);
-        }
+        if (!stopped && generation === epoch.current) recordFailure();
+      } finally {
+        clearTimeout(responseDeadline);
       }
     };
     const poll = async () => {
@@ -121,16 +152,20 @@ export function useStatusPoll(
       if (!stopped)
         timer = setTimeout(
           () => void poll(),
-          Math.min(10000, 1000 * 2 ** Math.min(failures, 4)),
+          1000 * 2 ** Math.min(failures, 2),
         );
     };
     void poll();
     return () => {
       stopped = true;
       clearTimeout(timer);
+      clearTimeout(responseDeadline);
+      clearTimeout(collectorDeadline);
+      collectorPulseRef.current = () => {};
       invalidate();
     };
   }, [accept, epoch, invalidate, setConnected, working]);
+  return useCallback(() => collectorPulseRef.current(), []);
 }
 
 export type PerformFn = (
@@ -241,7 +276,16 @@ export function useAccessSession(
   const invalidate = useCallback(() => {
     epochRef.current++;
   }, [epochRef]);
-  useStatusPoll(workingRef, epochRef, accept, setConnected, invalidate);
+  const collectorPulse = useStatusPoll(
+    workingRef,
+    epochRef,
+    accept,
+    setConnected,
+    invalidate,
+  );
+  const acceptCollectorPulse = useCallback(() => {
+    if (refs.previousViewRef.current.authenticated) collectorPulse();
+  }, [collectorPulse, refs]);
   return {
     ...state,
     securityLockedRef,
@@ -250,6 +294,7 @@ export function useAccessSession(
     surfaceRef,
     bumpSurface,
     accept,
+    acceptCollectorPulse,
     invalidate,
   };
 }

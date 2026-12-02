@@ -94,6 +94,7 @@ type PPPoEDiagnosticsProps = {
   device: Device;
   scope: 'catalog' | 'radius';
   blocked: boolean;
+  blockReason?: string;
 };
 export function PPPoEDiagnostics(p: PPPoEDiagnosticsProps) {
   if (p.scope === 'radius' && p.device.role === 'concentrator')

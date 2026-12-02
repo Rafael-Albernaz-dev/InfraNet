@@ -4,6 +4,8 @@ package presentation
 
 type collectorDesktop struct{}
 
+func (*App) CollectorContact() bool { return false }
+
 func applyCollectorAccount(_ *Result, _ ipcResponse) {}
 
 func (a *App) collectorAccountResult(_ ipcRequest, r ipcResponse) Result { return accountResult(r) }

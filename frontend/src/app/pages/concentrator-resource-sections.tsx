@@ -1,4 +1,3 @@
-import { concentratorBlockReason } from '../../features/pppoe/concentrator-access-reason';
 import type { PPReadResult } from '../../platform/wails/presentation';
 import { concFields } from '../../features/concentrator/concentrator-fields';
 import { DataBlock } from '../../shared/ui/DataBlock';
@@ -27,15 +26,6 @@ export function ConcentratorResourceSections({
 }: {
   read: ConcentratorReaderProps;
 }) {
-  const reason = concentratorBlockReason(read.device, read.blocked);
-  if (reason)
-    return (
-      <DataBlock
-        title="Recursos"
-        source="SSH"
-        data={{ state: 'empty', message: reason }}
-      />
-    );
   return (
     <ConcentratorRead
       {...read}

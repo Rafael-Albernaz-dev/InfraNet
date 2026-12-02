@@ -91,6 +91,7 @@ type ppBandSampler struct {
 	command         string
 	scope           string
 	origin          time.Time
+	sampleStarted   time.Time
 	started         string
 	expectedVersion string
 	target          *equipment.PPReadTarget
@@ -130,6 +131,7 @@ func (s *ppBandSampler) logStage(stage string) {
 }
 
 func (s *ppBandSampler) readSample() ([]equipment.PPTunnel, equipment.Code) {
+	s.sampleStarted = s.currentTime()
 	if s.sampleFn != nil {
 		return s.sampleFn()
 	}
@@ -239,7 +241,7 @@ func (s *ppBandSampler) loop(
 	}
 	stagesLogged := false
 	for {
-		wait := s.nextSampleWait(publishedFirst)
+		wait := s.nextSampleWait()
 		if done, res, code := s.checkStreamDeadline(ctx, wait, result); done {
 			return res, code
 		}
@@ -306,14 +308,12 @@ func (s *ppBandSampler) prepareInitialSample(
 	return first, result, publishedFirst, refinedLogged, equipment.OK
 }
 
-func (s *ppBandSampler) nextSampleWait(publishedFirst bool) time.Duration {
+func (s *ppBandSampler) nextSampleWait() time.Duration {
 	if s.scope != ppScopeLive && s.scope != "traffic" {
 		return time.Second
 	}
-	if !publishedFirst {
-		return 300 * time.Millisecond
-	}
-	return 2 * time.Second
+	// Space SSH starts without adding the read and publish time to the interval.
+	return max(0, 2*time.Second-s.currentTime().Sub(s.sampleStarted))
 }
 
 func (s *ppBandSampler) logSampleProgress(publishedFirst, refinedLogged bool) (bool, bool) {

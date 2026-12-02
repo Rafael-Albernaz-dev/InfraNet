@@ -108,7 +108,6 @@ function PPPMenuSession(p: Props) {
       activation={p.activation}
       device={loaded.device}
       back={() => navigation?.back()}
-      refreshAvailable={p.available}
       openEquipment={p.openEquipment}
     />
   );

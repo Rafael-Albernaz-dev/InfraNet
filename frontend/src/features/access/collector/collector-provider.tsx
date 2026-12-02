@@ -6,10 +6,12 @@ export function CollectorProvider(p: {
   account: string;
   technician: boolean;
   settings: boolean;
+  onContact: () => void;
   children: ReactNode;
 }) {
   const [status, setStatus] = useState(localCollector);
   const interval = p.settings ? 1000 : 5000;
+  const { onContact } = p;
   useEffect(() => {
     let alive = true;
     let pending = false;
@@ -32,6 +34,25 @@ export function CollectorProvider(p: {
       clearInterval(timer);
     };
   }, [interval]);
+  useEffect(() => {
+    let active = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const responding = await collectorAPI.contact();
+        if (active && responding) onContact();
+      } catch {
+        // The connection deadline covers an unanswered probe.
+      } finally {
+        if (active) timer = setTimeout(() => void poll(), 2000);
+      }
+    };
+    void poll();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [onContact]);
   return (
     <CollectorContext.Provider
       value={{

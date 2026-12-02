@@ -15,6 +15,19 @@ type collectorHealthLane struct {
 	read   func(context.Context, ipc.CollectorHealthQuery) ipc.Response
 }
 
+func (a *App) CollectorContact() bool {
+	c := a.collector
+	if c == nil {
+		return false
+	}
+	lane := c.contact.Load()
+	if lane == nil {
+		return false
+	}
+	r := lane.read(lane.ctx, ipc.CollectorHealthQuery{})
+	return c.contact.Load() == lane && r.Code == foundation.OK && r.Data != nil && r.Data.Collector != nil
+}
+
 func (a *App) CollectorStatus() CollectorStatusView {
 	a.mu.Lock()
 	if a.collector == nil {
@@ -54,16 +67,33 @@ func (a *App) readCollectorHealthLocked() CollectorStatusView {
 
 func (c *collectorDesktop) collectorHealth(ctx context.Context) *collectorHealthLane {
 	if c.health == nil || c.health.remote != c.remote {
-		c.closeCollectorHealth()
-		lifetime, cancel := context.WithCancel(ctx)
-		c.health = &collectorHealthLane{
-			ctx: lifetime, cancel: cancel, remote: c.remote, read: c.remote.CollectorHealthReader(lifetime),
-		}
+		c.closeCollectorHealthView()
+		c.health = newCollectorHealthLane(ctx, c.remote)
 	}
 	return c.health
 }
 
+// Caller owns the app lock. Contact only checks the live transport on this pinned endpoint.
+func (c *collectorDesktop) trackCollectorContact(ctx context.Context) {
+	if !c.config.OnServer || c.remote == nil || c.detached != nil || c.contact.Load() != nil {
+		return
+	}
+	c.contact.Store(newCollectorHealthLane(ctx, c.remote))
+}
+
+func newCollectorHealthLane(ctx context.Context, remote *ipc.AccountClient) *collectorHealthLane {
+	lifetime, cancel := context.WithCancel(ctx)
+	return &collectorHealthLane{ctx: lifetime, cancel: cancel, remote: remote, read: remote.CollectorHealthReader(lifetime)}
+}
+
 func (c *collectorDesktop) closeCollectorHealth() {
+	if lane := c.contact.Swap(nil); lane != nil {
+		lane.cancel()
+	}
+	c.closeCollectorHealthView()
+}
+
+func (c *collectorDesktop) closeCollectorHealthView() {
 	if c.health != nil {
 		c.health.cancel()
 		c.health = nil

@@ -8,6 +8,7 @@ import { pppoeAPI } from '../../platform/wails/presentation';
 import { refreshAttemptInProgress } from '../../shared/hooks/refresh-attempt-order';
 import { useOpeningAuthority } from '../../shared/hooks/use-opening-authority';
 import { useRefreshOnOpen } from '../../features/equipment/use-refresh-on-open';
+import { equipmentQueryRunning } from './equipment-query-policy';
 
 export async function refreshUnlessCollecting(
   p: Props,
@@ -45,7 +46,7 @@ export function useSummaryRefresh(p: Props, tab: string, isRadio: boolean) {
       device: p.selected,
       vaultAvailable: p.vault,
       serviceAvailable: p.connected,
-      reading: p.busy || p.job?.state === 'RUNNING',
+      reading: equipmentQueryRunning(p),
     },
     refresh: () => void refreshUnlessCollecting(p, captureAuthority()),
   });

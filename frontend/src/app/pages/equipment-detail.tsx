@@ -20,7 +20,7 @@ import { EquipmentAccessNotice } from '../../features/equipment/equipment-access
 import { EquipmentSheetHeader } from './equipment-sheet-header';
 import type { useEquipmentState } from '../../features/equipment/equipment-state';
 import { useSummaryRefresh } from './equipment-summary-refresh';
-import { equipmentQueryRunning } from './equipment-query-policy';
+import { equipmentReadBlockReason } from './equipment-query-policy';
 import { ConfigProvider } from '../../features/equipment/config-provider';
 import { ConfigTab } from '../../features/equipment/config-backup';
 import { SummaryTab } from './equipment-summary-tab';
@@ -149,9 +149,7 @@ function PPPSheetTab({
       section="sessions"
       sessionTarget={p.sessionTarget}
       onSessionConsumed={() => p.setSessionTarget(undefined)}
-      refreshAvailable={
-        p.connected && p.vault && !p.locked && !equipmentQueryRunning(p)
-      }
+      readBlockReason={equipmentReadBlockReason(p)}
       back={() => p.setDetailOpen(false)}
       openEquipment={p.openById}
     />

@@ -181,7 +181,7 @@ export function ConcentratorCPUProfile({
           <>
             <p>Mede por 5 s (Tools › Profile).</p>
             <Button
-              disabled={read.blocked}
+              disabled={Boolean(read.blockReason)}
               onClick={() => measure((old) => old + 1)}
             >
               Medir agora
