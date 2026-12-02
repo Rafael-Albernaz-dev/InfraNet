@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"infradesktop/internal/modules/access"
 )
@@ -182,6 +183,12 @@ func (s *Store) adoptCollector(staged *Store) {
 	s.db, s.lock, s.dir = staged.db, staged.lock, staged.dir
 	s.installation, s.unitID = staged.installation, staged.unitID
 	s.unit, s.unitInfo = staged.unit, staged.unitInfo
+	s.presenceCache = nil
+	s.lastPulseGC = time.Time{}
+	s.lastSamplePrune = time.Time{}
+	s.eventsClean = false
+	s.bumpEquipSeq()
+	s.bumpPPPoESeq()
 }
 
 // CollectorMigrationPublished confirms the original computer and company in a published import.

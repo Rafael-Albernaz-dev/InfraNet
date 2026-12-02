@@ -28,6 +28,7 @@ var equipmentFields = map[string][]string{
 	"inventory.enroll": {"operation_id", "id", "name", "role", "address", "port",
 		"transport", "user", "secret", "block", "group_id"},
 	"inventory.enroll-status": {"operation_id", "id"},
+	"inventory.counters":      {},
 	"inventory.list": {"all",
 		"search",
 		"cursor",
@@ -125,7 +126,7 @@ func (s *Server) dispatchEquipment(ctx context.Context, uid uint32, q Request, o
 		r.Code = foundation.Unauthenticated
 		return r
 	}
-	s.reapSessions()
+	s.reapSessionsFor(q)
 	v, c := s.equipment.Handle(ctx, equipmentCommand(uid, owner, q))
 	r.Code = foundation.Code(c)
 	if c != equipment.OK {

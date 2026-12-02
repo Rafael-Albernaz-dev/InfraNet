@@ -18,12 +18,17 @@ type identityReadSession struct {
 	previous            []equipment.PPTunnel
 	previousObservation *equipment.PPObservation
 	clock               *inventory.Service
+	ping                *pulse.Collector
 }
 
 func (s *identityReadSession) Read(ctx context.Context, target pulse.ReadTarget) (pulse.Reading, pulse.ReadFault) {
 	s.seedSessionContext(ctx)
+	started := time.Now()
 	reading, fault := s.ReadSession.Read(ctx, target)
 	if fault != pulse.ReadOK {
+		recordLiveReadFailure(ctx, s.inventory.store, s.ping, liveReadFailure{
+			profile: s.profile, target: s.target, started: started, fault: fault,
+		})
 		if s.markGap(ctx) != equipment.OK {
 			return pulse.Reading{}, fault
 		}
@@ -37,11 +42,7 @@ func (s *identityReadSession) Read(ctx context.Context, target pulse.ReadTarget)
 	if !active || profile != s.profile {
 		return pulse.Reading{}, pulse.ReadLost
 	}
-	state, code := s.inventory.store.ReadEquipment(ctx, profile)
-	if code != equipment.OK {
-		return pulse.Reading{}, pulse.ReadLost
-	}
-	current, code := liveIdentityDevice(&state, s.target)
+	current, code := s.verifyLiveTarget(ctx, profile)
 	if code != equipment.OK {
 		return pulse.Reading{}, pulse.ReadLost
 	}
@@ -71,6 +72,31 @@ func (s *identityReadSession) Read(ctx context.Context, target pulse.ReadTarget)
 		return pulse.Reading{}, pulse.ReadLost
 	}
 	return reading, fault
+}
+
+func (s *identityReadSession) verifyLiveTarget(ctx context.Context, profile string) (equipment.Device, equipment.Code) {
+	// ignored: only checking whether the store supports EquipmentModSeq.
+	if _, isSQLite := s.inventory.store.(equipmentModSeqStore); isSQLite {
+		fresh, code := s.inventory.store.ReadPPTarget(ctx, profile, s.target.Device.ID, false)
+		if code != equipment.OK {
+			return equipment.Device{}, code
+		}
+		if fresh.Device.Revision != s.target.Device.Revision || !fresh.Device.Active ||
+			equipment.PPConnection(fresh.Device) != equipment.PPConnection(s.target.Device) ||
+			fresh.Credential.Metadata.Revision != s.target.Credential.Metadata.Revision {
+			return equipment.Device{}, equipment.Revision
+		}
+		return fresh.Device, equipment.OK
+	}
+	state, code := s.inventory.store.ReadEquipment(ctx, profile)
+	if code != equipment.OK {
+		return equipment.Device{}, code
+	}
+	current, code := liveIdentityDevice(&state, s.target)
+	if code != equipment.OK {
+		return equipment.Device{}, code
+	}
+	return *current, equipment.OK
 }
 
 // markGap records that the session list was not read in this cycle.
@@ -113,6 +139,43 @@ func liveIdentityDevice(state *equipment.State, target equipment.PPTarget) (*equ
 type pulseReadingStore interface {
 	SavePulseReading(context.Context, string, equipment.PPTarget, pulse.Reading) equipment.Code
 	MarkPulseGap(context.Context, string, equipment.PPTarget, time.Time) equipment.Code
+}
+
+type pulseReadHealthStore interface {
+	RecordPulseReadFailure(context.Context, string, equipment.PPTarget, pulse.ReadAttempt, pulse.State, pulse.Network) equipment.Code
+	IsReadCredentialRefused(context.Context, string, string, uint64) bool
+}
+
+type liveReadFailure struct {
+	profile string
+	target  equipment.PPTarget
+	started time.Time
+	fault   pulse.ReadFault
+}
+
+func recordLiveReadFailure(ctx context.Context, store liveStore, ping *pulse.Collector, f liveReadFailure) {
+	hs, ok := store.(pulseReadHealthStore)
+	if !ok {
+		return
+	}
+	now := time.Now().UTC()
+	state, netState := pulse.Online, pulse.NetworkOK
+	if ping != nil {
+		if snap, valid := ping.Snapshot(f.profile, now); valid {
+			netState = snap.Network
+			if dev, exists := snap.Devices[f.target.Device.ID]; exists {
+				state = dev.State
+			}
+		}
+	}
+	attempt := pulse.ReadAttempt{
+		At:                 now,
+		Fault:              f.fault,
+		DurationMS:         max(int64(0), time.Since(f.started).Milliseconds()),
+		CredentialRevision: f.target.Credential.Metadata.Revision,
+	}
+	// ignored: failure telemetry must not disrupt the live collector loop.
+	_ = hs.RecordPulseReadFailure(ctx, f.profile, f.target, attempt, state, netState)
 }
 
 func (s *identityReadSession) prepareSessions(reading *pulse.Reading) {

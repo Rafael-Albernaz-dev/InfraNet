@@ -118,6 +118,20 @@ func (r *collectorRelay) serve(ctx context.Context, s *Server, conn *net.UnixCon
 	if !hello.Invite && !hello.Bootstrap {
 		peer = collectorRelayOwner(hello.Machine)
 	}
+	r.serveRequests(ctx, s, conn, hello, peer)
+}
+
+func (r *collectorRelay) serveRequests(
+	ctx context.Context, s *Server, conn *net.UnixConn, hello relayHello, peer string,
+) {
+	ctx, cancel := context.WithCancel(ctx)
+	var active sync.WaitGroup
+	defer active.Wait()
+	defer cancel()
+	defer conn.Close()
+	slots := make(chan struct{}, collectorRelayInFlight)
+	writer := relayReplyWriter{conn: conn}
+
 	for ctx.Err() == nil {
 		if conn.SetReadDeadline(time.Now().Add(relayIdle)) != nil {
 			return
@@ -130,11 +144,50 @@ func (r *collectorRelay) serve(ctx context.Context, s *Server, conn *net.UnixCon
 			clear(body)
 			return
 		}
-		ok := r.reply(ctx, s, conn, hello, peer, body)
+		q, code := validate(body)
 		clear(body)
-		if !ok || hello.Invite || (hello.Bootstrap && !r.bootstrapAllowed(ctx, hello.Machine)) {
+		reply := func() { writer.reply(ctx, s, hello, peer, q, code) }
+		if parallelRelayRequest(hello, q, code) {
+			select {
+			case slots <- struct{}{}:
+				active.Go(func() {
+					defer func() { <-slots }()
+					reply()
+				})
+			case <-ctx.Done():
+				return
+			}
+			continue
+		}
+		active.Wait()
+		reply()
+		if hello.Invite || (hello.Bootstrap && !r.bootstrapAllowed(ctx, hello.Machine)) {
 			return
 		}
+	}
+}
+
+func parallelRelayRequest(hello relayHello, q Request, code foundation.Code) bool {
+	return code == foundation.OK && !hello.Invite && !hello.Bootstrap && (collectorParallelRead(q.Op) || collectorPriority(q.Op))
+}
+
+type relayReplyWriter struct {
+	conn *net.UnixConn
+	mu   sync.Mutex
+}
+
+func (w *relayReplyWriter) reply(
+	ctx context.Context, s *Server, hello relayHello, peer string, q Request, code foundation.Code,
+) {
+	callCtx, cancel := context.WithTimeout(ctx, Budget)
+	defer cancel()
+	res := s.relayResponse(callCtx, hello, peer, q, code)
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	// ignored: the timeout above always gives this context a deadline.
+	deadline, _ := callCtx.Deadline()
+	if w.conn.SetWriteDeadline(deadline) != nil || writeFrameLimit(w.conn, res, clientFrameLimit(q.Op, true)) != nil {
+		w.conn.Close()
 	}
 }
 
@@ -251,10 +304,9 @@ func validRelayMachine(id string) bool {
 	return err == nil
 }
 
-func (r *collectorRelay) reply(ctx context.Context, s *Server, conn *net.UnixConn, hello relayHello, owner string, body []byte) bool {
-	ctx, cancel := context.WithTimeout(ctx, Budget)
-	defer cancel()
-	q, code := validate(body)
+func (s *Server) relayResponse(
+	ctx context.Context, hello relayHello, owner string, q Request, code foundation.Code,
+) Response {
 	res := Response{Version: 1, RequestID: q.RequestID, Code: code}
 	if !validID(q.RequestID) {
 		res.RequestID = ""
@@ -276,9 +328,7 @@ func (r *collectorRelay) reply(ctx context.Context, s *Server, conn *net.UnixCon
 	} else if code == foundation.OK {
 		res.Code = foundation.Denied
 	}
-	// ignored: this context always owns the per-request timeout.
-	deadline, _ := ctx.Deadline()
-	return conn.SetWriteDeadline(deadline) == nil && writeFrameLimit(conn, res, clientFrameLimit(q.Op, true)) == nil
+	return res
 }
 
 func (s *Server) relayRequestAllowed(hello relayHello, q Request) bool {
@@ -321,7 +371,7 @@ func relayOperationAllowed(hello relayHello, op string) bool {
 	if hello.Invite {
 		return op == "access.invite-redeem"
 	}
-	if op == "collector.status" || op == "collector.import-recover" {
+	if op == "collector.status" || op == "collector.health" || op == "collector.import-recover" {
 		return true
 	}
 	switch op {

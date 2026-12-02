@@ -3,13 +3,17 @@ package ipc
 import (
 	"context"
 	"crypto/subtle"
-	"github.com/google/uuid"
-	"infradesktop/internal/modules/access"
-	"infradesktop/internal/modules/foundation"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
+
+	"github.com/google/uuid"
+
+	"infradesktop/internal/adapters/ctxlock"
+	"infradesktop/internal/modules/access"
+	"infradesktop/internal/modules/foundation"
 )
 
 func ListenAccess(dir string, uid uint32, svc *access.Service, identity foundation.Status, closeState func() error) (*Server, error) {
@@ -28,6 +32,8 @@ func (s *Server) dispatchCapability(ctx context.Context, uid uint32, q Request, 
 		return s.finishInspectAudit(uid, peer, q, s.dispatchDeviceLog(ctx, uid, q, owner)), true
 	case isEvents(q.Op):
 		return s.finishInspectAudit(uid, peer, q, s.dispatchEvents(ctx, uid, q, owner)), true
+	case isAIDiag(q.Op):
+		return s.finishInspectAudit(uid, peer, q, s.dispatchAIDiag(ctx, uid, q, owner)), true
 	case isInspect(q.Op):
 		return s.finishInspectAudit(uid, peer, q, s.dispatchInspect(ctx, uid, q, peer)), true
 	case isConfig(q.Op):
@@ -58,7 +64,7 @@ func (s *Server) dispatchAccess(ctx context.Context, uid uint32, q Request, owne
 		r.Code = code
 		return r
 	}
-	s.reapSessions()
+	s.reapSessionsFor(q)
 	var brand access.Branding
 	if q.Brand != nil {
 		brand = access.Branding{Name: q.Brand.Name, Logo: q.Brand.Logo, Accent: q.Brand.Accent}
@@ -102,7 +108,7 @@ func (s *Server) authorizeAccessRequest(q Request) foundation.Code {
 }
 
 func (s *Server) localCollectionSuspended(ctx context.Context, op string) bool {
-	if s.collector != nil || s.collectorTransfer == nil || isAccessOperation(op) || op == "inspect.status" {
+	if s.collector != nil || s.collectorTransfer == nil || isAccessOperation(op) || op == "inspect.status" || isAIDiag(op) {
 		return false
 	}
 	paused, code := s.account.CollectionPaused(ctx)
@@ -118,6 +124,9 @@ func (s *Server) publishCollectorAccountChange(ctx context.Context, op string) a
 
 // AccountClient serializes client state, never exposes authorization tokens to JS.
 type AccountClient struct {
+	flow                              ctxlock.Mutex
+	stateMu                           sync.Mutex
+	active                            *accountCallState
 	transport                         *Client
 	relayGrant                        string
 	dir, session, profile, activation string
@@ -127,7 +136,9 @@ type AccountClient struct {
 const relayCapabilityPlaceholder = "0000000000000000000000000000000000000000000000000000000000000000"
 
 func NewAccountClient(runtime, dir string, uid uint32) *AccountClient {
-	return &AccountClient{transport: NewClient(runtime, uid), dir: dir}
+	client := &AccountClient{transport: NewClient(runtime, uid), dir: dir}
+	client.publishAccountState()
+	return client
 }
 func (c *AccountClient) exchange(ctx context.Context, q Request) Response {
 	if c.transport.relay != nil {
@@ -158,9 +169,7 @@ func (c *AccountClient) exchange(ctx context.Context, q Request) Response {
 	}
 	return r
 }
-func (c *AccountClient) Call(ctx context.Context, q Request) Response {
-	ctx, cancel := context.WithTimeout(ctx, Budget)
-	defer cancel()
+func (c *AccountClient) callOrdered(ctx context.Context, q Request) Response {
 	if q.Op == "access.bootstrap" {
 		return c.bootstrap(ctx, q)
 	}

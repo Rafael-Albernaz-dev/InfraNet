@@ -48,6 +48,7 @@ daemon-build: assets
 	go build -trimpath -tags gtk3 -o build/bin/infradesktopd ./cmd/infradesktopd
 	go build -trimpath -tags gtk3 -o build/bin/infranet-inspect ./cmd/infranet-inspect
 	go build -trimpath -tags gtk3 -o build/bin/infranet-inspect-mcp ./cmd/infranet-inspect-mcp
+	go build -trimpath -tags gtk3 -o build/bin/infranet-ai-mcp ./cmd/infranet-ai-mcp
 
 build: tools-check daemon-build package-collector
 	installer_sum=$$(sha256sum packaging/linux/install-collector | cut -d ' ' -f 1) && \

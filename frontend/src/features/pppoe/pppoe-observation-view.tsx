@@ -62,6 +62,7 @@ export function PPPoETabContent(p: {
   s: State;
   refs: PPPoERefs;
   disabled: boolean;
+  readBlockReason?: string;
   openEquipment?: (id: string) => void;
   onOpenSession: (row: PPRow) => void;
   onFocusOrigin: (element: HTMLElement) => void;
@@ -84,6 +85,7 @@ export function PPPoETabContent(p: {
           device={s.device}
           scope={s.tab}
           blocked={disabled}
+          blockReason={p.readBlockReason || pppReadBlockReason(s)}
         />
       )}
       {s.current && s.tab === 'sessions' && (
@@ -113,4 +115,9 @@ export function PPPoETabContent(p: {
       )}
     </>
   );
+}
+
+function pppReadBlockReason(s: State) {
+  if (s.job) return 'Coleta em andamento neste equipamento.';
+  return s.busy ? 'Operação em andamento.' : undefined;
 }

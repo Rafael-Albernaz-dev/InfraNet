@@ -20,7 +20,7 @@ func (a *App) SetInventoryColumns(columns []string) Result {
 
 func (a *App) updateRecoveryAfterCall(q ipcRequest, r ipcResponse) {
 	if r.Code == "UNAUTHENTICATED" || r.Code == "PROFILE_CHANGED" {
-		a.ppGeneration++
+		a.invalidateBindingsLocked()
 	}
 	if a.shouldClearRecovery(r) {
 		a.recovery = ""

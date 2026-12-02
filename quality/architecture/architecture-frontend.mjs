@@ -7,6 +7,7 @@ const wailsAdapter = path.join(sourceRoot, "platform/wails");
 const terminalEmulator = path.join(sourceRoot, "features/terminal/console-emulator.ts");
 const terminalBridge = path.join(wailsAdapter, "console.ts");
 const collectorBridge = path.join(wailsAdapter, "collector.ts");
+const aiDiagBridge = path.join(wailsAdapter, "aidiag.ts");
 const entrypoint = path.join(sourceRoot, "main.tsx");
 const errorBoundary = path.join(sourceRoot, "shared/ui/ErrorBoundary.tsx");
 const errorBridge = path.join(wailsAdapter, "ui-error.ts");
@@ -374,6 +375,7 @@ function inspect(name, code) {
           "ListEquipment",
           "ListEquipmentFiltered",
           "ListTrashedEquipment",
+          "EquipmentCounters",
           "BulkUpdateEquipment",
           "RestoreEquipment",
           "SetEquipmentNote",
@@ -402,11 +404,16 @@ function inspect(name, code) {
             approved.add(binding);
         }
         if (filename === collectorBridge) {
-          for (const binding of ["CollectorStatus", "CollectorTest", "CollectorConfigure", "CollectorMigrate",
+          for (const binding of ["CollectorContact", "CollectorStatus", "CollectorHealth", "CollectorTest", "CollectorConfigure", "CollectorMigrate",
             "CollectorUsers", "CollectorInvite", "CollectorSaveInvite", "CollectorClearInvite", "CollectorChangeUser", "CollectorRevokeMachine", "CollectorJoin",
             "CollectorFinishPassword", "CollectorPreviewInvite", "CollectorReadInvite",
             "CollectorServerIdentity", "CollectorBeginInstall", "CollectorInstallProgress",
             "CollectorAcknowledgeInstall", "CollectorUseExisting", "CollectorCreateLocal", "CollectorLoginCompany"])
+            approved.add(binding);
+        }
+        if (filename === aiDiagBridge) {
+          for (const binding of ["AIStatus", "AIAskStart", "AIAskStatus", "AIAskCancel", "AIHistory",
+            "AIBindingTestStart", "AIBindingTestStatus", "AIBindingSave", "AIBindingRemove", "AIBindingPreferences"])
             approved.add(binding);
         }
         const clause = n.importClause;
@@ -482,6 +489,7 @@ class ErrorBoundary extends Component {
 }`;
 const errorListenerFixture = "window.addEventListener('error', (event) => report(event))";
 const errorBindingFixture = "import {ReportUIError} from '../../../wailsjs/infradesktop/internal/adapters/presentation/app'";
+const contactBindingFixture = "import {CollectorContact} from '../../../wailsjs/infradesktop/internal/adapters/presentation/app'";
 for (const [name, code, bad] of [
   ["x.ts", "import fs from 'node:fs'", true],
   ["helper.ts", "import {exec} from 'node:child_process'", true],
@@ -508,6 +516,8 @@ for (const [name, code, bad] of [
   [errorBridge, errorBindingFixture, false],
   [errorBridge, errorBindingFixture.replace("ReportUIError", "ReportOtherError"), true],
   [path.join(sourceRoot, "app/ui-error.ts"), errorBindingFixture, true],
+  [collectorBridge, contactBindingFixture, false],
+  [path.join(wailsAdapter, "other.ts"), contactBindingFixture, true],
   [errorBoundary, "import.meta.env.MODE", true],
 ]) {
   const got = inspect(name, code);

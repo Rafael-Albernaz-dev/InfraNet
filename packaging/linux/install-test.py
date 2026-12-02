@@ -20,6 +20,7 @@ BINARIES = {
     "infradesktopd": "/usr/lib/infradesktop/infradesktopd",
     "infranet-inspect": "/usr/bin/infranet-inspect",
     "infranet-inspect-mcp": "/usr/bin/infranet-inspect-mcp",
+    "infranet-ai-mcp": "/usr/bin/infranet-ai-mcp",
 }
 
 

@@ -682,5 +682,127 @@
     "route": "equipamentos",
     "fullPage": false,
     "ready": "Coletor sem rede"
+  },
+  {
+    "id": "collector-health-card",
+    "referenceDir": "docs/contracts/wireframe/capturas-saude-ancoras",
+    "reference": "collector-health-card",
+    "route": "config",
+    "fullPage": true,
+    "now": "2026-11-30T13:12:00-03:00",
+    "ready": "Saúde da coleta"
+  },
+  {
+    "id": "collector-health-page",
+    "referenceDir": "docs/contracts/wireframe/capturas-saude-ancoras",
+    "reference": "collector-health-page",
+    "route": "saude",
+    "fullPage": false,
+    "now": "2026-11-30T13:12:00-03:00",
+    "ready": "Por equipamento"
+  },
+  {
+    "id": "collector-health-problem",
+    "referenceDir": "docs/contracts/wireframe/capturas-saude-ancoras",
+    "reference": "collector-health-problem",
+    "route": "saude",
+    "fullPage": false,
+    "now": "2026-11-30T13:12:00-03:00",
+    "ready": "Falha repetida",
+    "themes": ["claro"]
+  },
+  {
+    "id": "collector-health-event",
+    "referenceDir": "docs/contracts/wireframe/capturas-saude-ancoras",
+    "reference": "collector-health-event",
+    "route": "eventos",
+    "fullPage": false,
+    "now": "2026-11-30T13:12:00-03:00",
+    "ready": "19 tempos esgotados em 12 h; o ping segue normal. Some quando a leitura voltar",
+    "themes": ["claro"]
+  },
+  {
+    "id": "ia-vazia",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev128",
+    "reference": "ia-01-nenhuma-vinculada",
+    "route": "ia",
+    "fullPage": false,
+    "ready": "Nenhuma IA vinculada."
+  },
+  {
+    "id": "ia-andamento",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev128",
+    "reference": "ia-02-andamento",
+    "route": "ia",
+    "fullPage": false,
+    "ready": "Pensamento da IA (ao vivo, em códigos)"
+  },
+  {
+    "id": "ia-resposta",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev128",
+    "reference": "ia-06-resposta-pagina",
+    "route": "ia",
+    "fullPage": true,
+    "ready": "Eventos citados:"
+  },
+  {
+    "id": "ia-da-ficha",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev128",
+    "reference": "ia-07-da-ficha",
+    "route": "ia",
+    "themes": ["claro"],
+    "fullPage": false,
+    "ready": "AP-NORTE"
+  },
+  {
+    "id": "ia-de-eventos",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev128",
+    "reference": "ia-08-de-eventos",
+    "route": "ia",
+    "themes": ["claro"],
+    "fullPage": false,
+    "ready": "Eventos das últimas 24 h"
+  },
+  {
+    "id": "ia-config",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev128",
+    "reference": "ia-cfg-01-nada-vinculado",
+    "route": "config",
+    "clipCard": { "selector": "#cfg-ia", "reference": [230, 70, 1190, 683] },
+    "ready": "Não vinculada"
+  },
+  {
+    "id": "carga-01-abrindo",
+    "reference": "carga-01-abrindo",
+    "referenceDir": "frontend/visual/reference/rev128",
+    "workspaceTab": "Equipamentos",
+    "elapsedMs": 0,
+    "fullPage": false
+  },
+  {
+    "id": "carga-02-lento",
+    "reference": "carga-02-lento",
+    "referenceDir": "frontend/visual/reference/rev128",
+    "workspaceTab": "Equipamentos",
+    "elapsedMs": 6000,
+    "fullPage": false
+  },
+  {
+    "id": "carga-03-falhou",
+    "reference": "carga-03-falhou",
+    "referenceDir": "frontend/visual/reference/rev128",
+    "workspaceTab": "Equipamentos",
+    "elapsedMs": 15000,
+    "fullPage": false
+  },
+  {
+    "id": "carga-05-aba-ficha",
+    "reference": "carga-05-aba-ficha",
+    "referenceDir": "frontend/visual/reference/rev128",
+    "workspaceTab": "CCR-CENTRO",
+    "elapsedMs": 0,
+    "fullPage": false,
+    "sheetTab": "PPP",
+    "themes": ["claro"]
   }
 ]

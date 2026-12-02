@@ -24,6 +24,7 @@ import {
   collectorEvents,
   collectorFixtureOperations,
 } from './collector-layout-data';
+import { aiDiagFixtureOperations } from './ai-diag-layout-data';
 import { concentratorLayoutRead } from './concentrator-layout-fixture';
 import savedReadings from './layout-readings.json';
 import {
@@ -363,6 +364,8 @@ export function installFixture() {
                 transport: RadioTransports.ssh,
               })),
             }),
+          EquipmentCounters: async () =>
+            result({ trashed_count: trashedFixtureDevices.length }),
           ListCredentials: async () =>
             result({
               credentials,
@@ -574,6 +577,7 @@ export function installFixture() {
           CancelPPPoEReadOperation: async () => result(),
           CancelPPPoERead: async () => result(),
           ListEvents: async () => result(collectorEvents(visualScene, time)),
+          ...aiDiagFixtureOperations(visualScene),
         },
       },
     },

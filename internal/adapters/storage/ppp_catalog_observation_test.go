@@ -1,0 +1,108 @@
+package storage
+
+import (
+	"context"
+	"fmt"
+	"infradesktop/internal/modules/equipment"
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+func TestPPPCatalogObservationKeepsCachedRowsIsolatedAndLinksFresh(t *testing.T) {
+	t.Parallel()
+	j, target := ppStoreSetup(t)
+	ctx := context.Background()
+	device := target.Device.ID
+	observation := ppSynthetic(t, j, target, 1, "cliente-sintetico")
+	seedCatalogObservationLink(t, j, observation)
+	read := func(id string) equipment.PPRow {
+		t.Helper()
+		o, code := j.st.PPPCatalogObservation(ctx, companyX, device, id)
+		if code != equipment.OK || len(o.Rows) != 1 {
+			t.Fatalf("expected one catalog row, got %s", code)
+		}
+		return o.Rows[0]
+	}
+	first := read(observation.ID)
+	assertCatalogObservationContext(t, first, target.Device.Name)
+	*first.Context.VLAN = 99
+	if _, err := j.st.unit.Exec(`UPDATE devices SET name='AP sintético atualizado' WHERE id=?`, device); err != nil {
+		t.Fatal(err)
+	}
+	second := read(observation.ID)
+	assertCatalogObservationContext(t, second, "AP sintético atualizado")
+	next := ppSynthetic(t, j, target, 1, "novo-cliente-sintetico")
+	if row := read(next.ID); row.Login != "novo-cliente-sintetico" || row.LinkedAPName != "" {
+		t.Fatal("the new observation retained the previous reading")
+	}
+	if _, code := j.st.PPPCatalogObservation(ctx, companyX, device, observation.ID); code != equipment.ObservationMissing {
+		t.Fatal("the cache served an observation removed from storage", code)
+	}
+}
+
+func seedCatalogObservationLink(t *testing.T, j *journey, observation *equipment.PPObservation) {
+	t.Helper()
+	device := observation.DeviceID
+	if _, err := j.st.unit.Exec(`UPDATE pppoe_rows SET row_json=json_set(row_json,'$.context',json('{"vlan":17}'))
+ WHERE observation_id=?`, observation.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := j.st.unit.Exec(`INSERT INTO radio_links VALUES(?,?,?,json_object('ap_id',?))`,
+		device, equipment.PPScope, observation.Rows[0].Login, device); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertCatalogObservationContext(t *testing.T, row equipment.PPRow, ap string) {
+	t.Helper()
+	if row.Context == nil || row.Context.VLAN == nil || *row.Context.VLAN != 17 || row.LinkedAPName != ap {
+		t.Fatal("the catalog read retained a caller mutation or an obsolete AP name")
+	}
+}
+
+func TestPPPObservationCacheBoundsRetainedRowsAcrossDevices(t *testing.T) {
+	t.Parallel()
+	j, target := ppStoreSetup(t)
+	small := ppSynthetic(t, j, target, 1)
+	ref := equipment.PPInput{DeviceID: target.Device.ID, ObservationID: small.ID, ReferenceID: uuid.NewString(), Operation: uuid.NewString()}
+	if _, code := j.st.SavePPReference(context.Background(), companyX, ref, "ppref:cache-budget"); code != equipment.OK {
+		t.Fatal(code)
+	}
+	large := ppSynthetic(t, j, target, 2)
+	ctx := context.Background()
+	cache := &pppReadCache{}
+	cache.selectUnit(j.st.unit)
+
+	// Fill most of the budget without publishing thousands of fixture rows to SQLite.
+	for remaining, i := pppReadCacheRows-1, 0; remaining > 0; i++ {
+		count := min(remaining, equipment.PPMaxRows)
+		cache.observations[fmt.Sprint(i)] = catalogObservationRows{rows: make([]equipment.PPRow, count)}
+		remaining -= count
+	}
+	device := target.Device.ID
+	read := func(o *equipment.PPObservation, count int) {
+		t.Helper()
+		meta := &equipment.PPObservation{ID: o.ID, Count: count}
+		if rows, code := cache.readObservation(ctx, j.st.unit, device, meta); code != equipment.OK || len(rows) != count {
+			t.Fatalf("read: count=%d code=%s", len(rows), code)
+		}
+	}
+
+	read(small, 1)
+	if cached := cache.observations[device]; cached.id != small.ID {
+		t.Fatal("read within the remaining row budget was not cached")
+	}
+	read(large, 2)
+	if _, found := cache.observations[device]; found {
+		t.Fatal("replacement exceeded the shared row budget")
+	}
+	read(small, 1)
+	if cached := cache.observations[device]; cached.id != small.ID {
+		t.Fatal("replacement did not release the old observation's budget")
+	}
+	cache.selectUnit(nil)
+	if len(cache.observations) != 0 {
+		t.Fatal("switching databases retained old observations")
+	}
+}

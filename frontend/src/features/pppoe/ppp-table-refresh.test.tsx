@@ -297,3 +297,50 @@ it('shows stale concentrator notice with Ao vivo when another is fresh, and hide
   expect(screen.queryByText('Ao vivo')).toBeNull();
   expect(screen.queryByText(/\d+ ONLINE/)).toBeNull();
 });
+
+it('shares a pending page on focus, discards another company, and keeps the last good rows on retry', async () => {
+  let finishOld: ((value: PPResult) => void) | undefined;
+  const oldPage = new Promise<PPResult>((resolve) => {
+    finishOld = resolve;
+  });
+  const activePage = {
+    ...catalogPage([{ ...sessionEntry, name: 'empresa atual' }], 1),
+    profile_id: 'q',
+    activation_id: 'b',
+  };
+  vi.mocked(pppCatalogAPI.list)
+    .mockReturnValueOnce(oldPage)
+    .mockResolvedValueOnce(activePage)
+    .mockRejectedValueOnce(new Error('serviço indisponível'))
+    .mockResolvedValueOnce({
+      ...activePage,
+      data: {
+        ...activePage.data!,
+        entries: [{ ...sessionEntry, name: 'empresa recuperada' }],
+      },
+    });
+  const view = render(
+    <PPPCatalogPanel profile="p" activation="a" screen="sessions" />,
+  );
+  const owner = view.container.ownerDocument.defaultView!;
+  await waitFor(() => expect(pppCatalogAPI.list).toHaveBeenCalledTimes(1));
+  fireEvent(owner, new Event('focus'));
+  expect(pppCatalogAPI.list).toHaveBeenCalledTimes(1);
+
+  view.rerender(
+    <PPPCatalogPanel profile="q" activation="b" screen="sessions" />,
+  );
+  expect(await screen.findByText('empresa atual')).toBeVisible();
+  await act(async () => finishOld?.(catalogPage([sessionEntry], 1)));
+  expect(screen.queryByText('cliente01')).not.toBeInTheDocument();
+
+  fireEvent(owner, new Event('focus'));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Falhou a leitura salva',
+  );
+  expect(screen.getByText('empresa atual')).toBeVisible();
+
+  fireEvent(owner, new Event('focus'));
+  expect(await screen.findByText('empresa recuperada')).toBeVisible();
+  expect(pppCatalogAPI.list).toHaveBeenCalledTimes(4);
+});

@@ -53,6 +53,7 @@ export const EVENT_KIND_OPTIONS: { value: string; label: string }[] = [
   { value: 'REBOOT', label: 'Reinício' },
   { value: 'REPLACED', label: 'Equipamento substituído' },
   { value: 'COLLECTION_GAP', label: 'Lacuna de coleta' },
+  { value: 'READ_FAILING', label: 'Leitura falhando' },
   { value: 'LOG_GAP', label: 'Log incompleto' },
 ];
 
@@ -99,6 +100,7 @@ const KIND_LABELS: Record<string, string> = {
   REBOOT: 'Reinício',
   REPLACED: 'Equipamento substituído',
   COLLECTION_GAP: 'Lacuna de coleta',
+  READ_FAILING: 'Leitura falhando',
   LOG_GAP: 'Log incompleto',
 };
 
@@ -352,12 +354,30 @@ function baseEventDetail(row: EventRow): string {
   return row.reason.trim() || formatArrow(row.before, row.after);
 }
 
+const READ_FAILING_PLURAL: Record<string, string> = {
+  timeout: 'tempos esgotados',
+  lost: 'conexões perdidas',
+};
+
+function formatReadFailing(row: EventRow): string {
+  const count = row.count ?? 1;
+  const fault = row.after.trim();
+  const label = READ_FAILING_PLURAL[fault] || fault || 'falhas de leitura';
+  const win = row.before.trim() === '12h' ? ' em 12 h' : '';
+  const open = !row.ended_at;
+  if (open) {
+    return `${count} ${label}${win}; o ping segue normal. Some quando a leitura voltar`;
+  }
+  return `${count} ${label}${win}`;
+}
+
 const NETWORK_DETAILS: Record<string, (row: EventRow) => string> = {
   NO_NETWORK: formatNetworkEventReason,
   NO_EDGE_ACCESS: formatNetworkEventReason,
   EDGE_NO_RESPONSE: () =>
     'A borda parou de responder; os equipamentos internos seguem medidos.',
   GATEWAY_NO_RESPONSE: () => 'Os equipamentos continuam sendo medidos.',
+  READ_FAILING: formatReadFailing,
 };
 
 export function eventDetailText(row: EventRow): string {
@@ -391,6 +411,7 @@ export function eventDurationSeconds(row: EventRow): number | undefined {
 }
 
 export function eventDurationText(row: EventRow): string {
+  if (row.kind === 'READ_FAILING' && !row.ended_at) return 'em curso';
   const seconds = eventDurationSeconds(row);
   return seconds === undefined ? '—' : formatDuration(seconds);
 }

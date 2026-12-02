@@ -36,7 +36,10 @@ import { PPPoEReadPanel } from '../../features/pppoe/pppoe-diagnostics';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { Tabs } from '../../shared/ui/Tabs';
 import type { Props } from './equipment-detail';
-import { equipmentReadBlocked } from './equipment-query-policy';
+import {
+  equipmentReadBlocked,
+  equipmentReadBlockReason,
+} from './equipment-query-policy';
 
 const INTERFACE_SUBS = [
   'Interfaces',
@@ -79,7 +82,7 @@ function concentratorReader(p: Props) {
     profile: p.profile,
     activation: p.activation,
     device: p.selected,
-    blocked: !p.connected || equipmentReadBlocked(p),
+    blockReason: equipmentReadBlockReason(p),
   };
 }
 

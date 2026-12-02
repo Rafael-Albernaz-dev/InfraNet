@@ -551,6 +551,58 @@ a.elo {
   margin: 6px 0;
   border-radius: 2px;
 }
+.screen-read-skeleton {
+  border: 1px solid var(--gdd);
+}
+.screen-read-skeleton > div {
+  display: flex;
+  gap: 18px;
+  padding: 9px 10px;
+  border-top: 1px solid var(--ge8);
+}
+.screen-read-skeleton > div:first-child {
+  border-top: 0;
+  background: var(--gfa);
+}
+.screen-read-skeleton .skel {
+  flex: 1;
+  margin: 0;
+}
+.screen-read-skeleton .skel:first-child {
+  flex: 2;
+}
+.toolbar.inventory-loading-header {
+  margin-bottom: 8px;
+}
+.toolbar.inventory-read-failed {
+  margin-bottom: 0;
+}
+.inventory-load p.screen-read-message {
+  margin-bottom: 14px;
+}
+.inventory-load .screen-read-message .spin {
+  margin-bottom: 0;
+}
+.screen-read-message {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0;
+}
+.note.screen-read-message {
+  margin: 8px 0;
+}
+.screen-read-message .spin::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border: 2px solid var(--acento);
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -1px;
+}
 .spin {
   display: inline-block;
   font-size: 12px;

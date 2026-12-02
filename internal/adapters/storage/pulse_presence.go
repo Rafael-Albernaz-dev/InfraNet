@@ -11,10 +11,9 @@ import (
 )
 
 func (s *Store) LoadPresence(ctx context.Context, company string) (map[string]pulse.DeviceStatus, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	out := map[string]pulse.DeviceStatus{}
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return out, nil
 	}
@@ -55,32 +54,14 @@ func historyTime(at time.Time) string {
 
 func (s *Store) SavePresence(ctx context.Context, company string, snap pulse.Snapshot, at time.Time) error {
 	var failure error
-	code := s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
-		for id, value := range snap.Devices {
-			if err := savePresence(ctx, tx, id, value, at); err != nil {
-				failure = err
-				return equipment.Unavailable
-			}
-			if s.collector {
-				if err := saveCollectorPing(ctx, tx, id, value); err != nil {
-					failure = err
-					return equipment.Unavailable
-				}
-			}
-		}
-		if err := reconcileNetworkEvents(ctx, tx, snap, at); err != nil {
-			failure = err
-			return equipment.Unavailable
-		}
-		if err := reconcileConnectivityEvents(ctx, tx, snap, at); err != nil {
-			failure = err
-			return equipment.Unavailable
-		}
-		if err := reconcileBurstEvents(ctx, tx, snap.Bursts, at); err != nil {
-			failure = err
-			return equipment.Unavailable
-		}
-		if err := pulseHistoryGC(ctx, tx, at); err != nil {
+	var unit *Store
+	var updates map[string]cachedPresence
+	var ranGC bool
+	code := s.ppWriteUnit(ctx, company, func(locked *Store, tx *sql.Tx) equipment.Code {
+		unit = locked
+		var err error
+		updates, ranGC, err = savePresenceTx(ctx, unit, tx, snap, at)
+		if err != nil {
 			failure = err
 			return equipment.Unavailable
 		}
@@ -92,6 +73,11 @@ func (s *Store) SavePresence(ctx context.Context, company string, snap pulse.Sna
 	if code != equipment.OK {
 		return errPresenceUnavailable
 	}
+	s.mu.Lock()
+	if unit != nil {
+		applyPresenceCache(unit, updates, snap, at, ranGC)
+	}
+	s.mu.Unlock()
 	return nil
 }
 
@@ -334,7 +320,31 @@ func pulseHistoryGC(ctx context.Context, tx *sql.Tx, at time.Time) error {
 	if _, err = tx.ExecContext(ctx, "DELETE FROM device_equipment_events WHERE at<?", at.Add(-pulse.HistoryRetention).Unix()); err != nil {
 		return err
 	}
+	if err = pruneCollectorHealthHistory(ctx, tx, at); err != nil {
+		return err
+	}
 	return purgeExpiredTrashSQL(ctx, tx, at)
+}
+
+func pruneCollectorHealthHistory(ctx context.Context, tx *sql.Tx, at time.Time) error {
+	cutUnix := at.Add(-collectorSampleRetention).Unix()
+	// ignored: only the SQL error is relevant to retention.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM collector_read_attempts WHERE at_unix < ?", cutUnix); err != nil {
+		return err
+	}
+	const pruneBuckets = "DELETE FROM collector_sample_buckets WHERE kind IN ('ping','metric') AND bucket < ?"
+	// ignored: only the SQL error is relevant to retention.
+	if _, err := tx.ExecContext(ctx, pruneBuckets, (cutUnix/900)*900); err != nil {
+		return err
+	}
+	hourCut := (cutUnix / 3600) * 3600
+	// ignored: only the SQL error is relevant to retention.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM collector_read_attempt_hourly WHERE hour_bucket < ?", hourCut); err != nil {
+		return err
+	}
+	// ignored: only the SQL error is relevant to retention.
+	_, err := tx.ExecContext(ctx, "DELETE FROM collector_read_fault_hourly WHERE hour_bucket < ?", hourCut)
+	return err
 }
 
 func deviceInMaintenanceSQL(ctx context.Context, tx *sql.Tx, id, at string) bool {

@@ -89,6 +89,14 @@ export function Sidebar({
         navigate={(e) => navigateTo(e, 'pppoe')}
         open={() => p.navigate('pppoe')}
       />
+      <a
+        href="#ia"
+        className={route === 'ai' ? 'on' : ''}
+        aria-current={route === 'ai' ? 'page' : undefined}
+        onClick={(e) => navigateTo(e, 'ai')}
+      >
+        Perguntar à IA
+      </a>
     </nav>
   );
 }

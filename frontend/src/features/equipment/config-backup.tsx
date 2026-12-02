@@ -101,6 +101,7 @@ export function ConfigSummary() {
   );
   return (
     <DataBlock
+      rootRef={s.reader}
       title="Configuração"
       source="cópia local"
       age={last ? readingAge(last.created_at) : ''}
@@ -254,6 +255,7 @@ export function ConfigTab() {
     <>
       <ConfigComparison s={s} />
       <DataBlock
+        rootRef={s.reader}
         title="Cópias da configuração"
         source="cópia local"
         age={

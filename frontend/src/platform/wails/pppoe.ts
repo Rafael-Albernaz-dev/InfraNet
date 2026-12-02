@@ -1,5 +1,6 @@
 import type { SessionIdentity } from '../../shared/session-identity';
 import { completePPTable } from './stored-table-pages';
+import { shareInFlight } from '../../shared/in-flight';
 import {
   CancelPPPoECollection,
   CancelPPPoEDiagnostic,
@@ -98,6 +99,18 @@ export const pppoeDiagnosticAPI = pdBindings as unknown as {
     ...args: Parameters<(typeof pdBindings)[K]>
   ) => Promise<PPResult>;
 };
+const shareSessions =
+  shareInFlight<Awaited<ReturnType<typeof ListPPPoESessions>>>();
+const shareCurrent =
+  shareInFlight<Awaited<ReturnType<typeof GetPPPoECurrent>>>();
+
+function sessionPage(...[p, a, d, o, q, c]: SessionListArgs) {
+  const query = { ...q, category: '' } as equipment.PPQuery;
+  return shareSessions(JSON.stringify([p, a, d, o, query, c]), () =>
+    ListPPPoESessions(p, a, d, o, query, c),
+  );
+}
+
 const ppBindings = {
   history: (
     ...[p, a, d, login, reason, days, cursor, period = '']: [
@@ -114,17 +127,10 @@ const ppBindings = {
   start: StartPPPoECollection,
   status: PPPoECollectionStatus,
   cancel: CancelPPPoECollection,
-  current: GetPPPoECurrent,
+  current: (...args: Parameters<typeof GetPPPoECurrent>) =>
+    shareCurrent(JSON.stringify(args), () => GetPPPoECurrent(...args)),
   observation: GetPPPoEObservation,
-  list: (...[p, a, d, o, q, c]: SessionListArgs) =>
-    ListPPPoESessions(
-      p,
-      a,
-      d,
-      o,
-      { ...q, category: '' } as equipment.PPQuery,
-      c,
-    ),
+  list: sessionPage,
   detail: GetPPPoESession,
   groups: PPPoEContextCounts,
   save: SavePPPoEReference,

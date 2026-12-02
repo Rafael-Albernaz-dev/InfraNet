@@ -1,3 +1,5 @@
+import { useLatestRef } from '../../shared/hooks/use-latest-ref';
+import { useScreenActive } from '../../shared/screen-visibility';
 import {
   useCallback,
   useMemo,
@@ -136,6 +138,87 @@ function inventoryRowCounts(
   return { hideCPEs, cpeCount, noAccessCount };
 }
 
+function useVisibleOpening() {
+  const [openingId, setOpeningId] = useState('');
+  const active = useScreenActive();
+  const [wasActive, setWasActive] = useState(active);
+  if (active !== wasActive) {
+    setWasActive(active);
+    if (!active) setOpeningId('');
+  }
+
+  return [openingId, setOpeningId] as const;
+}
+
+function useInventoryRows(p: InventoryState) {
+  const ws = useWorkspace();
+  const [openingId, setOpeningId] = useVisibleOpening();
+  const [wasOpen, setWasOpen] = useState(p.detailOpen);
+  if (p.detailOpen !== wasOpen) {
+    setWasOpen(p.detailOpen);
+    if (!p.detailOpen) setOpeningId('');
+  }
+  const latest = useLatestRef({ p, ws });
+  const openDevice = useCallback(
+    (d: Device) => {
+      setOpeningId(d.id);
+      latest.current.p.openDevice(d);
+    },
+    [latest, setOpeningId],
+  );
+  const openTab = useCallback(
+    (id: string, name: string) => {
+      const workspace = latest.current.ws;
+      if (!workspace) return false;
+      workspace.openInNewTab(deviceRoute(id), name);
+      return true;
+    },
+    [latest],
+  );
+  const openMenu = useCallback(
+    (...args: Parameters<WorkspaceActions['openDeviceContextMenu']>) => {
+      latest.current.ws?.openDeviceContextMenu(...args);
+    },
+    [latest],
+  );
+  const setOne = useCallback(
+    (d: Device, checked: boolean) =>
+      latest.current.p.setSelectedRows((old) => {
+        const next = { ...old };
+        if (checked) next[d.id] = d;
+        else delete next[d.id];
+        return next;
+      }),
+    [latest],
+  );
+  const { devices, displayNow, credentials, selectedRows } = p;
+  return useMemo(
+    () =>
+      devices.map((d) =>
+        renderInventoryRow({
+          d,
+          p: { displayNow, credentials, selectedRows },
+          openTab,
+          openMenu,
+          opening: openingId === d.id,
+          openDevice,
+          setOne,
+        }),
+      ),
+    [
+      devices,
+      displayNow,
+      credentials,
+      selectedRows,
+      openingId,
+      openTab,
+      openMenu,
+      openDevice,
+      setOne,
+    ],
+  );
+}
+
 export function InventoryTable({
   p,
   preference,
@@ -146,39 +229,20 @@ export function InventoryTable({
   topNotice?: (noAccessCount: number) => ReactNode;
 }) {
   const activePref = useInventoryPreference(preference);
-  const ws = useWorkspace();
-  const [openingId, setOpeningId] = useState('');
-  const [wasOpen, setWasOpen] = useState(p.detailOpen);
-  if (p.detailOpen !== wasOpen) {
-    setWasOpen(p.detailOpen);
-    if (!p.detailOpen) setOpeningId('');
-  }
-  const openDevice = (d: Device) => {
-    setOpeningId(d.id);
-    p.openDevice(d);
-  };
-  const setOne = (d: Device, checked: boolean) =>
-    p.setSelectedRows((old) => {
-      const next = { ...old };
-      if (checked) next[d.id] = d;
-      else delete next[d.id];
-      return next;
-    });
-  const rows = p.devices.map((d) =>
-    renderInventoryRow({
-      d,
-      p,
-      ws,
-      opening: openingId === d.id,
-      openDevice,
-      setOne,
-    }),
-  );
-  const filters = inventoryFilters(p);
-  const { hideCPEs, cpeCount, noAccessCount } = inventoryRowCounts(
+  const rows = useInventoryRows(p);
+  const tableContent = useInventoryTableContent(
     rows,
-    activePref.state,
-    filters,
+    p.ready && !p.listError && p.devices.length === 0,
+  );
+  const { models, groups } = p;
+  const filters = useMemo(
+    () => inventoryFilters({ models, groups }),
+    [models, groups],
+  );
+  const preferenceState = activePref.state;
+  const { hideCPEs, cpeCount, noAccessCount } = useMemo(
+    () => inventoryRowCounts(rows, preferenceState, filters),
+    [rows, preferenceState, filters],
   );
   return (
     <>
@@ -210,27 +274,7 @@ export function InventoryTable({
           selection={inventorySelection(p)}
           aria-label="Lista de equipamentos"
         >
-          <thead>
-            <tr>
-              <th className="inventory-check"></th>
-              <th data-column="equipment">Equipamento</th>
-              {columns.map((column) => (
-                <th key={column.id} data-column={column.id}>
-                  {column.label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows}
-            {p.ready && !p.listError && !p.devices.length && (
-              <tr>
-                <td colSpan={columns.length + 2}>
-                  Nenhum equipamento cadastrado
-                </td>
-              </tr>
-            )}
-          </tbody>
+          {tableContent}
         </DataTable>
         {hideCPEs && cpeCount > 0 && <HiddenCPEsNotice count={cpeCount} />}
       </div>
@@ -238,17 +282,46 @@ export function InventoryTable({
   );
 }
 
+function useInventoryTableContent(rows: ReactNode[], empty: boolean) {
+  return useMemo(
+    () => [
+      <thead key="columns">
+        <tr>
+          <th className="inventory-check"></th>
+          <th data-column="equipment">Equipamento</th>
+          {columns.map((column) => (
+            <th key={column.id} data-column={column.id}>
+              {column.label}
+            </th>
+          ))}
+        </tr>
+      </thead>,
+      <tbody key="rows">
+        {rows}
+        {empty && (
+          <tr>
+            <td colSpan={columns.length + 2}>Nenhum equipamento cadastrado</td>
+          </tr>
+        )}
+      </tbody>,
+    ],
+    [rows, empty],
+  );
+}
+
 function renderInventoryRow({
   d,
   p,
-  ws,
+  openTab,
+  openMenu,
   opening,
   openDevice,
   setOne,
 }: {
   d: Device;
-  p: InventoryState;
-  ws?: WorkspaceActions;
+  p: Pick<InventoryState, 'displayNow' | 'credentials' | 'selectedRows'>;
+  openTab: (id: string, name: string) => boolean;
+  openMenu: WorkspaceActions['openDeviceContextMenu'];
   opening: boolean;
   openDevice: (d: Device) => void;
   setOne: (d: Device, checked: boolean) => void;
@@ -268,15 +341,12 @@ function renderInventoryRow({
       className={opening ? 'click opening' : 'click'}
       tabIndex={0}
       onClick={(e) => {
-        if ((e.ctrlKey || e.metaKey) && ws) {
-          ws.openInNewTab(deviceRoute(d.id), d.name);
-          return;
-        }
+        if ((e.ctrlKey || e.metaKey) && openTab(d.id, d.name)) return;
         openDevice(d);
       }}
       onContextMenu={(e) => {
         e.preventDefault();
-        ws?.openDeviceContextMenu(
+        openMenu(
           {
             id: d.id,
             name: d.name,

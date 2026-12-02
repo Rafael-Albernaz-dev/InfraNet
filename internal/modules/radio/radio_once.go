@@ -2,7 +2,6 @@ package radio
 
 import (
 	"context"
-	"time"
 )
 
 func (s *Service) runRadio(ctx context.Context, j *runningJob, link *RadioLink, revisions []uint64, key string) {
@@ -79,21 +78,17 @@ func (s *Service) watchRadioOnce(ctx context.Context, j *runningJob) func() {
 	watchDone, watchExited := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(watchExited)
-		ticker := time.NewTicker(40 * time.Millisecond)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-watchDone:
-				return
-			case <-ticker.C:
-				if c := s.authorized(ctx, j.Command, func(uint64) Code { _, c := s.radioRow(ctx, j.Command, j.RadioInput); return c }); c != OK {
-					j.Cancel()
-					return
-				}
+		s.watchInvalidation(ctx, watchDone, func() bool {
+			if c := s.authorized(ctx, j.Command, func(uint64) Code {
+				// ignored: only the row validity code is needed here.
+				_, c := s.radioRow(ctx, j.Command, j.RadioInput)
+				return c
+			}); c != OK {
+				j.Cancel()
+				return false
 			}
-		}
+			return true
+		})
 	}()
 	return func() { close(watchDone); <-watchExited }
 }

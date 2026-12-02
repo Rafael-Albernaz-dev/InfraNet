@@ -1,6 +1,6 @@
-import { useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { equipmentAPI as api } from './equipment-api';
+import { readEquipmentCounters } from './equipment-counters';
 import { formatClock } from './equipment-reading-format';
 import {
   emptyNetworkPulse,
@@ -34,19 +34,18 @@ function useNetworkPulseRead(p: {
   const { profile, activation, connected, doc, readers, publish } = p;
   useEffect(() => {
     if (!connected || !profile || !doc || readers) return;
-    let generation = 0,
-      pending = false,
+    let pending = false,
       stopped = false;
     const read = async () => {
       if (stopped || pending || doc.visibilityState === 'hidden') return;
       pending = true;
-      const current = ++generation;
       try {
-        const result = await api.list(profile, activation, '', 0, false);
+        const result = await readEquipmentCounters(profile, activation);
         if (
           !stopped &&
-          current === generation &&
           result.code === 'OK' &&
+          result.profile_id === profile &&
+          result.activation_id === activation &&
           result.data
         )
           publish({
@@ -59,12 +58,10 @@ function useNetworkPulseRead(p: {
       } catch {
         // Service availability is owned by the authenticated session.
       } finally {
-        if (current === generation) pending = false;
+        pending = false;
       }
     };
     const visibility = () => {
-      ++generation;
-      pending = false;
       void read();
     };
     void read();
@@ -89,8 +86,14 @@ export function NetworkPulseProvider(p: {
   const [readers, setReaders] = useState(0);
   const key = `${p.profile}|${p.activation}`;
   const publish = useCallback(
-    (input: NetworkPulseInput) =>
-      setStored({ key, value: normalizePulse(input) }),
+    (input: NetworkPulseInput) => {
+      const value = normalizePulse(input);
+      setStored((old) =>
+        old.key === key && JSON.stringify(old.value) === JSON.stringify(value)
+          ? old
+          : { key, value },
+      );
+    },
     [key],
   );
   const register = useCallback(() => {
@@ -99,17 +102,12 @@ export function NetworkPulseProvider(p: {
   }, []);
   useNetworkPulseRead({ ...p, readers, publish });
   const reading = stored.key === key ? stored.value : emptyNetworkPulse;
+  const context = useMemo(
+    () => ({ pulse: reading.network, reading, publish, register }),
+    [reading, publish, register],
+  );
   return (
-    <NetworkPulse.Provider
-      value={{
-        pulse: reading.network,
-        reading,
-        publish,
-        register,
-      }}
-    >
-      {p.children}
-    </NetworkPulse.Provider>
+    <NetworkPulse.Provider value={context}>{p.children}</NetworkPulse.Provider>
   );
 }
 

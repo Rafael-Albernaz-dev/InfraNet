@@ -49,6 +49,7 @@ export function PPPMenu(p: Props) {
               devices={p.devices}
               openEquipment={p.openEquipment}
               refresh={catalog.refresh}
+              onCatalogDates={catalog.setDates}
             />
           </div>
         ))}
@@ -107,7 +108,6 @@ function PPPMenuSession(p: Props) {
       activation={p.activation}
       device={loaded.device}
       back={() => navigation?.back()}
-      refreshAvailable={p.available}
       openEquipment={p.openEquipment}
     />
   );

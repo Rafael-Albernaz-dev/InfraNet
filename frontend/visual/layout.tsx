@@ -1,6 +1,8 @@
 // Isolated synthetic fixture: imports the product views, never the frozen renderer.
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import App from '../src/app/App';
+import { prepareWorkspaceLoad } from './workspace-load-fixture';
 import { AccessScreen } from '../src/features/access/access-screen';
 import type { Page } from '../src/app/desktop';
 import { Desktop } from '../src/app/desktop';
@@ -18,9 +20,13 @@ import '../src/shared/ui/tokens.css';
 import { credentialSceneReady, installFixture } from './layout-fixture';
 import { WorkspaceScene } from './workspace-scenes';
 import { CollectorLayoutScene } from './collector-layout-fixture';
+import { AIDiagLayoutScene } from './ai-diag-layout-fixture';
 const query = new URLSearchParams(location.search),
   scene = query.get('scene') || 'login';
 installFixture();
+const workspaceLoad =
+  scene.startsWith('carga-') || scene === 'ws-load-benchmark';
+if (workspaceLoad) prepareWorkspaceLoad(scene, query.get('theme') || 'light');
 const noop = () => {};
 export function Vitrine() {
   const states: [string, DataState][] = [
@@ -265,6 +271,13 @@ export function Scene() {
       </div>
     );
   }
+  if (scene.startsWith('ia-')) {
+    return (
+      <div data-layout-ready={ready || undefined}>
+        <AIDiagLayoutScene scene={scene} theme={theme} />
+      </div>
+    );
+  }
   if (scene.startsWith('collector-')) {
     return (
       <div data-layout-ready={ready || undefined}>
@@ -363,4 +376,12 @@ export function Scene() {
     </div>
   );
 }
-createRoot(document.getElementById('root')!).render(<Scene />);
+createRoot(document.getElementById('root')!).render(
+  workspaceLoad ? (
+    <div data-layout-ready>
+      <App />
+    </div>
+  ) : (
+    <Scene />
+  ),
+);

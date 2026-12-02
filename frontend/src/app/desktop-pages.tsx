@@ -5,12 +5,14 @@ import type {
   DesktopProps,
 } from '../features/access/desktop-model';
 import { SettingsPassword } from '../features/access/settings-password';
+import { AISettings } from '../features/aidiag/ai-settings';
 import { CollectorSettings } from '../features/access/collector/collector-settings';
 import {
   collectorClock,
   useCollector,
 } from '../features/access/collector/collector-context';
 import { useCollectorJourney } from '../features/access/collector/collector-journey-context';
+import { CollectorHealthCard } from '../features/monitoring/collector-health-card';
 import { CompanyLogin } from './company-login';
 import '../shared/ui/collector.css';
 import { Button } from '../shared/ui/Button';
@@ -177,7 +179,16 @@ function companySituation(entry?: CompanyAccess, count?: number) {
   return 'Conta local';
 }
 export function Settings({ p }: { p: DesktopProps }) {
-  const { technician } = useCollector();
+  const { status, technician } = useCollector();
+  const healthCard =
+    p.collectorHealthCard !== undefined ? (
+      p.collectorHealthCard
+    ) : (
+      <CollectorHealthCard
+        selected={status.selected}
+        onOpenDetails={() => p.navigate('saude')}
+      />
+    );
   return (
     <>
       <h1>Configurações</h1>
@@ -190,7 +201,8 @@ export function Settings({ p }: { p: DesktopProps }) {
           </Button>
         </div>
       )}
-      <CollectorSettings />
+      <CollectorSettings healthCard={healthCard} />
+      <AISettings />
     </>
   );
 }

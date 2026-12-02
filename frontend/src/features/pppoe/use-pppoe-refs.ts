@@ -25,8 +25,9 @@ function useExportRefs() {
 function useReadRefs() {
   const lifeRef = useRef({ generation: 0 });
   const primaryRef = useRef<HTMLButtonElement>(null);
+  const workspaceRef = useRef<HTMLElement>(null);
   const detailIntentRef = useRef(0);
-  return { lifeRef, primaryRef, detailIntentRef };
+  return { lifeRef, primaryRef, workspaceRef, detailIntentRef };
 }
 export function usePPPoERefs(): PPPoERefs {
   return { ...useDetailRefs(), ...useExportRefs(), ...useReadRefs() };

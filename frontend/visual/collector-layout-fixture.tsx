@@ -7,9 +7,12 @@ import { AccessScreen } from '../src/features/access/access-screen';
 import { Desktop, type Page, type DesktopProps } from '../src/app/desktop';
 import { ConsoleWorkspace } from '../src/app/console-workspace';
 import { EventsPage } from '../src/app/pages/events-page';
+import { CollectorHealthCard } from '../src/features/monitoring/collector-health-card';
+import { CollectorHealthPage } from '../src/features/monitoring/collector-health-page';
 import type { CollectorStatus } from '../src/platform/wails/collector';
 import type { ReactNode } from 'react';
 import { CollectorJourneyScene } from './collector-journey-scene';
+import { collectorHealthFixture } from './collector-health-fixture-data';
 import {
   NetworkPulse,
   emptyNetworkPulse,
@@ -147,6 +150,24 @@ function CollectorDesktopLayout(p: {
               openEquipment={noop}
             />
           }
+          collectorHealthCard={
+            p.scene === 'collector-health-card' ? (
+              <CollectorHealthCard
+                selected={status.selected}
+                onOpenDetails={noop}
+                initial={collectorHealthFixture}
+              />
+            ) : null
+          }
+          collectorHealth={
+            <CollectorHealthPage
+              onBack={noop}
+              openEquipment={noop}
+              openDeviceEvents={noop}
+              initial={collectorHealthFixture}
+              initialOnlyProblem={p.scene === 'collector-health-problem'}
+            />
+          }
         />
       </ConsoleWorkspace>
     </CollectorContext.Provider>
@@ -178,7 +199,11 @@ function collectorPage(scene: string): Page {
     case 'collector-1b-no-network':
       return 'equipment';
     case 'collector-events':
+    case 'collector-health-event':
       return 'events';
+    case 'collector-health-page':
+    case 'collector-health-problem':
+      return 'saude';
     default:
       return 'settings';
   }
@@ -187,6 +212,7 @@ function collectorPage(scene: string): Page {
 function collectorPageTitle(page: Page) {
   if (page === 'events') return 'Eventos';
   if (page === 'settings') return 'Configurações';
+  if (page === 'saude') return 'Saúde da coleta';
   return 'Equipamentos';
 }
 

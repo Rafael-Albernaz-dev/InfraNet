@@ -19,17 +19,7 @@ func pulseTime(t time.Time) string {
 }
 func (s *Service) withPulse(devices []Device, profile string, v *View) []Device {
 	out := append([]Device(nil), devices...)
-	var snapshot pulse.Snapshot
-	if s.Pulse != nil {
-		if snap, ok := s.Pulse.Snapshot(profile, s.Now()); ok {
-			snapshot = snap
-			v.PulseNetwork = string(snap.Network)
-			v.PulseNetworkSince = pulseTime(snap.NetworkSince)
-			v.PulseReason = snap.Reason
-			v.PulseReasonInterface = snap.ReasonInterface
-			v.PulseOnline = countPulseOnline(snap.Devices)
-		}
-	}
+	snapshot := s.readPulseMetadata(profile, v)
 	for i := range out {
 		d := &out[i]
 		if d.CPELogin != nil {
@@ -66,6 +56,22 @@ func (s *Service) withPulse(devices []Device, profile string, v *View) []Device 
 		}
 	}
 	return out
+}
+
+func (s *Service) readPulseMetadata(profile string, v *View) pulse.Snapshot {
+	if s.Pulse == nil {
+		return pulse.Snapshot{}
+	}
+	snap, ok := s.Pulse.Snapshot(profile, s.Now())
+	if !ok {
+		return pulse.Snapshot{}
+	}
+	v.PulseNetwork = string(snap.Network)
+	v.PulseNetworkSince = pulseTime(snap.NetworkSince)
+	v.PulseReason = snap.Reason
+	v.PulseReasonInterface = snap.ReasonInterface
+	v.PulseOnline = countPulseOnline(snap.Devices)
+	return snap
 }
 
 const cpeSessionFreshWindow = 2 * time.Minute

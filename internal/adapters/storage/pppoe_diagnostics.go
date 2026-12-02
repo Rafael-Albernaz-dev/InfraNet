@@ -66,10 +66,9 @@ func pdMeta(ctx context.Context, q queryer, device, scope, id string) (*equipmen
 	return &result, equipment.OK
 }
 func (s *Store) PPDiagnosticCurrent(ctx context.Context, company string, in equipment.PPInput) (equipment.PPView, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	v := equipment.PPView{}
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return v, equipment.Changed
 	}
@@ -95,10 +94,9 @@ func (s *Store) PPDiagnosticCurrent(ctx context.Context, company string, in equi
 	return v, equipment.OK
 }
 func (s *Store) PPDiagnosticPage(ctx context.Context, company string, in equipment.PPInput) (equipment.PPView, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	v := equipment.PPView{}
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return v, equipment.Changed
 	}

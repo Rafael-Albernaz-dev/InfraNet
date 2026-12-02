@@ -216,9 +216,8 @@ func maxStamp(a, b string) string {
 func (s *Store) ListDeviceLog(
 	ctx context.Context, company string, q equipment.LogQuery,
 ) ([]equipment.LogRow, int, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return nil, 0, equipment.Changed
 	}

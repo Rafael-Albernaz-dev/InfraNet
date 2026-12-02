@@ -13,12 +13,10 @@ function useEquipmentOperationRefs() {
   const resetOperationRef = useRef('');
   const confirmOperationRef = useRef({ job: '', operation: '' });
   const detailReadRef = useRef(0);
-  const generationRef = useRef(0);
   return {
     resetOperationRef,
     confirmOperationRef,
     detailReadRef,
-    generationRef,
   };
 }
 export function useEquipmentRefs(profile: string, activation: string) {

@@ -311,6 +311,7 @@
       "operation_id",
       "id"
     ],
+    "inventory.counters": [],
     "inventory.list": [
       "all",
       "search",

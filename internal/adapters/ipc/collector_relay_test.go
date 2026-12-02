@@ -120,3 +120,71 @@ func assertRevokedKey(t *testing.T, dir, id string) {
 		t.Fatal("revoked key remained in the generated key file", err)
 	}
 }
+
+func TestCollectorRelayAllowsHealthOnlyOnNormalHello(t *testing.T) {
+	if relayOperationAllowed(relayHello{Bootstrap: true}, "collector.health") {
+		t.Fatal("collector.health must be denied during bootstrap hello")
+	}
+	if relayOperationAllowed(relayHello{Invite: true}, "collector.health") {
+		t.Fatal("collector.health must be denied during invite hello")
+	}
+	if !relayOperationAllowed(relayHello{}, "collector.health") {
+		t.Fatal("collector.health must be allowed on normal relay hello")
+	}
+	ctx := context.Background()
+	root := t.TempDir()
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	dirs := makeAccountIntegrationDirs(t, root)
+	store, err := storage.OpenCollector(dirs["state"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	uid := uint32(os.Getuid())
+	crypto := security.Crypto{}
+	svc := access.New(store, crypto, time.Now, uid, "test-activation")
+	const secret = "synthetic collector test password"
+	if _, code := svc.Handle(ctx, uid, access.Command{Op: "access.register", Name: "fixture", Password: secret}); code != access.OK {
+		t.Fatal(code)
+	}
+	adminID, _ := registerRelayTestMachines(t, ctx, store, crypto)
+	server, err := ListenAccess(dirs["runtime"], uid, svc, foundation.Status{Instance: "instance"}, store.Close)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.AttachCollectorTransfer(dirs["state"], store, vault.New(nil))
+	if err = server.EnableCollectorRelay(dirs["state"]); err != nil {
+		server.Close()
+		t.Fatal(err)
+	}
+	defer server.Close()
+	admin := relayTestConnection(t, dirs["runtime"], adminID)
+	account := relayTestCall(t, admin, Request{Op: "access.login", Name: "fixture", Password: secret})
+	companyID := "11111111-1111-4111-8111-111111111111"
+	relayTestCall(t, admin, Request{
+		Op:         "company.create",
+		Name:       "Empresa Teste",
+		Operation:  companyID,
+		Session:    account.Session,
+		Activation: account.Activation,
+		Profile:    account.Profile,
+	})
+	selected := relayTestCall(t, admin, Request{
+		Op:         "company.select",
+		Name:       companyID,
+		Session:    account.Session,
+		Activation: account.Activation,
+		Profile:    account.Profile,
+	})
+	res := relayTestCall(t, admin, Request{
+		Op:         "collector.health",
+		Session:    account.Session,
+		Activation: selected.Activation,
+		Profile:    selected.Profile,
+		Collector:  &CollectorInput{},
+	})
+	if res.Collector == nil || res.Collector.Health == nil || res.Collector.Health.MeasuredAt == "" {
+		t.Fatalf("expected collector health payload over relay, got %#v", res.Collector)
+	}
+}

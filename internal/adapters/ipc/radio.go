@@ -3,7 +3,6 @@ package ipc
 import (
 	"context"
 	"crypto/subtle"
-	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
 )
@@ -38,13 +37,8 @@ func (s *Server) dispatchRadio(ctx context.Context, uid uint32, q Request, owner
 		r.Code = foundation.Unauthenticated
 		return r
 	}
-	s.reapSessions()
-	scope := access.Command{Session: q.Session,
-		Owner:              owner,
-		Profile:            q.Profile,
-		Activation:         q.Activation,
-		ExpectedProfile:    q.ExpectedProfile,
-		ExpectedActivation: q.ExpectedActivation}
+	s.reapSessionsFor(q)
+	scope := capabilityScope(q, owner)
 	v, c := s.equipment.HandleRadio(ctx, equipment.Command{Op: q.Op, UID: uid, Scope: scope}, *q.Radio)
 	r.Code = foundation.Code(c)
 	if c != equipment.OK {

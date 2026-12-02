@@ -89,7 +89,10 @@ func (a *App) joinTicket(raw, password string) Result {
 	if !c.acceptsHostFingerprint(addr, ticket.HostKey) {
 		return Result{Code: "TRUST_CHANGED"}
 	}
-	key, identityCode := confirmedCollectorKey(a.ctx, addr, ticket.HostKey)
+	ctx := a.ctx
+	a.mu.Unlock()
+	key, identityCode := confirmedCollectorKey(ctx, addr, ticket.HostKey)
+	a.mu.Lock()
 	if identityCode != "OK" {
 		return Result{Code: identityCode}
 	}
@@ -186,14 +189,18 @@ func (a *App) sendTicketRedemption(endpoint ipc.CollectorEndpoint, stage, code, 
 	if err != nil || name == "" {
 		name = "Computador"
 	}
-	return accountResult(ipc.RedeemCollectorInvitation(a.ctx, endpoint, signer, hostKey, ipc.Request{Op: "access.invite-redeem", Invite: code,
-		Password: password, MachineKey: public, Machine: name}))
+	ctx := a.ctx
+	redeem := ipc.Request{Op: "access.invite-redeem", Invite: code, Password: password, MachineKey: public, Machine: name}
+	return accountResult(withoutAppLock(a, func() ipcResponse {
+		return ipc.RedeemCollectorInvitation(ctx, endpoint, signer, hostKey, redeem)
+	}))
 }
 
 func (a *App) acceptTicketLogin(
 	c *collectorDesktop, id string, server ipc.DesktopCollector, client *ipc.AccountClient, password string,
 ) Result {
-	result := accountResult(client.Call(a.ctx, ipc.Request{Op: "access.login", Name: server.User, Password: password, Remember: true}))
+	login := ipc.Request{Op: "access.login", Name: server.User, Password: password, Remember: true}
+	result := accountResult(a.callOnClientLocked(a.ctx, client, login))
 	if !result.Authenticated {
 		client.CloseCollectorRelay()
 		return result

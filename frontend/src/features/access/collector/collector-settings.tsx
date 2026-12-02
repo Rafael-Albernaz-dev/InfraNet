@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { collectorAPI } from '../../../platform/wails/collector';
 import { Button } from '../../../shared/ui/Button';
 import { KeyValues } from '../../../shared/ui/KeyValues';
@@ -6,11 +6,12 @@ import { collectorClock, useCollector } from './collector-context';
 import { useCollectorJourney } from './collector-journey-context';
 import { CollectorUsers } from './collector-users';
 
-export function CollectorSettings() {
+export function CollectorSettings(p: { healthCard?: ReactNode }) {
   const { status, technician } = useCollector();
   return (
     <>
       <CollectorCard />
+      {p.healthCard}
       {status.selected && !technician && <CollectorUsers />}
     </>
   );

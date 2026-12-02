@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { equipmentAPI as api, type Device } from '../equipment/equipment-api';
+import {
+  equipmentAPI as api,
+  type Device,
+  type EquipmentResult,
+} from '../equipment/equipment-api';
 import { equipmentType } from '../equipment/equipment-layout';
 import { formatDate } from '../equipment/network-format';
 import { Button } from '../../shared/ui/Button';
@@ -19,6 +23,14 @@ function purgeDateText(trashedAt?: string): string {
     : '—';
 }
 
+function sameTrashScope(
+  res: EquipmentResult,
+  profile: string,
+  activation: string,
+) {
+  return res.profile_id === profile && res.activation_id === activation;
+}
+
 function useTrashList(
   p: {
     profile: string;
@@ -28,7 +40,7 @@ function useTrashList(
   },
   sectionRef: React.RefObject<HTMLElement | null>,
 ) {
-  const ws = useWorkspace();
+  const setTrashedCount = useWorkspace()?.setTrashedCount;
   const [devices, setDevices] = useState<Device[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
@@ -39,21 +51,25 @@ function useTrashList(
 
   const load = useCallback(async () => {
     if (!p.profile || !p.connected) return;
-    if (sectionRef.current?.ownerDocument.hidden) return;
+    const doc = sectionRef.current?.ownerDocument;
+    if (!doc || doc.hidden) return;
+    const canPublish = () => mounted.current && !doc.hidden;
     try {
       const res = await api.listTrashed(p.profile, p.activation, '', 0);
-      if (!mounted.current) return;
+      if (!canPublish() || !sameTrashScope(res, p.profile, p.activation))
+        return;
       if (res.code === 'OK') {
-        const list = res.data?.devices || [];
+        const data = res.data ?? { devices: [], trashed_count: undefined };
+        const list = data.devices ?? [];
         setDevices(list);
         setReady(true);
         setError('');
-        ws?.setTrashedCount(res.data?.trashed_count ?? list.length);
+        setTrashedCount?.(data.trashed_count ?? list.length);
       } else setError('Não foi possível carregar a Lixeira.');
     } catch {
-      if (mounted.current) setError('Não foi possível carregar a Lixeira.');
+      if (canPublish()) setError('Não foi possível carregar a Lixeira.');
     }
-  }, [p.profile, p.activation, p.connected, ws, sectionRef]);
+  }, [p.profile, p.activation, p.connected, setTrashedCount, sectionRef]);
 
   useEffect(() => {
     mounted.current = true;

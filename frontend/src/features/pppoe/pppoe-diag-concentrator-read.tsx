@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { PPReadResult } from '../../platform/wails/presentation';
 import { Button } from '../../shared/ui/Button';
 import { DataBlock } from '../../shared/ui/DataBlock';
+import { ScreenReadStatus } from '../../shared/ui/ScreenReadStatus';
 import { HeaderAction } from '../../shared/ui/HeaderAction';
 import { concentratorBlockReason } from './concentrator-access-reason';
 import type { Device } from '../equipment/equipment-api';
@@ -14,7 +15,7 @@ export type ConcentratorReaderProps = {
   profile: string;
   activation: string;
   device: Device;
-  blocked: boolean;
+  blockReason?: string;
 };
 
 type Props = ConcentratorReaderProps & {
@@ -32,7 +33,7 @@ type Props = ConcentratorReaderProps & {
 };
 
 export function ConcentratorRead(p: Props) {
-  const reason = concentratorBlockReason(p.device, p.blocked);
+  const reason = p.blockReason || concentratorBlockReason(p.device);
   if (reason)
     return (
       <DataBlock
@@ -63,7 +64,7 @@ function failedSample(main: Sample, secondary: Sample) {
 }
 
 function ConcentratorReadJob(p: Props) {
-  const { root, samples, refresh } = useConcentratorJob(
+  const { root, samples, refresh, readStatus } = useConcentratorJob(
     {
       profile: p.profile,
       activation: p.activation,
@@ -77,7 +78,12 @@ function ConcentratorReadJob(p: Props) {
   );
   return (
     <div ref={root}>
-      <ConcentratorReadContent {...p} samples={samples} refresh={refresh} />
+      <ConcentratorReadContent
+        {...p}
+        samples={samples}
+        refresh={refresh}
+        readStatus={readStatus}
+      />
     </div>
   );
 }
@@ -90,7 +96,12 @@ function ConcentratorReadContent({
   embedded,
   samples,
   refresh,
-}: Props & Pick<ReturnType<typeof useConcentratorJob>, 'samples' | 'refresh'>) {
+  readStatus,
+}: Props &
+  Pick<
+    ReturnType<typeof useConcentratorJob>,
+    'samples' | 'refresh' | 'readStatus'
+  >) {
   const main = samples[scope];
   const extra = secondary ? samples[secondary] : undefined;
   const last = lastSample(main);
@@ -121,8 +132,15 @@ function ConcentratorReadContent({
         }}
       />
     );
-  if (!last)
-    return <DataBlock title={title} source="SSH" data={{ state: 'loading' }} />;
+  if (!last || (secondary && !extraLast))
+    return (
+      <DataBlock
+        title={title}
+        source="SSH"
+        data={{ state: 'loading' }}
+        readStatus={readStatus}
+      />
+    );
   return (
     <>
       {!embedded && (
@@ -132,6 +150,7 @@ function ConcentratorReadContent({
           </Button>
         </HeaderAction>
       )}
+      <ScreenReadStatus status={readStatus} operation={title} />
       {children(last, extraLast)}
     </>
   );

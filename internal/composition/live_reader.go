@@ -88,6 +88,7 @@ type liveDialer struct {
 	vault     equipment.Vault
 	registry  *routerssh.Registry
 	clock     *inventory.Service
+	ping      *pulse.Collector
 }
 
 func (d liveDialer) Dial(ctx context.Context, want pulse.ReadTarget) (pulse.ReadSession, pulse.ReadFault) {
@@ -103,6 +104,10 @@ func (d liveDialer) Dial(ctx context.Context, want pulse.ReadTarget) (pulse.Read
 	if actual != want.Stamp || target.Device.Role != want.Role || !d.inventory.eligibleNow(ctx, profile, want.ID) {
 		return nil, pulse.ReadLost
 	}
+	if store, ok := d.inventory.store.(pulseReadHealthStore); ok &&
+		store.IsReadCredentialRefused(ctx, profile, target.Device.ID, target.Credential.Metadata.Revision) {
+		return nil, pulse.ReadRefused
+	}
 	if !d.vault.Ready(target.Installation, target.Company, target.Wrapped) {
 		return nil, pulse.ReadLost
 	}
@@ -111,11 +116,17 @@ func (d liveDialer) Dial(ctx context.Context, want pulse.ReadTarget) (pulse.Read
 	if code != equipment.OK {
 		return nil, pulse.ReadLost
 	}
+	started := time.Now()
 	session, fault := d.openLive(ctx, target, secret)
 	secret = ""
 	if fault == pulse.ReadOK {
-		return &identityReadSession{ReadSession: session, inventory: d.inventory, profile: profile, target: target, clock: d.clock}, fault
+		return &identityReadSession{
+			ReadSession: session, inventory: d.inventory, profile: profile, target: target, clock: d.clock, ping: d.ping,
+		}, fault
 	}
+	recordLiveReadFailure(ctx, d.inventory.store, d.ping, liveReadFailure{
+		profile: profile, target: target, started: started, fault: fault,
+	})
 	return session, fault
 }
 func (d liveDialer) openLive(ctx context.Context, target equipment.PPTarget, secret string) (pulse.ReadSession, pulse.ReadFault) {
@@ -148,7 +159,7 @@ func composeLiveReaderWithRegistry(start backgroundStart,
 		snapshot, ok := ping.Snapshot(profile, now)
 		return ok && snapshot.Devices[id].State == pulse.Online
 	}
-	dialer := liveDialer{inventory: inv, vault: vault, registry: registry}
+	dialer := liveDialer{inventory: inv, vault: vault, registry: registry, ping: ping}
 	if len(clock) > 0 {
 		dialer.clock = clock[0]
 	}

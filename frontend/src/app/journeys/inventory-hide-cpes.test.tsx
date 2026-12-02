@@ -19,29 +19,14 @@ import {
   RadioTransports,
 } from '../../features/equipment/radio-contract';
 import type { Device } from '../../features/equipment/equipment-api';
-import type { TablePreference } from '../../shared/ui/table-model';
-
-const store = vi.hoisted(() => ({
-  saved: undefined as TablePreference | undefined,
-}));
+import {
+  localTableKey,
+  readLocalTable,
+} from '../../shared/ui/local-table-storage';
 
 vi.mock('../../platform/wails/presentation', async (importOriginal) =>
   (await import('../../shared/testing/presentation-mock')).presentationMock(
-    {
-      tablePreferenceAPI: {
-        get: vi.fn(async () => store.saved),
-        set: vi.fn(
-          async (
-            _p: string,
-            _a: string,
-            _id: string,
-            state: TablePreference,
-          ) => {
-            store.saved = state;
-          },
-        ),
-      },
-    },
+    {},
     Object.fromEntries(
       Object.entries(
         await importOriginal<Record<string, Record<string, unknown>>>(),
@@ -159,7 +144,7 @@ const listReply = {
 };
 
 beforeEach(() => {
-  store.saved = undefined;
+  localStorage.clear();
   vi.clearAllMocks();
   vi.mocked(access.status).mockResolvedValue(account);
   vi.mocked(access.selectCompany).mockResolvedValue(account);
@@ -225,15 +210,12 @@ it('hides CPEs by default, counts with filters, persists across remount and unch
   ).not.toBeInTheDocument();
 
   await waitFor(() =>
-    expect(tablePreferenceAPI.set).toHaveBeenCalledWith(
-      'company',
-      'a',
-      'equipment',
-      expect.objectContaining({
-        filters: expect.objectContaining({ hide_cpes: 'false' }),
-      }),
-    ),
+    expect(
+      readLocalTable(localTableKey('company', 'equipment'))?.filters.hide_cpes,
+    ).toBe('false'),
   );
+  expect(tablePreferenceAPI.get).not.toHaveBeenCalled();
+  expect(tablePreferenceAPI.set).not.toHaveBeenCalled();
 
   first.unmount();
   await openEquipmentList();

@@ -62,9 +62,8 @@ func (s *Server) dispatchConfig(ctx context.Context, uid uint32, q Request, owne
 		r.Code = foundation.Denied
 		return r
 	}
-	s.reapSessions()
-	scope := access.Command{Session: q.Session, Owner: owner, Profile: q.Profile, Activation: q.Activation,
-		ExpectedProfile: q.ExpectedProfile, ExpectedActivation: q.ExpectedActivation}
+	s.reapSessionsFor(q)
+	scope := capabilityScope(q, owner)
 	cmd := equipment.Command{Op: q.Op, UID: uid, Scope: scope}
 	if q.Op == "config.export" {
 		return s.dispatchConfigExport(ctx, q, cmd)

@@ -68,6 +68,7 @@ type InspectClient struct {
 	terminalSessionOnly bool
 	remoteOnly          bool
 	desktopProfile      string
+	pinnedProfile       string
 	transport           *Client
 	sessionDir          string
 	clientStateDir      string
@@ -296,23 +297,30 @@ func (c *InspectClient) authCallWithRetry(ctx context.Context, q Request, retry 
 	if code := c.ensureAuth(ctx); code != foundation.OK {
 		return Response{Code: code}
 	}
+	if !c.allowsDiagnosticProfile() {
+		return Response{Code: foundation.ProfileChanged}
+	}
 	q.Session = c.session
 	q.Profile = c.profile
 	q.Activation = c.activation
 	q.ExpectedProfile = c.profile
 	q.ExpectedActivation = c.activation
 	r := c.exchange(ctx, q)
-	if r.Code == foundation.Unauthenticated && c.clearAndResume(ctx) {
+	if r.Code == foundation.Unauthenticated && c.clearAndResume(ctx) && c.allowsDiagnosticProfile() {
 		q.Session, q.Profile, q.Activation = c.session, c.profile, c.activation
 		q.ExpectedProfile, q.ExpectedActivation = c.profile, c.activation
 		r = c.exchange(ctx, q)
 	}
-	if r.Code == foundation.ProfileChanged && c.refreshSession(ctx) && retry {
+	if r.Code == foundation.ProfileChanged && c.refreshSession(ctx) && retry && c.allowsDiagnosticProfile() {
 		q.Profile, q.Activation = c.profile, c.activation
 		q.ExpectedProfile, q.ExpectedActivation = c.profile, c.activation
 		r = c.exchange(ctx, q)
 	}
 	return r
+}
+
+func (c *InspectClient) allowsDiagnosticProfile() bool {
+	return c.pinnedProfile == "" || c.profile == c.pinnedProfile
 }
 
 func (c *InspectClient) Login(ctx context.Context, password string) foundation.Code {

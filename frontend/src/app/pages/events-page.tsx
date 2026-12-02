@@ -49,6 +49,7 @@ function renderEventsSubPage(p: {
   sub: EventsSubPage;
   devices: Device[];
   openEquipment: (id: string) => void;
+  initialDeviceId?: string;
 }) {
   if (p.sub === 'drops') {
     return (
@@ -84,6 +85,7 @@ function renderEventsSubPage(p: {
       activation={p.activation}
       connected={p.connected}
       openEquipment={p.openEquipment}
+      initialDeviceId={p.initialDeviceId}
     />
   );
 }
@@ -94,6 +96,7 @@ export function EventsPage(p: {
   connected: boolean;
   sub: EventsSubPage;
   openEquipment: (id: string) => void;
+  initialDeviceId?: string;
 }) {
   const devices = useProfileDevices(p.profile, p.activation, p.sub === 'drops');
   return (

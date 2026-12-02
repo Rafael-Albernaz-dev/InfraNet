@@ -55,7 +55,8 @@ func (c *Collector) refresh(ctx context.Context) {
 	if !ok {
 		profile, targets = "", nil
 	}
-	if profile != c.profile {
+	profileChanged := profile != c.profile
+	if profileChanged {
 		c.tracker = NewTracker()
 		c.loggedNetwork = ""
 		c.loggedBursts = nil
@@ -64,7 +65,7 @@ func (c *Collector) refresh(ctx context.Context) {
 	c.syncSamples(targets, profile)
 	c.profile, c.targets = profile, targets
 	c.tracker.Sync(targets)
-	if c.presence != nil && profile != "" {
+	if profileChanged && c.presence != nil && profile != "" {
 		values, err := c.presence.LoadPresence(ctx, profile)
 		if err == nil {
 			c.tracker.Restore(values)

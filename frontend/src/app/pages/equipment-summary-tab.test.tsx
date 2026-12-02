@@ -1,5 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
   RadioRoles,
   RadioTransports,
@@ -84,6 +84,10 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 it.each(['concentrator', 'other'])(
   'refreshes Resources every two seconds on the %s Summary and cancels on exit',
   async (role) => {
@@ -125,3 +129,66 @@ it.each(Object.values(RadioRoles))(
     }
   },
 );
+
+const collecting = {
+  id: 'query',
+  device_id: device.id,
+  kind: 'device.query-start',
+  state: 'RUNNING',
+  code: 'OK',
+};
+
+it('keeps Resources updating while another equipment is being read', async () => {
+  vi.useFakeTimers();
+  render(
+    <SummaryTab
+      p={{
+        ...props('concentrator'),
+        job: { ...collecting, device_id: 'other' },
+        busy: true,
+        locked: true,
+      }}
+    />,
+  );
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(screen.getByText('12 %')).toBeVisible();
+  expect(api.start.mock.calls[0]?.[2]).toBe(device.id);
+  await act(() => vi.advanceTimersByTimeAsync(2000));
+  expect(api.start).toHaveBeenCalledTimes(2);
+});
+
+it.each([
+  [{ connected: false }, 'Sem conexão com o serviço.'],
+  [{ vault: false }, 'Cofre bloqueado.'],
+  [{ ready: false, vault: false }, 'Carregando dados do equipamento.'],
+  [{ job: collecting }, 'Coleta em andamento neste equipamento.'],
+  [{ busy: true, locked: true }, 'Operação em andamento.'],
+  [{ locked: true, busy: false }, 'Operação em andamento.'],
+] as const)(
+  'shows the specific cause in the Resources block for %j',
+  async (overrides, reason) => {
+    render(<SummaryTab p={{ ...props('concentrator'), ...overrides }} />);
+    await act(async () => {});
+    expect(screen.getByText(reason)).toBeVisible();
+    expect(api.start).not.toHaveBeenCalled();
+  },
+);
+
+it('replaces Resources with the connection cause and resumes without reopening', async () => {
+  vi.useFakeTimers();
+  const equipment = props('concentrator');
+  const view = render(<SummaryTab p={equipment} />);
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(screen.getByText('12 %')).toBeVisible();
+
+  view.rerender(<SummaryTab p={{ ...equipment, connected: false }} />);
+  expect(screen.queryByText('12 %')).not.toBeInTheDocument();
+  expect(screen.getByText('Sem conexão com o serviço.')).toBeVisible();
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  expect(api.start).toHaveBeenCalledTimes(1);
+
+  view.rerender(<SummaryTab p={equipment} />);
+  await act(() => vi.advanceTimersByTimeAsync(1));
+  expect(screen.getByText('12 %')).toBeVisible();
+  expect(api.start).toHaveBeenCalledTimes(2);
+});

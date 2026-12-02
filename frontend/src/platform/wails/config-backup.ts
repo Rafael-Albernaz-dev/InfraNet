@@ -5,9 +5,16 @@ import {
   DownloadConfig,
 } from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
 import type { ConfigResult } from '../../features/equipment/config-types';
+import { shareInFlight } from '../../shared/in-flight';
+
+const pendingConfig = shareInFlight<ConfigResult>();
+
 export const configAPI = {
   list: (p: string, a: string, d: string): Promise<ConfigResult> =>
-    ListConfig(p, a, d) as Promise<ConfigResult>,
+    pendingConfig(
+      JSON.stringify([p, a, d]),
+      () => ListConfig(p, a, d) as Promise<ConfigResult>,
+    ),
   save: (p: string, a: string, d: string): Promise<ConfigResult> =>
     SaveConfig(p, a, d) as Promise<ConfigResult>,
   compare: (

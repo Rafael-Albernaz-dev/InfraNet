@@ -16,9 +16,8 @@ func (s *Store) DeviceMonitoring(
 	ctx context.Context, company string, in equipment.PPInput,
 ) (equipment.PPView, equipment.Code) {
 	v := equipment.PPView{}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	generationText, asOf, expectedHash, now, code := s.prepareMonitoringRead(ctx, company, in)
 	if code != equipment.OK {
 		return v, code

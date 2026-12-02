@@ -1,4 +1,4 @@
-import { formatClock, readingAge } from '../equipment/equipment-reading-format';
+import { formatClock } from '../equipment/equipment-reading-format';
 import type { PPPEntry } from '../../platform/wails/ppp-catalog';
 import type { PPPSource } from '../../platform/wails/pppoe-types';
 import type { PPPTableInput } from './use-ppp-table';
@@ -47,14 +47,6 @@ export function pppSessionFreshness(
     stale: sources.filter((s) => !s.fresh),
     latestClock: latestSourceClock(sources),
   };
-}
-
-export function pppBlockAge(
-  freshness: PPPSessionFreshness,
-  dates: string[],
-): string {
-  if (!freshness.noneFresh) return readingAge(dates[0]);
-  return freshness.latestClock ? `última leitura ${freshness.latestClock}` : '';
 }
 
 export function pppReadingDates(

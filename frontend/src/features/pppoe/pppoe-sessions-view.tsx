@@ -1,10 +1,7 @@
-import { cloneElement, useCallback, useEffect, useState } from 'react';
+import { cloneElement, memo, useCallback, useEffect, useState } from 'react';
 import type { PPReadResult } from '../../platform/wails/pppoe-types';
-import {
-  formatInstantRate,
-  mergeLiveRates,
-  type RateCache,
-} from './live-rate-cache';
+import { createSessionRateStore, SessionRates } from './session-rate-store';
+import { SessionRate } from './session-rate-cell';
 import type { Device } from '../equipment/equipment-api';
 import { usePPReadState } from './pppoe-read-state';
 import {
@@ -221,8 +218,12 @@ function renderPPPoESessionRow(
       <td>{row.client || '—'}</td>
       <td>{row.address || 'Não informado nesta leitura'}</td>
       {SessionPlanCell({ row, fastTrack: p.fastTrack })}
-      <td>{offline ? '—' : formatInstantRate(row.download)}</td>
-      <td>{offline ? '—' : formatInstantRate(row.upload)}</td>
+      <td>
+        <SessionRate device={p.deviceId || ''} row={row} direction="download" />
+      </td>
+      <td>
+        <SessionRate device={p.deviceId || ''} row={row} direction="upload" />
+      </td>
       <td title={uptimeTitle(row.uptime)}>
         {offline ? '—' : formatPPUptime(row.uptime)}
       </td>
@@ -250,13 +251,18 @@ function renderPPPoESessionRow(
 }
 export function PPPoESessionsTable(p: SessionsTableProps) {
   if (p.device && p.observation)
-    return <LiveSessionsTable key={p.device.id} {...p} device={p.device} />;
+    return (
+      <LiveSessionsTable
+        key={JSON.stringify([p.profile, p.activation, p.device.id])}
+        {...p}
+        device={p.device}
+      />
+    );
   return <SessionsTable {...p} />;
 }
 export type PageSample = {
   key: string;
   result?: PPReadResult;
-  age: number;
   error: string;
 };
 export function SessionPageSampler(
@@ -266,7 +272,7 @@ export function SessionPageSampler(
     publish: (sample: PageSample) => void;
   },
 ) {
-  const { setRoot, result, sampleAge, error } = usePPReadState({
+  const { setRoot, result, error } = usePPReadState({
     profile: p.profile || '',
     activation: p.activation || '',
     device: p.device,
@@ -277,42 +283,41 @@ export function SessionPageSampler(
   });
   const { publish, sampleKey } = p;
   useEffect(
-    () => publish({ key: sampleKey, result, age: sampleAge, error }),
-    [publish, sampleKey, result, sampleAge, error],
+    () => publish({ key: sampleKey, result, error }),
+    [publish, sampleKey, result, error],
   );
   return <span hidden ref={setRoot} />;
 }
 function LiveSessionsTable(p: SessionsTableProps & { device: Device }) {
-  const [sample, setSample] = useState<PageSample>();
-  const [lastRates, setLastRates] = useState<RateCache>({});
-  const publish = useCallback((next: PageSample) => {
-    setSample(next);
-    if (!next.error && next.result?.rows?.length) {
-      setLastRates((old) => mergeLiveRates(old, next.result!.rows));
-    }
-  }, []);
+  const [status, setStatus] = useState<{ key: string; error: string }>();
+  const [rates] = useState(createSessionRateStore);
+  const device = p.deviceId || '';
+  const publish = useCallback(
+    (next: PageSample) => {
+      setStatus((old) =>
+        old?.key === next.key && old.error === next.error
+          ? old
+          : { key: next.key, error: next.error },
+      );
+      if (!next.error && next.result?.rows?.length)
+        rates.publish(device, next.result.rows);
+    },
+    [rates, device],
+  );
   const key = p.observation + '|' + p.rows.map((r) => r.row_id).join(',');
-  const samples = new Map(sample?.result?.rows.map((r) => [r.row_id, r]));
-  const rows = p.rows.map((r) => {
-    if (r.state === 'OFFLINE') return r;
-    const v = samples.get(r.row_id);
-    if (v && sample && !sample.error)
-      return { ...r, download: v.download, upload: v.upload };
-    const cached = lastRates[r.row_id];
-    return cached
-      ? { ...r, download: cached.download, upload: cached.upload }
-      : r;
-  });
+  const error = status?.key === key ? status.error : '';
   return (
     <>
       <SessionPageSampler {...p} sampleKey={key} publish={publish} />
-      <SessionsTable {...p} rows={rows} />
-      {sample?.error && <p role="status">{sample.error}</p>}
+      <SessionRates.Provider value={rates}>
+        <SessionsTable {...p} />
+      </SessionRates.Provider>
+      {error && <p role="status">{error}</p>}
     </>
   );
 }
-function SessionsTable(p: SessionsTableProps) {
-  const table = useSessionTable(p.control);
+const SessionsTable = memo(function SessionsTable(p: SessionsTableProps) {
+  const table = useSessionTable(p.control, p.profile);
   const ws = useWorkspace();
   const [openingId, setOpeningId] = useState('');
   const openRow = (row: PPRow, trigger: HTMLElement) => {
@@ -380,7 +385,7 @@ function SessionsTable(p: SessionsTableProps) {
       </DataTable>
     </div>
   );
-}
+});
 function optionalSessionCells(row: PPRow) {
   return (
     <>

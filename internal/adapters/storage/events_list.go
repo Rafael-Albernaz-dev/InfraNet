@@ -9,9 +9,8 @@ import (
 func (s *Store) ListEvents(
 	ctx context.Context, company string, q equipment.EventQuery,
 ) ([]equipment.EventRow, int, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return nil, 0, equipment.Changed
 	}
@@ -58,9 +57,8 @@ func (s *Store) ListEvents(
 }
 
 func (s *Store) ListEventDevices(ctx context.Context, company string) ([]equipment.EventDevice, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}

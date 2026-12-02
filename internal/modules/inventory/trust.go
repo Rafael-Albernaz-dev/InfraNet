@@ -27,6 +27,11 @@ func (s *Service) StatusKind(ctx context.Context, q Command, kind string) (*Job,
 			return nil, code
 		}
 	}
+	// A legacy query can persist its result just before its watcher releases
+	// the endpoint. Keep polling until another query can actually start.
+	if kind == "legacy" && q.Op == "device.query-status" && !j.Released && !j.Finished.IsZero() && j.View.State != "CANCELLED" {
+		return &Job{ID: j.View.ID, DeviceID: j.View.DeviceID, Kind: j.View.Kind, State: "RUNNING", Code: OK}, OK
+	}
 	return CopyJob(j), OK
 }
 
@@ -164,7 +169,6 @@ func (s *Service) applyTrustConfirmation(st *State, q Command, stamp, candidate 
 
 func (s *Service) Invalidate(profile, id string, cred bool) {
 	s.Mu.Lock()
-	defer s.Mu.Unlock()
 	for _, j := range s.Jobs {
 		if j.Command.Scope.Profile == profile && jobMatchesTarget(j, id, cred) {
 			j.Cancel()
@@ -177,6 +181,11 @@ func (s *Service) Invalidate(profile, id string, cred bool) {
 			j.View.State = "CANCELLED"
 		}
 	}
+	if s.invalidated != nil {
+		close(s.invalidated)
+		s.invalidated = make(chan struct{})
+	}
+	s.Mu.Unlock()
 }
 
 func jobMatchesTarget(j *RunningJob, id string, cred bool) bool {

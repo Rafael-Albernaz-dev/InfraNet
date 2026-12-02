@@ -79,7 +79,7 @@ func (c *collectorDesktop) authenticateSite(ctx context.Context, id string, q ip
 
 func (a *App) loginRegisteredCollectors(q ipcRequest) Result {
 	c := a.collector
-	status := accountResult(c.local.Call(a.ctx, ipc.Request{Op: "access.bootstrap"}))
+	status := accountResult(a.callOnClientLocked(a.ctx, c.local, ipc.Request{Op: "access.bootstrap"}))
 	id, ok := collectorLoginTarget(c.config, status.Code != "OK" || !status.Setup)
 	if !ok {
 		return collectorLoginFailure()
@@ -96,7 +96,7 @@ func collectorLoginFailure() Result {
 
 func (a *App) loginRegisteredLocal(company string, q ipcRequest) Result {
 	c := a.collector
-	view := accountResult(c.local.Call(a.ctx, q))
+	view := accountResult(a.callOnClientLocked(a.ctx, c.local, q))
 	if !view.Authenticated {
 		return collectorLoginFailure()
 	}
@@ -112,7 +112,8 @@ func (a *App) loginChosenCollector(id, company string, q ipcRequest) Result {
 	if !strings.EqualFold(site.User, q.Name) {
 		return collectorLoginFailure()
 	}
-	login := c.authenticateSite(a.ctx, id, q)
+	ctx := a.ctx
+	login := withoutAppLock(a, func() collectorLoginResult { return c.authenticateSite(ctx, id, q) })
 	if !login.view.Authenticated {
 		return collectorLoginFailure()
 	}
@@ -134,7 +135,7 @@ func (a *App) openAfterLogin(client *ipc.AccountClient, id, company string, view
 	if view.MustChangePassword {
 		return c.applyCollectorSession("access.login", view)
 	}
-	c.recordAuthenticatedCompanies(a.ctx, &view)
+	a.recordAuthenticatedCompanies(c, &view)
 	view.CollectorWorkflows, view.OpenCompany = true, view.Profile != ""
 	view.CollectorHost = site.Host
 	return view
@@ -233,7 +234,7 @@ func (a *App) activateCompany(
 	client *ipc.AccountClient, q ipcRequest, id string, server ipc.DesktopCollector,
 ) Result {
 	c := a.collector
-	login := client.Call(a.ctx, ipc.Request{Op: "access.bootstrap"})
+	login := a.callOnClientLocked(a.ctx, client, ipc.Request{Op: "access.bootstrap"})
 	if login.Code != foundation.OK {
 		return Result{Code: string(login.Code)}
 	}
@@ -246,7 +247,7 @@ func (a *App) activateCompany(
 		client.CloseCollectorRelay()
 		return Result{Code: string(foundation.Unauthenticated)}
 	}
-	r := client.Call(a.ctx, q)
+	r := a.callOnClientLocked(a.ctx, client, q)
 	if r.Code != foundation.OK {
 		if c.remote != client {
 			client.CloseCollectorRelay()
@@ -311,7 +312,7 @@ func (a *App) registeredCollectorOperation(q ipcRequest) (Result, bool) {
 func (a *App) logoutRegisteredCollectors(q ipcRequest) Result {
 	c := a.collector
 	c.closeCollectorHealth()
-	local := c.local.Call(a.ctx, q)
+	local := a.callOnClientLocked(a.ctx, c.local, q)
 	if local.Code != foundation.OK && local.Code != foundation.Unauthenticated {
 		return Result{Code: string(local.Code)}
 	}
@@ -383,16 +384,19 @@ func (a *App) resumeRegisteredCompany() (Result, bool) {
 		return Result{Code: "OK", CollectorWorkflows: true, PendingCollectorLogouts: len(c.config.LogoutPending)}, true
 	}
 	profile := c.config.SelectedCompany
-	status := c.remote.Call(a.ctx, ipc.Request{Op: "access.bootstrap"})
+	status := a.callOnClientLocked(a.ctx, c.remote, ipc.Request{Op: "access.bootstrap"})
 	if status.Code == foundation.OK && status.Data != nil && status.Data.Authenticated && status.Data.Profile != profile {
-		status = c.remote.Call(a.ctx, ipc.Request{Op: "company.select", Name: profile})
+		status = a.callOnClientLocked(a.ctx, c.remote, ipc.Request{Op: "company.select", Name: profile})
 	}
 	return a.collectorAccountResult(ipc.Request{Op: "access.bootstrap"}, status), true
 }
 
 func (a *App) CollectorLoginCompany(id, name, password string, remember bool) Result {
+	a.accountMu.Lock()
+	defer a.accountMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	defer a.beginCompanyTransitionLocked()()
 	c := a.collector
 	if c == nil {
 		return collectorLoginFailure()

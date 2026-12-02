@@ -1,4 +1,4 @@
-import { readingAge } from '../equipment/equipment-reading-format';
+import { PPPReadingAge } from './ppp-reading-age';
 import { PPPCatalogPanel } from './ppp-catalog-panel';
 import { PPPHistoryPanel } from './ppp-history-panel';
 import { usePPPCatalogRefresh } from './use-ppp-catalog-refresh';
@@ -16,6 +16,7 @@ const PPPOE_TABS: readonly [PPPoETab, string][] = [
 ];
 type WorkspaceProps = Parameters<typeof PPPoETabContent>[0] & {
   section: 'sessions' | 'services';
+  embedded?: boolean;
   onTabChange?: (tab: PPPoETab) => void;
 };
 function ObservationBlock(p: WorkspaceProps) {
@@ -37,7 +38,12 @@ function ObservationBlock(p: WorkspaceProps) {
           : PPPOE_TABS.find(([id]) => id === s.tab)?.[1] || 'Sessões PPPoE'
       }
       source="SSH"
-      age={readingAge(s.current?.provenance.ended_at)}
+      readStatus={
+        s.tab === 'sessions' && !s.initialRead.elapsed
+          ? s.pageRead
+          : s.initialRead
+      }
+      age={<PPPReadingAge at={s.current?.provenance.ended_at} />}
       data={readingUpdateState(
         <PPPoETabContent
           s={s}
@@ -52,6 +58,33 @@ function ObservationBlock(p: WorkspaceProps) {
     />
   );
 }
+function initialSessionsSkeleton({ s, section }: WorkspaceProps) {
+  if (section !== 'sessions' || s.tab !== 'sessions') return;
+  const waitingForPage =
+    s.current &&
+    !s.hasCompletedPage &&
+    ['idle', 'loading'].includes(s.pageState);
+  if (!waitingForPage && !(s.loading && !s.current)) return;
+  return (
+    <DataBlock
+      title="PPP"
+      source="coletor"
+      data={{ state: 'loading' }}
+      readStatus={waitingForPage ? s.pageRead : s.initialRead}
+    />
+  );
+}
+
+function pppCatalogScreen(tab: PPPoETab) {
+  if (
+    tab === 'servers' ||
+    tab === 'secrets' ||
+    tab === 'profiles' ||
+    tab === 'l2tp'
+  )
+    return tab;
+}
+
 export function PPPoEWorkspace(p: WorkspaceProps) {
   const { s, refs, section } = p;
   const catalog = usePPPCatalogRefresh({
@@ -60,16 +93,14 @@ export function PPPoEWorkspace(p: WorkspaceProps) {
     devices: [s.device],
     available: !p.disabled && !!s.device.fingerprint,
   });
-  const catalogScreen =
-    s.tab === 'servers' ||
-    s.tab === 'secrets' ||
-    s.tab === 'profiles' ||
-    s.tab === 'l2tp'
-      ? s.tab
-      : undefined;
-  const { focusedControlRef, detailIntentRef, detailTriggerRef } = refs;
+  const catalogScreen = pppCatalogScreen(s.tab);
+  const { focusedControlRef, detailIntentRef, detailTriggerRef, workspaceRef } =
+    refs;
+  const skeleton = initialSessionsSkeleton(p);
+  if (p.embedded && skeleton) return skeleton;
   return (
     <section
+      ref={workspaceRef}
       className="pppoe-workspace"
       onFocusCapture={(event) => {
         focusedControlRef.current = event.target as HTMLElement;
@@ -87,7 +118,7 @@ export function PPPoEWorkspace(p: WorkspaceProps) {
       tabIndex={0}
     >
       <PPPoEHeader s={s} section={section} onTabChange={p.onTabChange} />
-      <PPPoEStatusBanners s={s} />
+      {!skeleton && <PPPoEStatusBanners s={s} />}
       {s.tab === 'history' && (
         <PPPHistoryPanel
           profile={s.profile}
@@ -108,9 +139,12 @@ export function PPPoEWorkspace(p: WorkspaceProps) {
           screen={catalogScreen}
           openEquipment={p.openEquipment}
           refresh={catalog.refresh}
+          onCatalogDates={catalog.setDates}
         />
       )}
-      {!catalogScreen && s.tab !== 'history' && <ObservationBlock {...p} />}
+      {!catalogScreen &&
+        s.tab !== 'history' &&
+        (skeleton || <ObservationBlock {...p} />)}
       {catalogScreen && catalog.error && <p role="alert">{catalog.error}</p>}
     </section>
   );

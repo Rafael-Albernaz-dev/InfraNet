@@ -2,6 +2,10 @@ import type {
   CollectorMachine,
   CollectorUser,
 } from '../src/platform/wails/collector';
+import {
+  collectorHealthFixture,
+  readFailingEventRows,
+} from './collector-health-fixture-data';
 const stamp = '2026-11-30T13:12:00-03:00';
 const users: CollectorUser[] = [
   {
@@ -84,6 +88,7 @@ export const collectorFixtureOperations = {
     Expires: '2026-12-01T10:15:00Z',
   }),
   CollectorUsers: async () => ({ code: 'OK', data: { users, machines } }),
+  CollectorHealth: async () => ({ code: 'OK', health: collectorHealthFixture }),
   CollectorInvite: async () => ({
     code: 'OK',
     data: { invite: 'XXXX-XXXX-XXXX' },
@@ -118,7 +123,8 @@ const eventRows = [
 ];
 
 export function collectorEvents(scene: string, epoch: number) {
-  const rows = scene === 'collector-events' ? eventRows : [];
+  let rows = scene === 'collector-events' ? eventRows : [];
+  if (scene === 'collector-health-event') rows = readFailingEventRows;
   return {
     rows,
     total: rows.length,

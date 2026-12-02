@@ -3,6 +3,8 @@ import { useEffect } from 'react';
 import type { Device, Job } from './equipment-api';
 import { equipmentAPI as api, equipmentMessage } from './equipment-api';
 import { clearPendingStartsForJob } from './equipment-pending-revisions';
+import { useScreenActive } from '../../shared/screen-visibility';
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
 import { useLatestRef } from '../../shared/hooks/use-latest-ref';
 export { useDeviceListEffect } from './inventory-list-effect';
 type UseJobPollEffectProps = {
@@ -118,6 +120,8 @@ function fetchTargetDetail(
 
 type UseDetailDeviceSyncEffectsProps = {
   targetID?: string;
+  workspaceOwned?: boolean;
+  doc?: Document;
   profile: string;
   activation: string;
   connected: boolean;
@@ -131,9 +135,41 @@ type UseDetailDeviceSyncEffectsProps = {
   setDetailOpen: (v: boolean) => void;
   setError: (v: string) => void;
 };
+function useWorkspaceDetailRead(p: UseDetailDeviceSyncEffectsProps) {
+  return useScreenRead({
+    doc: p.doc,
+    enabled: Boolean(p.workspaceOwned && p.targetID && p.connected),
+    scope: JSON.stringify([p.profile, p.activation, p.targetID]),
+    cadence: 5000,
+    read: async (current) => {
+      const requested = p.targetID!;
+      const intent = p.surfaceRef.current;
+      try {
+        const result = await api.get(p.profile, p.activation, requested);
+        if (!current() || intent !== p.surfaceRef.current) return;
+        if (result.code === 'OK' && result.data?.device?.id === requested) {
+          p.setSelected(result.data.device);
+          p.setDetailOpen(true);
+        } else {
+          p.setError(
+            equipmentMessage(
+              result.code === 'OK' ? 'REVISION_CONFLICT' : result.code,
+            ),
+          );
+        }
+      } catch {
+        if (current() && intent === p.surfaceRef.current)
+          p.setError(equipmentMessage('SERVICE_UNAVAILABLE'));
+      }
+    },
+  });
+}
+
 export function useDetailDeviceSyncEffects(p: UseDetailDeviceSyncEffectsProps) {
+  const active = useScreenActive();
+  const readStatus = useWorkspaceDetailRead(p);
   useEffect(() => {
-    if (!p.targetID || !p.connected) return;
+    if (!active || p.workspaceOwned || !p.targetID || !p.connected) return;
     return fetchTargetDetail(
       p.profile,
       p.activation,
@@ -146,6 +182,8 @@ export function useDetailDeviceSyncEffects(p: UseDetailDeviceSyncEffectsProps) {
       p.setError,
     );
   }, [
+    active,
+    p.workspaceOwned,
     p.targetID,
     p.profile,
     p.activation,
@@ -157,7 +195,14 @@ export function useDetailDeviceSyncEffects(p: UseDetailDeviceSyncEffectsProps) {
     p.setError,
   ]);
   useEffect(() => {
-    if (!p.detailOpen || !p.selected?.id || !p.connected) return;
+    if (
+      !active ||
+      p.workspaceOwned ||
+      !p.detailOpen ||
+      !p.selected?.id ||
+      !p.connected
+    )
+      return;
     return fetchTargetDetail(
       p.profile,
       p.activation,
@@ -170,6 +215,8 @@ export function useDetailDeviceSyncEffects(p: UseDetailDeviceSyncEffectsProps) {
       p.setError,
     );
   }, [
+    active,
+    p.workspaceOwned,
     p.detailOpen,
     p.selected?.id,
     p.selected?.revision,
@@ -183,4 +230,5 @@ export function useDetailDeviceSyncEffects(p: UseDetailDeviceSyncEffectsProps) {
     p.setError,
   ]);
   useJobCompletionSyncEffect(p);
+  return readStatus;
 }

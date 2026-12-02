@@ -7,7 +7,10 @@ import { equipmentType } from '../../features/equipment/equipment-layout';
 import { useDisplayNow } from '../../features/equipment/equipment-snapshot';
 import { latestSavedReading } from '../../features/equipment/equipment-reading-format';
 import { driverOwners } from '../../features/equipment/equipment-role-options';
-import { equipmentReadBlocked } from './equipment-query-policy';
+import {
+  equipmentReadBlocked,
+  runningEquipmentQuery,
+} from './equipment-query-policy';
 import { formatDuration } from '../../features/equipment/network-format';
 import { Button } from '../../shared/ui/Button';
 import { EquipmentStateLabel } from '../../features/equipment/equipment-state-label';
@@ -17,6 +20,7 @@ import {
   equipmentDisplayState,
 } from '../../features/equipment/equipment-access-state';
 import { PageHeader } from '../../shared/ui/PageHeader';
+import { useWorkspace } from '../../shared/workspace-context';
 
 import type { Props } from './equipment-detail';
 
@@ -27,14 +31,11 @@ type HeaderProps = {
   back: () => void;
   setRadioActions: React.Dispatch<React.SetStateAction<HTMLDivElement | null>>;
 };
-function headerActionLabel(p: Props) {
-  if (p.job?.state === 'RUNNING') return 'Parar';
-  return 'Atualizar';
-}
 function runHeaderAction(p: Props) {
-  if (p.job?.state === 'RUNNING')
+  const job = runningEquipmentQuery(p);
+  if (job)
     void p.perform(
-      () => api.cancel(p.profile, p.activation, p.job!.id),
+      () => api.cancel(p.profile, p.activation, job.id),
       (r) => p.setJob(r.data?.job),
       false,
     );
@@ -54,13 +55,14 @@ function EquipmentHeaderActions({
     return null;
   if (isRadio || tab === 'PPP' || tab === 'Serviços')
     return <div ref={setRadioActions} className="actions header-actions" />;
+  const running = runningEquipmentQuery(p);
   return (
     <Button
       kind="primary"
-      disabled={p.job?.state === 'RUNNING' ? p.locked : equipmentReadBlocked(p)}
+      disabled={running ? p.locked : equipmentReadBlocked(p)}
       onClick={() => runHeaderAction(p)}
     >
-      {headerActionLabel(p)}
+      {running ? 'Parar' : 'Atualizar'}
     </Button>
   );
 }
@@ -113,10 +115,18 @@ function EquipmentConsoleActions({
   locked: boolean;
 }) {
   const console = useContext(ConsoleWorkspaceContext);
-  if (!console) return null;
+  const ws = useWorkspace();
   return (
     <>
-      {supportsTerminal(device) && (
+      {ws?.openAI && (
+        <Button
+          title="Perguntar à IA sobre este equipamento"
+          onClick={() => ws.openAI?.(device.name)}
+        >
+          Perguntar à IA
+        </Button>
+      )}
+      {console && supportsTerminal(device) && (
         <Button
           disabled={
             locked ||
@@ -129,7 +139,7 @@ function EquipmentConsoleActions({
           Terminal
         </Button>
       )}
-      {
+      {console && (
         <Button
           disabled={locked || !device.active || !device.address}
           onClick={() =>
@@ -142,7 +152,7 @@ function EquipmentConsoleActions({
         >
           Ping
         </Button>
-      }
+      )}
     </>
   );
 }

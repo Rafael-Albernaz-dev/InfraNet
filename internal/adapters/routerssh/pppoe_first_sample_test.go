@@ -78,6 +78,7 @@ func assertFirstSampleKept(t *testing.T, r *Registry) {
 
 type fakeClockSamplerHarness struct {
 	clockNow    time.Time
+	advance     func(time.Duration)
 	waitEntered chan struct{}
 	waitRelease chan struct{}
 	sampler     *ppBandSampler
@@ -101,7 +102,7 @@ func newFakeClockSamplerHarness(t *testing.T) *fakeClockSamplerHarness {
 		}},
 		Rows: []equipment.PPRow{row}, Prepared: clockNow,
 	}
-	h := &fakeClockSamplerHarness{clockNow: clockNow, waitEntered: make(chan struct{}), waitRelease: make(chan struct{})}
+	h := &fakeClockSamplerHarness{clockNow: clockNow, advance: advance, waitEntered: make(chan struct{}), waitRelease: make(chan struct{})}
 	calls, rx1, tx1, rx2, tx2 := 0, uint64(1000), uint64(2000), uint64(3000), uint64(6000)
 	h.sampler = &ppBandSampler{
 		deviceID: "dev-fake-clock", scope: ppScopeLive, origin: clockNow,

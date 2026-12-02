@@ -10,7 +10,7 @@ import (
 )
 
 func (s *Store) SavePulseReading(ctx context.Context, company string, target equipment.PPTarget, reading pulse.Reading) equipment.Code {
-	return s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
+	return s.ppWriteUnit(ctx, company, func(unit *Store, tx *sql.Tx) equipment.Code {
 		if code := s.verifyMonitoringSaveTarget(ctx, tx, company, target.Device, target.Credential.Metadata.Revision); code != equipment.OK {
 			return code
 		}
@@ -35,7 +35,10 @@ func (s *Store) SavePulseReading(ctx context.Context, company string, target equ
 				return equipment.Unavailable
 			}
 		}
-		if err := pulseHistoryGC(ctx, tx, reading.At); err != nil {
+		if err := unit.maybePulseHistoryGC(ctx, tx, reading.At); err != nil {
+			return equipment.Unavailable
+		}
+		if err := recordPulseReadSuccess(ctx, tx, target, reading); err != nil {
 			return equipment.Unavailable
 		}
 		if s.collector {
@@ -43,7 +46,7 @@ func (s *Store) SavePulseReading(ctx context.Context, company string, target equ
 			if err := saveCollectorSample(ctx, tx, sample); err != nil {
 				return equipment.Unavailable
 			}
-			if err := pruneCollectorSamples(ctx, tx, reading.At); err != nil {
+			if err := unit.maybePruneCollectorSamples(ctx, tx, reading.At); err != nil {
 				return equipment.Unavailable
 			}
 		}

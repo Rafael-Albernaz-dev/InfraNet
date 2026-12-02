@@ -464,9 +464,12 @@ def start_collector(isolated=True):
     run("systemctl", "is-active", UNIT)
     runtime = RELAY_RUNTIME if isolated else f"/run/infradesktop-{USER}"
     socket = Path(runtime) / "collector.sock"
-    for _ in range(50):
+    # Migrations run before the relay socket exists; wait while the unit stays up.
+    for _ in range(1200):
         if socket.is_socket():
             return
+        if subprocess.run(["systemctl", "is-active", "--quiet", UNIT]).returncode != 0:
+            break
         time.sleep(0.1)
     raise RuntimeError("collector relay did not start")
 

@@ -8,9 +8,8 @@ import (
 )
 
 func (s *Store) CPELinkBlocks(ctx context.Context, company string) ([]equipment.LinkBlock, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
 	}

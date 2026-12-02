@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { type SetStateAction, useMemo, useState } from 'react';
 import type {
   EventPeriod,
   EventRow,
@@ -52,6 +52,7 @@ export type EventsViewProps = {
   connected: boolean;
   openEquipment: (id: string) => void;
   deviceId?: string;
+  initialDeviceId?: string;
 };
 
 function renderEventRow(
@@ -331,9 +332,13 @@ function EventsPageHeader({
   period: EventPeriod;
   onPeriod: (next: EventPeriod) => void;
 }) {
+  const ws = useWorkspace();
   return (
     <>
       <PageHeader title="Eventos gerais">
+        {ws?.openAI && (
+          <Button onClick={() => ws.openAI?.('eventos')}>Perguntar à IA</Button>
+        )}
         <label>
           Período{' '}
           <Select
@@ -354,28 +359,83 @@ function EventsPageHeader({
   );
 }
 
+function useNavigationDevicePreference(
+  initialDeviceId: string | undefined,
+  singleDevice: boolean,
+  preference: ReturnType<typeof useTablePreference>,
+) {
+  const source = singleDevice ? '' : initialDeviceId || '';
+  const [override, setOverride] = useState({ source, value: source });
+  const activeNavDevice = override.source === source ? override.value : source;
+
+  return useMemo(() => {
+    if (!activeNavDevice) return preference;
+    const mergedState = {
+      ...preference.state,
+      filters: { ...preference.state.filters, device: activeNavDevice },
+    };
+    return {
+      ...preference,
+      state: mergedState,
+      change: (updater: SetStateAction<typeof preference.state>) => {
+        const next =
+          typeof updater === 'function' ? updater(mergedState) : updater;
+        const nextDevice = next.filters.device || '';
+        if (nextDevice !== activeNavDevice) {
+          setOverride({ source, value: '' });
+          const nextFilters = { ...next.filters };
+          if (!nextDevice) delete nextFilters.device;
+          const cleaned = { ...next, filters: nextFilters };
+          if (JSON.stringify(cleaned) === JSON.stringify(preference.state)) {
+            return;
+          }
+          preference.change(cleaned);
+          return;
+        }
+        const savedFilters = { ...next.filters };
+        if (preference.state.filters.device) {
+          savedFilters.device = preference.state.filters.device;
+        } else {
+          delete savedFilters.device;
+        }
+        preference.change({ ...next, filters: savedFilters });
+      },
+    };
+  }, [activeNavDevice, preference, source]);
+}
+
+function defaultEventsPreference(singleDevice: boolean) {
+  return {
+    columns: singleDevice
+      ? DEFAULT_EVENT_COLUMNS.filter((c) => c !== 'device')
+      : DEFAULT_EVENT_COLUMNS,
+    filters: {},
+    search: '',
+    sort: null,
+    manual: [],
+    page_size: 50,
+  };
+}
+
 export function EventsView({
   profile,
   activation,
   connected,
   openEquipment,
   deviceId: fixedDeviceId,
+  initialDeviceId,
 }: EventsViewProps) {
   const singleDevice = Boolean(fixedDeviceId);
   const [period, setPeriod] = useState<EventPeriod>('24h');
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const preference = useTablePreference(
+  const storedPreference = useTablePreference(
     singleDevice ? 'device-events-history' : 'events',
-    {
-      columns: singleDevice
-        ? DEFAULT_EVENT_COLUMNS.filter((c) => c !== 'device')
-        : DEFAULT_EVENT_COLUMNS,
-      filters: {},
-      search: '',
-      sort: null,
-      manual: [],
-      page_size: 50,
-    },
+    defaultEventsPreference(singleDevice),
+  );
+  const preference = useNavigationDevicePreference(
+    initialDeviceId,
+    singleDevice,
+    storedPreference,
   );
   const baseQuery = activeEventQuery(
     preference.state.filters,
@@ -395,7 +455,7 @@ export function EventsView({
   const offset = offsetState.key === filterKey ? offsetState.value : 0;
   const setOffset = (value: number) =>
     setOffsetState({ key: filterKey, value });
-  const { current, previous, retry } = useEventsData({
+  const { current, previous, retry, readStatus } = useEventsData({
     profile,
     activation,
     connected,
@@ -438,6 +498,7 @@ export function EventsView({
         title={singleDevice ? 'Histórico do equipamento' : 'Eventos da rede'}
         source="coleta local"
         age={eventBlockAge(activeData?.at)}
+        readStatus={readStatus}
         data={eventsBlockState({
           current,
           previous,

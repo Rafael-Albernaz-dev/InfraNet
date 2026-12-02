@@ -25,6 +25,9 @@ type cliOptions struct {
 	since           string
 	kindFilter      string
 	categoryFilter  string
+	provider        string
+	model           string
+	mcpBinary       string
 	problemsOnly    bool
 	jsonOut         bool
 	raw             bool
@@ -160,6 +163,12 @@ func consumeCLIValueFlag(
 		opts.categoryFilter = v
 	case "--output":
 		opts.smokeOutput = v
+	case "--provider":
+		opts.provider = v
+	case "--model":
+		opts.model = v
+	case "--mcp-bin":
+		opts.mcpBinary = v
 	default:
 		return next, fmt.Errorf("unknown flag: %s", flag)
 	}
@@ -201,6 +210,8 @@ func runCLI(ctx context.Context, uid uint32, opts cliOptions) int {
 		return runLogCmd(ctx, client, rest, opts)
 	case "read":
 		return runReadCmd(ctx, client, rest, opts)
+	case "ask":
+		return runAskCmd(ctx, client, rest, opts)
 	default:
 		return runDiagnosticCmd(ctx, client, cmd, rest, opts)
 	}

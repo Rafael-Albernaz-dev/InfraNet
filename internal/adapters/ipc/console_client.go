@@ -20,8 +20,6 @@ type ConsoleClient struct {
 func (c *AccountClient) OpenTerminal(
 	ctx context.Context, profile, activation string, start TerminalStart,
 ) (*ConsoleClient, foundation.Code) {
-	// The same native caller serialization that protects AccountClient.Call
-	// protects this snapshot of its credentials and active company.
 	return c.openScopedConsole(ctx, profile, activation, consoleHello{Terminal: &start})
 }
 
@@ -32,14 +30,26 @@ func (c *AccountClient) OpenPing(ctx context.Context, profile, activation string
 func (c *AccountClient) openScopedConsole(
 	ctx context.Context, profile, activation string, hello consoleHello,
 ) (*ConsoleClient, foundation.Code) {
-	if c.session == "" {
-		return nil, foundation.Unauthenticated
-	}
-	if profile != c.profile || activation != c.activation {
+	active := c.accountState()
+	if active.ctx.Err() != nil {
 		return nil, foundation.ProfileChanged
 	}
-	hello.Revision, hello.Session, hello.Profile, hello.Activation = ProductRevision, c.session, profile, activation
-	return c.openConsole(ctx, hello)
+	query := active.query
+	if query.session == "" {
+		return nil, foundation.Unauthenticated
+	}
+	if profile != query.profile || activation != query.activation {
+		return nil, foundation.ProfileChanged
+	}
+	hello.Revision, hello.Session, hello.Profile, hello.Activation = ProductRevision, query.session, profile, activation
+	client, code := c.openConsole(ctx, hello)
+	if active.ctx.Err() != nil {
+		if client != nil {
+			client.Close()
+		}
+		return nil, foundation.ProfileChanged
+	}
+	return client, code
 }
 
 func (c *AccountClient) openConsole(ctx context.Context, hello consoleHello) (*ConsoleClient, foundation.Code) {

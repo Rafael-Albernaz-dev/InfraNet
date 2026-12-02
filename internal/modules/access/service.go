@@ -91,6 +91,9 @@ type Command struct {
 	// KeepGrants opens a session-only login without issuing a remembered grant
 	// and without forgetting the ones other clients hold. Server-set, never a wire field.
 	KeepGrants bool
+	// ReadOnly allows the authorization lease to coexist with other reads.
+	// A trusted adapter sets it only for a known read operation.
+	ReadOnly bool
 	// Owner is a transport-authenticated opaque process identity, never a wire field.
 	Owner        string
 	MachineID    string
@@ -128,7 +131,7 @@ type Service struct {
 	collectorKDF         chan struct{}
 	passwordChangeKDF    chan struct{}
 	collectorAttempts    collectorAttempts
-	mu                   sync.Mutex
+	mu                   sync.RWMutex
 	sessions             map[string]session
 	activation           string
 	authorizationVersion uint64
@@ -136,6 +139,7 @@ type Service struct {
 	resetOperationMu     sync.Mutex
 	resetProof           ResetProof
 	resetChallenges      map[string]resetChallenge
+	invalidated          chan struct{}
 }
 
 func New(store Store, crypto Crypto, now func() time.Time, uid uint32, activation string, brands ...BrandStore) *Service {
@@ -244,6 +248,19 @@ func (s *Service) open(
 func (s *Service) Reap(alive func(string) bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.reapLocked(alive)
+}
+
+// TryReap lets a poll proceed while an authorized operation already runs.
+// Session validation still checks expiry and the calling owner's identity.
+func (s *Service) TryReap(alive func(string) bool) {
+	if s.mu.TryLock() {
+		defer s.mu.Unlock()
+		s.reapLocked(alive)
+	}
+}
+
+func (s *Service) reapLocked(alive func(string) bool) {
 	for owner := range s.resetChallenges {
 		if !alive(owner) {
 			delete(s.resetChallenges, owner)
@@ -254,11 +271,16 @@ func (s *Service) Reap(alive func(string) bool) {
 			delete(s.issued, owner)
 		}
 	}
+	removedSession := false
 	for id, v := range s.sessions {
 		if expired(s.now(), v.Expires) || !alive(v.Owner) {
 			delete(s.sessions, id)
 			delete(s.pendingRecovery, id)
+			removedSession = true
 		}
+	}
+	if removedSession {
+		s.notifyInvalidationLocked()
 	}
 }
 

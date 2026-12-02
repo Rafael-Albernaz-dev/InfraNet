@@ -38,6 +38,49 @@ func TestCollectorStatusDoesNotBlockEquipmentAction(t *testing.T) {
 	}
 }
 
+func TestCollectorContactDoesNotWaitForDesktopReads(t *testing.T) {
+	app := appWithCollectorHealth(t, func(context.Context, ipc.CollectorHealthQuery) ipc.Response {
+		return ipc.Response{Code: foundation.OK, Data: &ipc.Data{Collector: &ipc.CollectorResult{}}}
+	})
+	app.collector.contact.Store(app.collector.health)
+	app.mu.Lock()
+	defer app.mu.Unlock()
+	contact := make(chan bool, 1)
+	go func() { contact <- app.CollectorContact() }()
+	select {
+	case confirmed := <-contact:
+		if !confirmed {
+			t.Fatal("collector contact was not confirmed")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("collector contact queued behind an unanswered desktop read")
+	}
+}
+
+func TestCollectorContactDiscardsReplyFromPreviousCompany(t *testing.T) {
+	entered := make(chan struct{})
+	app := appWithCollectorHealth(t, func(ctx context.Context, _ ipc.CollectorHealthQuery) ipc.Response {
+		close(entered)
+		<-ctx.Done()
+		return ipc.Response{Code: foundation.OK, Data: &ipc.Data{Collector: &ipc.CollectorResult{}}}
+	})
+	app.collector.contact.Store(app.collector.health)
+	contact := make(chan bool, 1)
+	go func() { contact <- app.CollectorContact() }()
+	<-entered
+	app.mu.Lock()
+	app.collector.closeCollectorHealth()
+	app.mu.Unlock()
+	select {
+	case confirmed := <-contact:
+		if confirmed {
+			t.Fatal("contact from the previous company was accepted")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("changing company did not cancel its old contact request")
+	}
+}
+
 func TestCollectorStatusDiscardsAReplyAfterChangingCompany(t *testing.T) {
 	entered := make(chan struct{})
 	app := appWithCollectorHealth(t, func(ctx context.Context, _ ipc.CollectorHealthQuery) ipc.Response {

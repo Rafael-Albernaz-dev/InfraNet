@@ -80,6 +80,10 @@ td.lin-menu {
   color: var(--erro);
   font-weight: 600;
 }
+.st-aviso {
+  color: var(--aviso);
+  font-weight: 600;
+}
 .col-item {
   display: flex;
   gap: 6px;

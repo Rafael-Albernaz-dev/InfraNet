@@ -76,6 +76,7 @@ const data = {
   },
 };
 beforeEach(() => {
+  localStorage.clear();
   vi.resetAllMocks();
   vi.mocked(access.status).mockResolvedValue(account);
   vi.mocked(access.selectCompany).mockResolvedValue(account);
@@ -298,10 +299,12 @@ it('clears navigation history when selecting a different company', async () => {
     profile_id: 'other',
     activation_id: 'new-activation',
   };
-  vi.mocked(access.status).mockResolvedValue(twoCompanies);
-  vi.mocked(access.selectCompany).mockImplementation(async (id) =>
-    id === 'other' ? other : twoCompanies,
-  );
+  let current = twoCompanies;
+  vi.mocked(access.status).mockImplementation(async () => current);
+  vi.mocked(access.selectCompany).mockImplementation(async (id) => {
+    current = id === 'other' ? other : twoCompanies;
+    return current;
+  });
   await inventory();
   fireEvent.click(screen.getByRole('link', { name: /Empresa exemplo/ }));
   fireEvent.doubleClick(screen.getByText('Empresa dois'));
@@ -328,7 +331,10 @@ it('clears navigation history across logout and login', async () => {
     vi.mocked(access.status).mockResolvedValue(loggedOut);
     return loggedOut;
   });
-  vi.mocked(access.login).mockResolvedValue(account);
+  vi.mocked(access.login).mockImplementation(async () => {
+    vi.mocked(access.status).mockResolvedValue(account);
+    return account;
+  });
   await inventory();
   fireEvent.click(screen.getByRole('button', { name: /Conta:/ }));
   fireEvent.click(screen.getByRole('menuitem', { name: 'Sair da conta' }));

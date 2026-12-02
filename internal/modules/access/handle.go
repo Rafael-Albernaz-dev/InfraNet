@@ -9,6 +9,14 @@ func (s *Service) Handle(ctx context.Context, uid uint32, q Command) (View, Code
 	if uid != s.uid {
 		return View{}, Unauthorized
 	}
+	v, c := s.dispatchHandle(ctx, uid, q)
+	if c == OK && !isReadOnlyAccessOp(q.Op) {
+		s.notifyInvalidation()
+	}
+	return v, c
+}
+
+func (s *Service) dispatchHandle(ctx context.Context, uid uint32, q Command) (View, Code) {
 	switch q.Op {
 	case "access.reset-begin":
 		return s.resetBegin(ctx, q)
@@ -300,6 +308,10 @@ func (s *Service) pruneExpiredSessions() {
 }
 
 func (s *Service) handleAuthenticated(ctx context.Context, uid uint32, q Command) (View, Code) {
+	switch q.Op {
+	case "access.snapshot", "company.brand-get", "access.collector-users":
+		return s.readAuthenticated(ctx, uid, q)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, c := s.store.Read(ctx)
@@ -309,19 +321,11 @@ func (s *Service) handleAuthenticated(ctx context.Context, uid uint32, q Command
 	if c = s.authorized(st, uid, q); c != OK {
 		return View{}, c
 	}
-	if q.Op == "company.brand-get" || q.Op == "company.brand-set" {
+	if q.Op == "company.brand-set" {
 		return s.brand(ctx, st, q)
-	}
-	if q.Op == "access.snapshot" {
-		v := s.sessionView(st, q.Session)
-		v.Authenticated = true
-		return v, OK
 	}
 	if s.blockedByPendingRecovery(q.Op) {
 		return View{}, Busy
-	}
-	if q.Op == "access.collector-users" {
-		return s.collectorUsers(st, q)
 	}
 	if isCollectorAccountAction(q.Op) {
 		if st.principal(s.sessions[q.Session].User).Role != RoleAdmin {
@@ -336,6 +340,28 @@ func (s *Service) handleAuthenticated(ctx context.Context, uid uint32, q Command
 		return s.selectCollectorCompany(st, q)
 	}
 	return s.mutateAuthenticatedState(ctx, uid, q, st)
+}
+
+func (s *Service) readAuthenticated(ctx context.Context, uid uint32, q Command) (View, Code) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st, code := s.store.Read(ctx)
+	if code != OK {
+		return View{}, code
+	}
+	if code = s.authorized(st, uid, q); code != OK {
+		return View{}, code
+	}
+	switch q.Op {
+	case "company.brand-get":
+		return s.brand(ctx, st, q)
+	case "access.collector-users":
+		return s.collectorUsers(st, q)
+	default:
+		v := s.sessionView(st, q.Session)
+		v.Authenticated = true
+		return v, OK
+	}
 }
 
 func (s *Service) blockedByPendingRecovery(op string) bool {

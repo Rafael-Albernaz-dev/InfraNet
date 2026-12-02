@@ -10,6 +10,7 @@ import { pppoeReadAPI } from '../../platform/wails/presentation';
 import type { Device } from '../equipment/equipment-api';
 import { RadioCodes } from '../equipment/radio-contract';
 import { ConcentratorRead } from './pppoe-diag-concentrator-read';
+import { PPPoEDiagnostics } from './pppoe-diag-views';
 
 vi.mock('../../platform/wails/presentation', async () =>
   (await import('../../shared/testing/presentation-mock')).presentationMock({}),
@@ -53,7 +54,6 @@ function Panel({
       scope={scope}
       secondary={secondary}
       device={current}
-      blocked={false}
     >
       {(result) => <p>Dados de {result.scope}</p>}
     </ConcentratorRead>
@@ -116,6 +116,20 @@ it('explains access refusal or a missing credential without starting a reading',
     <Panel scope="conc-dns" current={{ ...device, credential_id: '' }} />,
   );
   expect(screen.getByText('Selecione uma credencial em Acesso.')).toBeVisible();
+  expect(api.start).not.toHaveBeenCalled();
+});
+
+it('shows the supplied service cause in RADIUS without starting an SSH read', () => {
+  const read = {
+    profile: 'profile',
+    activation: 'activation',
+    device: { ...device, role: 'concentrator' },
+    scope: 'radius' as const,
+    blocked: true,
+    blockReason: 'Sem conexão com o serviço.',
+  };
+  render(<PPPoEDiagnostics {...read} />);
+  expect(screen.getByText(read.blockReason)).toBeVisible();
   expect(api.start).not.toHaveBeenCalled();
 });
 

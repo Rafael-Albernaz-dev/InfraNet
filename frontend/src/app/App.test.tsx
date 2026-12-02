@@ -1,6 +1,8 @@
 import { render, screen, fireEvent, act, within } from '@testing-library/react';
 import { vi, describe, it, expect, afterEach, beforeEach } from 'vitest';
 import App from './App';
+import { collectorAPI } from '../platform/wails/collector';
+import { localCollector } from '../features/access/collector/collector-context';
 import {
   access,
   equipmentAPI,
@@ -79,6 +81,56 @@ async function enterCredentials() {
     });
 }
 const emptyHeading = 'Visão geral';
+
+it('opens the overview without fetching inventory that the page does not display', async () => {
+  vi.mocked(access.status).mockResolvedValue(snapshot(true));
+  render(<App />);
+  fireEvent.doubleClick(await screen.findByText('Fixture Alpha'));
+  await screen.findByRole('heading', { name: emptyHeading });
+  await act(async () => {});
+  expect(equipmentAPI.list).not.toHaveBeenCalled();
+});
+
+it('pauses collector and session polls while the native window is hidden and resumes on focus', async () => {
+  vi.useFakeTimers();
+  vi.mocked(access.status).mockResolvedValue(snapshot(true));
+  const poll = vi
+    .spyOn(collectorAPI, 'status')
+    .mockResolvedValue(localCollector);
+  const contact = vi.spyOn(collectorAPI, 'contact').mockResolvedValue(true);
+  const { container } = render(<App />);
+  const doc = container.ownerDocument;
+  const hidden = vi.spyOn(doc, 'hidden', 'get').mockReturnValue(false);
+  try {
+    await advance(0);
+    fireEvent.doubleClick(screen.getByText('Fixture Alpha'));
+    await advance(0);
+    expect(screen.getByRole('heading', { name: emptyHeading })).toBeVisible();
+    expect(poll).toHaveBeenCalled();
+    expect(contact).toHaveBeenCalled();
+
+    poll.mockClear();
+    contact.mockClear();
+    vi.mocked(access.status).mockClear();
+    hidden.mockReturnValue(true);
+    fireEvent(doc, new Event('visibilitychange'));
+    await advance(60_000);
+    expect(poll).not.toHaveBeenCalled();
+    expect(contact).not.toHaveBeenCalled();
+    expect(access.status).not.toHaveBeenCalled();
+
+    hidden.mockReturnValue(false);
+    fireEvent(doc, new Event('visibilitychange'));
+    await advance(0);
+    expect(poll).toHaveBeenCalledOnce();
+    expect(contact).toHaveBeenCalledOnce();
+    expect(access.status).toHaveBeenCalledOnce();
+  } finally {
+    contact.mockRestore();
+    hidden.mockRestore();
+  }
+});
+
 describe('real-use presentation', () => {
   it('shows service status and prevents login while disconnected without synthetic controls', async () => {
     statusMock('SERVICE_UNAVAILABLE');

@@ -43,6 +43,7 @@ export type WorkspaceActions = {
     onPing?: () => void,
   ) => void;
   registerDeviceLabel?: (id: string, name: string) => void;
+  openAI?: (scope?: string) => void;
   trashedCount: number;
   setTrashedCount: (count: number) => void;
 };

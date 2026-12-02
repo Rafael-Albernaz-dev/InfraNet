@@ -1,0 +1,120 @@
+.ai-diag-page .head h1 {
+  margin: 0 0 12px;
+}
+
+.ai-scope-line {
+  margin: 10px 0 4px;
+}
+
+.ai-question-box {
+  width: 100%;
+  max-width: 760px;
+  font: inherit;
+}
+
+.ai-settings-card {
+  max-width: 960px;
+}
+
+.ai-settings-card h2 {
+  margin-top: 0;
+}
+
+.ai-provider-table {
+  overflow-x: auto;
+}
+
+.ai-provider-table table {
+  width: 100%;
+  min-width: 880px;
+  table-layout: fixed;
+}
+
+.ai-col-provider {
+  width: 11.739%;
+}
+
+.ai-col-detection {
+  width: 19.233%;
+}
+
+.ai-col-status {
+  width: 12.956%;
+}
+
+.ai-col-model {
+  width: 16.63%;
+}
+
+.ai-col-tested {
+  width: 13.321%;
+}
+
+.ai-provider-actions,
+.ai-mcp-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ai-context-list,
+.ai-phases {
+  padding-inline-start: 20px;
+  line-height: 1.7;
+}
+
+.ai-diag-page .ai-options-row {
+  margin-top: 0;
+}
+
+.ai-binding-fields {
+  display: grid;
+  gap: 10px;
+}
+
+.ai-binding-fields label {
+  display: grid;
+  gap: 4px;
+}
+
+.ai-thought {
+  border-left: 3px solid var(--gdd);
+  padding: 4px 10px;
+  color: var(--g55);
+  font-size: 13px;
+  margin: 6px 0;
+  white-space: pre-wrap;
+}
+
+.ai-mcp-tools {
+  margin: 6px 0;
+}
+
+.ai-mcp-tools code {
+  border: 1px solid var(--gdd);
+  padding: 1px 6px;
+  font-size: 12px;
+}
+
+.ai-phases {
+  margin: 6px 0 0;
+  line-height: 1.9;
+  color: var(--g77);
+}
+
+.ai-phases .st-on {
+  font-weight: normal;
+}
+
+.ai-settings-preferences {
+  margin-top: 12px;
+}
+
+.ai-settings-preferences label {
+  display: inline-block;
+  margin-bottom: 10px;
+}
+
+.ai-settings-preferences label + label {
+  margin-inline-start: 18px;
+}

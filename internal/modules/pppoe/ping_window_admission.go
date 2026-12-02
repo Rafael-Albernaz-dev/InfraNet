@@ -10,9 +10,10 @@ import (
 // An explicit terminal replaces only this caller's passive live reading of the
 // same device. Waiting happens outside the account lock so publication can end.
 func (s *Service) releaseLiveForPing(ctx context.Context, q Command, in PPInput) Code {
-	ticker := time.NewTicker(10 * time.Millisecond)
-	defer ticker.Stop()
+	fallback := time.NewTicker(250 * time.Millisecond)
+	defer fallback.Stop()
 	for {
+		released := s.inv.JobReleasedSignal()
 		waiting, code := s.cancelOwnLiveForPing(ctx, q, in)
 		if code != OK {
 			return code
@@ -23,7 +24,8 @@ func (s *Service) releaseLiveForPing(ctx context.Context, q Command, in PPInput)
 		select {
 		case <-ctx.Done():
 			return Cancelled
-		case <-ticker.C:
+		case <-released:
+		case <-fallback.C:
 		}
 	}
 }

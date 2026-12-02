@@ -47,6 +47,13 @@ func (r *collectorRounds) Snapshot(id string, now time.Time) (pulse.Snapshot, bo
 	return pulse.Snapshot{}, false
 }
 
+func (r *collectorRounds) PendingCount(id string) int {
+	if company := r.company(id); company.live != nil {
+		return company.live.PendingCount()
+	}
+	return 0
+}
+
 type collectorLive struct{ rounds *collectorRounds }
 
 func (l collectorLive) Snapshot(id string, now time.Time) (map[string]pulse.DeviceReading, bool) {

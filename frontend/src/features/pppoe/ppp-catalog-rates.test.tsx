@@ -15,6 +15,7 @@ vi.mock('../../platform/wails/presentation', async () =>
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.useRealTimers();
   vi.resetAllMocks();
 });

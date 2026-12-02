@@ -7,6 +7,8 @@ import (
 	"time"
 )
 
+const removedPPPRegistration = "Removido do roteador"
+
 func PPPValues(e equipment.PPPEntry) map[string]string {
 	values := map[string]string{"name": e.Name, "client": e.Client, "concentrator": e.Concentrator, "service": e.Service,
 		"profile": e.Profile, "state": e.State, "interface": e.Interface, "mtu": e.MTU, "mru": e.MRU, "authentication": e.Authentication,
@@ -32,7 +34,7 @@ func PPPValues(e equipment.PPPEntry) map[string]string {
 		values["registration"] = registrationState(e.Disabled)
 	}
 	if e.Kind == "removed" {
-		values["registration"] = "Removido do roteador"
+		values["registration"] = removedPPPRegistration
 		values["state"] = ""
 	}
 	return values
@@ -40,10 +42,7 @@ func PPPValues(e equipment.PPPEntry) map[string]string {
 func sessionPPPValues(values map[string]string, r PPRow) {
 	values["address"], values["caller_id"], values["session_id"] = r.Address, r.Caller, r.SessionID
 	values["linked_device"] = r.LinkedDeviceName
-	values["duplicates"] = "Sem duplicidade"
-	if r.Duplicates > 1 {
-		values["duplicates"] = "Com duplicidade"
-	}
+	values["duplicates"] = pppSessionDuplicates(r)
 	if r.MTU != nil {
 		values["mtu"] = strconv.FormatUint(*r.MTU, 10)
 	}
@@ -58,6 +57,13 @@ func sessionPPPValues(values map[string]string, r PPRow) {
 		values["upload"] = strconv.FormatFloat(r.Upload.Min, 'f', 2, 64)
 	}
 }
+func pppSessionDuplicates(r PPRow) string {
+	if r.Duplicates > 1 {
+		return "Com duplicidade"
+	}
+	return "Sem duplicidade"
+}
+
 func serverState(e equipment.PPPEntry) string {
 	if (e.Disabled != nil && *e.Disabled) || (e.Invalid != nil && *e.Invalid) {
 		return "Inválido"
