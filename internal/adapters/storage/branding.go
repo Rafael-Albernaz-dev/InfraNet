@@ -39,10 +39,9 @@ func validLogo(logo string) bool {
 }
 
 func (s *Store) ReadBrand(ctx context.Context, id string) (access.Branding, access.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	var b access.Branding
-	s = s.companyLocked(ctx, id)
+	s, unlock := s.lockCompany(ctx, id)
+	defer unlock()
 	if s.unit == nil || s.unitID != id {
 		return b, access.Changed
 	}
@@ -62,9 +61,8 @@ func (s *Store) SaveBrand(ctx context.Context, id string, b access.Branding) acc
 	if !validLogo(b.Logo) {
 		return "BRAND_LOGO_INVALID"
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, id)
+	s, unlock := s.lockCompany(ctx, id)
+	defer unlock()
 	if s.unit == nil || s.unitID != id {
 		return access.Changed
 	}

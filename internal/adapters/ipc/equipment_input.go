@@ -1,7 +1,6 @@
 package ipc
 
 import (
-	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 )
 
@@ -52,8 +51,7 @@ func equipmentCommand(uid uint32, owner string, q Request) equipment.Command {
 	return equipment.Command{
 		Op: q.Op, UID: uid, GroupEmpty: e.GroupEmpty, GroupID: e.GroupID, ParentID: e.ParentID, Bulk: e.Bulk, Import: e.Import,
 		All: e.All, Table: e.Table, TablePreference: e.TablePreference,
-		Scope: access.Command{Session: q.Session, Owner: owner, Profile: q.Profile, Activation: q.Activation,
-			ExpectedProfile: q.ExpectedProfile, ExpectedActivation: q.ExpectedActivation},
+		Scope:    capabilityScope(q, owner),
 		EditBase: e.EditBase, ID: e.ID, Operation: e.Operation, Revision: e.Revision, Role: e.Role, Name: e.Name, Block: e.Block,
 		Address: e.Address, Port: e.Port, Transport: e.Transport, CredentialID: e.CredentialID,
 		Active: e.Active, Inactive: e.Inactive, IncludeInactive: e.IncludeInactive, Trashed: e.Trashed,

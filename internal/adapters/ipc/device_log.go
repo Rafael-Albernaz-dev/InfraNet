@@ -120,11 +120,8 @@ func (s *Server) dispatchDeviceLog(ctx context.Context, uid uint32, q Request, o
 		r.Code = foundation.Unauthenticated
 		return r
 	}
-	s.reapSessions()
-	scope := access.Command{
-		Session: q.Session, Owner: owner, Profile: q.Profile, Activation: q.Activation,
-		ExpectedProfile: q.ExpectedProfile, ExpectedActivation: q.ExpectedActivation,
-	}
+	s.reapSessionsFor(q)
+	scope := capabilityScope(q, owner)
 	if q.Op == "log.read" {
 		return s.dispatchDeviceLogRead(ctx, uid, q, scope)
 	}

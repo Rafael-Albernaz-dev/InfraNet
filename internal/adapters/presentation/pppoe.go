@@ -18,6 +18,10 @@ func (a *App) ppCall(op, profile, activation string, in equipment.PPInput) PPPoE
 	if op == "pppoe.read-start" && in.Scope == equipment.ConcAddressListPage && !decodeAddressQuery(&in) {
 		return PPPoEResult{Code: string(equipment.Invalid), Profile: profile, Activation: activation}
 	}
+	if op == "pppoe.read-start" || op == "pppoe.read-cancel" {
+		a.ppCommandMu.Lock()
+		defer a.ppCommandMu.Unlock()
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.ppCallLocked(op, profile, activation, in)
@@ -30,7 +34,7 @@ func decodeAddressQuery(input *equipment.PPInput) bool {
 }
 
 func (a *App) ppCallLocked(op, profile, activation string, in equipment.PPInput) PPPoEResult {
-	r := a.client.Call(a.ctx, ipcRequest{Op: op, ExpectedProfile: profile, ExpectedActivation: activation, PPPoE: &in})
+	r := a.callClientLocked(ipcRequest{Op: op, ExpectedProfile: profile, ExpectedActivation: activation, PPPoE: &in})
 	v := PPPoEResult{Code: string(r.Code), Profile: profile, Activation: activation, Error: r.ErrorDetail}
 	if r.Data != nil {
 		v.Data = r.Data.PPPoE
@@ -89,7 +93,7 @@ func (a *App) PPPoEReadPage(p, act, job, cursor string) PPPoEResult {
 }
 
 func (a *App) CancelPPPoEReadOperation(p, act, device, operation string) PPPoEResult {
-	// App's ppCall mutex serializes this behind an uncertain start call.
+	// The ordered read-command binding serializes this behind an uncertain start.
 	return a.ppCall("pppoe.read-cancel", p, act, equipment.PPInput{DeviceID: device, Operation: operation})
 }
 

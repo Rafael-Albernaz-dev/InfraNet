@@ -122,11 +122,8 @@ func (s *Server) dispatchEvents(ctx context.Context, uid uint32, q Request, owne
 		r.Code = foundation.Unauthenticated
 		return r
 	}
-	s.reapSessions()
-	scope := access.Command{
-		Session: q.Session, Owner: owner, Profile: q.Profile, Activation: q.Activation,
-		ExpectedProfile: q.ExpectedProfile, ExpectedActivation: q.ExpectedActivation,
-	}
+	s.reapSessionsFor(q)
+	scope := capabilityScope(q, owner)
 	var view equipment.EventsView
 	code := s.account.WithAuthorization(ctx, uid, scope, func(uint64) access.Code {
 		return s.loadEventsView(ctx, q.Profile, *q.Events, &view)

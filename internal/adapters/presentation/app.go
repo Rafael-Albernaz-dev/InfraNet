@@ -56,6 +56,11 @@ type App struct {
 	ppExporting                                                     bool
 	client                                                          ipcClient
 	mu                                                              sync.Mutex
+	accountMu                                                       sync.Mutex
+	ppCommandMu                                                     sync.Mutex
+	bindingCtx                                                      context.Context
+	cancelBindings                                                  context.CancelFunc
+	switchingCompany                                                bool
 	ctx                                                             context.Context
 	lifecycle                                                       recoveryLifecycle
 	accessRecoveryPending                                           bool
@@ -72,7 +77,12 @@ func newApp(c ipcClient) *App {
 		resetAuthorize: runResetAuthorization, resetUnixUser: currentUnixUser,
 		saveDialog: wailsSaveFileDialog, openDialog: wailsOpenFileDialog}
 }
-func AttachContext(a *App, ctx context.Context) { a.mu.Lock(); a.ctx = ctx; a.mu.Unlock() }
+func AttachContext(a *App, ctx context.Context) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.ctx = ctx
+	a.invalidateBindingsLocked()
+}
 func AttachWindowManager(a *App, w WindowController) {
 	a.mu.Lock()
 	a.windows = w
@@ -85,14 +95,16 @@ func (a *App) call(q ipcRequest) Result {
 		}
 		defer a.lifecycle.endEmission()
 	}
+	a.accountMu.Lock()
+	defer a.accountMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	defer a.syncRecoveryPending()
 	switch q.Op {
 	case "access.register", "access.login", "access.logout", "access.change-password",
-		"company.select", "company.create", "access.recover", "access.renew-recovery", "access.ack-recovery", "access.ack-issued":
-		a.ppGeneration++
-		a.terminals.closeAll()
+		"access.finish-provisional", "company.select", "company.create", "access.recover",
+		"access.renew-recovery", "access.ack-recovery", "access.ack-issued":
+		defer a.beginCompanyTransitionLocked()()
 	}
 	intent, blocked := a.prepareResetVerification(q)
 	if blocked != "" {
@@ -104,7 +116,7 @@ func (a *App) call(q ipcRequest) Result {
 	if result, handled := a.registeredCollectorOperation(q); handled {
 		return result
 	}
-	r := a.client.Call(a.ctx, q)
+	r := a.callClientLocked(q)
 	if intent != nil && (r.Code == "OK" || r.Code == "UNAUTHENTICATED") {
 		if intent.Clear() != nil {
 			return Result{Code: "RESET_VERIFICATION_REQUIRED", Companies: []ipcCompany{}}
@@ -151,15 +163,18 @@ func (a *App) RenewRecovery(password string, replacePending bool) Result {
 	return a.call(ipcRequest{Op: "access.renew-recovery", Password: password, Replace: replacePending})
 }
 func (a *App) AckRecovery() Result {
+	a.accountMu.Lock()
 	a.mu.Lock()
 	if a.accessRecoveryPending {
-		r := a.client.Call(a.ctx, ipcRequest{Op: "access.ack-issued", Recovery: a.recovery})
+		r := a.callClientLocked(ipcRequest{Op: "access.ack-issued", Recovery: a.recovery})
 		if r.Code != "OK" && r.Code != "UNAUTHENTICATED" && r.Code != "PROFILE_CHANGED" {
 			a.mu.Unlock()
+			a.accountMu.Unlock()
 			return Result{Code: string(r.Code), Companies: []ipcCompany{}}
 		}
 		if code := a.clearResetIntent(); code != "" {
 			a.mu.Unlock()
+			a.accountMu.Unlock()
 			return Result{Code: code, Companies: []ipcCompany{}}
 		}
 		a.accessRecoveryPending = false
@@ -167,9 +182,11 @@ func (a *App) AckRecovery() Result {
 		a.recoveryGeneration++
 		a.syncRecoveryPending()
 		a.mu.Unlock()
+		a.accountMu.Unlock()
 		return Result{Code: "OK", Companies: []ipcCompany{}}
 	}
 	a.mu.Unlock()
+	a.accountMu.Unlock()
 	return a.call(ipcRequest{Op: "access.ack-recovery"})
 }
 
@@ -182,6 +199,8 @@ func (a *App) syncRecoveryPending() {
 
 // CopyRecovery cannot accept arbitrary clipboard text or read clipboard contents.
 func (a *App) CopyRecovery() string {
+	a.accountMu.Lock()
+	defer a.accountMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if code := a.checkRecovery(); code != "OK" {
@@ -206,7 +225,7 @@ func (a *App) checkRecovery() string {
 	if a.accessRecoveryPending {
 		q.Recovery = a.recovery
 	}
-	r := a.client.Call(a.ctx, q)
+	r := a.callClientLocked(q)
 	if r.Code != "OK" {
 		if r.Code == "UNAUTHENTICATED" || r.Code == "PROFILE_CHANGED" {
 			a.recovery = ""
@@ -223,7 +242,24 @@ func (a *App) checkRecovery() string {
 	return "OK"
 }
 func (a *App) GetBrand(profile, activation string) Result {
-	return a.call(ipcRequest{Op: "company.brand-get", ExpectedProfile: profile, ExpectedActivation: activation})
+	q := ipcRequest{Op: "company.brand-get", ExpectedProfile: profile, ExpectedActivation: activation}
+	a.mu.Lock()
+	generation := a.ppGeneration
+	r := a.callClientLocked(q)
+	a.mu.Unlock()
+
+	// The account result can update the registry. Wait for that exclusive flow
+	// only when applying the reply, while keeping status free during the read.
+	a.accountMu.Lock()
+	defer a.accountMu.Unlock()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if generation != a.ppGeneration || a.switchingCompany {
+		return accountResult(ipcResponse{Code: "PROFILE_CHANGED"})
+	}
+	defer a.syncRecoveryPending()
+	a.updateRecoveryAfterCall(q, r)
+	return a.collectorAccountResult(q, r)
 }
 func (a *App) SaveBrand(profile, activation, name, logo, accent string) Result {
 	return a.call(ipcRequest{

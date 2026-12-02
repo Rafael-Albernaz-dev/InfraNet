@@ -11,10 +11,9 @@ import (
 )
 
 func (s *Store) LoadPresence(ctx context.Context, company string) (map[string]pulse.DeviceStatus, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	out := map[string]pulse.DeviceStatus{}
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return out, nil
 	}

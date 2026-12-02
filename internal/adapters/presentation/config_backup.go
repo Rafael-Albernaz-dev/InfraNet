@@ -17,7 +17,7 @@ func (a *App) configCall(op, p, act string, in cfgbackup.Input) ConfigResult {
 	return a.configCallLocked(op, p, act, in)
 }
 func (a *App) configCallLocked(op, p, act string, in cfgbackup.Input) ConfigResult {
-	r := a.client.Call(a.ctx, ipcRequest{Op: op, ExpectedProfile: p, ExpectedActivation: act, Config: &in})
+	r := a.callClientLocked(ipcRequest{Op: op, ExpectedProfile: p, ExpectedActivation: act, Config: &in})
 	out := ConfigResult{Code: string(r.Code)}
 	if r.Data != nil {
 		out.Data = r.Data.Config
@@ -68,7 +68,7 @@ func (a *App) DownloadConfig(p, act, device, version string, confirmed bool) Con
 	if generation != a.ppGeneration {
 		return ConfigResult{Code: "PROFILE_CHANGED"}
 	}
-	r := a.client.Call(a.ctx, ipcRequest{
+	r := a.callClientLocked(ipcRequest{
 		Op: "config.export", ExpectedProfile: p, ExpectedActivation: act,
 		Config: &cfgbackup.Input{DeviceID: device, VersionID: version, Confirmed: true},
 	})

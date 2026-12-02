@@ -2,8 +2,10 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"os"
+	"sync"
 )
 
 // OpenCollectionCompany gives a worker a store pinned to a single registered
@@ -14,24 +16,40 @@ func (s *Store) OpenCollectionCompany(ctx context.Context, company string) (*Sto
 	if !s.collector || s.db == nil {
 		return nil, errors.New("collection company requires collector mode")
 	}
-	return s.collectorCompanyLocked(ctx, company)
+	unit, err := s.collectorCompanyLocked(ctx, company)
+	if err != nil {
+		return nil, err
+	}
+	// Lifecycle fields cannot be changed while the root lock is held.
+	return unit, unit.checkActive()
 }
 
-// companyLocked preserves the local selection boundary and resolves explicit
-// company scopes only for the collector. Callers hold the shared store lock.
-func (s *Store) companyLocked(ctx context.Context, company string) *Store {
-	if !s.collector || s.db == nil || s.unitID == company {
-		return s
+// Local mode keeps the active-unit lock. The collector only needs that lock
+// to resolve a company handle and never holds it while waiting for that company.
+func (s *Store) lockCompany(ctx context.Context, company string) (*Store, func()) {
+	// ignored: most company operations need only the unit database.
+	unit, _, unlock := s.lockCompanyWithCatalog(ctx, company)
+	return unit, unlock
+}
+
+func (s *Store) lockCompanyWithCatalog(ctx context.Context, company string) (*Store, *sql.DB, func()) {
+	s.mu.Lock()
+	catalog := s.db
+	if !s.collector || catalog == nil {
+		return s, catalog, s.mu.Unlock
 	}
-	if unit, err := s.collectorCompanyLocked(ctx, company); err == nil {
-		return unit
+	unit, err := s.collectorCompanyLocked(ctx, company)
+	s.mu.Unlock()
+	if err != nil {
+		return &Store{}, nil, func() {}
 	}
-	return s
+	unit.mu.Lock()
+	return unit, catalog, unit.mu.Unlock
 }
 
 func (s *Store) collectorCompanyLocked(ctx context.Context, company string) (*Store, error) {
 	if unit := s.companyUnits[company]; unit != nil {
-		return unit, unit.checkActive()
+		return unit, nil
 	}
 	var registered string
 	if err := s.db.QueryRowContext(ctx, "SELECT id FROM companies WHERE id=?", company).Scan(&registered); err != nil {
@@ -50,7 +68,7 @@ func (s *Store) collectorCompanyLocked(ctx context.Context, company string) (*St
 		db.Close()
 		return nil, err
 	}
-	unit := &Store{mu: s.mu, collector: true, dir: s.dir, installation: s.installation,
+	unit := &Store{mu: new(sync.Mutex), collector: true, dir: s.dir, installation: s.installation,
 		unit: db, unitID: company, unitInfo: info, now: s.now}
 	if s.companyUnits == nil {
 		s.companyUnits = make(map[string]*Store)
@@ -59,9 +77,13 @@ func (s *Store) collectorCompanyLocked(ctx context.Context, company string) (*St
 	return unit, nil
 }
 
+// The root lock keeps resolution and teardown ordered, even for a staged promotion.
 func (s *Store) closeCompanyUnits() {
 	for _, unit := range s.companyUnits {
+		unit.mu.Lock()
 		unit.unit.Close()
+		unit.unit = nil
+		unit.mu.Unlock()
 	}
 	s.companyUnits = nil
 }

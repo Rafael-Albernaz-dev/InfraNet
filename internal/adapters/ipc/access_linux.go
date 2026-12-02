@@ -8,6 +8,7 @@ import (
 	"infradesktop/internal/modules/foundation"
 	"os"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -58,7 +59,7 @@ func (s *Server) dispatchAccess(ctx context.Context, uid uint32, q Request, owne
 		r.Code = code
 		return r
 	}
-	s.reapSessions()
+	s.reapSessionsFor(q)
 	var brand access.Branding
 	if q.Brand != nil {
 		brand = access.Branding{Name: q.Brand.Name, Logo: q.Brand.Logo, Accent: q.Brand.Accent}
@@ -118,6 +119,9 @@ func (s *Server) publishCollectorAccountChange(ctx context.Context, op string) a
 
 // AccountClient serializes client state, never exposes authorization tokens to JS.
 type AccountClient struct {
+	flow                              sync.Mutex
+	stateMu                           sync.Mutex
+	active                            *accountCallState
 	transport                         *Client
 	relayGrant                        string
 	dir, session, profile, activation string
@@ -127,7 +131,9 @@ type AccountClient struct {
 const relayCapabilityPlaceholder = "0000000000000000000000000000000000000000000000000000000000000000"
 
 func NewAccountClient(runtime, dir string, uid uint32) *AccountClient {
-	return &AccountClient{transport: NewClient(runtime, uid), dir: dir}
+	client := &AccountClient{transport: NewClient(runtime, uid), dir: dir}
+	client.publishAccountState()
+	return client
 }
 func (c *AccountClient) exchange(ctx context.Context, q Request) Response {
 	if c.transport.relay != nil {
@@ -158,9 +164,7 @@ func (c *AccountClient) exchange(ctx context.Context, q Request) Response {
 	}
 	return r
 }
-func (c *AccountClient) Call(ctx context.Context, q Request) Response {
-	ctx, cancel := context.WithTimeout(ctx, Budget)
-	defer cancel()
+func (c *AccountClient) callOrdered(ctx context.Context, q Request) Response {
 	if q.Op == "access.bootstrap" {
 		return c.bootstrap(ctx, q)
 	}

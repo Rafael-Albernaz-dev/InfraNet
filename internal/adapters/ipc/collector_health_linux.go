@@ -9,21 +9,17 @@ type CollectorHealthQuery struct {
 }
 
 func (c *AccountClient) CollectorHealthQuery() CollectorHealthQuery {
-	return CollectorHealthQuery{c.session, c.profile, c.activation}
+	return c.accountState().query
 }
 
-// CollectorHealthReader owns a separate relay for status requests on the same
-// pinned machine identity. Closing it cannot cancel an interactive request.
+// CollectorHealthReader shares the reserved status relay on the pinned machine identity.
 func (c *AccountClient) CollectorHealthReader(lifetime context.Context) func(context.Context, CollectorHealthQuery) Response {
-	client := NewAccountClient(c.transport.dir, c.dir, c.transport.uid)
-	if relay := c.transport.relay; relay != nil {
-		client.transport.relay = &collectorClient{endpoint: relay.endpoint, lock: make(chan struct{}, 1)}
-		context.AfterFunc(lifetime, client.CloseCollectorRelay)
-	}
 	return func(ctx context.Context, query CollectorHealthQuery) Response {
 		ctx, cancel := context.WithTimeout(ctx, Budget)
+		stop := context.AfterFunc(lifetime, cancel)
+		defer stop()
 		defer cancel()
-		return client.exchange(ctx, Request{
+		return c.exchange(ctx, Request{
 			Op: "collector.status", Collector: &CollectorInput{},
 			Session: query.session, Profile: query.profile, Activation: query.activation,
 		})

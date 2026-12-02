@@ -20,6 +20,8 @@ type freshCollector struct {
 }
 
 func (a *App) prepareFreshCollector(req CollectorInstallRequest, key ssh.PublicKey) (freshCollector, error) {
+	a.accountMu.Lock()
+	defer a.accountMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	c := a.collector
@@ -28,7 +30,7 @@ func (a *App) prepareFreshCollector(req CollectorInstallRequest, key ssh.PublicK
 		if a.client != c.local {
 			return freshCollector{}, errors.New("migration needs a selected local company")
 		}
-		view := accountResult(c.local.Call(a.ctx, ipc.Request{Op: "access.bootstrap"}))
+		view := accountResult(a.callOnClientLocked(a.ctx, c.local, ipc.Request{Op: "access.bootstrap"}))
 		if !view.Authenticated || view.Profile == "" {
 			return freshCollector{}, errors.New("migration needs a selected local company")
 		}
@@ -112,8 +114,11 @@ func (a *App) finishFreshCollector(ctx context.Context, job *collectorInstallJob
 }
 
 func (a *App) acceptFreshCollector(fresh freshCollector, view Result) Result {
+	a.accountMu.Lock()
+	defer a.accountMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	defer a.beginCompanyTransitionLocked()()
 	return a.acceptFreshCollectorLocked(fresh, view)
 }
 

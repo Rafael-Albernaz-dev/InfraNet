@@ -21,8 +21,10 @@ func (a *App) TerminalOpen(ctx context.Context, profile, activation, device, use
 	if !ok {
 		return TerminalResult{Code: string(foundation.Unavailable)}
 	}
-	stream, code := client.OpenTerminal(a.ctx, profile, activation,
-		ipc.TerminalStart{Device: device, User: user, Password: password})
+	start := ipc.TerminalStart{Device: device, User: user, Password: password}
+	stream, code := a.openConsoleLocked(func(ctx context.Context) (*ipc.ConsoleClient, foundation.Code) {
+		return client.OpenTerminal(ctx, profile, activation, start)
+	})
 	password = ""
 	if code != foundation.OK {
 		return TerminalResult{Code: string(code)}
@@ -53,9 +55,29 @@ func (a *App) TerminalPing(ctx context.Context, profile, activation string, star
 	if !ok {
 		return TerminalResult{Code: string(foundation.Unavailable)}
 	}
-	stream, code := client.OpenPing(a.ctx, profile, activation, ipc.PingStart(start))
+	stream, code := a.openConsoleLocked(func(ctx context.Context) (*ipc.ConsoleClient, foundation.Code) {
+		return client.OpenPing(ctx, profile, activation, ipc.PingStart(start))
+	})
 	if code != foundation.OK {
 		return TerminalResult{Code: string(code)}
 	}
 	return a.terminalResult(ctx, &desktopTerminal{wire: stream})
+}
+
+func (a *App) openConsoleLocked(open func(context.Context) (*ipc.ConsoleClient, foundation.Code)) (*ipc.ConsoleClient, foundation.Code) {
+	if a.switchingCompany {
+		return nil, foundation.ProfileChanged
+	}
+	ctx := a.bindingContextLocked()
+	generation := a.ppGeneration
+	a.mu.Unlock()
+	stream, code := open(ctx)
+	a.mu.Lock()
+	if generation != a.ppGeneration {
+		if stream != nil {
+			stream.Close()
+		}
+		return nil, foundation.ProfileChanged
+	}
+	return stream, code
 }

@@ -39,6 +39,8 @@ func (a *App) CollectorFinishPassword(password string) Result {
 }
 
 func (a *App) collectorAccessCall(q ipc.Request) CollectorUsersView {
+	a.accountMu.Lock()
+	defer a.accountMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.collector == nil || !a.collector.config.OnServer {
@@ -48,7 +50,7 @@ func (a *App) collectorAccessCall(q ipc.Request) CollectorUsersView {
 		a.collector.config.ActiveCollector == "" {
 		return CollectorUsersView{Code: "SERVICE_UNAVAILABLE"}
 	}
-	r := a.client.Call(a.ctx, q)
+	r := a.callClientLocked(q)
 	out := CollectorUsersView{Code: string(r.Code)}
 	if r.Data != nil {
 		out.Data = r.Data.CollectorAccess
@@ -65,8 +67,11 @@ func (a *App) collectorAccessCall(q ipc.Request) CollectorUsersView {
 }
 
 func (a *App) CollectorJoin(host, invite, password string) Result {
+	a.accountMu.Lock()
+	defer a.accountMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	defer a.beginCompanyTransitionLocked()()
 	if host != "" {
 		return Result{Code: "INVALID_REQUEST"}
 	}
@@ -120,6 +125,8 @@ func (a *App) CollectorSaveInvite() string {
 }
 
 func (a *App) CollectorClearInvite() {
+	a.accountMu.Lock()
+	defer a.accountMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.collector != nil {

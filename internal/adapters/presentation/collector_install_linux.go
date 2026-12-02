@@ -310,6 +310,8 @@ func closeCollectorInstaller(installer *collectorssh.Installer) {
 }
 
 func (a *App) canUpdateCollector(ctx context.Context, req CollectorInstallRequest) bool {
+	a.accountMu.Lock()
+	defer a.accountMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	c := a.collector
@@ -317,7 +319,7 @@ func (a *App) canUpdateCollector(ctx context.Context, req CollectorInstallReques
 	if c.remote == nil || site.Host != req.Host || site.Port != req.Port || site.Fingerprint != req.Fingerprint {
 		return false
 	}
-	view := accountResult(c.remote.Call(ctx, ipc.Request{Op: "access.bootstrap"}))
+	view := accountResult(a.callOnClientLocked(ctx, c.remote, ipc.Request{Op: "access.bootstrap"}))
 	return view.Authenticated && view.CollectorRole == string(access.RoleAdmin)
 }
 

@@ -391,10 +391,9 @@ func ppOmitContext(o *equipment.PPObservation) bool {
 func (s *Store) PPContextCounts(
 	ctx context.Context, company string, in equipment.PPInput,
 ) (equipment.PPView, equipment.Code) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
 	v := equipment.PPView{}
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.unitID != company {
 		return v, equipment.Changed
 	}

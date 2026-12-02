@@ -12,9 +12,8 @@ import (
 )
 
 func (s *Store) RecordTerminal(ctx context.Context, company, device string, receipt terminal.Receipt) equipment.Code {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s = s.companyLocked(ctx, company)
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
 	if s.unit == nil || s.checkActive() != nil {
 		return equipment.Unavailable
 	}

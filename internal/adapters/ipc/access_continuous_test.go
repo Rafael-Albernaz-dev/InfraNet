@@ -155,6 +155,8 @@ func assertNoWriteRetryOrResumeWithoutGrant(
 	noGrant.session = "0000000000000000000000000000000000000000000000000000000000000000"
 	noGrant.profile = companyID
 	noGrant.activation = "act-1"
+	// Publish the expired credentials the daemon would have seen before restarting.
+	noGrant.publishAccountState()
 	if r := noGrant.Call(ctx, Request{
 		Op: "inventory.list", ExpectedProfile: companyID, ExpectedActivation: "act-1",
 		Equipment: &EquipmentInput{},

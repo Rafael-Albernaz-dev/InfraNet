@@ -16,8 +16,11 @@ func (a *App) ResetAccount(name, password string) Result {
 		return Result{Code: "BUSY", Companies: []ipc.Company{}}
 	}
 	defer a.lifecycle.endEmission()
+	a.accountMu.Lock()
+	defer a.accountMu.Unlock()
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	defer a.beginCompanyTransitionLocked()()
 	defer a.syncRecoveryPending()
 	return a.requestReset(name, password)
 }
@@ -34,7 +37,7 @@ func (a *App) requestReset(name, password string) Result {
 	if err != nil {
 		return Result{Code: "ADMIN_AUTH_UNAVAILABLE", Companies: []ipc.Company{}}
 	}
-	begin := a.client.Call(a.ctx, ipc.Request{Op: "access.reset-begin"})
+	begin := a.callClientLocked(ipc.Request{Op: "access.reset-begin"})
 	if begin.Code != "OK" {
 		return accountResult(begin)
 	}
@@ -54,8 +57,7 @@ func (a *App) requestReset(name, password string) Result {
 	}
 	defer intent.Close()
 	q := ipc.Request{Op: "access.reset-complete", Name: name, Password: password, ResetNonce: begin.Data.ResetNonce}
-	r := a.client.Call(a.ctx, q)
-	a.ppGeneration++
+	r := a.callClientLocked(q)
 	if resetOutcomeUnknown(r) {
 		return Result{Code: "RESET_OUTCOME_UNKNOWN", Companies: []ipc.Company{}}
 	}
@@ -86,7 +88,7 @@ func (a *App) prepareResetVerification(q ipc.Request) (*ipc.ResetIntent, string)
 		return nil, "RESET_VERIFICATION_REQUIRED"
 	}
 	// The begin operation serializes behind any earlier completion in the daemon.
-	barrier := a.client.Call(a.ctx, ipc.Request{Op: "access.reset-begin"})
+	barrier := a.callClientLocked(ipc.Request{Op: "access.reset-begin"})
 	if barrier.Code != "OK" {
 		intent.Close()
 		return nil, "RESET_VERIFICATION_REQUIRED"

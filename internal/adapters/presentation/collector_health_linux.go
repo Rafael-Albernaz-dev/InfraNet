@@ -41,7 +41,7 @@ func (a *App) CollectorStatus() CollectorStatusView {
 // then releases it before waiting on the independent relay.
 func (a *App) readCollectorHealthLocked() CollectorStatusView {
 	c := a.collector
-	if c.detached != nil {
+	if a.switchingCompany || c.detached != nil {
 		a.mu.Unlock()
 		return CollectorStatusView{Code: "OK", CollectionAge: -1}
 	}
@@ -52,12 +52,17 @@ func (a *App) readCollectorHealthLocked() CollectorStatusView {
 	}
 	lane := c.collectorHealth(a.ctx)
 	query := c.remote.CollectorHealthQuery()
+	generation := a.ppGeneration
+	ctx, cancel := context.WithCancel(lane.ctx)
+	stop := context.AfterFunc(a.bindingContextLocked(), cancel)
+	defer stop()
+	defer cancel()
 	a.mu.Unlock()
-	r := lane.read(lane.ctx, query)
+	r := lane.read(ctx, query)
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if c.health != lane || c.remote != lane.remote || query != c.remote.CollectorHealthQuery() {
+	if generation != a.ppGeneration || c.health != lane || c.remote != lane.remote || query != c.remote.CollectorHealthQuery() {
 		return CollectorStatusView{Code: string(foundation.ProfileChanged), CollectionAge: -1}
 	}
 	out := c.statusView()

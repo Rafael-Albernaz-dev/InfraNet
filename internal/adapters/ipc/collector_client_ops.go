@@ -10,6 +10,8 @@ import (
 )
 
 func (c *AccountClient) MigrateCollectorGrant(oldDir string) error {
+	c.flow.Lock()
+	defer c.flow.Unlock()
 	token, err := readPrivateToken(oldDir, c.transport.uid)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -22,6 +24,10 @@ func (c *AccountClient) MigrateCollectorGrant(oldDir string) error {
 
 // ForgetDesktopSession removes this computer's remembered access without opening a relay.
 func (c *AccountClient) ForgetDesktopSession() error {
+	c.flow.Lock()
+	defer c.flow.Unlock()
+	c.accountState().cancel()
+	defer c.publishAccountState()
 	c.session, c.relayGrant, c.profile, c.activation = "", "", "", ""
 	return c.removeGrant()
 }
@@ -33,12 +39,8 @@ func (c *AccountClient) CloseCollectorRelay() {
 }
 
 func (c *collectorClient) close() {
-	c.lock <- struct{}{}
-	defer func() { <-c.lock }()
-	if c.current != nil {
-		c.current.cancel()
-		<-c.current.done
-		c.current = nil
+	for _, lane := range c.lanes {
+		lane.close()
 	}
 }
 

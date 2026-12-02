@@ -23,7 +23,7 @@ type CredentialInput struct {
 func (a *App) equipmentCall(op, profile, activation string, input ipcEquipmentInput) EquipmentResult {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	r := a.client.Call(a.ctx, ipcRequest{Op: op, ExpectedProfile: profile, ExpectedActivation: activation, Equipment: &input})
+	r := a.callClientLocked(ipcRequest{Op: op, ExpectedProfile: profile, ExpectedActivation: activation, Equipment: &input})
 	result := EquipmentResult{Code: string(r.Code), Profile: profile, Activation: activation}
 	if r.Data != nil {
 		result.Data = r.Data.Equipment
