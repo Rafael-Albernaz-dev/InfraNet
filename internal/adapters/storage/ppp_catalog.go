@@ -77,6 +77,7 @@ func (s *Store) ReadPPPCatalog(
 ) ([]equipment.PPPEntry, map[string]string, bool, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	cache := &s.pppReads
 	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, nil, false, equipment.Changed
@@ -89,25 +90,37 @@ func (s *Store) ReadPPPCatalog(
 		return nil, nil, false, equipment.Unavailable
 	}
 	defer rows.Close()
-	out := []equipment.PPPEntry{}
-	dates := map[string]string{}
-	limited := false
+	cache.selectUnit(s.unit)
+	return readCatalogEntries(rows, cache)
+}
+
+func readCatalogEntries(rows *sql.Rows, cache *pppReadCache) ([]equipment.PPPEntry, map[string]string, bool, equipment.Code) {
+	var catalogs [][]equipment.PPPEntry
+	dates := make(map[string]string)
+	limited, count := false, 0
 	for rows.Next() {
 		var id, at, body string
 		var capped bool
-		var entries []equipment.PPPEntry
-		if rows.Scan(&id, &at, &capped, &body) != nil || json.Unmarshal([]byte(body), &entries) != nil {
+		if rows.Scan(&id, &at, &capped, &body) != nil {
 			return nil, nil, false, equipment.Unavailable
 		}
+		entries, code := cache.readCatalog(id, body)
+		if code != equipment.OK {
+			return nil, nil, false, code
+		}
+		catalogs = append(catalogs, entries)
+		count += len(entries)
 		dates[id] = at
 		limited = limited || capped
-		for i := range entries {
-			entries[i].DeviceID = id
-		}
-		out = append(out, entries...)
 	}
 	if rows.Err() != nil {
 		return nil, nil, false, equipment.Unavailable
+	}
+	out := make([]equipment.PPPEntry, 0, count)
+	for _, catalog := range catalogs {
+		for i := range catalog {
+			out = append(out, cloneCatalogEntry(catalog[i]))
+		}
 	}
 	return out, dates, limited, equipment.OK
 }

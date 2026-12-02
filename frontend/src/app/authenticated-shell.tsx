@@ -17,7 +17,6 @@ import {
 import { Equipment } from './pages/equipment';
 import { EventsPage } from './pages/events-page';
 import type { EventsSubPage } from './navigation-controls';
-import { useEquipmentOperations } from '../features/equipment/equipment-operations';
 import type { useInventoryNavigation } from '../features/inventory/inventory-navigation';
 import type { NavigationAttempt } from '../shared/navigation-guard';
 import { NavigationGuard } from '../shared/navigation-guard';
@@ -136,7 +135,6 @@ type AuthenticatedShellProps = {
   session: ReturnType<typeof useAccessSession>;
   inv: ReturnType<typeof useInventoryNavigation>;
   brand: ReturnType<typeof useBrandState>;
-  operations: ReturnType<typeof useEquipmentOperations>;
   perform: PerformFn;
   registerNavigationGuard: (attempt?: NavigationAttempt) => void;
   attemptNavigation: NavigationAttempt;
@@ -304,8 +302,7 @@ function buildDesktopProps(
   close: () => void,
   openEquipment: (id: string) => void,
 ) {
-  const { theme, route, setPage, session, inv, brand, operations, perform } =
-    props;
+  const { theme, route, setPage, session, inv, brand, perform } = props;
   const { view, connected, busy, error, dialog } = session;
   const company = (view.companies || []).find((c) => c.id === view.profile_id);
   const hasDevices =
@@ -314,7 +311,6 @@ function buildDesktopProps(
     onRoot: props.setRoot,
     secondaryWindow: ws.secondary.isSecondary,
     workspaceNotice: ws.controller.notice,
-    operations,
     inventoryDetailOpen: inv.inventoryDetail,
     openEquipment,
     inventoryHasDevices: hasDevices,
@@ -444,6 +440,7 @@ function AuthenticatedContent(props: AuthenticatedShellProps) {
         >
           <CollectorProvider
             account={session.view.name}
+            doc={props.root?.ownerDocument}
             technician={session.view.collector_role === 'technician'}
             settings={props.route === 'settings'}
             onContact={session.acceptCollectorPulse}

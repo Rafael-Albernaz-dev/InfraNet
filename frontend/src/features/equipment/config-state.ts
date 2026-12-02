@@ -24,6 +24,53 @@ export function configSituation(view?: ConfigView) {
   if (!last) return 'Ainda sem cópia';
   return `${view?.status.unchanged ? 'Igual desde' : 'Alterada em'} ${formatDate(last.created_at)}`;
 }
+function useConfigReaders() {
+  const [readers, setReaders] = useState<{ doc: Document; count: number }>();
+  const watch = useCallback((doc: Document) => {
+    setReaders((old) => ({ doc, count: (old?.count ?? 0) + 1 }));
+    return () =>
+      setReaders((old) =>
+        old && old.count > 1 ? { ...old, count: old.count - 1 } : undefined,
+      );
+  }, []);
+  return { doc: readers?.doc, watch };
+}
+
+function useConfigPolling(
+  doc: Document | undefined,
+  busy: boolean,
+  source: string | undefined,
+  load: () => Promise<void>,
+  discard: () => void,
+) {
+  useEffect(() => {
+    if (!doc) return;
+    let active = true;
+    let pending = false;
+    const refresh = () => {
+      if (!active || pending || doc.hidden) return;
+      pending = true;
+      void load().finally(() => {
+        pending = false;
+      });
+    };
+    queueMicrotask(refresh);
+    doc.addEventListener('visibilitychange', refresh);
+    return () => {
+      active = false;
+      discard();
+      doc.removeEventListener('visibilitychange', refresh);
+    };
+  }, [doc, load, source, discard]);
+  useEffect(() => {
+    if (!doc || !busy) return;
+    const timer = setInterval(() => {
+      if (!doc.hidden) void load();
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [doc, busy, load]);
+}
+
 export function useConfig(scope: Scope) {
   const { profile, activation, device } = scope;
   const [view, setView] = useState<ConfigView>();
@@ -35,6 +82,7 @@ export function useConfig(scope: Scope) {
   const [message, setMessage] = useState('');
   const alive = useRef(true);
   const read = useRef(0);
+  const { doc, watch } = useConfigReaders();
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -54,22 +102,19 @@ export function useConfig(scope: Scope) {
     const generation = ++read.current;
     try {
       const result = await configAPI.list(profile, activation, device);
-      if (generation === read.current) accept(result);
+      if (generation === read.current && !doc?.hidden) accept(result);
     } catch {
-      if (alive.current && generation === read.current)
+      if (alive.current && generation === read.current && !doc?.hidden)
         setError('Não foi possível abrir as cópias.');
     } finally {
-      if (alive.current && generation === read.current) setLoading(false);
+      if (alive.current && generation === read.current && !doc?.hidden)
+        setLoading(false);
     }
-  }, [profile, activation, device, accept]);
-  useEffect(() => {
-    queueMicrotask(() => void load());
-  }, [load, scope.source]);
-  useEffect(() => {
-    if (!view?.busy) return;
-    const timer = setInterval(() => void load(), 1000);
-    return () => clearInterval(timer);
-  }, [view?.busy, load]);
+  }, [profile, activation, device, accept, doc]);
+  const discard = useCallback(() => {
+    read.current++;
+  }, []);
+  useConfigPolling(doc, Boolean(view?.busy), scope.source, load, discard);
   const run = async (action: () => Promise<ConfigResult>, kind: string) => {
     read.current++;
     setWorking(true);
@@ -93,6 +138,7 @@ export function useConfig(scope: Scope) {
   };
   return {
     ...scope,
+    watch,
     view,
     error,
     loading,
@@ -116,4 +162,13 @@ export function useConfig(scope: Scope) {
 export const ConfigContext = createContext<
   ReturnType<typeof useConfig> | undefined
 >(undefined);
-export const useConfigState = () => useContext(ConfigContext);
+export function useConfigState() {
+  const state = useContext(ConfigContext);
+  const watch = state?.watch;
+  const reader = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const root = reader.current;
+    if (root) return watch?.(root.ownerDocument);
+  }, [watch]);
+  return state ? { ...state, reader } : undefined;
+}

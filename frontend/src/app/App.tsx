@@ -8,7 +8,6 @@ import {
 import { AuthenticatedShell } from './authenticated-shell';
 import type { Page, RouteName } from './desktop';
 import { normalizeRoute } from '../features/access/desktop-model';
-import { useEquipmentOperations } from '../features/equipment/equipment-operations';
 import { useInventoryNavigation } from '../features/inventory/inventory-navigation';
 import type { NavigationAttempt } from '../shared/navigation-guard';
 import type { SessionRouteTarget } from '../features/equipment/session-navigation';
@@ -291,6 +290,7 @@ function AppSurface({
     setPage,
     setTheme,
     setCollectorWorkflows,
+    root?.ownerDocument,
   );
   const inv = useInventoryNavigation(
     session.view.profile_id,
@@ -325,22 +325,17 @@ function AppSurface({
     onEventsHash: openEventsFromHash,
   });
   const brand = useBrandState(session.view, session.connected);
-  const operations = useEquipmentOperations(
-    session.view.profile_id,
-    session.view.activation_id,
-    session.connected && session.view.authenticated,
-    route === 'overview',
-  );
   const perform = createPerformAction(session);
   if (journey)
     return (
       <CollectorJourneyScreen
-        {...{ journey, closeJourney, session, theme, setPage }}
+        {...{ journey, closeJourney, session, theme, setPage, setRoot }}
       />
     );
   if (!session.view.authenticated || session.view.must_change_password)
     return (
       <UnauthenticatedShell
+        setRoot={setRoot}
         theme={theme}
         setTheme={setTheme}
         session={session}
@@ -389,7 +384,6 @@ function AppSurface({
           session={session}
           inv={inv}
           brand={brand}
-          operations={operations}
           perform={perform}
         />
       </SessionRoute.Provider>
@@ -416,8 +410,9 @@ function useCollectorAccessSession(
   setPage: (page: Page) => void,
   setTheme: (theme: string) => void,
   setCollectorWorkflows: (supported: boolean) => void,
+  doc: Document | undefined,
 ) {
-  const session = useAccessSession(setPage, setTheme);
+  const session = useAccessSession(setPage, setTheme, doc);
   const enabled = session.view.collector_workflows === true;
   useEffect(
     () => setCollectorWorkflows(enabled),
@@ -426,37 +421,45 @@ function useCollectorAccessSession(
   return session;
 }
 
-function CollectorJourneyScreen(p: {
+function CollectorJourneyScreen({
+  journey,
+  closeJourney,
+  session,
+  theme,
+  setPage,
+  setRoot,
+}: {
   journey: CollectorJourney;
   closeJourney: () => void;
   session: ReturnType<typeof useAccessSession>;
   theme: string;
   setPage: (page: Page) => void;
+  setRoot: (root: HTMLDivElement | null) => void;
 }) {
   const accept = (result?: Result) => {
     if (result) {
-      p.session.accept(result);
-      p.setPage(result.profile_id ? 'overview' : 'companies');
+      session.accept(result);
+      setPage(result.profile_id ? 'overview' : 'companies');
     }
-    p.closeJourney();
+    closeJourney();
   };
   return (
-    <div className="app" data-theme={p.theme} data-route={p.journey}>
-      {p.journey === 'invite' ? (
+    <div ref={setRoot} className="app" data-theme={theme} data-route={journey}>
+      {journey === 'invite' ? (
         <CollectorInvitation
-          close={p.closeJourney}
+          close={closeJourney}
           accept={accept}
           backLabel={
-            p.session.view.authenticated
+            session.view.authenticated
               ? 'Voltar às empresas'
               : 'Voltar ao login'
           }
         />
       ) : (
         <CollectorInstall
-          mode={p.journey}
-          host={p.session.view.collector_host || ''}
-          close={p.closeJourney}
+          mode={journey}
+          host={session.view.collector_host || ''}
+          close={closeJourney}
           accept={accept}
         />
       )}

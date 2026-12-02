@@ -133,7 +133,7 @@ function usePPPPage(
           { profile, activation, device, body },
           page,
           cursorsRef.current.map,
-          () => alive,
+          () => alive && !doc.hidden,
         );
         if (
           !alive ||
@@ -147,7 +147,7 @@ function usePPPPage(
         if (result.code === 'OK')
           savePrevious((old) => retainPPPResponse(old, next));
       } catch {
-        if (alive)
+        if (alive && !doc.hidden)
           setResponse({
             scope,
             queryKey,

@@ -58,19 +58,16 @@ func (s *Service) handlePPPList(ctx context.Context, q Command, in PPInput, v *P
 	}
 	v.Options = PPPOptions(entries, in.PPPQuery.Screen)
 	v.Counts = PPPListCounts(entries, in.PPPQuery.Screen)
-	entries = filterPPP(entries, in.PPPQuery)
-	v.Total = len(entries)
-	if in.Offset > v.Total {
-		return CursorInvalid
-	}
 	size := in.PPPQuery.PageSize
 	if size == 0 {
 		size = 50
 	}
-	end := min(in.Offset+size, v.Total)
-	v.Entries = entries[in.Offset:end]
-	v.NextOffset = end
-	v.More = end < v.Total
+	v.Entries, v.Total, code = filterPPP(entries, in.PPPQuery, in.Offset, size)
+	if code != OK {
+		return code
+	}
+	v.NextOffset = in.Offset + len(v.Entries)
+	v.More = v.NextOffset < v.Total
 	return OK
 }
 
@@ -82,19 +79,45 @@ func pppScreenKind(screen string) string {
 	return kinds[screen]
 }
 
-func filterPPP(entries []equipment.PPPEntry, q *equipment.PPPQuery) []equipment.PPPEntry {
+type pppOrder struct {
+	index int
+	value string
+	tie   string
+}
+
+func filterPPP(
+	entries []equipment.PPPEntry, q *equipment.PPPQuery, offset, size int,
+) ([]equipment.PPPEntry, int, Code) {
+	order := matchingPPPEntries(entries, q)
+	total := len(order)
+	if offset > total {
+		return nil, total, CursorInvalid
+	}
+	selected := order[offset:min(total, offset+size)]
+	out := make([]equipment.PPPEntry, 0, len(selected))
+	for _, match := range selected {
+		out = append(out, entries[match.index])
+	}
+	return out, total, OK
+}
+
+func matchingPPPEntries(entries []equipment.PPPEntry, q *equipment.PPPQuery) []pppOrder {
 	kind := pppScreenKind(q.Screen)
-	out := []equipment.PPPEntry{}
-	for _, e := range entries {
-		if e.Kind != kind {
+	order := make([]pppOrder, 0, len(entries))
+	for i := range entries {
+		entry := &entries[i]
+		if entry.Kind != kind || !matchesPPP(*entry, q) {
 			continue
 		}
-		if matchesPPP(e, q) {
-			out = append(out, e)
+		value := entry.Concentrator + entry.Name
+		if q.Sort != "" {
+			value = PPPValues(*entry)[q.Sort]
 		}
+		order = append(order, pppOrder{index: i, value: value, tie: entry.DeviceID + entry.ID})
 	}
-	sort.SliceStable(out, func(i, j int) bool { return lessPPP(out[i], out[j], q) })
-	return out
+	numeric := pppNumericColumn(q.Sort)
+	sort.SliceStable(order, func(i, j int) bool { return lessPPP(order[i], order[j], numeric, q.Desc) })
+	return order
 }
 
 func (s *Service) handlePPPSummary(ctx context.Context, q Command, in PPInput, v *PPView) Code {
@@ -179,17 +202,41 @@ func PPPOptions(entries []equipment.PPPEntry, screen string) map[string][]string
 }
 
 func collectPPPEntryOptions(sets map[string]map[string]bool, screen string, e equipment.PPPEntry) {
-	values := PPPValues(e)
-	for key := range values {
-		value := pppFilterValue(e, key, values)
-		if value == "" || !pppFilterColumn(screen, key) {
-			continue
+	addPPPOption(sets, "concentrator", e.Concentrator)
+	switch screen {
+	case "sessions":
+		addPPPOption(sets, "state", e.State)
+		addPPPOption(sets, "profile", e.Profile)
+		addPPPOption(sets, "service", e.Service)
+		if e.VLAN != nil {
+			addPPPOption(sets, "vlan", strconv.Itoa(*e.VLAN))
 		}
-		if sets[key] == nil {
-			sets[key] = map[string]bool{}
+		if e.Session != nil {
+			addPPPOption(sets, "duplicates", pppSessionDuplicates(*e.Session))
 		}
-		sets[key][value] = true
+	case "servers":
+		addPPPOption(sets, "state", serverState(e))
+		addPPPOption(sets, "aps", serverLinkState(e))
+	case "secrets", "removed":
+		addPPPOption(sets, "profile", e.Profile)
+		addPPPOption(sets, "last_disconnect_reason", e.LastReason)
+		if e.Kind == "secret" {
+			addPPPOption(sets, "registration", registrationState(e.Disabled))
+			addPPPOption(sets, "state", pppSecretState(e))
+		} else {
+			addPPPOption(sets, "registration", removedPPPRegistration)
+		}
 	}
+}
+
+func addPPPOption(sets map[string]map[string]bool, key, value string) {
+	if value == "" {
+		return
+	}
+	if sets[key] == nil {
+		sets[key] = map[string]bool{}
+	}
+	sets[key][value] = true
 }
 
 func addDefaultStateOptions(sets map[string]map[string]bool, screen string, hasKind bool) {
@@ -249,25 +296,23 @@ func matchesPPPFilter(e equipment.PPPEntry, key, want string, values map[string]
 	}
 	return pppFilterValue(e, key, values) == want
 }
-func lessPPP(x, y equipment.PPPEntry, q *equipment.PPPQuery) bool {
-	a, b := x.Concentrator+x.Name, y.Concentrator+y.Name
-	if q.Sort != "" {
-		a, b = PPPValues(x)[q.Sort], PPPValues(y)[q.Sort]
-	}
+func lessPPP(x, y pppOrder, numeric, desc bool) bool {
+	a, b := x.value, y.value
 	if a == "" || b == "" {
 		return a != "" && b == ""
 	}
-	if pppNumericColumn(q.Sort) {
-		return lessPPPNumeric(a, b, x.DeviceID+x.ID, y.DeviceID+y.ID, q.Desc)
+	if numeric {
+		return lessPPPNumeric(a, b, x.tie, y.tie, desc)
 	}
 	if a == b {
-		return x.DeviceID+x.ID < y.DeviceID+y.ID
+		return x.tie < y.tie
 	}
-	if q.Desc {
+	if desc {
 		return a > b
 	}
 	return a < b
 }
+
 func lessPPPNumeric(a, b, xid, yid string, desc bool) bool {
 	x, xe := strconv.ParseFloat(a, 64)
 	y, ye := strconv.ParseFloat(b, 64)
@@ -280,32 +325,28 @@ func lessPPPNumeric(a, b, xid, yid string, desc bool) bool {
 	return x < y
 }
 
-func pppFilterColumn(screen, key string) bool {
-	if key == "concentrator" {
-		return true
-	}
-	switch screen {
-	case "sessions":
-		return key == "state" || key == "profile" || key == "vlan" || key == "service" || key == "duplicates"
-	case "servers":
-		return key == "state" || key == "aps"
-	case "secrets", "removed":
-		return key == "profile" || key == "registration" || key == "state" || key == "last_disconnect_reason"
-	}
-	return false
-}
-
 func pppFilterValue(e equipment.PPPEntry, key string, values map[string]string) string {
 	if key == "aps" && e.Kind == "server" {
-		if len(e.APs) == 0 {
-			return "Sem AP ligado"
-		}
-		return "Com AP ligado"
+		return serverLinkState(e)
 	}
-	if key == "state" && e.Kind == "secret" && e.State == "" {
-		return "Sem sessão vista"
+	if key == "state" && e.Kind == "secret" {
+		return pppSecretState(e)
 	}
 	return values[key]
+}
+
+func serverLinkState(e equipment.PPPEntry) string {
+	if len(e.APs) == 0 {
+		return "Sem AP ligado"
+	}
+	return "Com AP ligado"
+}
+
+func pppSecretState(e equipment.PPPEntry) string {
+	if e.State == "" {
+		return "Sem sessão vista"
+	}
+	return e.State
 }
 
 func PPPListCounts(entries []equipment.PPPEntry, screen string) map[string]int {

@@ -26,12 +26,13 @@ function accessOperation(
         : access.login(name, password, remember);
 }
 export function UnauthenticatedShell(props: {
+  setRoot: (root: HTMLDivElement | null) => void;
   theme: string;
   setTheme: (t: string) => void;
   session: ReturnType<typeof useAccessSession>;
   perform: PerformFn;
 }) {
-  const { theme, setTheme, session, perform } = props;
+  const { setRoot, theme, setTheme, session, perform } = props;
   const {
     view,
     busy,
@@ -43,7 +44,13 @@ export function UnauthenticatedShell(props: {
     setError,
   } = session;
   return (
-    <div className="app" data-theme={theme} data-route="access" data-page="1">
+    <div
+      ref={setRoot}
+      className="app"
+      data-theme={theme}
+      data-route="access"
+      data-page="1"
+    >
       <div className="client">
         {view.must_change_password ? (
           <CollectorProvisionalScreen

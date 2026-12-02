@@ -1,6 +1,7 @@
 import { useSessionView } from './use-session-view';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSessionRefs } from './access-session-refs';
+import { observeVisibleDocument } from '../../shared/observe-visible-document';
 import { useLatestRef } from '../../shared/hooks/use-latest-ref';
 import type { Page } from './desktop-model';
 import type { Branding } from './desktop-model';
@@ -85,86 +86,118 @@ export function useBrandState(view: Result, connected: boolean) {
   };
 }
 
+type StatusPollRefs = {
+  working: React.RefObject<boolean>;
+  epoch: React.RefObject<number>;
+};
+
+function trackCollectorContact(
+  { working, epoch }: StatusPollRefs,
+  setConnected: (value: boolean) => void,
+) {
+  let deadline: ReturnType<typeof setTimeout>;
+  let contactEpoch: number | undefined;
+  const renew = () => {
+    const generation = epoch.current;
+    clearTimeout(deadline);
+    deadline = setTimeout(() => {
+      if (generation === epoch.current && !working.current) setConnected(false);
+    }, CONNECTION_EXPIRY_MS);
+  };
+  return {
+    // The collector's independent relay can confirm contact while account calls wait.
+    pulse: () => {
+      if (working.current) return;
+      contactEpoch = epoch.current;
+      setConnected(true);
+      renew();
+    },
+    hasPulse: () => contactEpoch === epoch.current,
+    renew,
+    stop: () => clearTimeout(deadline),
+  };
+}
+
+function startStatusPoll(
+  { working, epoch }: StatusPollRefs,
+  accept: (r: Result) => void,
+  setConnected: (v: boolean) => void,
+  collector: ReturnType<typeof trackCollectorContact>,
+) {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout>;
+  let responseDeadline: ReturnType<typeof setTimeout>;
+  let failures = 0;
+  let failureEpoch = epoch.current;
+  const recordFailure = () => {
+    failures++;
+    if (failures === 2 && !collector.hasPulse()) setConnected(false);
+  };
+  const request = async () => {
+    const generation = epoch.current;
+    if (failureEpoch !== generation) {
+      failureEpoch = generation;
+      failures = 0;
+    }
+    if (working.current) return;
+    const current = () => !stopped && generation === epoch.current;
+    // The native call can wait for the collector queue before its IPC budget starts.
+    responseDeadline = setTimeout(() => {
+      if (current() && !collector.hasPulse()) setConnected(false);
+    }, CONNECTION_EXPIRY_MS);
+    try {
+      const r = await access.status();
+      if (!current()) return;
+      if (r.code === 'OK' || r.code === 'UNAUTHENTICATED') {
+        failures = 0;
+        accept(r);
+        if (r.code === 'OK' && collector.hasPulse()) collector.renew();
+      } else recordFailure();
+    } catch {
+      if (current()) recordFailure();
+    } finally {
+      clearTimeout(responseDeadline);
+    }
+  };
+  const poll = async () => {
+    await request();
+    if (!stopped)
+      timer = setTimeout(() => void poll(), 1000 * 2 ** Math.min(failures, 2));
+  };
+  void poll();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+    clearTimeout(responseDeadline);
+  };
+}
+
 export function useStatusPoll(
-  working: React.RefObject<boolean>,
-  epoch: React.RefObject<number>,
+  { working, epoch }: StatusPollRefs,
   accept: (r: Result) => void,
   setConnected: (v: boolean) => void,
   invalidate: () => void,
+  doc: Document | undefined,
 ) {
   const collectorPulseRef = useRef<() => void>(() => {});
   useEffect(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    let responseDeadline: ReturnType<typeof setTimeout>;
-    let collectorDeadline: ReturnType<typeof setTimeout>;
-    let collectorEpoch: number | undefined;
-    let failures = 0;
-    let failureEpoch = epoch.current;
-    const hasCollectorPulse = () => collectorEpoch === epoch.current;
-    // The collector's independent relay can confirm contact while account calls wait.
-    const renewCollectorDeadline = () => {
-      const generation = epoch.current;
-      clearTimeout(collectorDeadline);
-      collectorDeadline = setTimeout(() => {
-        if (generation === epoch.current && !working.current)
-          setConnected(false);
-      }, CONNECTION_EXPIRY_MS);
-    };
-    collectorPulseRef.current = () => {
-      if (working.current) return;
-      collectorEpoch = epoch.current;
-      setConnected(true);
-      renewCollectorDeadline();
-    };
-    const recordFailure = () => {
-      failures++;
-      if (failures === 2 && !hasCollectorPulse()) setConnected(false);
-    };
-    const request = async () => {
-      const generation = epoch.current;
-      if (failureEpoch !== generation) {
-        failureEpoch = generation;
-        failures = 0;
-      }
-      if (working.current) return;
-      // The native call can wait for the collector queue before its IPC budget starts.
-      responseDeadline = setTimeout(() => {
-        if (!stopped && generation === epoch.current && !hasCollectorPulse())
-          setConnected(false);
-      }, CONNECTION_EXPIRY_MS);
-      try {
-        const r = await access.status();
-        if (stopped || generation !== epoch.current) return;
-        if (r.code === 'OK' || r.code === 'UNAUTHENTICATED') {
-          failures = 0;
-          accept(r);
-          if (r.code === 'OK' && hasCollectorPulse()) renewCollectorDeadline();
-        } else recordFailure();
-      } catch {
-        if (!stopped && generation === epoch.current) recordFailure();
-      } finally {
-        clearTimeout(responseDeadline);
-      }
-    };
-    const poll = async () => {
-      await request();
-      if (!stopped)
-        timer = setTimeout(
-          () => void poll(),
-          1000 * 2 ** Math.min(failures, 2),
-        );
-    };
-    void poll();
+    if (!doc) return;
+    const stop = observeVisibleDocument(doc, () => {
+      const refs = { working, epoch };
+      const collector = trackCollectorContact(refs, setConnected);
+      collectorPulseRef.current = collector.pulse;
+      const stopPoll = startStatusPoll(refs, accept, setConnected, collector);
+      return () => {
+        collectorPulseRef.current = () => {};
+        collector.stop();
+        stopPoll();
+      };
+    });
     return () => {
-      stopped = true;
-      clearTimeout(timer);
-      clearTimeout(responseDeadline);
-      clearTimeout(collectorDeadline);
-      collectorPulseRef.current = () => {};
+      stop();
       invalidate();
     };
-  }, [accept, epoch, invalidate, setConnected, working]);
+  }, [accept, doc, epoch, invalidate, setConnected, working]);
   return useCallback(() => collectorPulseRef.current(), []);
 }
 
@@ -254,6 +287,7 @@ export function applySessionResult(
 export function useAccessSession(
   setPage: (p: Page) => void,
   setTheme: (t: string) => void,
+  doc: Document | undefined,
 ) {
   const state = useSessionView(initial);
   const refs = useSessionRefs(initial),
@@ -277,11 +311,11 @@ export function useAccessSession(
     epochRef.current++;
   }, [epochRef]);
   const collectorPulse = useStatusPoll(
-    workingRef,
-    epochRef,
+    { working: workingRef, epoch: epochRef },
     accept,
     setConnected,
     invalidate,
+    doc,
   );
   const acceptCollectorPulse = useCallback(() => {
     if (refs.previousViewRef.current.authenticated) collectorPulse();

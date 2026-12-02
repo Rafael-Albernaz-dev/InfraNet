@@ -4,6 +4,7 @@ import {
   ExportPPP,
 } from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
 import type * as equipment from '../../../wailsjs/infradesktop/internal/modules/equipment/models';
+import { shareInFlight } from '../../shared/in-flight';
 import type { PPResult, PPRow } from './pppoe-types';
 export type PPPScreen =
   | 'sessions'
@@ -72,6 +73,8 @@ export type PPPSummary = {
   falling_servers: number;
   unlinked_servers: number;
 };
+const pendingSummary = shareInFlight<PPResult>();
+
 export const pppCatalogAPI = {
   export: (p: string, a: string, format: 'csv' | 'json'): Promise<string> =>
     ExportPPP(p, a, format),
@@ -90,5 +93,8 @@ export const pppCatalogAPI = {
       cursor,
     ) as unknown as Promise<PPResult>,
   summary: (p: string, a: string, device: string): Promise<PPResult> =>
-    GetPPPSummary(p, a, device) as unknown as Promise<PPResult>,
+    pendingSummary(
+      JSON.stringify([p, a, device]),
+      () => GetPPPSummary(p, a, device) as unknown as Promise<PPResult>,
+    ),
 };

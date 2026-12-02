@@ -10,6 +10,7 @@ import (
 func (s *Store) PPPCatalogObservation(ctx context.Context, company, device, id string) (*equipment.PPObservation, equipment.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	cache := &s.pppReads
 	s = s.companyLocked(ctx, company)
 	if s.unit == nil || s.unitID != company {
 		return nil, equipment.Changed
@@ -21,20 +22,51 @@ func (s *Store) PPPCatalogObservation(ctx context.Context, company, device, id s
 	if code != equipment.OK {
 		return nil, code
 	}
-	rows, err := s.unit.QueryContext(ctx, `SELECT r.row_json,r.row_id,r.login,COALESCE(r.address,''),COALESCE(r.caller_id,''),
- COALESCE(ap.name,''),COALESCE(json_extract(r.row_json,'$.sample_shared')=1,0)
- FROM pppoe_rows r
- LEFT JOIN radio_links l ON l.concentrator_id=? AND l.scope=? AND l.login=r.login
+	aps, code := catalogObservationAPs(ctx, s.unit, device)
+	if code != equipment.OK {
+		return nil, code
+	}
+	cache.selectUnit(s.unit)
+	stored, code := cache.readObservation(ctx, s.unit, device, o)
+	if code != equipment.OK {
+		return nil, code
+	}
+	o.Rows = copyCatalogObservationRows(stored, aps)
+	return o, equipment.OK
+}
+
+func loadCatalogObservationRows(ctx context.Context, db *sql.DB, o *equipment.PPObservation) equipment.Code {
+	rows, err := db.QueryContext(ctx, `SELECT row_json,row_id,login,COALESCE(address,''),COALESCE(caller_id,''),
+ COALESCE(json_extract(row_json,'$.sample_shared')=1,0)
+ FROM pppoe_rows WHERE observation_id=? ORDER BY ordinal`, o.ID)
+	if err != nil {
+		return equipment.Unavailable
+	}
+	defer rows.Close()
+	o.Rows = make([]equipment.PPRow, 0, min(max(0, o.Count), equipment.PPMaxRows))
+	return readCatalogObservationRows(rows, o)
+}
+
+func catalogObservationAPs(ctx context.Context, db *sql.DB, device string) (map[string]string, equipment.Code) {
+	rows, err := db.QueryContext(ctx, `SELECT l.login,COALESCE(ap.name,'') FROM radio_links l
  LEFT JOIN devices ap ON ap.id=json_extract(l.body,'$.ap_id')
- WHERE r.observation_id=? ORDER BY r.ordinal`, device, equipment.PPScope, id)
+ WHERE l.concentrator_id=? AND l.scope=?`, device, equipment.PPScope)
 	if err != nil {
 		return nil, equipment.Unavailable
 	}
 	defer rows.Close()
-	if code := readCatalogObservationRows(rows, o); code != equipment.OK {
-		return nil, code
+	aps := make(map[string]string)
+	for rows.Next() {
+		var login, name string
+		if rows.Scan(&login, &name) != nil {
+			return nil, equipment.Unavailable
+		}
+		aps[login] = name
 	}
-	return o, equipment.OK
+	if rows.Err() != nil {
+		return nil, equipment.Unavailable
+	}
+	return aps, equipment.OK
 }
 
 func readCatalogObservationRows(rows *sql.Rows, o *equipment.PPObservation) equipment.Code {
@@ -75,15 +107,15 @@ func scanCatalogObservationRow(rows *sql.Rows, sample equipment.PPInterval) (equ
 		Duplicates *int    `json:"duplicates"`
 	}
 	var raw []byte
-	var id, login, address, caller, ap string
+	var id, login, address, caller string
 	var shared bool
-	if rows.Scan(&raw, &id, &login, &address, &caller, &ap, &shared) != nil || json.Unmarshal(raw, &wire) != nil {
+	if rows.Scan(&raw, &id, &login, &address, &caller, &shared) != nil || json.Unmarshal(raw, &wire) != nil {
 		return equipment.PPRow{}, equipment.Unavailable
 	}
 	// These columns are authoritative in pppoe_row_values, including for compact observations.
 	row := wire.PPRow
 	row.ID, row.Login, row.Address, row.Caller = id, login, address, caller
-	row.LinkedAPName, row.LinkedDeviceName = ap, ""
+	row.LinkedDeviceName = ""
 	row.State, row.Duplicates = "ONLINE", 1
 	if wire.State != nil {
 		row.State = *wire.State

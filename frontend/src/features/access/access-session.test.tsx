@@ -1,4 +1,10 @@
-import { act, cleanup, renderHook } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+} from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { access } from '../../platform/wails/presentation';
 import { initial, useAccessSession, useStatusPoll } from './access-session';
@@ -12,8 +18,11 @@ const active = { ...initial, code: 'OK', authenticated: true };
 const noop = () => {};
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
+let doc: Document;
+
 beforeEach(() => {
   vi.useFakeTimers();
+  doc = render(null).container.ownerDocument;
   status.mockReset().mockResolvedValue(active);
 });
 
@@ -25,7 +34,7 @@ afterEach(() => {
 it.each(['BUSY', 'DEADLINE_EXCEEDED', 'exception'])(
   'keeps the session connected through one %s between successful polls',
   async (code) => {
-    const { result } = renderHook(() => useAccessSession(noop, noop));
+    const { result } = renderHook(() => useAccessSession(noop, noop, doc));
     await advance(0);
     expect(result.current.connected).toBe(true);
     if (code === 'exception')
@@ -42,7 +51,7 @@ it.each(['BUSY', 'DEADLINE_EXCEEDED', 'exception'])(
 );
 
 it('detects a sustained transport outage and recovers within ten seconds', async () => {
-  const { result } = renderHook(() => useAccessSession(noop, noop));
+  const { result } = renderHook(() => useAccessSession(noop, noop, doc));
   await advance(0);
   expect(result.current.connected).toBe(true);
   status.mockImplementation(
@@ -63,7 +72,7 @@ it('detects a sustained transport outage and recovers within ten seconds', async
 });
 
 it('detects a status waiting in the bridge queue and recovers on its next valid response', async () => {
-  const { result } = renderHook(() => useAccessSession(noop, noop));
+  const { result } = renderHook(() => useAccessSession(noop, noop, doc));
   await advance(0);
   let reply: (value: typeof active) => void = noop;
   status.mockImplementationOnce(
@@ -89,7 +98,7 @@ it('uses responsive collector health through a queued status call and detects a 
   const epoch = { current: 0 };
   const setConnected = vi.fn();
   const { result } = renderHook(() =>
-    useStatusPoll(working, epoch, noop, setConnected, noop),
+    useStatusPoll({ working, epoch }, noop, setConnected, noop, doc),
   );
   await advance(0);
   status.mockImplementation(() => new Promise(() => {}));
@@ -107,10 +116,57 @@ it('uses responsive collector health through a queued status call and detects a 
 });
 
 it('clears the authenticated session on an explicit unauthenticated response', async () => {
-  const { result } = renderHook(() => useAccessSession(noop, noop));
+  const { result } = renderHook(() => useAccessSession(noop, noop, doc));
   await advance(0);
   expect(result.current.view.authenticated).toBe(true);
   status.mockResolvedValue({ ...initial, code: 'UNAUTHENTICATED' });
   await advance(1000);
   expect(result.current.view.authenticated).toBe(false);
 });
+
+it.each(['status', 'collector'])(
+  'keeps the connection through a hidden minute with a pending %s deadline',
+  async (deadline) => {
+    const refs = { working: { current: false }, epoch: { current: 0 } };
+    const accept = vi.fn();
+    const setConnected = vi.fn();
+    const hidden = vi.spyOn(doc, 'hidden', 'get').mockReturnValue(false);
+    const { result } = renderHook(() =>
+      useStatusPoll(refs, accept, setConnected, noop, doc),
+    );
+    try {
+      await advance(0);
+      let reply: (value: typeof active) => void = noop;
+      status.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            reply = resolve;
+          }),
+      );
+      await advance(1000);
+      if (deadline === 'collector') act(() => result.current());
+      status.mockClear();
+      accept.mockClear();
+
+      hidden.mockReturnValue(true);
+      fireEvent(doc, new Event('visibilitychange'));
+      await advance(60_000);
+      expect(status).not.toHaveBeenCalled();
+      expect(setConnected).not.toHaveBeenCalledWith(false);
+
+      const fresh = { ...active, heartbeat: 42 };
+      status.mockResolvedValueOnce(fresh);
+      hidden.mockReturnValue(false);
+      fireEvent(doc, new Event('visibilitychange'));
+      await advance(999);
+      expect(status).toHaveBeenCalledOnce();
+      expect(accept).toHaveBeenCalledExactlyOnceWith(fresh);
+
+      await act(async () => reply({ ...initial, code: 'UNAUTHENTICATED' }));
+      expect(accept).toHaveBeenCalledExactlyOnceWith(fresh);
+      expect(setConnected).not.toHaveBeenCalledWith(false);
+    } finally {
+      hidden.mockRestore();
+    }
+  },
+);

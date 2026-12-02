@@ -87,13 +87,7 @@ it('a valid company selection still opens its workspace after the service change
       'overview',
     );
     expect(screen.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
-    expect(equipmentAPI.list).toHaveBeenCalledWith(
-      'one',
-      'selected-company',
-      '',
-      0,
-      false,
-    );
+    expect(equipmentAPI.list).not.toHaveBeenCalled();
     const polls = vi.mocked(access.status).mock.calls.length;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
@@ -108,6 +102,16 @@ it('a valid company selection still opens its workspace after the service change
       screen.getByRole('link', { name: /Audit Company/ }),
     ).toHaveTextContent('Audit Company');
     expect(access.selectCompany).toHaveBeenCalledExactlyOnceWith('one');
+    fireEvent.click(screen.getByRole('link', { name: 'Equipamentos' }));
+    await act(async () => {});
+    expect(equipmentAPI.list).toHaveBeenCalledWith(
+      'one',
+      'selected-company',
+      '',
+      0,
+      false,
+      { all: true, role: '', block: '', block_empty: false, model: '' },
+    );
   } finally {
     vi.useRealTimers();
   }

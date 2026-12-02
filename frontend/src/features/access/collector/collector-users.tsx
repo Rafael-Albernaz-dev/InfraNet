@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   collectorAPI,
   type CollectorAction,
@@ -10,37 +10,79 @@ import { DataTable } from '../../../shared/ui/DataTable';
 import { collectorDate, useCollector } from './collector-context';
 import { CollectorUserDialog, type UserDialog } from './collector-users-dialog';
 
-export function CollectorUsers() {
-  const { status, account } = useCollector();
-  const [users, setUsers] = useState<CollectorUser[]>([]);
-  const [machines, setMachines] = useState<CollectorMachine[]>([]);
-  const [dialog, setDialog] = useState<UserDialog>();
-  const [error, setError] = useState('');
-  const refresh = useCallback(async () => {
-    try {
-      const r = await collectorAPI.users();
-      if (r.code === 'OK') {
-        setUsers(r.data?.users || []);
-        setMachines(r.data?.machines || []);
-        setError('');
-      } else setError('Não foi possível consultar os usuários do coletor.');
-    } catch {
-      setError('Não foi possível consultar os usuários do coletor.');
-    }
-  }, []);
+const userReadError = 'Não foi possível consultar os usuários do coletor.';
+
+function useCollectorUsersPolling(
+  connected: boolean,
+  doc: Document | undefined,
+  refresh: () => Promise<void>,
+) {
   useEffect(() => {
-    if (!status.connected) return;
-    const initial = setTimeout(() => void refresh(), 0);
-    const timer = setInterval(() => void refresh(), 5000);
+    if (!connected || !doc) return;
+    let pending = false;
+    const update = () => {
+      if (pending || doc.hidden) return;
+      pending = true;
+      void refresh().finally(() => {
+        pending = false;
+      });
+    };
+    const initial = setTimeout(update, 0);
+    const timer = setInterval(update, 5000);
+    doc.addEventListener('visibilitychange', update);
     return () => {
       clearTimeout(initial);
       clearInterval(timer);
+      doc.removeEventListener('visibilitychange', update);
     };
-  }, [refresh, status.connected]);
+  }, [refresh, connected, doc]);
+}
+
+function useCollectorUsers(connected: boolean, doc: Document | undefined) {
+  const [users, setUsers] = useState<CollectorUser[]>([]);
+  const [machines, setMachines] = useState<CollectorMachine[]>([]);
+  const [error, setError] = useState('');
+  const owner = useRef(doc);
+  useEffect(() => {
+    owner.current = doc;
+    return () => {
+      owner.current = undefined;
+    };
+  }, [doc]);
+  const refresh = useCallback(async () => {
+    if (!doc || doc.hidden) return;
+    const canPublish = () => owner.current === doc && !doc.hidden;
+    try {
+      const r = await collectorAPI.users();
+      if (!canPublish()) return;
+      if (r.code !== 'OK') {
+        setError(userReadError);
+        return;
+      }
+      setUsers(r.data?.users || []);
+      setMachines(r.data?.machines || []);
+      setError('');
+    } catch {
+      if (canPublish()) setError(userReadError);
+    }
+  }, [doc]);
+  useCollectorUsersPolling(connected, doc, refresh);
+  return { users, machines, error, refresh };
+}
+
+export function CollectorUsers() {
+  const { status, account } = useCollector();
+  const [root, setRoot] = useState<HTMLElement | null>(null);
+  const { users, machines, error, refresh } = useCollectorUsers(
+    status.connected,
+    root?.ownerDocument,
+  );
+  const [dialog, setDialog] = useState<UserDialog>();
   const edit = (action: CollectorAction, user: string) =>
     setDialog({ mode: 'user', action, user });
   return (
     <section
+      ref={setRoot}
       className="card collector-users-card"
       aria-label="Usuários do coletor"
     >

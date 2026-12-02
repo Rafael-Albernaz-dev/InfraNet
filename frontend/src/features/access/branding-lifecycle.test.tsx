@@ -50,8 +50,8 @@ afterEach(() => {
 });
 
 const noop = () => {};
-function useRetainedBrand() {
-  const session = useAccessSession(noop, noop);
+function useRetainedBrand(doc: Document) {
+  const session = useAccessSession(noop, noop, doc);
   const brand = useBrandState(session.view, session.connected);
   return {
     session,
@@ -59,6 +59,11 @@ function useRetainedBrand() {
     save: createBrandSaver(session.view, brand, createPerformAction(session)),
   };
 }
+function renderRetainedBrand() {
+  const { container } = render(<div />);
+  return renderHook(() => useRetainedBrand(container.ownerDocument));
+}
+
 it('retains brand data and the submitted draft on failure, then saves without renaming the company catalog', async () => {
   vi.mocked(access.saveBrand)
     .mockResolvedValueOnce({ ...state, code: 'SERVICE_UNAVAILABLE' })
@@ -66,7 +71,7 @@ it('retains brand data and the submitted draft on failure, then saves without re
       ...state,
       brand: { name: 'Visual X', logo: '', accent: 'rose' },
     });
-  const hook = renderHook(useRetainedBrand);
+  const hook = renderRetainedBrand();
   await waitFor(() => expect(hook.result.current.save).toBeTypeOf('function'));
   const draft = { name: 'Visual X', logo: '', accent: 'rose' };
   let success: boolean | undefined;
@@ -93,7 +98,7 @@ it('retries retained brand loading explicitly and keeps saving unavailable until
       ...state,
       brand: { name: 'Loaded', logo: '', accent: 'blue' },
     });
-  const hook = renderHook(useRetainedBrand);
+  const hook = renderRetainedBrand();
   await waitFor(() =>
     expect(hook.result.current.brand.brandError).toContain('serviço'),
   );
@@ -139,7 +144,7 @@ it('reconciles retained brand data after navigation invalidates the original com
       ...state,
       brand: { name: 'Saved later', logo: '', accent: 'blue' },
     });
-  const hook = renderHook(useRetainedBrand);
+  const hook = renderRetainedBrand();
   await waitFor(() => expect(hook.result.current.save).toBeTypeOf('function'));
   let saving!: Promise<boolean>;
   act(() => {

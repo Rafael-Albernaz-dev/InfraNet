@@ -35,6 +35,7 @@ import type * as presentation from '../../../wailsjs/infradesktop/internal/adapt
 import { createInventoryBindings } from '../../features/inventory/inventory-bindings';
 import type { EquipmentResult } from '../../features/inventory/inventory-import-types';
 import type { DeviceHealth } from './pppoe-types';
+import { shareInFlight } from '../../shared/in-flight';
 import type { WailsCompat } from './wails-compat';
 export type Observation = WailsCompat<equipment.Observation>;
 type DeviceProjection = {
@@ -78,6 +79,15 @@ type ConfirmTrustArgs = [
   revision: number,
 ];
 export type CredentialInput = WailsCompat<presentation.CredentialInput>;
+const pendingEquipmentRead =
+  shareInFlight<Awaited<ReturnType<typeof GetEquipment>>>();
+
+function sharedList(...args: Parameters<typeof ListEquipment>) {
+  return pendingEquipmentRead(JSON.stringify(['list', ...args]), () =>
+    ListEquipment(...args),
+  );
+}
+
 const equipmentBindings = {
   registrationStatus: RegistrationStatus,
   confirmRegistration: ConfirmRegistration,
@@ -86,14 +96,19 @@ const equipmentBindings = {
   renameGroup: RenameEquipmentGroup,
   deleteGroup: DeleteEquipmentGroup,
   ...createInventoryBindings(
-    ListEquipment,
+    sharedList,
     (p, a, input) =>
-      ListEquipmentFiltered(p, a, input as presentation.InventoryFilters),
+      pendingEquipmentRead(JSON.stringify(['filtered', p, a, input]), () =>
+        ListEquipmentFiltered(p, a, input as presentation.InventoryFilters),
+      ),
     (p, a, o, input) =>
       BulkUpdateEquipment(p, a, o, input as equipment.BulkUpdate),
   ),
   enrollmentStatus: EnrollmentStatus,
-  get: GetEquipment,
+  get: (p: string, a: string, id: string) =>
+    pendingEquipmentRead(JSON.stringify(['device', p, a, id]), () =>
+      GetEquipment(p, a, id),
+    ),
   save: (profile: string, activation: string, input: DeviceInput) =>
     SaveEquipment(profile, activation, input as presentation.DeviceInput),
   active: SetEquipmentActive,
@@ -119,7 +134,10 @@ const equipmentBindings = {
   restore: RestoreEquipment,
   listTrashed: ListTrashedEquipment,
   counters: EquipmentCounters,
-  credentials: ListCredentials,
+  credentials: (p: string, a: string, cursor: number) =>
+    pendingEquipmentRead(JSON.stringify(['credentials', p, a, cursor]), () =>
+      ListCredentials(p, a, cursor),
+    ),
   deleteCredential: DeleteCredential,
   setDefault: SetCredentialDefault,
   putCredential: (

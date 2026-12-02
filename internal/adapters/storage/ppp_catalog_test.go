@@ -13,8 +13,11 @@ func TestCatalogClientIsLocalSearchableAndLatestReadingReplacesPrevious(t *testi
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	o := ppSynthetic(t, j, target, 1, "ana")
+	disabled := false
 	result := &equipment.PPReadResult{Scope: equipment.PPPCatalogScope, Ended: equipment.PPTime(time.Now()), Rows: []equipment.PPReadRow{
-		{Kind: "secret", Entry: &equipment.PPPEntry{ID: "*1", Kind: "secret", Name: "ana", Client: pppoe.ClientName("SGP: Ana Maria")}},
+		{Kind: "secret", Entry: &equipment.PPPEntry{
+			ID: "*1", Kind: "secret", Name: "ana", Client: pppoe.ClientName("SGP: Ana Maria"), Disabled: &disabled,
+		}},
 	}}
 	if code := j.st.SavePPPCatalog(ctx, companyX, target.Device, target.Credential.Metadata.Revision, result); code != equipment.OK {
 		t.Fatal(code)
@@ -29,14 +32,23 @@ func TestCatalogClientIsLocalSearchableAndLatestReadingReplacesPrevious(t *testi
 	if code != equipment.OK || detail.Rows[0].Client != "Ana Maria" {
 		t.Fatal("detail lost local client", code, detail)
 	}
+	first := requireStoredCatalogClient(t, j, target, "Ana Maria")
+	*first.Disabled = true
+	requireStoredCatalogClient(t, j, target, "Ana Maria")
 	result.Rows[0].Entry.Client = "Bia"
 	if code = j.st.SavePPPCatalog(ctx, companyX, target.Device, target.Credential.Metadata.Revision, result); code != equipment.OK {
 		t.Fatal(code)
 	}
-	entries, _, _, code := j.st.ReadPPPCatalog(ctx, companyX, target.Device.ID)
-	if code != equipment.OK || len(entries) != 1 || entries[0].Client != "Bia" {
-		t.Fatal("catalog not replaced", code, entries)
+	requireStoredCatalogClient(t, j, target, "Bia")
+}
+
+func requireStoredCatalogClient(t *testing.T, j *journey, target equipment.PPTarget, name string) equipment.PPPEntry {
+	t.Helper()
+	entries, _, _, code := j.st.ReadPPPCatalog(context.Background(), companyX, target.Device.ID)
+	if code != equipment.OK || len(entries) != 1 || entries[0].Client != name || entries[0].Disabled == nil || *entries[0].Disabled {
+		t.Fatal("catalog fields or isolation changed", code, entries)
 	}
+	return entries[0]
 }
 
 func TestTodayDisconnectCountExcludesCollectionGapsAndYesterday(t *testing.T) {

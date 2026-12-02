@@ -49,6 +49,10 @@ func (s *freshnessStore) PPPCatalogObservation(_ context.Context, _, deviceID, _
 func (s *freshnessStore) PPPage(_ context.Context, _ string, in PPInput) (PPView, Code) {
 	return PPView{Rows: s.rows[in.DeviceID]}, OK
 }
+func (s *freshnessStore) PPContextGroups(context.Context, string, string, *equipment.PPObservation) ([]equipment.PPGroup, Code) {
+	return nil, OK
+}
+
 func (s *freshnessStore) PPContextCounts(context.Context, string, PPInput) (PPView, Code) {
 	return PPView{}, OK
 }

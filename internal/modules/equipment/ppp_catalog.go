@@ -76,6 +76,7 @@ type PPPSummary struct {
 }
 
 type PPPCatalogStore interface {
+	PPContextGroups(context.Context, string, string, *PPObservation) ([]PPGroup, Code)
 	PPPRadioLinks(context.Context, string, string) ([]RadioLink, Code)
 	SavePPPCatalog(context.Context, string, Device, uint64, *PPReadResult) Code
 	ReadPPPCatalog(context.Context, string, string) ([]PPPEntry, map[string]string, bool, Code)

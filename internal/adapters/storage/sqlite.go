@@ -26,6 +26,7 @@ type Store struct {
 	dir, installation, unitID string
 	unit                      *sql.DB
 	companyUnits              map[string]*Store
+	pppReads                  pppReadCache
 	unitInfo                  os.FileInfo
 	checkpoint                func(string)
 	now                       func() time.Time

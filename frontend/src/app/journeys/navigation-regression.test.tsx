@@ -299,10 +299,12 @@ it('clears navigation history when selecting a different company', async () => {
     profile_id: 'other',
     activation_id: 'new-activation',
   };
-  vi.mocked(access.status).mockResolvedValue(twoCompanies);
-  vi.mocked(access.selectCompany).mockImplementation(async (id) =>
-    id === 'other' ? other : twoCompanies,
-  );
+  let current = twoCompanies;
+  vi.mocked(access.status).mockImplementation(async () => current);
+  vi.mocked(access.selectCompany).mockImplementation(async (id) => {
+    current = id === 'other' ? other : twoCompanies;
+    return current;
+  });
   await inventory();
   fireEvent.click(screen.getByRole('link', { name: /Empresa exemplo/ }));
   fireEvent.doubleClick(screen.getByText('Empresa dois'));
