@@ -5,9 +5,14 @@ import {
   EquipmentDialogs,
 } from '../../features/equipment/equipment-surfaces';
 import { useContext, useEffect, useLayoutEffect, useRef } from 'react';
+import { DataBlock } from '../../shared/ui/DataBlock';
+import { useScreenActive } from '../../shared/screen-visibility';
 import { DetailTitle } from '../../shared/ui/DetailTitle';
 import { Button } from '../../shared/ui/Button';
-import { equipmentAPI as api } from '../../features/equipment/equipment-api';
+import {
+  equipmentAPI as api,
+  type Device,
+} from '../../features/equipment/equipment-api';
 import { EquipmentDetailPane } from './equipment-detail';
 import { EquipmentInventoryPane } from '../../features/inventory/equipment-inventory';
 import { EquipmentTrash } from '../../features/inventory/equipment-trash';
@@ -17,7 +22,10 @@ import { EquipmentCredentials } from '../../features/equipment/equipment-credent
 import { AddEquipment } from '../../features/equipment/add-equipment';
 import { useState } from 'react';
 import { SessionRoute } from '../../features/equipment/session-navigation';
-import type { SessionRouteTarget } from '../../features/equipment/session-navigation';
+import type {
+  LinkedSessionTarget,
+  SessionRouteTarget,
+} from '../../features/equipment/session-navigation';
 import { APClientWorkspace } from './ap-client-workspace';
 
 type EquipmentCapabilityProps = {
@@ -30,6 +38,7 @@ type EquipmentCapabilityProps = {
   groupsPage?: boolean;
   trashPage?: boolean;
   pppPage?: boolean;
+  detailOnly?: boolean;
   addPage?: boolean;
   reloadTick?: number;
   editRequest?: { id: string; seq: number };
@@ -38,6 +47,7 @@ type EquipmentCapabilityProps = {
   locked: boolean;
   trustOpen: boolean;
   onBackReady?: (back?: () => void) => void;
+  onCloseDetail?: () => void;
   setSurface: (surface: HTMLDivElement | null) => void;
 };
 
@@ -88,18 +98,20 @@ function renderEquipmentContent(
           locked={locked}
         />
       )}
-      <div hidden={p.groupsPage}>
-        <EquipmentInventoryPane
-          key={[profile, activation].join('|')}
-          {...s}
-          profile={profile}
-          activation={activation}
-          connected={connected}
-          primaryInHeader={primaryInHeader}
-          locked={locked}
-          onAdd={p.onAdd}
-        />
-      </div>
+      {!p.detailOnly && (
+        <div hidden={p.groupsPage}>
+          <EquipmentInventoryPane
+            key={[profile, activation].join('|')}
+            {...s}
+            profile={profile}
+            activation={activation}
+            connected={connected}
+            primaryInHeader={primaryInHeader}
+            locked={locked}
+            onAdd={p.onAdd}
+          />
+        </div>
+      )}
       {s.selected && s.detailOpen && (
         <EquipmentDetailPane
           {...s}
@@ -110,6 +122,7 @@ function renderEquipmentContent(
           profile={profile}
           activation={activation}
           onBackReady={p.onBackReady}
+          onCloseDetail={p.onCloseDetail}
         />
       )}
     </>
@@ -201,14 +214,23 @@ export type EquipmentProps = {
   onAddBack?: () => void;
   onTotal?: (context: string, total: number) => void;
   targetID?: string;
-  onSelect?: (id: string) => void;
+  workspaceOwned?: boolean;
+  onSelect?: (
+    id: string,
+    target?: LinkedSessionTarget,
+    device?: Device,
+  ) => void;
+  initialDevice?: Device;
+  linkedTarget?: LinkedSessionTarget;
   onDetailChange?: (open: boolean) => void;
   onBackReady?: (back?: () => void) => void;
   onBlockedChange?: (blocked: boolean) => void;
 };
 
 export function Equipment(props: EquipmentProps) {
-  const external = useContext(SessionRoute);
+  const route = useContext(SessionRoute);
+  const active = useScreenActive();
+  const external = active ? route : undefined;
   const [localSession, setLocalSession] = useState<SessionRouteTarget>();
   return (
     <SessionRoute.Provider
@@ -225,36 +247,93 @@ export function Equipment(props: EquipmentProps) {
       <EquipmentContext
         key={props.credentialsPage ? 'credentials' : 'equipment'}
         {...props}
+        onSelect={active ? props.onSelect : undefined}
+        onBackReady={active ? props.onBackReady : undefined}
+        onDetailChange={active ? props.onDetailChange : undefined}
+        onBlockedChange={active ? props.onBlockedChange : undefined}
       />
     </SessionRoute.Provider>
   );
 }
 
 function EquipmentContext(props: EquipmentProps) {
-  const {
-    profile,
-    activation,
-    connected,
-    primaryInHeader = false,
-    onBlockedChange,
-  } = props;
+  const { profile, activation, connected, primaryInHeader = false } = props;
   const adding = !!props.addPage;
   const [surface, setSurface] = useState<HTMLDivElement | null>(null);
-  const returnFocus = useRef(false);
-  useLayoutEffect(() => {
-    if (adding || props.credentialsPage || !returnFocus.current) return;
-    const trigger =
-      surface?.querySelector<HTMLButtonElement>('[data-add-trigger]');
-    if (trigger && !trigger.closest('[hidden]') && !trigger.disabled) {
-      trigger.focus({ preventScroll: true });
-      returnFocus.current = false;
-    }
-  }, [adding, props.credentialsPage, surface]);
   const s = useEquipmentState({
     ...props,
     addVisible: adding,
     inventoryNode: surface,
   });
+  const returnFocusRef = useEquipmentContextEffects(props, s, surface, adding);
+  if (!profile)
+    return (
+      <div className="empty-state">
+        <h2>Selecione uma empresa</h2>
+        <p>O inventário pertence à empresa ativa.</p>
+      </div>
+    );
+  if (
+    props.workspaceOwned &&
+    props.targetID &&
+    s.selected?.id !== props.targetID
+  )
+    return <EquipmentLoading s={s} attach={setSurface} />;
+  const locked = s.busy || !connected;
+  const trustOpen = false;
+  return (
+    <EquipmentCapabilityBody
+      s={s}
+      profile={profile}
+      activation={activation}
+      connected={connected}
+      primaryInHeader={primaryInHeader}
+      credentialsPage={props.credentialsPage}
+      groupsPage={props.groupsPage}
+      trashPage={props.trashPage}
+      pppPage={props.pppPage}
+      detailOnly={Boolean(props.workspaceOwned && props.targetID)}
+      addPage={adding}
+      onAdd={props.onAdd}
+      onAddBack={() => {
+        returnFocusRef.current = true;
+        props.onAddBack?.();
+      }}
+      setSurface={setSurface}
+      locked={locked}
+      trustOpen={trustOpen}
+      onBackReady={props.onBackReady}
+      onCloseDetail={
+        props.workspaceOwned && props.targetID
+          ? () => props.onSelect?.('')
+          : undefined
+      }
+    />
+  );
+}
+
+function useEquipmentContextEffects(
+  props: EquipmentProps,
+  s: ReturnType<typeof useEquipmentState>,
+  surface: HTMLDivElement | null,
+  adding: boolean,
+) {
+  const { onBlockedChange } = props;
+  const returnFocusRef = useRef(false);
+  useLayoutEffect(() => {
+    if (adding || props.credentialsPage || !returnFocusRef.current) return;
+    const trigger =
+      surface?.querySelector<HTMLButtonElement>('[data-add-trigger]');
+    if (trigger && !trigger.closest('[hidden]') && !trigger.disabled) {
+      trigger.focus({ preventScroll: true });
+      returnFocusRef.current = false;
+    }
+  }, [adding, props.credentialsPage, surface]);
+  const { linkedTarget } = props;
+  const { setSessionTarget } = s;
+  useEffect(() => {
+    if (linkedTarget) setSessionTarget(linkedTarget);
+  }, [linkedTarget, setSessionTarget]);
   const ws = useWorkspace();
   const reload = s.reload;
   useEffect(() => {
@@ -286,37 +365,33 @@ function EquipmentContext(props: EquipmentProps) {
     );
     return () => setTitle('');
   }, [setTitle, props.credentialsPage, s.detailOpen, s.selected?.name]);
-  if (!profile)
-    return (
-      <div className="empty-state">
-        <h2>Selecione uma empresa</h2>
-        <p>O inventário pertence à empresa ativa.</p>
-      </div>
-    );
-  const locked = s.busy || !connected;
-  const trustOpen = false;
+  return returnFocusRef;
+}
+
+function EquipmentLoading({
+  s,
+  attach,
+}: {
+  s: ReturnType<typeof useEquipmentState>;
+  attach: (node: HTMLDivElement | null) => void;
+}) {
+  const data = s.error
+    ? {
+        state: 'failed' as const,
+        reason: s.error,
+        technical: 'inventory.get',
+        retry: s.detailRead.retry,
+      }
+    : { state: 'loading' as const };
   return (
-    <EquipmentCapabilityBody
-      s={s}
-      profile={profile}
-      activation={activation}
-      connected={connected}
-      primaryInHeader={primaryInHeader}
-      credentialsPage={props.credentialsPage}
-      groupsPage={props.groupsPage}
-      trashPage={props.trashPage}
-      pppPage={props.pppPage}
-      addPage={adding}
-      onAdd={props.onAdd}
-      onAddBack={() => {
-        returnFocus.current = true;
-        props.onAddBack?.();
-      }}
-      setSurface={setSurface}
-      locked={locked}
-      trustOpen={trustOpen}
-      onBackReady={props.onBackReady}
-    />
+    <div ref={attach}>
+      <DataBlock
+        title="Ficha do equipamento"
+        source="leitura salva"
+        readStatus={s.detailRead}
+        data={data}
+      />
+    </div>
   );
 }
 

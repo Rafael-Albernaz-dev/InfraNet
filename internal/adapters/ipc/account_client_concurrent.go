@@ -49,7 +49,9 @@ func (c *AccountClient) Call(ctx context.Context, q Request) Response {
 	if collectorParallelRead(q.Op) || collectorPriority(q.Op) {
 		return c.callConcurrent(ctx, q)
 	}
-	c.flow.Lock()
+	if !c.flow.LockContext(ctx) {
+		return Response{Code: foundation.Deadline}
+	}
 	defer c.flow.Unlock()
 	defer c.publishAccountState()
 	if ctx.Err() != nil {
@@ -97,7 +99,9 @@ func (c *AccountClient) exchangeScoped(ctx context.Context, active *accountCallS
 }
 
 func (c *AccountClient) recoverConcurrentCall(ctx context.Context, active *accountCallState, q Request, r Response) Response {
-	c.flow.Lock()
+	if !c.flow.LockContext(ctx) {
+		return Response{Code: foundation.Deadline}
+	}
 	defer c.flow.Unlock()
 	if active.ctx.Err() != nil {
 		return Response{Code: foundation.ProfileChanged}

@@ -1,7 +1,10 @@
 package presentation
 
 import (
+	"context"
+
 	"fmt"
+	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/modules/devicelog"
 	"infradesktop/internal/modules/equipment"
 	"io"
@@ -15,9 +18,9 @@ type DeviceLogResult struct {
 }
 
 func (a *App) ListDeviceLog(profile, activation string, input equipment.LogInput) DeviceLogResult {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return a.deviceLogCallLocked("log.list", profile, activation, input)
+	ctx, cancel := context.WithTimeout(context.Background(), ipc.Budget)
+	defer cancel()
+	return deviceLogResult(profile, activation, a.callBinding(ctx, deviceLogRequest("log.list", profile, activation, input)))
 }
 
 func (a *App) ReadDeviceLog(profile, activation, deviceID string) DeviceLogResult {
@@ -146,12 +149,19 @@ func (a *App) loadExportCatalogLogins(profile, activation string, generation uin
 }
 
 func (a *App) deviceLogCallLocked(op, profile, activation string, input equipment.LogInput) DeviceLogResult {
-	r := a.callClientLocked(ipcRequest{
+	return deviceLogResult(profile, activation, a.callClientLocked(deviceLogRequest(op, profile, activation, input)))
+}
+
+func deviceLogRequest(op, profile, activation string, input equipment.LogInput) ipcRequest {
+	return ipcRequest{
 		Op:                 op,
 		ExpectedProfile:    profile,
 		ExpectedActivation: activation,
 		DeviceLog:          &input,
-	})
+	}
+}
+
+func deviceLogResult(profile, activation string, r ipcResponse) DeviceLogResult {
 	out := DeviceLogResult{Code: string(r.Code), Profile: profile, Activation: activation}
 	if r.Data != nil {
 		out.Data = r.Data.DeviceLog

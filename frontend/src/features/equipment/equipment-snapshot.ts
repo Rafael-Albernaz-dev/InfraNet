@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
+import { useScreenActive } from '../../shared/screen-visibility';
 import { deviceMonitoringAPI } from '../../platform/wails/presentation';
 import type { PPReadRow } from '../../platform/wails/presentation';
 
 export function useDisplayNow(interval = 30000) {
+  const active = useScreenActive();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    if (interval === 0) return;
+    if (!active || interval === 0) return;
     const timer = setInterval(() => setNow(Date.now()), interval);
     return () => clearInterval(timer);
-  }, [interval]);
+  }, [active, interval]);
   return now;
 }
 

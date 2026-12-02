@@ -59,9 +59,9 @@ function useEquipmentListStore() {
     setReady,
   };
 }
-function useEquipmentSelectionStore() {
+function useEquipmentSelectionStore(initialDevice?: Device) {
   const [sessionTarget, setSessionTarget] = useState<LinkedSessionTarget>();
-  const [selected, setSelected] = useState<Device>();
+  const [selected, setSelected] = useState<Device | undefined>(initialDevice);
   const [form, setForm] = useState<Device>();
   const [credentialForm, setCredentialForm] = useState<Credential | 'new'>();
   const [resetTrust, setResetTrust] = useState(false);
@@ -108,7 +108,11 @@ function useEquipmentJobStore() {
     setJobDevice,
   };
 }
-export function useEquipmentStore(profile: string, activation: string) {
+export function useEquipmentStore(
+  profile: string,
+  activation: string,
+  initialDevice?: Device,
+) {
   const inventoryFilters = useInventoryFilterState();
   const displayNow = useDisplayNow();
   return {
@@ -116,7 +120,7 @@ export function useEquipmentStore(profile: string, activation: string) {
     displayNow,
     ...useCredentialStore(profile, activation),
     ...useEquipmentListStore(),
-    ...useEquipmentSelectionStore(),
+    ...useEquipmentSelectionStore(initialDevice),
     ...useEquipmentJobStore(),
   };
 }

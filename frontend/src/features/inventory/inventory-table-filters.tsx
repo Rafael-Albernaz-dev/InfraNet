@@ -38,7 +38,9 @@ export function normalizeInventoryPreference(
   return next;
 }
 
-export function inventoryFilters(p: InventoryState): TableFilter[] {
+export function inventoryFilters(
+  p: Pick<InventoryState, 'models' | 'groups'>,
+): TableFilter[] {
   const options = (values: string[]) =>
     values.map((value) => ({ value, label: value }));
   return [

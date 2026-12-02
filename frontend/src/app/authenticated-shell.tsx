@@ -1,3 +1,4 @@
+import type { Device } from '../features/equipment/equipment-api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TablePreferenceProvider } from './table-preference-provider';
 import { NetworkPulseProvider } from '../features/equipment/network-pulse';
@@ -14,8 +15,12 @@ import {
   normalizeRoute,
   type RouteName,
 } from '../features/access/desktop-model';
-import { Equipment } from './pages/equipment';
-import { EventsPage } from './pages/events-page';
+import {
+  renderEvents,
+  renderInventory,
+  renderRetainedWorkspace,
+  retainedWorkspaceRoute,
+} from './shell-workspace-pages';
 import { renderSidePages, useDeviceEventsLink } from './shell-side-pages';
 import type { EventsSubPage } from './navigation-controls';
 import type { useInventoryNavigation } from '../features/inventory/inventory-navigation';
@@ -32,82 +37,15 @@ import {
 import { useWorkspaceTabs } from './use-workspace-tabs';
 import { WorkspaceTabBar } from './workspace-tabs';
 import { useWorkspaceController } from './workspace-controller';
-import type { SessionRouteTarget } from '../features/equipment/session-navigation';
+import type {
+  LinkedSessionTarget,
+  SessionRouteTarget,
+} from '../features/equipment/session-navigation';
 import { ConsoleWorkspace } from './console-workspace';
 import { NativeConsole } from './native-console';
 import { CollectorProvider } from '../features/access/collector/collector-provider';
 import { collectorAPI } from '../platform/wails/collector';
 
-function renderInventory(p: {
-  brandKey: string;
-  profileId: string;
-  activationId: string;
-  connected: boolean;
-  route: RouteName;
-  setPage: (page: Page) => void;
-  inv: ReturnType<typeof useInventoryNavigation>;
-  reloadTick: number;
-  editRequest?: { id: string; seq: number };
-}) {
-  const {
-    brandKey,
-    profileId,
-    activationId,
-    connected,
-    route,
-    setPage,
-    inv,
-    reloadTick,
-    editRequest,
-  } = p;
-  return (
-    <Equipment
-      key={brandKey}
-      profile={profileId}
-      activation={activationId}
-      connected={connected}
-      primaryInHeader
-      credentialsPage={route === 'credentials'}
-      groupsPage={route === 'grupos'}
-      trashPage={route === 'lixeira'}
-      pppPage={route === 'pppoe'}
-      addPage={route === 'adicionar'}
-      reloadTick={reloadTick}
-      editRequest={editRequest}
-      onAdd={() => setPage('adicionar')}
-      onAddBack={() => setPage('equipment')}
-      targetID={
-        inv.inventoryTarget.key === inv.contextPair
-          ? inv.inventoryTarget.id
-          : undefined
-      }
-      onSelect={inv.selectInventory}
-      onDetailChange={inv.setInventoryDetail}
-      onBackReady={inv.registerDetailBack}
-      onBlockedChange={inv.setInventoryBlocked}
-      onTotal={inv.reportInventory}
-    />
-  );
-}
-function renderEvents(
-  props: AuthenticatedShellProps,
-  openEquipment: (id: string) => void,
-  initialDeviceId: string,
-) {
-  if (props.route !== 'events') return undefined;
-  const { view, connected } = props.session;
-  return (
-    <EventsPage
-      key={`${view.profile_id}|${view.activation_id}`}
-      profile={view.profile_id}
-      activation={view.activation_id}
-      connected={connected}
-      sub={props.eventsSub}
-      openEquipment={openEquipment}
-      initialDeviceId={initialDeviceId || undefined}
-    />
-  );
-}
 function createDesktopNavigator(
   props: AuthenticatedShellProps,
   close: () => void,
@@ -126,7 +64,7 @@ function createDesktopNavigator(
     props.attemptNavigation(navigate);
   };
 }
-type AuthenticatedShellProps = {
+export type AuthenticatedShellProps = {
   theme: string;
   route: RouteName;
   eventsSub: EventsSubPage;
@@ -195,9 +133,34 @@ function createWorkspaceRouteNavigator(props: AuthenticatedShellProps) {
       setPage('equipment');
       return;
     }
-    if (inv.inventoryDetail) inv.detailBack.current?.();
     inv.selectInventory('');
     setPage(parsed.page);
+  };
+}
+
+function useWorkspaceDeviceOpening(
+  inv: AuthenticatedShellProps['inv'],
+  setPage: AuthenticatedShellProps['setPage'],
+) {
+  const [linked, setLinked] = useState<{
+    scope: string;
+    target?: LinkedSessionTarget;
+    device?: Device;
+  }>();
+  const selectInventory = inv.selectInventory;
+  const contextPair = inv.contextPair;
+  const navigateDevice = useCallback(
+    (id: string, target?: LinkedSessionTarget, device?: Device) => {
+      selectInventory(id);
+      setLinked(id ? { scope: contextPair, target, device } : undefined);
+      setPage('equipment');
+    },
+    [contextPair, selectInventory, setPage],
+  );
+  return {
+    navigateDevice,
+    linkedTarget: linked?.scope === contextPair ? linked.target : undefined,
+    initialDevice: linked?.scope === contextPair ? linked.device : undefined,
   };
 }
 
@@ -209,6 +172,7 @@ function useShellWorkspace(props: AuthenticatedShellProps) {
   const [reloadTick, setReloadTick] = useState(0);
   const [editRequest, setEditRequest] = useState<{ id: string; seq: number }>();
   const [aiScope, setAIScope] = useState('');
+  const opening = useWorkspaceDeviceOpening(inv, setPage);
   const [deviceLabels, setDeviceLabels] = useState<Record<string, string>>({});
   const { eventsDeviceId, openDeviceEvents } = useDeviceEventsLink(props);
   const registerDeviceLabel = useCallback((id: string, name: string) => {
@@ -292,6 +256,9 @@ function useShellWorkspace(props: AuthenticatedShellProps) {
 
   return {
     secondary,
+    currentRoute,
+    deviceId: activeDeviceId,
+    ...opening,
     reloadTick,
     editRequest,
     eventsDeviceId,
@@ -304,6 +271,54 @@ function useShellWorkspace(props: AuthenticatedShellProps) {
   };
 }
 
+function buildWorkspacePages(
+  props: AuthenticatedShellProps,
+  ws: ReturnType<typeof useShellWorkspace>,
+  openEquipment: (id: string) => void,
+) {
+  const { route, setPage, session, inv, brand } = props;
+  const { view, connected } = session;
+  const inventoryProps = {
+    brandKey: brand.brandKey,
+    profileId: view.profile_id,
+    activationId: view.activation_id,
+    connected,
+    route,
+    setPage,
+    inv,
+    reloadTick: ws.reloadTick,
+    editRequest: ws.editRequest,
+    linkedTarget: ws.linkedTarget,
+    initialDevice: ws.initialDevice,
+    navigateDevice: ws.navigateDevice,
+  };
+  return {
+    inventory: renderInventory(inventoryProps),
+    events: renderEvents(props, openEquipment, ws.eventsDeviceId),
+    ...renderSidePages(props, ws, openEquipment),
+    workspaceCache: {
+      current: retainedWorkspaceRoute(
+        props.selectedSession?.inSheet
+          ? formatWorkspaceRoute({
+              route,
+              deviceId: ws.deviceId,
+              eventsSub: props.eventsSub,
+            })
+          : ws.currentRoute,
+      ),
+      render: (key: string, active: boolean) =>
+        renderRetainedWorkspace({
+          key,
+          active,
+          inventoryProps,
+          props,
+          ws,
+          openEquipment,
+        }),
+    },
+  };
+}
+
 function buildDesktopProps(
   props: AuthenticatedShellProps,
   ws: ReturnType<typeof useShellWorkspace>,
@@ -313,6 +328,7 @@ function buildDesktopProps(
 ) {
   const { theme, route, setPage, session, inv, brand, perform } = props;
   const { view, connected, busy, error, dialog } = session;
+  const workspacePages = buildWorkspacePages(props, ws, openEquipment);
   const company = (view.companies || []).find((c) => c.id === view.profile_id);
   const hasDevices =
     inv.inventoryState.key === inv.contextPair && inv.inventoryState.total > 0;
@@ -323,19 +339,7 @@ function buildDesktopProps(
     inventoryDetailOpen: inv.inventoryDetail,
     openEquipment,
     inventoryHasDevices: hasDevices,
-    inventory: renderInventory({
-      brandKey: brand.brandKey,
-      profileId: view.profile_id,
-      activationId: view.activation_id,
-      connected,
-      route,
-      setPage,
-      inv,
-      reloadTick: ws.reloadTick,
-      editRequest: ws.editRequest,
-    }),
-    events: renderEvents(props, openEquipment, ws.eventsDeviceId),
-    ...renderSidePages(props, ws, openEquipment),
+    ...workspacePages,
     addEquipment: () => setPage('adicionar'),
     page: route,
     navigate: createDesktopNavigator(props, close),

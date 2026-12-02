@@ -763,5 +763,39 @@
     "themes": ["claro"],
     "fullPage": false,
     "ready": "Nenhuma IA encontrada neste computador."
+  },
+  {
+    "id": "carga-01-abrindo",
+    "reference": "carga-01-abrindo",
+    "referenceDir": "frontend/visual/reference/rev128",
+    "workspaceTab": "Equipamentos",
+    "elapsedMs": 0,
+    "fullPage": false
+  },
+  {
+    "id": "carga-02-lento",
+    "reference": "carga-02-lento",
+    "referenceDir": "frontend/visual/reference/rev128",
+    "workspaceTab": "Equipamentos",
+    "elapsedMs": 6000,
+    "fullPage": false
+  },
+  {
+    "id": "carga-03-falhou",
+    "reference": "carga-03-falhou",
+    "referenceDir": "frontend/visual/reference/rev128",
+    "workspaceTab": "Equipamentos",
+    "elapsedMs": 15000,
+    "fullPage": false
+  },
+  {
+    "id": "carga-05-aba-ficha",
+    "reference": "carga-05-aba-ficha",
+    "referenceDir": "frontend/visual/reference/rev128",
+    "workspaceTab": "CCR-CENTRO",
+    "elapsedMs": 0,
+    "fullPage": false,
+    "sheetTab": "PPP",
+    "themes": ["claro"]
   }
 ]
