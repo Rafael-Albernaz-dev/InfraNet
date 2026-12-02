@@ -9,6 +9,8 @@ import type { useEquipmentState } from '../equipment/equipment-state';
 import { InventoryBulkDialog } from './inventory-bulk-dialog';
 import { InventoryAccessTable } from './inventory-access-table';
 import { Button } from '../../shared/ui/Button';
+import { DataBlock } from '../../shared/ui/DataBlock';
+import { ScreenReadStatus } from '../../shared/ui/ScreenReadStatus';
 import { StateNotice } from '../../shared/ui/StateNotice';
 import {
   collectorClock,
@@ -30,28 +32,29 @@ export function EquipmentInventoryPane(p: Props) {
   const selected = Object.values(selectedRows);
   const { status } = useCollector();
   const collectorStopped = status.selected && !status.connected;
+  const starting = !p.ready && !p.listError && p.connected;
   return (
     <section hidden={p.detailOpen}>
-      <div className="toolbar">
-        <h1 className="grow">Equipamentos</h1>
-        <span className="muted">
-          {collectorStopped
-            ? `Parada: dados até ${collectorClock(status.last_response)}`
-            : 'Atualiza sozinha a cada 5 s'}
-        </span>
-        <Button
-          kind="primary"
-          data-add-trigger
-          disabled={p.locked || !p.onAdd}
-          onClick={p.onAdd}
-        >
-          Adicionar equipamento
-        </Button>
-      </div>
+      <InventoryHeader
+        p={p}
+        starting={starting}
+        pausedAt={collectorStopped ? collectorClock(status.last_response) : ''}
+      />
       {selected.length > 0 &&
         selectedActions(selected, p.locked, setBulk, () => setSelectedRows({}))}
-      {!p.ready && !p.listError && (
-        <p role="status">Carregando equipamentos…</p>
+      {starting ? (
+        <DataBlock
+          title="Equipamentos"
+          className="inventory-load"
+          source="coletor"
+          data={{ state: 'loading' }}
+          readStatus={p.inventoryRead}
+        />
+      ) : (
+        <ScreenReadStatus
+          status={p.inventoryRead}
+          operation="Lista de equipamentos"
+        />
       )}
       {collectorStopped ? (
         <StateNotice>
@@ -64,7 +67,9 @@ export function EquipmentInventoryPane(p: Props) {
       ) : (
         pulseNotice(p.pulseReading)
       )}
-      <InventoryAccessTable p={state} />
+      {(p.ready || p.listError || !p.connected) && (
+        <InventoryAccessTable p={state} />
+      )}
       {bulk && selected.length > 0 && (
         <InventoryBulkDialog
           mode={bulk}
@@ -82,6 +87,42 @@ export function EquipmentInventoryPane(p: Props) {
         />
       )}
     </section>
+  );
+}
+
+function InventoryHeader({
+  p,
+  starting,
+  pausedAt,
+}: {
+  p: Props;
+  starting: boolean;
+  pausedAt: string;
+}) {
+  const headerClass = p.inventoryRead.timedOut
+    ? 'toolbar inventory-read-failed'
+    : 'toolbar inventory-loading-header';
+  return (
+    <div className={starting ? headerClass : 'toolbar'}>
+      <h1 className="grow">Equipamentos</h1>
+      {!starting && (
+        <>
+          <span className="muted">
+            {pausedAt
+              ? `Parada: dados até ${pausedAt}`
+              : 'Atualiza sozinha a cada 5 s'}
+          </span>
+          <Button
+            kind="primary"
+            data-add-trigger
+            disabled={p.locked || !p.onAdd}
+            onClick={p.onAdd}
+          >
+            Adicionar equipamento
+          </Button>
+        </>
+      )}
+    </div>
   );
 }
 

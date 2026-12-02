@@ -7,7 +7,8 @@ import {
 import { useContext, useEffect } from 'react';
 import type { Device } from './equipment-api';
 import { equipmentAPI as api, equipmentMessage } from './equipment-api';
-import { useLatestRef } from '../../shared/hooks/use-latest-ref';
+import { useScreenActive } from '../../shared/screen-visibility';
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
 type UseDeviceListEffectProps = {
   inventoryNode: HTMLElement | null;
   profile: string;
@@ -26,7 +27,6 @@ type UseDeviceListEffectProps = {
   connected: boolean;
   refresh: number;
   onTotal?: (context: string, total: number) => void;
-  generationRef: React.MutableRefObject<number>;
   setListError: (v: string) => void;
   setDevices: (v: Device[]) => void;
   setSelected: React.Dispatch<React.SetStateAction<Device | undefined>>;
@@ -93,53 +93,19 @@ async function readList(
   }
 }
 export function useDeviceListEffect(p: UseDeviceListEffectProps) {
+  const active = useScreenActive();
   const { publish, register } = useContext(NetworkPulse);
   useEffect(() => {
-    if (p.inventoryNode && p.profile && p.connected) return register();
-  }, [p.inventoryNode, p.profile, p.connected, register]);
-  const latest = useLatestRef(p);
-  const { generationRef } = p;
-  useEffect(() => {
-    const p = latest.current;
-    const doc = p.inventoryNode?.ownerDocument;
-    if (!doc || !p.profile || !p.connected) return;
-    let stopped = false;
-    let pending = false;
-    const read = () => {
-      if (doc.visibilityState === 'hidden' || pending || stopped) return;
-      pending = true;
-      const generation = ++generationRef.current;
-      const current = () => !stopped && generation === generationRef.current;
-      void readList(p, current, publish).finally(() => {
-        if (generation === generationRef.current) pending = false;
-      });
-    };
-    const visibility = () => {
-      ++generationRef.current;
-      if (doc.visibilityState !== 'hidden') {
-        pending = false;
-        read();
-      }
-    };
-    read();
-    const timer = setInterval(read, 5000);
-    doc.addEventListener('visibilitychange', visibility);
-    return () => {
-      stopped = true;
-      clearInterval(timer);
-      doc.removeEventListener('visibilitychange', visibility);
-    };
-  }, [
-    latest,
-    publish,
-    generationRef,
-    p.inventoryNode,
-    p.profile,
-    p.activation,
-    p.connected,
-    p.refresh,
-    p.onTotal,
-  ]);
+    if (active && p.inventoryNode && p.profile && p.connected)
+      return register();
+  }, [active, p.inventoryNode, p.profile, p.connected, register]);
+  return useScreenRead({
+    doc: p.inventoryNode?.ownerDocument,
+    enabled: Boolean(p.profile && p.connected),
+    scope: JSON.stringify([p.profile, p.activation, p.refresh]),
+    cadence: 5000,
+    read: (current) => readList(p, current, publish),
+  });
 }
 
 const pulseFields = [

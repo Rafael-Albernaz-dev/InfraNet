@@ -3,14 +3,17 @@ package ipc
 import (
 	"context"
 	"crypto/subtle"
-	"github.com/google/uuid"
-	"infradesktop/internal/modules/access"
-	"infradesktop/internal/modules/foundation"
 	"os"
 	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/google/uuid"
+
+	"infradesktop/internal/adapters/ctxlock"
+	"infradesktop/internal/modules/access"
+	"infradesktop/internal/modules/foundation"
 )
 
 func ListenAccess(dir string, uid uint32, svc *access.Service, identity foundation.Status, closeState func() error) (*Server, error) {
@@ -123,7 +126,7 @@ func (s *Server) publishCollectorAccountChange(ctx context.Context, op string) a
 
 // AccountClient serializes client state, never exposes authorization tokens to JS.
 type AccountClient struct {
-	flow                              sync.Mutex
+	flow                              ctxlock.Mutex
 	stateMu                           sync.Mutex
 	active                            *accountCallState
 	transport                         *Client

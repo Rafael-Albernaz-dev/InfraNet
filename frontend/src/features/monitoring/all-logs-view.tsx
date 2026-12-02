@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   deviceLogAPI,
   type DeviceLogInput,
@@ -144,72 +145,55 @@ function buildAllLogFilters(rows: LogRow[]): TableFilter[] {
 function useAllLogsData(p: {
   profile: string;
   activation: string;
+  connected: boolean;
   problems: boolean;
   period: LogPeriod;
   offset: number;
+  container: HTMLDivElement | null;
 }) {
-  const [reload, setReload] = useState(0);
   const [stored, setStored] = useState<LogEntry>();
   const [lastValid, setLastValid] = useState<LogEntry>();
   const scope = `${p.profile}|${p.activation}`;
   const queryKey = [scope, p.problems ? '1' : '0', p.period, p.offset].join(
     '|',
   );
-  const retry = useCallback(() => setReload((n) => n + 1), []);
-  useEffect(() => {
-    if (!p.profile) return;
-    let alive = true;
-    const req: DeviceLogInput = {
-      device_id: '',
-      period: p.period,
-      limit: DEVICE_LOG_PAGE_LIMIT,
-    };
-    if (p.problems) req.problems = true;
-    if (p.offset > 0) req.offset = p.offset;
-    void deviceLogAPI
-      .list(p.profile, p.activation, req)
-      .then((result) => {
-        if (!alive) return;
-        if (
-          result.code === 'OK' &&
-          (result.profile_id !== p.profile ||
-            result.activation_id !== p.activation)
-        ) {
-          return;
-        }
-        const entry: LogEntry = { scope, queryKey, result };
-        setStored(entry);
-        if (result.code === 'OK' && result.data) setLastValid(entry);
-      })
-      .catch(() => {
-        if (!alive) return;
-        setStored({
-          scope,
-          queryKey,
-          result: {
-            code: 'SERVICE_UNAVAILABLE',
-            profile_id: p.profile,
-            activation_id: p.activation,
-          },
-        });
-      });
-    return () => {
-      alive = false;
-    };
-  }, [
-    p.profile,
-    p.activation,
-    p.problems,
-    p.period,
-    p.offset,
-    scope,
-    queryKey,
-    reload,
-  ]);
+  const readStatus = useScreenRead({
+    doc: p.container?.ownerDocument,
+    enabled: Boolean(p.profile),
+    scope: queryKey,
+    cadence: p.connected ? 10_000 : 0,
+    read: async (current) => {
+      const req: DeviceLogInput = {
+        device_id: '',
+        period: p.period,
+        limit: DEVICE_LOG_PAGE_LIMIT,
+      };
+      if (p.problems) req.problems = true;
+      if (p.offset > 0) req.offset = p.offset;
+      const result = await deviceLogAPI
+        .list(p.profile, p.activation, req)
+        .catch((): DeviceLogResult => ({
+          code: 'SERVICE_UNAVAILABLE',
+          profile_id: p.profile,
+          activation_id: p.activation,
+        }));
+      if (!current()) return;
+      if (
+        result.code === 'OK' &&
+        (result.profile_id !== p.profile ||
+          result.activation_id !== p.activation)
+      )
+        return;
+      const entry = { scope, queryKey, result };
+      setStored(entry);
+      if (result.code === 'OK' && result.data) setLastValid(entry);
+    },
+  });
   return {
     current: stored?.queryKey === queryKey ? stored.result : undefined,
     previous: lastValid?.scope === scope ? lastValid.result : undefined,
-    retry,
+    retry: readStatus.retry,
+    readStatus,
   };
 }
 
@@ -322,6 +306,7 @@ export function AllLogsView({
   connected,
   openEquipment,
 }: AllLogsViewProps) {
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const [problems, setProblems] = useState(false);
   const [period, setPeriod] = useState<LogPeriod>('1h');
   const [exporting, setExporting] = useState(false);
@@ -333,7 +318,9 @@ export function AllLogsView({
       mounted.current = false;
     };
   }, []);
-  const { current, previous, retry } = useAllLogsData({
+  const { current, previous, retry, readStatus } = useAllLogsData({
+    container,
+    connected,
     profile,
     activation,
     problems,
@@ -393,7 +380,7 @@ export function AllLogsView({
     </>
   ) : undefined;
   return (
-    <div>
+    <div ref={setContainer}>
       <PageHeader title="Logs" />
       <p className="muted">
         O log de todos os equipamentos numa lista só. O de um equipamento: ficha
@@ -403,6 +390,7 @@ export function AllLogsView({
         title="Logs de todos os equipamentos"
         source="coleta local"
         age={connected ? 'ao vivo' : undefined}
+        readStatus={readStatus}
         data={allLogsBlockState({ current, previous, content, retry })}
       />
     </div>

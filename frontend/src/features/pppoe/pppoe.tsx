@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import type { Device } from '../equipment/equipment-api';
 import type { LinkedSessionTarget } from './linked-session-navigation';
 import { PPPoESessionDetail } from './pppoe-session-screen';
@@ -41,17 +41,23 @@ function initialPPPoETab(
 }
 
 export function PPPoE(p: PPPoEProps) {
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  return (
+    <div ref={setNode}>
+      <PPPoEContent {...p} doc={node?.ownerDocument} />
+    </div>
+  );
+}
+
+function PPPoEContent(p: PPPoEProps & { doc?: Document }) {
   const { profile, activation, device, openEquipment } = p;
   const section = p.section || 'sessions';
   const refs = usePPPoERefs(),
     { detailHeadingRef, detailTriggerRef, detailIntentRef } = refs;
-  const s = usePPPoEState(
-    profile,
-    activation,
-    device,
-    refs,
-    initialPPPoETab(p, section),
-  );
+  const s = usePPPoEState(profile, activation, device, refs, {
+    initialTab: initialPPPoETab(p, section),
+    doc: p.doc,
+  });
   useEffect(() => {
     if (p.controlledTab && p.controlledTab !== s.tab) {
       s.setTab(p.controlledTab);
@@ -107,6 +113,7 @@ export function PPPoE(p: PPPoEProps) {
       disabled={disabled}
       readBlockReason={p.readBlockReason}
       section={section}
+      embedded={p.controlledTab !== undefined}
       openEquipment={openEquipment}
       onOpenSession={openSession}
       onFocusOrigin={rememberFocus}

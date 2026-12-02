@@ -23,7 +23,11 @@ type collectorHealthLane struct {
 }
 
 func (a *App) CollectorHealth() CollectorReadHealthView {
-	a.mu.Lock()
+	ctx, cancel := context.WithTimeout(context.Background(), ipc.Budget)
+	defer cancel()
+	if !a.mu.LockContext(ctx) {
+		return CollectorReadHealthView{Code: string(foundation.Deadline)}
+	}
 	c := a.collector
 	if c == nil || c.remote == nil || !c.config.OnServer {
 		a.mu.Unlock()
@@ -32,7 +36,9 @@ func (a *App) CollectorHealth() CollectorReadHealthView {
 	lane := c.collectorHealth(a.ctx)
 	query := c.remote.CollectorHealthQuery()
 	a.mu.Unlock()
-	r := lane.readHealth(lane.ctx, query)
+	stop := context.AfterFunc(lane.ctx, cancel)
+	defer stop()
+	r := lane.readHealth(ctx, query)
 	if r.Code != foundation.OK || r.Data == nil || r.Data.Collector == nil || r.Data.Collector.Health == nil {
 		code := string(r.Code)
 		if code == "" || code == "OK" {

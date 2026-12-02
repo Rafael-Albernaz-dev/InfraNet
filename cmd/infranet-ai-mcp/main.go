@@ -32,15 +32,24 @@ func main() {
 		fmt.Fprintln(os.Stderr, "infranet-ai-mcp requer o usuario do aplicativo, nunca root")
 		os.Exit(1)
 	}
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "sessao stdio encerrada:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	if len(os.Args) == 3 && os.Args[1] == aidiag.MCPBridgeFlag {
+		return aidiag.RelayMCPBridge(os.Args[2], os.Stdin, os.Stdout)
+	}
 	f := parseFlags()
 	provider, ok := domaidiag.NormalizeProvider(f.provider)
 	if !ok {
 		provider = domaidiag.ProviderClaude
 	}
 	uid := uint32(os.Getuid())
-	newDataClient := func() *ipc.InspectClient {
-		return ipc.NewDesktopInspectClient(f.runtimeDir, f.sessionDir, f.clientState, uid)
-	}
+	client := ipc.NewAIDiagnosticClient(f.runtimeDir, f.sessionDir, f.clientState, uid, f.companyID)
+	defer client.Close()
 	newLocalClient := func() *ipc.InspectClient {
 		return ipc.NewInspectClient(f.runtimeDir, f.sessionDir, f.clientState, uid)
 	}
@@ -49,19 +58,16 @@ func main() {
 		Pseudonyms:        diagStore,
 		Audit:             diagStore,
 		Limiter:           diagStore,
-		Reader:            aidiag.NewIPCReader(newDataClient),
+		Reader:            aidiag.NewScopedIPCReader(client),
 		Provider:          provider,
 		Model:             f.model,
 		QueryID:           f.queryID,
 		ExpectedCompanyID: f.companyID,
 		Session: func(ctx context.Context) domaidiag.SessionContext {
-			return resolveDesktopSession(ctx, newDataClient, diagStore, f)
+			return resolveDesktopSession(ctx, client, diagStore, f)
 		},
 	})
-	if err := srv.Serve(context.Background(), os.Stdin, os.Stdout); err != nil {
-		fmt.Fprintln(os.Stderr, "sessao stdio encerrada:", err)
-		os.Exit(1)
-	}
+	return srv.Serve(context.Background(), os.Stdin, os.Stdout)
 }
 
 func parseFlags() mcpFlags {
@@ -81,12 +87,10 @@ func parseFlags() mcpFlags {
 
 func resolveDesktopSession(
 	ctx context.Context,
-	newDataClient func() *ipc.InspectClient,
+	c *ipc.InspectClient,
 	diagStore *aidiag.IPCDiagStore,
 	f mcpFlags,
 ) domaidiag.SessionContext {
-	c := newDataClient()
-	defer c.Close()
 	st, code := c.Status(ctx)
 	if code != foundation.OK || !st.Authenticated || st.CompanyID == "" {
 		return domaidiag.SessionContext{LocalPC: true}

@@ -104,14 +104,27 @@ export function tableModel(children: ReactNode) {
     index,
     fixed: index === primary || !tableText(h.props.children as ReactNode),
   }));
-  const all = tableBodyRows(children);
-  const rows = all.filter(
-    (r) => !rowCells(r).some((c) => (c.props.colSpan || 1) > 1),
-  );
-  const empty = all.find((r) =>
-    rowCells(r).some((c) => (c.props.colSpan || 1) > 1),
-  );
+  const rows: TableRow[] = [];
+  let empty: TableRow | undefined;
+  for (const row of tableBodyRows(children)) {
+    if (hasSpanningCell(row.props.children)) empty ??= row;
+    else rows.push(row);
+  }
   return { columns, rows, empty };
+}
+
+function hasSpanningCell(node: ReactNode): boolean {
+  if (Array.isArray(node)) return node.some(hasSpanningCell);
+  if (isValidElement<{ colSpan?: number; children?: ReactNode }>(node)) {
+    if (node.type === Fragment) return hasSpanningCell(node.props.children);
+    return (node.props.colSpan ?? 1) > 1;
+  }
+  return Boolean(
+    node &&
+    typeof node === 'object' &&
+    Symbol.iterator in node &&
+    Array.from(node as Iterable<ReactNode>).some(hasSpanningCell),
+  );
 }
 const portuguese = new Intl.Collator('pt-BR', { sensitivity: 'base' });
 export function compareTableValues(
@@ -163,22 +176,33 @@ export function localTableRows(
   p: TablePreference,
   filters: TableFilter[],
 ) {
-  const ids = rows.map(rowID);
-  const manual = p.manual
-    .filter((id) => ids.includes(id))
-    .concat(ids.filter((id) => !p.manual.includes(id)));
   const filtered = filterTableRows(rows, columns, p, filters);
   const column = columns.find((c) => c.id === p.sort?.column);
+  if (!column) return sortManualRows(rows, filtered, p.manual);
   return filtered.sort((a, b) =>
-    column
-      ? compareTableValues(
-          cellValue(rowCells(a)[column.index]),
-          cellValue(rowCells(b)[column.index]),
-          !!p.sort?.desc,
-        )
-      : manual.indexOf(rowID(a, rows.indexOf(a))) -
-        manual.indexOf(rowID(b, rows.indexOf(b))),
+    compareTableValues(
+      cellValue(rowCells(a)[column.index]),
+      cellValue(rowCells(b)[column.index]),
+      !!p.sort?.desc,
+    ),
   );
+}
+
+function sortManualRows(
+  rows: TableRow[],
+  filtered: TableRow[],
+  manual: string[],
+) {
+  const rankByID = new Map<string, number>();
+  for (const id of manual)
+    if (!rankByID.has(id)) rankByID.set(id, rankByID.size);
+  const ranks = new Map<TableRow, number>();
+  for (const [index, row] of rows.entries()) {
+    const id = rowID(row, index);
+    if (!rankByID.has(id)) rankByID.set(id, rankByID.size);
+    if (!ranks.has(row)) ranks.set(row, rankByID.get(id)!);
+  }
+  return filtered.sort((a, b) => ranks.get(a)! - ranks.get(b)!);
 }
 
 function tableNumber(value: string | number): TableValue {

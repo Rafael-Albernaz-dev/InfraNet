@@ -12,6 +12,7 @@ type ProviderStatus struct {
 	ID        domaidiag.Provider `json:"id"`
 	Name      string             `json:"name"`
 	Status    string             `json:"status"`
+	Installed bool               `json:"installed"`
 	Available bool               `json:"available"`
 }
 
@@ -27,7 +28,7 @@ func DetectLocalCLIs(lookPath func(string) (string, error), homeDir func() (stri
 		home = ""
 	}
 	return []ProviderStatus{
-		detectOneCLI(domaidiag.ProviderClaude, "Claude", "claude", lookPath, hasClaudeLogin(home)),
+		detectOneCLI(domaidiag.ProviderClaude, "Claude Code", "claude", lookPath, hasClaudeLogin(home)),
 		detectOneCLI(domaidiag.ProviderCodex, "Codex", "codex", lookPath, hasCodexLogin(home)),
 		detectOneCLI(domaidiag.ProviderAgy, "Gemini (agy)", "agy", lookPath, hasAgyLogin(home)),
 	}
@@ -39,16 +40,16 @@ func detectOneCLI(
 	// ignored: only verifying whether the CLI binary exists in PATH.
 	if _, err := lookPath(binary); err != nil {
 		return ProviderStatus{
-			ID: id, Name: name, Status: "não encontrado neste computador", Available: false,
+			ID: id, Name: name, Status: "Não encontrada", Available: false,
 		}
 	}
 	if !loggedIn {
 		return ProviderStatus{
-			ID: id, Name: name, Status: "não logado", Available: false,
+			ID: id, Name: name, Status: "Instalada, sem login", Installed: true, Available: false,
 		}
 	}
 	return ProviderStatus{
-		ID: id, Name: name, Status: "logado", Available: true,
+		ID: id, Name: name, Status: "Instalada e com login", Installed: true, Available: true,
 	}
 }
 

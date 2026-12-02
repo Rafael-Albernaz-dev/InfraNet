@@ -1,7 +1,7 @@
 import { collectorMetric } from '../equipment/collector-metrics';
 import './inventory-pulse.css';
 import { RadioRoles } from '../equipment/radio-contract';
-import { EquipmentStateLabel } from '../equipment/equipment-state-label';
+import { InventoryPulseCell } from './inventory-pulse-cell';
 import type { Device, Credential } from '../equipment/equipment-api';
 import { equipmentType } from '../equipment/equipment-layout';
 import {
@@ -286,19 +286,8 @@ export const defaultColumns = [
 ];
 export const columnById = (id: string) => columns.find((c) => c.id === id);
 
-function pulseCell({ device, now }: Context) {
-  const p = device.pulse;
-  const age = p?.checked_at
-    ? Math.max(0, (Date.now() - Date.parse(p.checked_at)) / 1000)
-    : undefined;
-  const source = device.cpe_login ? 'Sessão lida' : 'Ping';
-  let title = device.cpe_login
-    ? 'Ainda sem leitura da sessão'
-    : 'Ainda sem ping';
-  if (age !== undefined) title = `${source} há ${formatDuration(age)}`;
-  return (
-    <EquipmentStateLabel device={device} now={now} empty="—" title={title} />
-  );
+function pulseCell({ device }: Context) {
+  return <InventoryPulseCell device={device} />;
 }
 
 // Values are typed per metric; IPs, versions and names always keep text ordering.

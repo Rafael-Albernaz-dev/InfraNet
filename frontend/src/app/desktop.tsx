@@ -17,6 +17,7 @@ import {
   type DetailTitleValue,
   type DetailTrail,
 } from '../shared/ui/DetailTitle';
+import { RetainedPanels } from '../shared/ui/RetainedPanels';
 import { ErrorBoundary } from '../shared/ui/ErrorBoundary';
 import { DialogHost } from '../shared/ui/dialog-host';
 import {
@@ -89,12 +90,51 @@ function CompanyShell({ p }: { p: DesktopProps }) {
     </div>
   );
 }
+type DesktopWorkspaceCache = {
+  current?: string;
+  render: (key: string, active: boolean) => React.ReactNode;
+};
+
+type DesktopWorkspaceProps = DesktopProps & {
+  tabBar?: React.ReactNode;
+  secondaryWindow?: boolean;
+  workspaceNotice?: string;
+  workspaceCache?: DesktopWorkspaceCache;
+};
+
+function DesktopContents({
+  desktop,
+  route,
+}: {
+  desktop: DesktopWorkspaceProps;
+  route: RouteName;
+}) {
+  const cache = desktop.workspaceCache;
+  const current = route === 'sessao' ? undefined : cache?.current;
+  return (
+    <>
+      {cache && (
+        <RetainedPanels
+          current={current}
+          limit={8}
+          render={(key, active) => (
+            <ErrorBoundary screen={key}>
+              {cache.render(key, active)}
+            </ErrorBoundary>
+          )}
+        />
+      )}
+      {!current && (
+        <ErrorBoundary screen={route} resetKey={route}>
+          <DesktopMain route={route} p={desktop} />
+        </ErrorBoundary>
+      )}
+    </>
+  );
+}
+
 function DesktopWorkspace(p: {
-  desktop: DesktopProps & {
-    tabBar?: React.ReactNode;
-    secondaryWindow?: boolean;
-    workspaceNotice?: string;
-  };
+  desktop: DesktopWorkspaceProps;
   navigationProps: DesktopProps;
   route: RouteName;
   expandRequest: number;
@@ -131,9 +171,7 @@ function DesktopWorkspace(p: {
               {desktop.workspaceNotice}
             </p>
           )}
-          <ErrorBoundary screen={route} resetKey={route}>
-            <DesktopMain route={route} p={desktop} />
-          </ErrorBoundary>
+          <DesktopContents desktop={desktop} route={route} />
           {desktop.error && <p role="alert">{desktop.error}</p>}
           <Statusbar connected={desktop.connected} />
         </main>
@@ -143,11 +181,8 @@ function DesktopWorkspace(p: {
 }
 
 export function Desktop(
-  p: DesktopProps & {
+  p: DesktopWorkspaceProps & {
     onRoot?: (root: HTMLDivElement | null) => void;
-    tabBar?: React.ReactNode;
-    secondaryWindow?: boolean;
-    workspaceNotice?: string;
   },
 ) {
   const session = useDesktopSession();

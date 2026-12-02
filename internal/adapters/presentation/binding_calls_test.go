@@ -31,6 +31,9 @@ func (client delayedBindingClient) Call(ctx context.Context, q ipc.Request) ipc.
 	case "pppoe.collect-status":
 		r.Data.PPPoE = &equipment.PPView{}
 	case "company.select":
+		if q.Name == "reject" {
+			return ipc.Response{Code: foundation.Unavailable}
+		}
 		r.Data.Profile, r.Data.Activation = q.Name, "new-activation"
 	}
 	return r
@@ -74,5 +77,36 @@ func bindingReply[T any](t *testing.T, reply <-chan T) T {
 		t.Fatal("desktop binding did not finish")
 		var zero T
 		return zero
+	}
+}
+
+func TestDesktopBindingRecoversAfterFailedCompanyTransition(t *testing.T) {
+	client := delayedBindingClient{entered: make(chan struct{})}
+	app := newApp(client)
+	AttachContext(app, t.Context())
+	result := make(chan PPPoEResult, 1)
+	go func() { result <- app.GetPPPoECurrent("old", "old-activation", "router") }()
+	bindingReply(t, client.entered)
+	if r := app.SelectCompany("reject"); r.Code != string(foundation.Unavailable) {
+		t.Fatal(r.Code)
+	}
+	if r := bindingReply(t, result); r.Code != string(foundation.ProfileChanged) {
+		t.Fatal(r.Code)
+	}
+	if r := app.PPPoECollectionStatus("old", "old-activation", "job"); r.Code != "OK" || r.Data == nil {
+		t.Fatal(r.Code)
+	}
+}
+
+func TestDesktopBindingDeadlineCoversLockAdmission(t *testing.T) {
+	app := newApp(delayedBindingClient{})
+	app.mu.Lock()
+	defer app.mu.Unlock()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer cancel()
+	reply := make(chan ipcResponse, 1)
+	go func() { reply <- app.callBinding(ctx, ipcRequest{Op: "inventory.list"}) }()
+	if r := bindingReply(t, reply); r.Code != foundation.Deadline {
+		t.Fatal(r.Code)
 	}
 }

@@ -1,5 +1,5 @@
 import { act, render, renderHook } from '@testing-library/react';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { expect, it, vi } from 'vitest';
 import { equipmentAPI } from '../../platform/wails/presentation';
 import { data, device } from '../../shared/testing/equipment-test-fixture';
@@ -32,7 +32,6 @@ it('updates the open concentrator with the scheduled sample returned by inventor
       const [selected, setSelected] = useState<typeof device | undefined>(
         initial,
       );
-      const generationRef = useRef(0);
       useDeviceListEffect({
         inventoryNode: node,
         profile: 'X',
@@ -50,7 +49,6 @@ it('updates the open concentrator with the scheduled sample returned by inventor
         setModels: noop,
         connected: true,
         refresh: 0,
-        generationRef,
         setListError: noop,
         setDevices: noop,
         setSelected,

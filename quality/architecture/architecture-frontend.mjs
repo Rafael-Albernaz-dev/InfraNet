@@ -412,7 +412,8 @@ function inspect(name, code) {
             approved.add(binding);
         }
         if (filename === aiDiagBridge) {
-          for (const binding of ["AIStatus", "AIAskStart", "AIAskStatus", "AIAskCancel", "AIHistory"])
+          for (const binding of ["AIStatus", "AIAskStart", "AIAskStatus", "AIAskCancel", "AIHistory",
+            "AIBindingTestStart", "AIBindingTestStatus", "AIBindingSave", "AIBindingRemove", "AIBindingPreferences"])
             approved.add(binding);
         }
         const clause = n.importClause;

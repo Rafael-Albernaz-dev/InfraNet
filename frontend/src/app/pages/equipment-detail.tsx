@@ -1,8 +1,7 @@
+import { RetainedPanels } from '../../shared/ui/RetainedPanels';
 import {
-  useCallback,
   useContext,
   type ReactNode,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -34,7 +33,7 @@ import { WorkspaceTitle } from '../../shared/ui/WorkspaceTitle';
 import { Tabs } from '../../shared/ui/Tabs';
 import type { RefreshOpening } from '../../features/equipment/use-refresh-on-open';
 import type { PPPoETab } from '../../features/pppoe/pppoe-state';
-import { NavigationControlsContext } from '../navigation-controls';
+import { useSheetTabState } from './equipment-sheet-tab-state';
 import {
   ConcentratorFirewallTab,
   ConcentratorInterfacesTab,
@@ -52,6 +51,7 @@ export type Props = ReturnType<typeof useEquipmentState> & {
   connected: boolean;
   locked: boolean;
   onBackReady?: (back?: () => void) => void;
+  onCloseDetail?: () => void;
 };
 
 const TABS: Record<string, string[]> = {
@@ -92,16 +92,6 @@ const TABS: Record<string, string[]> = {
   edge: ['Resumo', 'Sistema', 'Acesso'],
   other: ['Resumo', 'Acesso'],
 };
-
-const PPP_VALID_SUBS: readonly PPPoETab[] = [
-  'sessions',
-  'servers',
-  'radius',
-  'secrets',
-  'profiles',
-  'l2tp',
-  'history',
-];
 
 function AccessTab({ p }: { p: Props }) {
   return (
@@ -271,69 +261,22 @@ function headerReadingProps(p: Props, read?: RadioReading): Props {
   };
 }
 
-function useSheetTabState(
-  p: Props,
-  sessionRoute: React.ContextType<typeof SessionRoute>,
-) {
-  const nav = useContext(NavigationControlsContext);
-  const linked =
-    p.sessionTarget?.deviceID === p.selected.id ||
-    sessionRoute?.target?.device === p.selected.id;
-  const [localTab, setLocalTab] = useState(() => {
-    if (linked) return 'PPP';
-    if (sessionRoute?.returnOrigin === p.selected.id) return 'Cliente';
-    return 'Resumo';
-  });
-  const [localSubTab, setLocalSubTab] = useState('');
-  const role = p.selected.role || 'other';
-  const allowed = TABS[role] || TABS.other;
-  const rawTab = nav ? nav.sheetTab : localTab;
-  const tab = linked ? 'PPP' : allowed.includes(rawTab) ? rawTab : 'Resumo';
-  const subTab = nav ? nav.sheetSubTab : localSubTab;
-  const setTab = useCallback(
-    (next: string, nextSub = '') => {
-      if (sessionRoute?.active && sessionRoute.target?.inSheet) {
-        sessionRoute.leave();
-      }
-      if (nav) nav.setSheetTab(next, nextSub);
-      else {
-        setLocalTab(next);
-        setLocalSubTab(nextSub);
-      }
-    },
-    [nav, sessionRoute],
-  );
-  const setSubTab = useCallback(
-    (next: string) => {
-      if (nav) nav.setSheetSubTab(next);
-      else setLocalSubTab(next);
-    },
-    [nav],
-  );
-  useEffect(() => {
-    if (sessionRoute?.returnOrigin === p.selected.id)
-      sessionRoute.consumeReturnOrigin?.();
-  }, [sessionRoute, p.selected.id]);
-  const pppTab: PPPoETab = PPP_VALID_SUBS.includes(subTab as PPPoETab)
-    ? (subTab as PPPoETab)
-    : 'sessions';
-  return { tab, subTab, setTab, setSubTab, pppTab };
-}
-
 export function EquipmentDetailPane(p: Props) {
   const sessionRoute = useContext(SessionRoute);
   const { detailSurfaceRef } = p;
+  const device = p.selected;
+  const role = device.role || 'other';
+  const allowedTabs = TABS[role] ?? TABS.other;
   const { tab, subTab, setTab, setSubTab, pppTab } = useSheetTabState(
     p,
     sessionRoute,
+    allowedTabs,
   );
   const radioRefreshDecision = useRef<RefreshOpening | undefined>(undefined);
   const [radioActions, setRadioActions] = useState<HTMLDivElement | null>(null);
   const [chainHost, setChainHost] = useState<HTMLDivElement | null>(null);
   const [linkHost, setLinkHost] = useState<HTMLDivElement | null>(null);
   const [headerReading, setHeaderReading] = useState<RadioReading>();
-  const device = p.selected,
-    role = device.role || 'other';
   const isRadio = [RadioRoles.ap, RadioRoles.cpe, RadioRoles.ptp].some(
     (r) => r === role,
   );
@@ -376,7 +319,7 @@ export function EquipmentDetailPane(p: Props) {
           <EquipmentQueryFailure state={p} tab={tab} isRadio={isRadio} />
           <Tabs
             label="Ficha do equipamento"
-            items={(TABS[role] || TABS.other).map((t) => [t, t])}
+            items={allowedTabs.map((t) => [t, t])}
             value={tab}
             onChange={(next) => setTab(next)}
           />
@@ -402,26 +345,67 @@ export function EquipmentDetailPane(p: Props) {
               openSession={p.openSession}
             />
           )}
-          {showsSheet(isRadio, tab, role) && (
-            <SheetContent
-              p={p}
-              tab={tab}
-              subTab={subTab}
-              onTab={(next) => setTab(next)}
-              onSubTab={setSubTab}
-              pppTab={pppTab}
-              onPPP={(sub) => setTab('PPP', sub)}
-            />
-          )}
+          <EquipmentSheetContent
+            p={p}
+            tab={tab}
+            subTab={subTab}
+            pppTab={pppTab}
+            retained={role === 'concentrator'}
+            shown={showsSheet(isRadio, tab, role)}
+            setTab={setTab}
+            setSubTab={setSubTab}
+          />
         </HeaderActionHost>
       </section>
     </EquipmentConfigProvider>
   );
 }
 
+function EquipmentSheetContent({
+  p,
+  tab,
+  subTab,
+  pppTab,
+  retained,
+  shown,
+  setTab,
+  setSubTab,
+}: {
+  p: Props;
+  tab: string;
+  subTab: string;
+  pppTab: PPPoETab;
+  retained: boolean;
+  shown: boolean;
+  setTab: (tab: string, sub?: string) => void;
+  setSubTab: (tab: string) => void;
+}) {
+  const render = (panel: string, active: boolean) => (
+    <SheetContent
+      p={p}
+      tab={panel}
+      subTab={active ? subTab : ''}
+      pppTab={active ? pppTab : 'sessions'}
+      onTab={setTab}
+      onSubTab={setSubTab}
+      onPPP={(sub) => setTab('PPP', sub)}
+    />
+  );
+  if (retained)
+    return (
+      <RetainedPanels
+        current={shown ? tab : undefined}
+        limit={6}
+        render={render}
+      />
+    );
+  return shown ? render(tab, true) : null;
+}
+
 function createEquipmentBack(p: Props) {
   const { surfaceRef, detailReadRef, detailSurfaceRef, selected: device } = p;
   return () => {
+    if (p.onCloseDetail) return p.onCloseDetail();
     const inventory = detailSurfaceRef.current?.closest(
       '.equipment-capability',
     );

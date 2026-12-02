@@ -1,6 +1,9 @@
 package presentation
 
 import (
+	"context"
+
+	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/modules/equipment"
 )
 
@@ -12,9 +15,9 @@ type EventsResult struct {
 }
 
 func (a *App) ListEvents(profile, activation string, input equipment.EventsInput) EventsResult {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	r := a.callClientLocked(ipcRequest{
+	ctx, cancel := context.WithTimeout(context.Background(), ipc.Budget)
+	defer cancel()
+	r := a.callBinding(ctx, ipcRequest{
 		Op:                 "events.list",
 		ExpectedProfile:    profile,
 		ExpectedActivation: activation,

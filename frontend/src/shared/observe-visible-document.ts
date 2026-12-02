@@ -1,7 +1,7 @@
 export function observeVisibleDocument(doc: Document, start: () => () => void) {
   let stop: (() => void) | undefined;
   const sync = () => {
-    if (doc.hidden) {
+    if (doc.hidden || doc.visibilityState === 'hidden') {
       stop?.();
       stop = undefined;
     } else {

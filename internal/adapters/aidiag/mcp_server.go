@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,6 +32,8 @@ type MCPServerConfig struct {
 	QueryID           string
 	ExpectedCompanyID string
 	Now               func() time.Time
+	Preparation       *PreparationCache
+	Progress          func(Progress)
 }
 
 type MCPServer struct {
@@ -79,6 +82,9 @@ func NewMCPServer(cfg MCPServerConfig) *MCPServer {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
 	}
+	if cfg.Preparation == nil {
+		cfg.Preparation = &PreparationCache{}
+	}
 	return &MCPServer{
 		cfg:     cfg,
 		pseudo:  NewPseudonymizer(cfg.Pseudonyms),
@@ -121,6 +127,10 @@ func (s *MCPServer) handleLine(ctx context.Context, line []byte) *rpcResponse {
 	case "ping":
 		resp.Result = struct{}{}
 	case "tools/list":
+		if s.cfg.Progress != nil {
+			detail := strconv.Itoa(len(productTools())) + " ferramentas"
+			s.cfg.Progress(Progress{Phase: PhaseConnect, Done: true, Target: detail})
+		}
 		resp.Result = map[string]any{"tools": productTools()}
 	case "tools/call":
 		resp.Result = s.handleToolCallRPC(ctx, req.Params)

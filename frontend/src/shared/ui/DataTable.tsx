@@ -33,6 +33,8 @@ type Props = ComponentProps<'table'> & {
   preference?: ReturnType<typeof useTablePreference>;
   selection?: { ids: string[]; change: (ids: string[]) => void };
 };
+const noFilters: TableFilter[] = [];
+
 export function DataTable(p: Props) {
   const { plain, ...props } = p;
   if (plain) {
@@ -65,10 +67,15 @@ function useTableController(p: Props) {
   );
   useManualOrder(p, model.rows, state, loaded, change);
   const [page, setPage] = useState(1);
-  const filters = p.filters || [];
-  const rows = p.service
-    ? model.rows
-    : localTableRows(model.rows, model.columns, state, filters);
+  const filters = p.filters || noFilters;
+  const serverPaged = Boolean(p.service);
+  const rows = useMemo(
+    () =>
+      serverPaged
+        ? model.rows
+        : localTableRows(model.rows, model.columns, state, filters),
+    [filters, model, serverPaged, state],
+  );
   useEffect(() => {
     const selected = p.selection;
     if (!selected || p.ready === false) return;
@@ -123,24 +130,30 @@ function useManualOrder(
   loaded: boolean,
   change: (p: SetStateAction<TablePreference>) => void,
 ) {
-  const manualIDs = rows.map(rowID);
-  const reconciled = state.manual
-    .filter((id) => manualIDs.includes(id))
-    .concat(manualIDs.filter((id) => !state.manual.includes(id)));
-  const orderBody = JSON.stringify(reconciled);
+  const enabled = p.manual && p.ready !== false && loaded;
+  const manual = state.manual;
+  const next = useMemo(
+    () => (enabled ? reconcileManualOrder(rows, manual) : manual),
+    [enabled, rows, manual],
+  );
   useEffect(() => {
-    if (
-      p.manual &&
-      p.ready !== false &&
-      loaded &&
-      orderBody !== JSON.stringify(state.manual)
-    )
-      change((current) => ({
-        ...current,
-        manual: JSON.parse(orderBody) as string[],
-      }));
-  }, [p.manual, p.ready, loaded, orderBody, state, change]);
+    if (next !== manual) change((current) => ({ ...current, manual: next }));
+  }, [next, manual, change]);
 }
+
+function reconcileManualOrder(rows: TableRow[], manual: string[]) {
+  const ids = rows.map(rowID);
+  const present = new Set(ids);
+  const ordered = new Set(manual);
+  const next = manual
+    .filter((id) => present.has(id))
+    .concat(ids.filter((id) => !ordered.has(id)));
+  return next.length === manual.length &&
+    next.every((id, i) => id === manual[i])
+    ? manual
+    : next;
+}
+
 function nextTableSort(
   sort: TablePreference['sort'],
   column: string,

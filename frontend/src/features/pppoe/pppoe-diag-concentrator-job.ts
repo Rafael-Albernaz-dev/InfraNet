@@ -1,4 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+  screenReadProgress,
+  startScreenRead,
+} from '../../shared/read-deadline';
+import { useScreenActive } from '../../shared/screen-visibility';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   pppoeReadAPI as api,
   type PPReadResult,
@@ -127,7 +132,11 @@ type Schedule = { scope: string; due: number; interval: number };
 function watchConcentrator(
   doc: Document,
   request: ConcRequest,
-  options: { secondary?: string; once?: boolean },
+  options: {
+    secondary?: string;
+    once?: boolean;
+    progress: (elapsed: number) => void;
+  },
   receive: (scope: string, value: Reading) => void,
 ) {
   const controller = new AbortController();
@@ -136,6 +145,7 @@ function watchConcentrator(
     ...(options.secondary ? [options.secondary] : []),
   ].map((scope) => ({ scope, due: Date.now(), interval: interval(scope) }));
   let current: Ticket | undefined;
+  let stopRead: (() => void) | undefined;
   let timer: ReturnType<typeof setTimeout>;
   const schedule = () => {
     clearTimeout(timer);
@@ -163,18 +173,32 @@ function watchConcentrator(
     };
     current = ticket;
     const started = Date.now();
-    const result = await start(ticket, controller.signal).catch(() =>
+    const pending = startScreenRead(
+      (signal) => start(ticket, signal),
+      options.progress,
+    );
+    stopRead = pending.stop;
+    const result = await pending.result.catch(() =>
       failed('SERVICE_UNAVAILABLE'),
     );
     if (controller.signal.aborted) return;
-    receive(ticket.scope, result);
+    if (result) {
+      options.progress(0);
+      receive(ticket.scope, result);
+    }
     if (
-      result.state === 'ready' &&
+      result?.state === 'ready' &&
       result.result.availability?.cadence === '10s'
     )
       next.interval = 10000;
-    next.due = options.once ? Infinity : started + next.interval;
-    await release(ticket);
+    next.due = options.once && result ? Infinity : started + next.interval;
+    const cancelling = startScreenRead(
+      () => release(ticket),
+      () => {},
+    );
+    stopRead = cancelling.stop;
+    await cancelling.result;
+    if (controller.signal.aborted) return;
     current = undefined;
     schedule();
   };
@@ -182,6 +206,7 @@ function watchConcentrator(
   doc.addEventListener('visibilitychange', schedule);
   return {
     refresh() {
+      stopRead?.();
       for (const item of queue)
         if (item.scope !== current?.scope) item.due = Date.now();
       schedule();
@@ -190,6 +215,7 @@ function watchConcentrator(
       doc.removeEventListener('visibilitychange', schedule);
       clearTimeout(timer);
       controller.abort();
+      stopRead?.();
       if (current) void release(current);
     },
   };
@@ -200,16 +226,18 @@ export function useConcentratorJob(
   secondary?: string,
   once?: boolean,
 ) {
+  const active = useScreenActive();
+  const [elapsed, setElapsed] = useState(0);
   const [samples, setSamples] = useState<Samples>({});
   const root = useRef<HTMLDivElement>(null);
   const refreshRef = useRef<() => void>(undefined);
   useEffect(() => {
     const doc = root.current?.ownerDocument;
-    if (!doc) return;
+    if (!doc || !active) return;
     const watcher = watchConcentrator(
       doc,
       { profile, activation, deviceId, revision, scope, addressQuery },
-      { secondary, once },
+      { secondary, once, progress: setElapsed },
       (key, reading) =>
         setSamples((current) => {
           const old = current[key];
@@ -220,6 +248,7 @@ export function useConcentratorJob(
     refreshRef.current = watcher.refresh;
     return watcher.stop;
   }, [
+    active,
     profile,
     activation,
     deviceId,
@@ -229,7 +258,13 @@ export function useConcentratorJob(
     addressQuery,
     once,
   ]);
-  return { root, samples, refresh: () => refreshRef.current?.() };
+  const refresh = useCallback(() => refreshRef.current?.(), []);
+  return {
+    root,
+    samples,
+    refresh,
+    readStatus: { ...screenReadProgress(elapsed), retry: refresh },
+  };
 }
 
 export function concentratorFailure(code: string) {

@@ -44,13 +44,15 @@ type StoredHealth struct {
 }
 
 type StoredPPPoESession struct {
-	DeviceID string
-	Login    string
-	Address  string
-	CallerID string
-	Uptime   string
-	Profile  string
-	State    string
+	AccessPoint string
+	Client      string
+	DeviceID    string
+	Login       string
+	Address     string
+	CallerID    string
+	Uptime      string
+	Profile     string
+	State       string
 }
 
 type StoredPresence struct {

@@ -164,7 +164,13 @@ type EquipmentActionContext = {
   activation: string;
   closeForm: () => void;
   perform: EquipmentPerformFn;
-  onSelect?: (id: string) => void;
+  onSelect?: (
+    id: string,
+    target?: LinkedSessionTarget,
+    device?: Device,
+  ) => void;
+  workspaceOwned?: boolean;
+  targetID?: string;
 };
 function createEquipmentActions(
   s: ReturnType<typeof useEquipmentStore>,
@@ -173,6 +179,10 @@ function createEquipmentActions(
   const { profile, activation, closeForm, perform, onSelect } = p;
 
   const openDevice = (device: Device, target?: LinkedSessionTarget) => {
+    if (p.workspaceOwned && device.id !== p.targetID) {
+      onSelect?.(device.id, target, device);
+      return;
+    }
     s.setSessionTarget(target);
     s.setSelected(device);
     s.setDetailOpen(true);
@@ -206,30 +216,29 @@ export type UseEquipmentStateProps = {
   addVisible?: boolean;
   onTotal?: (context: string, total: number) => void;
   targetID?: string;
-  onSelect?: (id: string) => void;
+  workspaceOwned?: boolean;
+  initialDevice?: Device;
+  onSelect?: (
+    id: string,
+    target?: LinkedSessionTarget,
+    device?: Device,
+  ) => void;
   onDetailChange?: (open: boolean) => void;
 };
 export function useEquipmentState(props: UseEquipmentStateProps) {
   const { profile, activation, connected, onTotal, targetID, onSelect } = props;
   const refs = useEquipmentRefs(profile, activation);
-  const {
-    defaultContextRef,
-    surfaceRef,
-    mountedRef,
-    detailReadRef,
-    generationRef,
-  } = refs;
-  const s = useEquipmentStore(profile, activation);
+  const { defaultContextRef, surfaceRef, mountedRef, detailReadRef } = refs;
+  const s = useEquipmentStore(profile, activation, props.initialDevice);
   useEquipmentSurfaceEffects(refs, s, props);
   const shownForm = s.form;
   const closeForm = () => {
     s.setError('');
     s.setForm(undefined);
   };
-  useDeviceListEffect({
+  const inventoryRead = useDeviceListEffect({
     ...s,
     inventoryNode: props.inventoryNode ?? null,
-    generationRef,
     profile,
     activation,
     connected,
@@ -251,11 +260,13 @@ export function useEquipmentState(props: UseEquipmentStateProps) {
     activation,
     perform,
   });
-  useDetailDeviceSyncEffects({
+  const detailRead = useDetailDeviceSyncEffects({
     ...s,
     detailReadRef,
     surfaceRef,
     targetID,
+    workspaceOwned: props.workspaceOwned,
+    doc: props.inventoryNode?.ownerDocument,
     profile,
     activation,
     connected,
@@ -274,6 +285,8 @@ export function useEquipmentState(props: UseEquipmentStateProps) {
     closeForm,
     perform,
     onSelect,
+    workspaceOwned: props.workspaceOwned,
+    targetID,
   });
   const openById = useEquipmentNavigator({
     profile,
@@ -287,6 +300,8 @@ export function useEquipmentState(props: UseEquipmentStateProps) {
   return {
     ...s,
     ...actions,
+    inventoryRead,
+    detailRead,
     openById,
     openSession: (target: LinkedSessionTarget) =>
       openById(target.deviceID, { ...target, originDevice: s.selected?.id }),
