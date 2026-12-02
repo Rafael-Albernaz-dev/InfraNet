@@ -39,15 +39,21 @@ func TestMCPStdioListsReadOnlyToolsAndIgnoresNotifications(t *testing.T) {
 	var listed struct {
 		Result struct{ Tools []tool }
 	}
-	if err := json.Unmarshal([]byte(resp[1]), &listed); err != nil || len(listed.Result.Tools) != 10 {
+	if err := json.Unmarshal([]byte(resp[1]), &listed); err != nil || len(listed.Result.Tools) != 11 {
 		t.Fatal("invalid read-only MCP catalog", err)
 	}
+	hasExec, hasAtlas := false, false
 	for _, listed := range listed.Result.Tools {
 		if listed.Name == "exec" && listed.Annotations["readOnlyHint"] && len(listed.InputSchema.Required) == 2 {
-			return
+			hasExec = true
+		}
+		if listed.Name == "atlas_preview" && listed.Annotations["readOnlyHint"] && len(listed.InputSchema.Required) == 0 {
+			hasAtlas = true
 		}
 	}
-	t.Fatal("missing read-only exec tool with device and command parameters")
+	if !hasExec || !hasAtlas {
+		t.Fatalf("missing expected read-only MCP tools: exec=%v atlas_preview=%v", hasExec, hasAtlas)
+	}
 }
 
 func TestMCPAcceptsClientMetadataOutsideToolArguments(t *testing.T) {

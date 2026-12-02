@@ -18,6 +18,7 @@ type InspectHooks struct {
 	RecordFirstSample func(deviceID, scope, source string, elapsedMS int64, at time.Time)
 	AccountName       func(context.Context) string
 	ActiveCompany     func(context.Context) (string, string)
+	AtlasPreview      func(context.Context, string) (*InspectAtlasPreview, equipment.Code)
 }
 
 type inspectSession struct {

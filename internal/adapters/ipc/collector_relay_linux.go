@@ -321,6 +321,7 @@ func relayInspectorRead(q Request) bool {
 	case "radio.start":
 		return q.Radio != nil && q.Radio.Bind == nil
 	case "inspect.status", "inspect.conns", "inspect.events", "inspect.log", "inspect.ssh", "inspect.view",
+		"inspect.atlas-preview",
 		"inspect.probe-start", "inspect.probe-status", "inspect.exec-start",
 		"inspect.radio-golden-start", "inspect.radio-golden-status",
 		"inventory.list", "inventory.get", "config.list",

@@ -12,7 +12,7 @@ import (
 const MaxConfigFrame = 6 * 1024 * 1024
 
 func clientFrameLimit(op string, response bool) int {
-	if response && op == "config.export" {
+	if response && (op == "config.export" || op == "inspect.atlas-preview") {
 		return MaxConfigFrame
 	}
 	if response && largeResponse(op) {

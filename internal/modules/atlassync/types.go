@@ -1,0 +1,255 @@
+package atlassync
+
+import (
+	"context"
+	"infradesktop/internal/modules/equipment"
+	"time"
+)
+
+const (
+	ContractVersion     = "1.0"
+	MaxSnapshotItems    = 5000
+	MaxBodyOpenBytes    = 16 * 1024 * 1024
+	MaxBodyGzipBytes    = 2 * 1024 * 1024
+	EventRetention      = 7 * 24 * time.Hour
+	RedactedPlaceholder = "[oculto]"
+)
+
+type SessionState string
+
+const (
+	SessionOnline  SessionState = "ONLINE"
+	SessionOffline SessionState = "OFFLINE"
+	SessionBlocked SessionState = "BLOQUEADO"
+	SessionUnknown SessionState = "DESCONHECIDO"
+)
+
+type Origin string
+
+const (
+	OriginMeasured Origin = "MEDIDO"
+	OriginInferred Origin = "INFERIDO"
+	OriginImported Origin = "IMPORTADO"
+	OriginManual   Origin = "MANUAL"
+	OriginUnknown  Origin = "DESCONHECIDO"
+)
+
+type SignalMedium string
+
+const (
+	MediumRadio SignalMedium = "RADIO"
+	MediumFiber SignalMedium = "FIBRA"
+)
+
+type EquipmentKind string
+
+const (
+	KindConcentrator EquipmentKind = "CONCENTRADOR"
+	KindAP           EquipmentKind = "AP"
+	KindCPE          EquipmentKind = "CPE"
+	KindPTP          EquipmentKind = "PTP"
+	KindOLT          EquipmentKind = "OLT"
+	KindSwitch       EquipmentKind = "SWITCH"
+	KindRouter       EquipmentKind = "ROTEADOR"
+	KindOther        EquipmentKind = "OUTRO"
+	KindUnknown      EquipmentKind = "DESCONHECIDO"
+)
+
+type EquipmentState string
+
+const (
+	EquipmentOnline  EquipmentState = "ONLINE"
+	EquipmentOffline EquipmentState = "OFFLINE"
+	EquipmentUnknown EquipmentState = "DESCONHECIDO"
+)
+
+type EventKind string
+
+const (
+	EventPPPSession    EventKind = "PPP_SESSION"
+	EventOffline       EventKind = "OFFLINE"
+	EventOnline        EventKind = "ONLINE"
+	EventReboot        EventKind = "REBOOT"
+	EventWirelessDrop  EventKind = "WIRELESS_DROP"
+	EventAPClientsLost EventKind = "AP_CLIENTS_LOST"
+	EventFirmware      EventKind = "FIRMWARE"
+	EventReplaced      EventKind = "REPLACED"
+	EventCollectionGap EventKind = "COLLECTION_GAP"
+)
+
+type LiveReadStatus string
+
+const (
+	LiveReadDone     LiveReadStatus = "DONE"
+	LiveReadFailed   LiveReadStatus = "FAILED"
+	LiveReadNotFound LiveReadStatus = "NOT_FOUND"
+)
+
+type SyncPayload struct {
+	ContractVersion   string             `json:"contract_version"`
+	Sequence          uint64             `json:"sequence"`
+	SentAt            string             `json:"sent_at"`
+	SessionsSnapshot  *SessionsSnapshot  `json:"sessions_snapshot,omitempty"`
+	InventorySnapshot *InventorySnapshot `json:"inventory_snapshot,omitempty"`
+	Events            []EventItem        `json:"events,omitempty"`
+	LiveReadResults   []LiveReadResult   `json:"live_read_results,omitempty"`
+}
+
+type SessionsSnapshot struct {
+	SnapshotID string    `json:"snapshot_id"`
+	ObservedAt string    `json:"observed_at"`
+	Part       int       `json:"part"`
+	Parts      int       `json:"parts"`
+	Items      []Session `json:"items"`
+}
+
+type Session struct {
+	Login          string       `json:"login"`
+	ConcentratorID string       `json:"concentrator_id"`
+	CPEMAC         *string      `json:"cpe_mac"`
+	APID           *string      `json:"ap_id"`
+	State          SessionState `json:"state"`
+	StateOrigin    Origin       `json:"state_origin"`
+	Since          *string      `json:"since"`
+	Signal         Signal       `json:"signal"`
+}
+
+type Signal struct {
+	Medium     SignalMedium `json:"medium"`
+	DBM        *float64     `json:"dbm"`
+	Origin     Origin       `json:"origin"`
+	ObservedAt *string      `json:"observed_at"`
+}
+
+type InventorySnapshot struct {
+	SnapshotID string          `json:"snapshot_id"`
+	ObservedAt string          `json:"observed_at"`
+	Part       int             `json:"part"`
+	Parts      int             `json:"parts"`
+	Equipment  []EquipmentItem `json:"equipment"`
+	Groups     []GroupItem     `json:"groups"`
+	Links      []LinkItem      `json:"links"`
+}
+
+type EquipmentItem struct {
+	ID               string         `json:"id"`
+	Name             string         `json:"name"`
+	Kind             EquipmentKind  `json:"kind"`
+	Vendor           string         `json:"vendor"`
+	Model            string         `json:"model"`
+	Firmware         string         `json:"firmware"`
+	GroupID          *string        `json:"group_id"`
+	State            EquipmentState `json:"state"`
+	MaintenanceUntil *string        `json:"maintenance_until"`
+	LastReadAt       *string        `json:"last_read_at"`
+}
+
+type GroupItem struct {
+	ID       string  `json:"id"`
+	ParentID *string `json:"parent_id"`
+	Name     string  `json:"name"`
+}
+
+type LinkItem struct {
+	ChildID  string `json:"child_id"`
+	ParentID string `json:"parent_id"`
+	Origin   Origin `json:"origin"`
+}
+
+type EventItem struct {
+	EventID   string    `json:"event_id"`
+	DeviceID  string    `json:"device_id"`
+	Kind      EventKind `json:"kind"`
+	Subject   string    `json:"subject"`
+	StartedAt string    `json:"started_at"`
+	EndedAt   *string   `json:"ended_at"`
+	Reason    string    `json:"reason"`
+	Before    string    `json:"before"`
+	After     string    `json:"after"`
+}
+
+type LiveReadResult struct {
+	RequestID string         `json:"request_id"`
+	Status    LiveReadStatus `json:"status"`
+	Session   *Session       `json:"session,omitempty"`
+	ErrorCode string         `json:"error_code,omitempty"`
+}
+
+type DeviceRecord struct {
+	Device        equipment.Device
+	RadioRole     equipment.Role
+	BaseRole      equipment.Role
+	InventoryRole equipment.Role
+	PresenceState string
+	WirelessMAC   string
+	Manufacturer  string
+}
+
+type ConcentratorSessionBatch struct {
+	ConcentratorID string
+	ObservedAt     string
+	Rows           []equipment.PPRow
+}
+
+type SourceData struct {
+	Devices              []DeviceRecord
+	Groups               []equipment.Group
+	PPPCatalog           []equipment.PPPEntry
+	ConcentratorSessions []ConcentratorSessionBatch
+	RadioLinks           []equipment.RadioLink
+	APReadings           []equipment.RadioReading
+	InterfaceAPs         []equipment.InterfaceAPs
+	Events               []equipment.EventRow
+}
+
+type SourceReader interface {
+	ReadAtlasSource(ctx context.Context, company string, since time.Time) (SourceData, equipment.Code)
+}
+
+type Hasher func(string) string
+
+type BodySizer func(SyncPayload) (openBytes int, gzipBytes int, err error)
+
+type PreviewSummary struct {
+	Sessions              int `json:"sessions"`
+	SessionsOnline        int `json:"sessions_online"`
+	SessionsOffline       int `json:"sessions_offline"`
+	SessionsBlocked       int `json:"sessions_blocked"`
+	SessionsWithoutCPEMAC int `json:"sessions_without_cpe_mac"`
+	SessionsWithoutSignal int `json:"sessions_without_signal"`
+	Equipment             int `json:"equipment"`
+	EquipmentUnknownKind  int `json:"equipment_unknown_kind"`
+	Groups                int `json:"groups"`
+	Links                 int `json:"links"`
+	Events                int `json:"events"`
+	Parts                 int `json:"parts"`
+	OpenBytes             int `json:"open_bytes"`
+	GzipBytes             int `json:"gzip_bytes"`
+	Redactions            int `json:"redactions"`
+}
+
+type PreviewResult struct {
+	Summary  PreviewSummary `json:"summary"`
+	Payloads []SyncPayload  `json:"payloads"`
+}
+
+func AllowedEventKinds() []EventKind {
+	return []EventKind{
+		EventPPPSession, EventOffline, EventOnline, EventReboot,
+		EventWirelessDrop, EventAPClientsLost, EventFirmware, EventReplaced, EventCollectionGap,
+	}
+}
+
+func IsAllowedEventKind(kind string) bool {
+	switch EventKind(kind) {
+	case EventPPPSession, EventOffline, EventOnline, EventReboot,
+		EventWirelessDrop, EventAPClientsLost, EventFirmware, EventReplaced, EventCollectionGap:
+		return true
+	default:
+		return false
+	}
+}
+
+func ForbiddenKeys() []string {
+	return []string{"address", "ip", "mac_equipment", "password", "secret", "token", "credential", "port"}
+}

@@ -42,6 +42,7 @@ var inspectTools = []tool{
 	newTool("probe", "Executa uma sonda fixa pelo daemon", "target", "probe"),
 	newTool(string(equipment.TransportSSH), "Metadados da última tentativa SSH registrada", "target"),
 	newTool("smoke", "Regressão real com resultados automáticos e etapas manuais"),
+	newTool("atlas_preview", "Resumo da prévia de envio para o Atlas (v1), sem enviar nem expor logins ou MACs"),
 }
 
 func newTool(name, description string, fields ...string) tool {
@@ -172,17 +173,15 @@ func inspectTool(ctx context.Context, c *ipc.InspectClient, name string, args ar
 	case "view":
 		view, code := c.View(ctx, args.Target)
 		return reply(view, code)
+	case "atlas_preview":
+		return atlasPreviewTool(ctx, c)
 	case string(equipment.TransportSSH):
 		snapshot, code := c.SSH(ctx, args.Target)
 		return reply(snapshot, code)
 	case "exec":
 		return execTool(ctx, c, args)
 	case "probe":
-		report, code := c.Probe(ctx, args.Target, args.Probe)
-		if len(report.Available) != 0 || report.ProbeResult != nil {
-			return resultJSON(report, report.ProbeResult == nil || foundation.Code(report.Code) != foundation.OK)
-		}
-		return reply(report, code)
+		return probeTool(ctx, c, args)
 	case "events":
 		return eventTool(ctx, c, args, since)
 	case "log":
@@ -194,6 +193,22 @@ func inspectTool(ctx context.Context, c *ipc.InspectClient, name string, args ar
 	default:
 		return resultText("Ferramenta indisponível", true)
 	}
+}
+
+func probeTool(ctx context.Context, c *ipc.InspectClient, args arguments) toolResult {
+	report, code := c.Probe(ctx, args.Target, args.Probe)
+	if len(report.Available) != 0 || report.ProbeResult != nil {
+		return resultJSON(report, report.ProbeResult == nil || foundation.Code(report.Code) != foundation.OK)
+	}
+	return reply(report, code)
+}
+
+func atlasPreviewTool(ctx context.Context, c *ipc.InspectClient) toolResult {
+	preview, code := c.AtlasPreview(ctx)
+	if preview != nil {
+		return reply(preview.Summary, code)
+	}
+	return reply(nil, code)
 }
 
 func anonymousDevice(d ipc.InspectDeviceSummary) ipc.InspectDeviceSummary {

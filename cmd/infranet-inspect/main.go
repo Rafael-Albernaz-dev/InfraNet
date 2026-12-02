@@ -224,7 +224,7 @@ func validateCLIOptions(opts cliOptions) bool {
 	}
 	if len(opts.args) == 0 {
 		fmt.Fprintln(opts.stderr, "usage: infranet-inspect <status|login|logout|devices|device|conns|events|log|read|"+
-			"probe|exec|ssh|view|smoke> [flags]")
+			"probe|exec|ssh|view|smoke|atlas-preview> [flags]")
 		return false
 	}
 	if opts.raw && opts.args[0] == "log" {

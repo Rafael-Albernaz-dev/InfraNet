@@ -24,6 +24,7 @@ var inspectFields = map[string][]string{
 	"inspect.log":                 {"device_id", "category", "problems", "since_seconds"},
 	"inspect.radio-golden-start":  {"device_id"},
 	"inspect.radio-golden-status": {"job_id"},
+	"inspect.atlas-preview":       {},
 }
 
 // ignored: only membership in inspectFields is needed.
@@ -123,6 +124,7 @@ type InspectView struct {
 	GoldenCaptured bool                          `json:"golden_captured,omitempty"`
 	GoldenCode     string                        `json:"golden_code,omitempty"`
 	GoldenReason   string                        `json:"golden_reason,omitempty"`
+	AtlasPreview   *InspectAtlasPreview          `json:"atlas_preview,omitempty"`
 }
 
 func validateInspect(b []byte, q Request, fields map[string]json.RawMessage) (Request, foundation.Code) {

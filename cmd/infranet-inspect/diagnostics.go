@@ -22,8 +22,8 @@ func validateDiagnosticOptions(opts cliOptions) bool {
 		fmt.Fprintln(opts.stderr, "Escolha --golden para texto do parser ou --json para métricas e texto")
 		return false
 	}
-	if opts.network && cmd != "events" || opts.smokeOutput != "" && cmd != "smoke" {
-		fmt.Fprintln(opts.stderr, "Use --network com events e --output com smoke")
+	if opts.network && cmd != "events" || opts.smokeOutput != "" && cmd != "smoke" && cmd != "atlas-preview" {
+		fmt.Fprintln(opts.stderr, "Use --network com events e --output com smoke ou atlas-preview")
 		return false
 	}
 	return true
@@ -39,6 +39,8 @@ func runDiagnosticCmd(ctx context.Context, client *ipc.InspectClient, cmd string
 		return runDeviceDiagnosticCmd(ctx, client, cmd, args, opts)
 	case "smoke":
 		return runSmokeCmd(ctx, client, args, opts)
+	case "atlas-preview":
+		return runAtlasPreviewCmd(ctx, client, args, opts)
 	default:
 		fmt.Fprintf(opts.stderr, "unknown command: %s\n", cmd)
 		return 2
@@ -135,7 +137,7 @@ func inspectEvents(ctx context.Context, client *ipc.InspectClient, args []string
 
 func alwaysSanitized(cmd string) bool {
 	switch cmd {
-	case "exec", "probe", string(equipment.TransportSSH), "view", "smoke":
+	case "exec", "probe", string(equipment.TransportSSH), "view", "smoke", "atlas-preview":
 		return true
 	default:
 		return false

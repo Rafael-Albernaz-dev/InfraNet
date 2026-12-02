@@ -7,9 +7,12 @@ import (
 	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/adapters/vault"
 	"infradesktop/internal/modules/access"
+	"infradesktop/internal/modules/atlassync"
 	"infradesktop/internal/modules/equipment"
+	"infradesktop/internal/modules/inventory"
 	"infradesktop/internal/modules/radio"
 	"os"
+	"time"
 )
 
 func mountCapabilities(server *ipc.Server, service *access.Service, store *storage.Store, mode Mode) error {
@@ -22,10 +25,12 @@ func mountCapabilities(server *ipc.Server, service *access.Service, store *stora
 		<-ctx.Done()
 		registry.Close()
 	})
+	var pulseReader inventory.PulseReader
 	if mode == ModeCollector {
 		inv := newInventory(service, store, provider, registry)
 		limits := collectionLimits{ping: make(chan struct{}, 16), dial: make(chan struct{}, 4), contact: make(chan struct{}, 2)}
 		rounds := &collectorRounds{companies: make(map[string]companyRounds)}
+		pulseReader = rounds
 		server.SetCollectorPending(rounds.PendingCount)
 		inv.Pulse, inv.Live = rounds, collectorLive{rounds}
 		ipc.AttachEquipment(server, composeEquipmentHandler(service, store, inv, radio.New(inv)))
@@ -39,10 +44,12 @@ func mountCapabilities(server *ipc.Server, service *access.Service, store *stora
 	ipc.AttachEvents(server, store)
 	ipc.AttachAIDiag(server, store.AIDiagStore(vault.New(provider)))
 	ipc.AttachDeviceLog(server, store, routerssh.NewDeviceLogReader(store, vault.New(provider), registry))
-	return composeInspect(server, store, registry, vault.New(provider))
+	return composeInspect(server, store, registry, vault.New(provider), pulseReader)
 }
 
-func composeInspect(server *ipc.Server, store *storage.Store, registry *routerssh.Registry, v equipment.Vault) error {
+func composeInspect(
+	server *ipc.Server, store *storage.Store, registry *routerssh.Registry, v equipment.Vault, pulseReader inventory.PulseReader,
+) error {
 	hooks := ipc.InspectHooks{
 		RadioCurrent: store.RadioCurrent, ProbeStore: store, ProbeVault: v, Registry: registry,
 		Conns: func() []ipc.InspectConn {
@@ -85,7 +92,35 @@ func composeInspect(server *ipc.Server, store *storage.Store, registry *routerss
 			}
 			return st.Account.Profile, ""
 		},
+		AtlasPreview: atlasPreviewHook(store, pulseReader),
 	}
 	ipc.AttachInspect(server, hooks)
 	return ipc.AttachConsole(server, hooks, store.RecordTerminal)
+}
+
+func atlasPreviewHook(
+	store *storage.Store, pulseReader inventory.PulseReader,
+) func(context.Context, string) (*ipc.InspectAtlasPreview, equipment.Code) {
+	return func(ctx context.Context, company string) (*ipc.InspectAtlasPreview, equipment.Code) {
+		now := time.Now().UTC()
+		src, code := store.ReadAtlasSource(ctx, company, now.Add(-atlassync.EventRetention))
+		if code != equipment.OK {
+			return nil, code
+		}
+		if pulseReader != nil {
+			if snap, ok := pulseReader.Snapshot(company, now); ok {
+				for i := range src.Devices {
+					d := &src.Devices[i]
+					if status, exists := snap.Devices[d.Device.ID]; exists && status.Address == d.Device.Address {
+						d.PresenceState = string(status.State)
+					}
+				}
+			}
+		}
+		preview, err := ipc.BuildAtlasPreview(now, src)
+		if err != nil {
+			return nil, equipment.Unavailable
+		}
+		return preview, equipment.OK
+	}
 }
