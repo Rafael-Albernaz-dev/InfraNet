@@ -63,13 +63,15 @@ try {
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}' });
       const capture = path.join(out, id + '.png');
-      await page.screenshot({ path: capture, fullPage: scene.fullPage ?? true });
+      if (scene.clipCard) await page.locator(scene.clipCard.selector).screenshot({ path: capture });
+      else await page.screenshot({ path: capture, fullPage: scene.fullPage ?? true });
       const compare = [
         'scripts/visual/compare-layout.py',
         `${scene.referenceDir || reference}/${scene.reference}-${suffix}.png`,
         capture,
         path.join(out, id),
       ];
+      if (scene.clipCard) compare.push(JSON.stringify(scene.clipCard.reference));
       const compared = spawnSync('python3', compare, { encoding: 'utf8' });
       const metric = compared.stdout.trim() ? JSON.parse(compared.stdout) : { pass: false, reason: compared.stderr };
       results.push({ id, ...metric, errors, pass: metric.pass && errors.length === 0 });

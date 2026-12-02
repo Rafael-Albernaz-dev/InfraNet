@@ -5,33 +5,22 @@ import type {
 } from '../src/platform/wails/aidiag';
 
 export const FIXTURE_CLIS: AIProviderStatus[] = [
-  { id: 'claude', name: 'Claude', status: 'logado', available: true },
-  { id: 'codex', name: 'Codex', status: 'logado', available: true },
-  {
-    id: 'agy',
-    name: 'Gemini (agy)',
-    status: 'não encontrado neste computador',
-    available: false,
-  },
-];
-
-export const NO_CLIS: AIProviderStatus[] = [
   {
     id: 'claude',
-    name: 'Claude',
-    status: 'não encontrado neste computador',
-    available: false,
+    name: 'Claude Code',
+    status: 'Instalada e com login',
+    available: true,
   },
   {
     id: 'codex',
     name: 'Codex',
-    status: 'não encontrado neste computador',
-    available: false,
+    status: 'Instalada e com login',
+    available: true,
   },
   {
     id: 'agy',
     name: 'Gemini (agy)',
-    status: 'não encontrado neste computador',
+    status: 'Não encontrada',
     available: false,
   },
 ];
@@ -47,6 +36,7 @@ export const FIXTURE_HISTORY: AIHistoryItem[] = [
     what_read: 'eventos 24 h · log 2 h · leitura agora 1×',
     duration: '14 s',
     status: 'OK',
+    result: 'Respondida',
     occurred_at: '2026-12-01T14:20:00Z',
   },
   {
@@ -59,27 +49,32 @@ export const FIXTURE_HISTORY: AIHistoryItem[] = [
     what_read: 'quedas PPP 7 dias · sessão · sinal da CPE',
     duration: '22 s',
     status: 'OK',
+    result: 'Respondida',
     occurred_at: '2026-12-01T11:05:00Z',
   },
   {
     id: '2',
-    when: 'ontem 18:40',
+    when: 'hoje 10:40',
     who: 'admin-01',
     ai: 'Claude',
     scope: 'Toda a empresa',
     question: 'Quais equipamentos estão piorando esta semana?',
-    what_read: 'saúde 7 dias · eventos 7 dias',
-    duration: '31 s',
-    status: 'OK',
+    what_read: '—',
+    duration: '10 s',
+    status: 'UNAVAILABLE',
+    result: 'Falhou na preparação',
     occurred_at: '2026-11-30T18:40:00Z',
   },
 ];
 
-export const FIXTURE_JOB: AIAskJob = {
+const RESPONSE_JOB: AIAskJob = {
   id: 'ia-fixture-1',
   state: 'SUCCEEDED',
   provider: 'claude',
-  provider_label: 'Claude',
+  provider_label: 'Claude Code',
+  model: 'sonnet',
+  effort: 'medium',
+  timeout_sec: 120,
   scope: 'Toda a empresa',
   question: 'O que aconteceu com AP-NORTE nas últimas 24 h?',
   answer:
@@ -93,24 +88,108 @@ export const FIXTURE_JOB: AIAskJob = {
     { label: '19/11 13:52 · Leitura falhando' },
   ],
   what_read:
-    'eventos de AP-NORTE (24 h) · log de AP-NORTE (2 h) · leitura agora: clientes do AP (1×)',
+    'resumo da empresa · eventos de AP-NORTE (24 h) · log de AP-NORTE (2 h)',
   elapsed_sec: 14,
   completed_at: 'hoje 14:20',
 };
 
+export const RUNNING_JOB: AIAskJob = {
+  ...RESPONSE_JOB,
+  state: 'RUNNING',
+  elapsed_sec: 6,
+  thought:
+    'Vou começar pelo resumo para ver quem está fora agora.\n' +
+    'equip-0012 tem 14 clientes a menos que ontem. Vou olhar os eventos dele nas últimas 24 h.',
+  steps: [
+    { phase: 'prepare', done: true, elapsed_ms: 400 },
+    { phase: 'connect', done: true, target: '7 ferramentas', elapsed_ms: 1200 },
+    {
+      phase: 'tool',
+      tool: 'resumo_equipamentos',
+      target: 'toda a empresa',
+      done: true,
+      elapsed_ms: 300,
+    },
+    {
+      phase: 'tool',
+      tool: 'eventos',
+      target: 'equip-0012',
+      window: 'últimas 24 h',
+      done: false,
+      elapsed_ms: 0,
+    },
+    { phase: 'tool', tool: 'log_classificado', done: false, elapsed_ms: 0 },
+  ],
+};
+
+export const FIXTURE_JOB: AIAskJob = {
+  ...RESPONSE_JOB,
+  thought:
+    RUNNING_JOB.thought +
+    '\nÀs 13:40 caíram equip-0012, equip-0031 e equip-0044 no mesmo minuto; equip-0044 é a energia da torre. ' +
+    'Isso aponta para falta de energia.' +
+    '\nVou conferir o log para ver se o equip-0012 reiniciou por energia.',
+  steps: [
+    ...(RUNNING_JOB.steps || []).slice(0, 3),
+    {
+      phase: 'tool',
+      tool: 'eventos',
+      target: 'equip-0012',
+      window: 'últimas 24 h',
+      done: true,
+      elapsed_ms: 500,
+    },
+    {
+      phase: 'tool',
+      tool: 'log_classificado',
+      target: 'equip-0012',
+      window: '2 h · só problemas',
+      done: true,
+      elapsed_ms: 400,
+    },
+    { phase: 'write', done: true, elapsed_ms: 0 },
+  ],
+};
+
 export function aiDiagFixtureOperations(visualScene: string) {
-  const noCLI = visualScene === 'ia-sem-cli';
+  const unlinked = ['ia-config', 'ia-vazia'].includes(visualScene);
+  const job = visualScene === 'ia-andamento' ? RUNNING_JOB : FIXTURE_JOB;
   return {
     AIStatus: async () => ({
       code: 'OK',
-      clis: noCLI ? NO_CLIS : FIXTURE_CLIS,
+      clis: FIXTURE_CLIS,
+      mcp_ready: true,
+      tools: [
+        'resumo_equipamentos',
+        'eventos',
+        'log_classificado',
+        'saude_recursos',
+        'sessoes_pppoe',
+        'presenca_ping',
+        'ler_agora',
+      ],
+      settings: {
+        default: unlinked ? '' : 'claude',
+        timeout_sec: 120,
+        providers: unlinked
+          ? {}
+          : {
+              claude: {
+                provider: 'claude',
+                model: 'sonnet',
+                effort: 'medium',
+                tested_at: '2026-12-02T14:20:00Z',
+                test_ms: 3100,
+              },
+            },
+      },
     }),
     AIHistory: async () => ({ code: 'OK', items: FIXTURE_HISTORY }),
-    AIAskStart: async () => ({ code: 'OK', job: FIXTURE_JOB }),
-    AIAskStatus: async () => ({ code: 'OK', job: FIXTURE_JOB }),
+    AIAskStart: async () => ({ code: 'OK', job }),
+    AIAskStatus: async () => ({ code: 'OK', job }),
     AIAskCancel: async () => ({
       code: 'OK',
-      job: { ...FIXTURE_JOB, state: 'CANCELLED' },
+      job: { ...job, state: 'CANCELLED' },
     }),
   };
 }

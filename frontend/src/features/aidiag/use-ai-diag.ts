@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   aiDiagAPI,
   type AIAskJob,
+  type AIBindingInput,
   type AIAskResult,
   type AIHistoryItem,
   type AIHistoryResult,
-  type AIProviderStatus,
   type AIStatusResult,
 } from '../../platform/wails/aidiag';
 import { shareInFlight } from '../../shared/in-flight';
@@ -18,104 +18,120 @@ const shareStatus = shareInFlight<AIStatusResult>();
 const shareHistory = shareInFlight<AIHistoryResult>();
 const shareJobStatus = shareInFlight<AIAskResult>();
 
-export function useAIDiag(profile: string, activation: string) {
-  const [clis, setClis] = useState<AIProviderStatus[]>([]);
-  const [statusLoaded, setStatusLoaded] = useState(false);
+function useAIHistory(profile: string, activation: string) {
+  const [status, setStatus] = useState<AIStatusResult>();
   const [history, setHistory] = useState<AIHistoryItem[]>([]);
-  const [job, setJobState] = useState<AIAskJob | undefined>(() =>
-    getCachedAIJob(profile),
-  );
-  const jobRef = useRef<AIAskJob | undefined>(job);
-
-  const updateJob = useCallback(
-    (next: AIAskJob | undefined) => {
-      jobRef.current = next;
-      setJobState(next);
-      setCachedAIJob(profile, next);
-    },
-    [profile],
-  );
-
-  const loadStatusAndHistory = useCallback(async () => {
-    try {
-      const [st, hist] = await Promise.all([
-        shareStatus('status', () => aiDiagAPI.status()),
-        shareHistory(`${profile}|${activation}`, () =>
-          aiDiagAPI.history(profile, activation),
-        ),
-      ]);
-      if (st.code === 'OK') setClis(st.clis || []);
-      if (hist.code === 'OK') setHistory(hist.items || []);
-    } finally {
-      setStatusLoaded(true);
-    }
+  const refresh = useCallback(() => {
+    void shareStatus('status', aiDiagAPI.status)
+      .then(setStatus)
+      .catch(() => setStatus({ code: 'UNAVAILABLE', clis: [] }));
+    void shareHistory(`${profile}|${activation}`, () =>
+      aiDiagAPI.history(profile, activation),
+    )
+      .then((result) => {
+        if (result.code === 'OK') setHistory(result.items || []);
+      })
+      .catch(() => undefined);
   }, [profile, activation]);
 
   useEffect(() => {
-    void loadStatusAndHistory();
-    const timer = setInterval(() => {
-      void loadStatusAndHistory();
-    }, HISTORY_POLL_MS);
-    return () => clearInterval(timer);
-  }, [loadStatusAndHistory]);
+    const first = setTimeout(refresh, 0);
+    const timer = setInterval(refresh, HISTORY_POLL_MS);
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+    };
+  }, [refresh]);
 
+  return { status, history, refresh };
+}
+
+function useAIJob(key: string, refresh: () => void) {
+  const [job, setJobState] = useState<AIAskJob | undefined>(() =>
+    getCachedAIJob(key),
+  );
+  const current = useRef(job);
+  const update = useCallback(
+    (next: AIAskJob) => {
+      current.current = next;
+      setJobState(next);
+      setCachedAIJob(key, next);
+    },
+    [key],
+  );
+  const runningID = job?.state === 'RUNNING' ? job.id : undefined;
   useEffect(() => {
-    if (!job || job.state !== 'RUNNING') return;
+    if (!runningID) return;
     let alive = true;
     const poll = async () => {
-      const res = await shareJobStatus(job.id, () =>
-        aiDiagAPI.askStatus(job.id),
-      );
-      if (!alive || res.code !== 'OK' || !res.job) return;
-      updateJob(res.job);
-      if (res.job.state !== 'RUNNING') {
-        void loadStatusAndHistory();
-      }
+      const res = await shareJobStatus(runningID, () =>
+        aiDiagAPI.askStatus(runningID),
+      ).catch(() => undefined);
+      if (
+        !alive ||
+        current.current?.state !== 'RUNNING' ||
+        res?.code !== 'OK' ||
+        !res.job
+      )
+        return;
+      update(res.job);
+      if (res.job.state !== 'RUNNING') refresh();
     };
+    const first = setTimeout(() => void poll(), 0);
     const timer = setInterval(() => void poll(), JOB_POLL_MS);
     return () => {
       alive = false;
+      clearTimeout(first);
       clearInterval(timer);
     };
-  }, [job, updateJob, loadStatusAndHistory]);
+  }, [runningID, update, refresh]);
+  const cancel = async () => {
+    const id = current.current?.id;
+    if (!id) return;
+    const res = await aiDiagAPI.askCancel(id).catch(() => undefined);
+    if (res?.code === 'OK' && res.job) {
+      update(res.job);
+      refresh();
+    }
+  };
+  return { job, update, cancel };
+}
 
-  const ask = useCallback(
-    async (provider: string, scope: string, question: string) => {
-      const res = await aiDiagAPI.askStart({
+export function useAIDiag(profile: string, activation: string) {
+  const { status, history, refresh } = useAIHistory(profile, activation);
+  const { job, update, cancel } = useAIJob(`${profile}|${activation}`, refresh);
+  const startInProgress = useRef(false);
+  const ask = async (
+    binding: AIBindingInput,
+    scope: string,
+    question: string,
+  ) => {
+    if (startInProgress.current) return;
+    startInProgress.current = true;
+    const res = await aiDiagAPI
+      .askStart({
         profile,
         activation,
-        provider,
-        model: '',
+        ...binding,
         scope,
         question,
-      });
-      if (res.code === 'OK' && res.job) {
-        updateJob(res.job);
-      } else {
-        updateJob({
-          id: '',
-          state: 'FAILED',
-          provider,
-          provider_label: provider,
-          scope,
-          question,
-          elapsed_sec: 0,
-          error: 'Não foi possível iniciar a consulta à IA.',
-        });
-      }
-    },
-    [profile, activation, updateJob],
-  );
-
-  const cancel = useCallback(async () => {
-    const current = jobRef.current;
-    if (!current?.id) return;
-    const res = await aiDiagAPI.askCancel(current.id);
-    if (res.code === 'OK' && res.job) {
-      updateJob(res.job);
-      void loadStatusAndHistory();
+      })
+      .catch(() => undefined);
+    startInProgress.current = false;
+    if (res?.code === 'OK' && res.job) {
+      update(res.job);
+      return;
     }
-  }, [updateJob, loadStatusAndHistory]);
-
-  return { clis, statusLoaded, history, job, ask, cancel };
+    update({
+      id: '',
+      state: 'FAILED',
+      provider: binding.provider,
+      provider_label: binding.provider,
+      scope,
+      question,
+      elapsed_sec: 0,
+      error: 'Não foi possível iniciar a consulta à IA.',
+    });
+  };
+  return { status, history, job, ask, cancel };
 }

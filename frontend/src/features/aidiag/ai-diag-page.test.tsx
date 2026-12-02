@@ -26,24 +26,28 @@ const CLAUDE_LOGGED = [
   },
 ];
 
-const NO_CLI_LIST = [
-  {
-    id: 'claude',
-    name: 'Claude',
-    status: 'não encontrado neste computador',
-    available: false,
+const LINKED = {
+  default: 'claude',
+  timeout_sec: 120,
+  providers: {
+    claude: {
+      provider: 'claude',
+      model: 'sonnet',
+      effort: 'medium' as const,
+      tested_at: '',
+      test_ms: 50,
+    },
   },
-  { id: 'codex', name: 'Codex', status: 'não logado', available: false },
-];
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
   clearCachedAIJobs();
 });
 
-describe('AIDiagPage without CLI', () => {
-  it('shows clear guidance and never asks for an API key', async () => {
-    mocked.status.mockResolvedValue({ code: 'OK', clis: NO_CLI_LIST });
+describe('AIDiagPage without a binding', () => {
+  it('keeps a detected logged-in CLI unavailable until linked', async () => {
+    mocked.status.mockResolvedValue({ code: 'OK', clis: CLAUDE_LOGGED });
     mocked.history.mockResolvedValue({ code: 'OK', items: [] });
     render(
       <AIDiagPage
@@ -51,19 +55,25 @@ describe('AIDiagPage without CLI', () => {
         activation="act-1"
         onClearScope={vi.fn()}
         onOpenEvents={vi.fn()}
+        onConfigure={vi.fn()}
       />,
     );
+    expect(await screen.findByText(/Nenhuma IA vinculada\./i)).toBeTruthy();
+    expect(screen.queryByLabelText('Pergunta')).toBeNull();
     expect(
-      await screen.findByText(/Nenhuma IA encontrada neste computador/i),
-    ).toBeTruthy();
-    expect(screen.queryByLabelText(/chave de api/i)).toBeNull();
+      screen.getAllByRole('button', { name: 'Configurar IA' }),
+    ).toHaveLength(2);
     expect(screen.queryByRole('button', { name: 'Perguntar' })).toBeNull();
   });
 });
 
 describe('AIDiagPage ask, cancel, and timeout', () => {
   it('runs a question, displays history, and cancels active job', async () => {
-    mocked.status.mockResolvedValue({ code: 'OK', clis: CLAUDE_LOGGED });
+    mocked.status.mockResolvedValue({
+      code: 'OK',
+      clis: CLAUDE_LOGGED,
+      settings: LINKED,
+    });
     mocked.history.mockResolvedValue({
       code: 'OK',
       items: [
@@ -94,6 +104,7 @@ describe('AIDiagPage ask, cancel, and timeout', () => {
       },
     };
     mocked.askStart.mockResolvedValue(runningRes);
+    mocked.askStatus.mockResolvedValue(runningRes);
     mocked.askCancel.mockResolvedValue({
       code: 'OK',
       job: { ...runningRes.job!, state: 'CANCELLED' },
@@ -106,10 +117,13 @@ describe('AIDiagPage ask, cancel, and timeout', () => {
         scope="AP-NORTE"
         onClearScope={vi.fn()}
         onOpenEvents={vi.fn()}
+        onConfigure={vi.fn()}
       />,
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Perguntar' }));
-    const stopButtons = await screen.findAllByRole('button', { name: 'Parar' });
+    const stopButtons = await screen.findAllByRole('button', {
+      name: 'Cancelar',
+    });
     fireEvent.click(stopButtons[0]);
     await waitFor(() => {
       expect(mocked.askCancel).toHaveBeenCalledWith('job-1');
@@ -118,7 +132,11 @@ describe('AIDiagPage ask, cancel, and timeout', () => {
   });
 
   it('shows clear timeout/error message with retry button without freezing', async () => {
-    mocked.status.mockResolvedValue({ code: 'OK', clis: CLAUDE_LOGGED });
+    mocked.status.mockResolvedValue({
+      code: 'OK',
+      clis: CLAUDE_LOGGED,
+      settings: LINKED,
+    });
     mocked.history.mockResolvedValue({ code: 'OK', items: [] });
     mocked.askStart.mockResolvedValue({
       code: 'OK',
@@ -140,6 +158,7 @@ describe('AIDiagPage ask, cancel, and timeout', () => {
         activation="act-1"
         onClearScope={vi.fn()}
         onOpenEvents={vi.fn()}
+        onConfigure={vi.fn()}
       />,
     );
     fireEvent.click(
@@ -149,8 +168,6 @@ describe('AIDiagPage ask, cancel, and timeout', () => {
     expect(
       await screen.findByText(/tempo esgotado executando claude/i),
     ).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: 'Tentar novamente' }),
-    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy();
   });
 });

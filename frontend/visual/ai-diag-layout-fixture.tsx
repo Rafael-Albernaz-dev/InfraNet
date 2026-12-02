@@ -5,7 +5,7 @@ import {
   clearCachedAIJobs,
   setCachedAIJob,
 } from '../src/features/aidiag/ai-diag-state';
-import { FIXTURE_JOB } from './ai-diag-layout-data';
+import { FIXTURE_JOB, RUNNING_JOB } from './ai-diag-layout-data';
 
 const noop = () => {};
 
@@ -23,8 +23,11 @@ export function AIDiagLayoutScene({
   theme: string;
 }) {
   clearCachedAIJobs();
-  if (scene === 'ia-resposta') {
-    setCachedAIJob('visual', FIXTURE_JOB);
+  if (scene === 'ia-resposta' || scene === 'ia-andamento') {
+    setCachedAIJob(
+      'visual|fixture',
+      scene === 'ia-andamento' ? RUNNING_JOB : FIXTURE_JOB,
+    );
   }
   return (
     <ConsoleWorkspace
@@ -33,7 +36,7 @@ export function AIDiagLayoutScene({
       selected=""
     >
       <Desktop
-        page="ai"
+        page={scene === 'ia-config' ? 'settings' : 'ai'}
         navigate={noop}
         brand={{ name: 'Empresa-0001', accent: 'teal', logo: '' }}
         account="Administrador"
@@ -59,6 +62,7 @@ export function AIDiagLayoutScene({
             scope={sceneScope(scene)}
             onClearScope={noop}
             onOpenEvents={noop}
+            onConfigure={noop}
           />
         }
       />

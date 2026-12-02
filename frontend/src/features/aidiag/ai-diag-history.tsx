@@ -24,6 +24,7 @@ export function AIDiagHistory({ items }: { items: AIHistoryItem[] }) {
                 <th>Sobre</th>
                 <th>Pergunta</th>
                 <th>O que leu</th>
+                <th>Resultado</th>
                 <th>Tempo</th>
               </tr>
             </thead>
@@ -36,6 +37,13 @@ export function AIDiagHistory({ items }: { items: AIHistoryItem[] }) {
                   <td>{row.scope}</td>
                   <td>{row.question}</td>
                   <td>{row.what_read}</td>
+                  <td
+                    className={
+                      row.status === 'UNAVAILABLE' ? 'st-aviso' : undefined
+                    }
+                  >
+                    {row.result || row.status}
+                  </td>
                   <td>{row.duration}</td>
                 </tr>
               ))}

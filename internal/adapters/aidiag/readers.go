@@ -116,52 +116,28 @@ func (m *MemoryReader) KnownTerms(_ context.Context, _ string) []KnownTerm {
 
 // IPCReader adapts ipc.InspectClient to domaidiag.NetworkReader for the live desktop/collector daemon.
 type IPCReader struct {
-	client func() *ipc.InspectClient
+	client *ipc.InspectClient
 }
 
-func NewIPCReader(client func() *ipc.InspectClient) *IPCReader {
+func NewIPCReader(newClient func() *ipc.InspectClient) *IPCReader {
+	return NewScopedIPCReader(newClient())
+}
+
+func NewScopedIPCReader(client *ipc.InspectClient) *IPCReader {
 	return &IPCReader{client: client}
 }
 
+func (r *IPCReader) Close() { r.client.Close() }
+
 func (r *IPCReader) ListDevices(ctx context.Context, _ string) ([]equipment.Device, domaidiag.Code) {
-	c := r.client()
-	defer c.Close()
-	rows, code := c.Devices(ctx, "", "", true)
-	if code != foundation.OK {
-		return nil, mapFoundationCode(code)
-	}
-	out := make([]equipment.Device, 0, len(rows))
-	for _, row := range rows {
-		lat := row.LatencyMS
-		out = append(out, equipment.Device{
-			ID:      row.ID,
-			Name:    row.Name,
-			Address: row.Address,
-			Port:    row.Port,
-			Role:    equipment.Role(row.Role),
-			Active:  row.Active,
-			Pulse: &equipment.PulseStatus{
-				State:     row.State,
-				Since:     row.Since,
-				LatencyMS: &lat,
-			},
-		})
-	}
-	return out, domaidiag.CodeOK
+	rows, code := r.client.AIDiagnosticInventory(ctx)
+	return rows, mapFoundationCode(code)
 }
 
 func (r *IPCReader) ListEvents(
 	ctx context.Context, _, deviceID string, since time.Duration, kind string,
 ) ([]domaidiag.StoredEvent, domaidiag.Code) {
-	c := r.client()
-	defer c.Close()
-	var rows []ipc.InspectEvent
-	var code foundation.Code
-	if deviceID == "" {
-		rows, code = c.NetworkEvents(ctx, "", since, kind)
-	} else {
-		rows, code = c.Events(ctx, deviceID, since, kind, false)
-	}
+	rows, code := r.client.AIDiagnosticEvents(ctx, deviceID, since, kind)
 	if code != foundation.OK {
 		return nil, mapFoundationCode(code)
 	}
@@ -178,9 +154,7 @@ func (r *IPCReader) ListEvents(
 func (r *IPCReader) ListLog(
 	ctx context.Context, _, deviceID string, since time.Duration, category string, problems bool,
 ) ([]equipment.LogRow, domaidiag.Code) {
-	c := r.client()
-	defer c.Close()
-	rows, code := c.Log(ctx, deviceID, since, category, problems)
+	rows, code := r.client.Log(ctx, deviceID, since, category, problems)
 	if code != foundation.OK {
 		return nil, mapFoundationCode(code)
 	}
@@ -188,9 +162,7 @@ func (r *IPCReader) ListLog(
 }
 
 func (r *IPCReader) ReadHealth(ctx context.Context, _, deviceID string) (*domaidiag.StoredHealth, domaidiag.Code) {
-	c := r.client()
-	defer c.Close()
-	detail, code := c.Device(ctx, deviceID, false)
+	detail, code := r.client.Device(ctx, deviceID, false)
 	if code != foundation.OK || detail == nil {
 		return nil, mapFoundationCode(code)
 	}
@@ -201,28 +173,36 @@ func (r *IPCReader) ReadHealth(ctx context.Context, _, deviceID string) (*domaid
 }
 
 func (r *IPCReader) ListPPPoESessions(ctx context.Context, _, deviceID string) ([]domaidiag.StoredPPPoESession, domaidiag.Code) {
-	c := r.client()
-	defer c.Close()
-	if deviceID == "" {
-		return []domaidiag.StoredPPPoESession{}, domaidiag.CodeOK
-	}
-	detail, code := c.Device(ctx, deviceID, true)
-	if code != foundation.OK || detail == nil {
+	entries, code := r.client.AIDiagnosticSessions(ctx, deviceID)
+	if code != foundation.OK {
 		return nil, mapFoundationCode(code)
 	}
-	out := make([]domaidiag.StoredPPPoESession, 0, len(detail.RawSessions))
-	for _, line := range detail.RawSessions {
-		out = append(out, domaidiag.StoredPPPoESession{
-			DeviceID: deviceID, Login: strings.TrimSpace(line), State: "active",
-		})
+	out := make([]domaidiag.StoredPPPoESession, 0, len(entries))
+	for _, entry := range entries {
+		out = append(out, sessionFromEntry(entry))
 	}
 	return out, domaidiag.CodeOK
 }
 
+func sessionFromEntry(entry equipment.PPPEntry) domaidiag.StoredPPPoESession {
+	row := domaidiag.StoredPPPoESession{
+		DeviceID: entry.DeviceID, Login: entry.Name, Profile: entry.Profile,
+		State: entry.State, Client: entry.Client,
+	}
+	if entry.Session != nil {
+		row.Address, row.CallerID = entry.Session.Address, entry.Session.Caller
+		row.AccessPoint = entry.Session.LinkedAPName
+	}
+	if len(entry.APDevices) == 1 {
+		for _, id := range entry.APDevices {
+			row.AccessPoint = id
+		}
+	}
+	return row
+}
+
 func (r *IPCReader) ListPresence(ctx context.Context, _ string) ([]domaidiag.StoredPresence, domaidiag.Code) {
-	c := r.client()
-	defer c.Close()
-	rows, code := c.Devices(ctx, "", "", true)
+	rows, code := r.client.Devices(ctx, "", "", true)
 	if code != foundation.OK {
 		return nil, mapFoundationCode(code)
 	}
@@ -238,9 +218,7 @@ func (r *IPCReader) ListPresence(ctx context.Context, _ string) ([]domaidiag.Sto
 func (r *IPCReader) RunLiveCommand(
 	ctx context.Context, _, deviceID string, spec domaidiag.LiveCommandSpec,
 ) (string, domaidiag.Code) {
-	c := r.client()
-	defer c.Close()
-	report, code := c.Exec(ctx, deviceID, spec.Command)
+	report, code := r.client.Exec(ctx, deviceID, spec.Command)
 	if code != foundation.OK || report.ProbeResult == nil {
 		return "", mapFoundationCode(code)
 	}

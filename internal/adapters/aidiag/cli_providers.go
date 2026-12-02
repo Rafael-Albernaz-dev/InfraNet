@@ -63,7 +63,7 @@ func (c *CLIConnector) prepareClaude(
 		return providerInvocation{}, err
 	}
 	args := []string{
-		"-p", "--output-format", "json",
+		"-p", "--output-format", "stream-json", "--verbose",
 		"--tools", "",
 		"--strict-mcp-config", "--mcp-config", mcpCfgPath,
 		"--allowedTools", "mcp__" + productMCPName + "__*",
@@ -72,7 +72,7 @@ func (c *CLIConnector) prepareClaude(
 	if req.Model != "" {
 		args = append(args, "--model", req.Model)
 	}
-	return providerInvocation{binary: "claude", args: args, env: env, stdin: req.Question}, nil
+	return providerInvocation{binary: "claude", args: addEffort(args, req.Provider, req.Effort), env: env, stdin: req.Question}, nil
 }
 
 func (c *CLIConnector) prepareCodex(
@@ -104,7 +104,7 @@ func (c *CLIConnector) prepareCodex(
 	env = replaceEnv(env, "HOME", privateHome)
 	env = replaceEnv(env, "CODEX_HOME", codexDir)
 	args := []string{
-		"exec", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never",
+		"exec", "--json", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "--color", "never",
 		"-c", `forced_login_method="chatgpt"`,
 		"-c", `web_search="disabled"`,
 		"-c", "project_doc_max_bytes=0",
@@ -120,7 +120,7 @@ func (c *CLIConnector) prepareCodex(
 	if req.Model != "" {
 		args = append(args, "--model", req.Model)
 	}
-	args = append(args, "-")
+	args = append(addEffort(args, req.Provider, req.Effort), "-")
 	return providerInvocation{binary: "codex", args: args, env: env, stdin: req.Question}, nil
 }
 
@@ -179,7 +179,7 @@ func (c *CLIConnector) prepareAgy(
 	}
 	// ignored: json.Marshal on string map never fails.
 	msg, _ := json.Marshal(map[string]any{"event": "user", "message": map[string]string{"content": req.Question}})
-	return providerInvocation{binary: "agy", args: args, env: env, stdin: string(msg) + "\n"}, nil
+	return providerInvocation{binary: "agy", args: addEffort(args, req.Provider, req.Effort), env: env, stdin: string(msg) + "\n"}, nil
 }
 
 func writeAgyConfigFiles(configDir, workspace, mcpBin string, mcpArgs []string) error {
@@ -221,18 +221,35 @@ func parseProviderOutput(provider domaidiag.Provider, data []byte) (string, erro
 	case domaidiag.ProviderAgy:
 		return parseAgyOutput(data)
 	default:
-		text := strings.TrimSpace(string(data))
-		if text == "" {
-			return "", errors.New("codex retornou resposta vazia")
-		}
-		return text, nil
+		return parseCodexOutput(data)
 	}
 }
 
+func parseCodexOutput(data []byte) (string, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	var answer string
+	for dec.More() {
+		var ev streamEvent
+		if err := dec.Decode(&ev); err != nil {
+			return "", errors.New("codex retornou stream JSON inválido")
+		}
+		switch {
+		case ev.Type == "turn.failed" || ev.Type == "error":
+			return "", errors.New("codex falhou; confira login, cota e rede")
+		case ev.Type == "item.completed" && ev.Item.Type == "agent_message":
+			answer = strings.TrimSpace(ev.Item.Text)
+		}
+	}
+	if answer == "" {
+		return "", errors.New("codex retornou resposta vazia")
+	}
+	return answer, nil
+}
+
 func parseClaudeOutput(data []byte) (string, error) {
-	var env claudeEnvelope
-	if err := json.Unmarshal(data, &env); err != nil || env.Type != "result" {
-		return "", errors.New("claude retornou envelope JSON invalido")
+	env := claudeResult(data)
+	if env.Type != "result" {
+		return "", errors.New("claude retornou stream JSON sem resultado")
 	}
 	if env.IsError || env.Subtype != "success" {
 		detail := compactDiagnostic(env.Result)
@@ -241,7 +258,25 @@ func parseClaudeOutput(data []byte) (string, error) {
 		}
 		return "", fmt.Errorf("claude falhou (%s); confira login de assinatura e cota", detail)
 	}
+	if strings.TrimSpace(env.Result) == "" {
+		return "", errors.New("claude retornou resposta vazia")
+	}
 	return strings.TrimSpace(env.Result), nil
+}
+
+func claudeResult(data []byte) claudeEnvelope {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	var result claudeEnvelope
+	for dec.More() {
+		var env claudeEnvelope
+		if dec.Decode(&env) != nil {
+			return claudeEnvelope{}
+		}
+		if env.Type == "result" {
+			result = env
+		}
+	}
+	return result
 }
 
 func parseAgyOutput(data []byte) (string, error) {

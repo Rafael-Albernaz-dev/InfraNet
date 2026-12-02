@@ -124,7 +124,7 @@ func TestCLIConnectorSupportsCodexAndAgyInPrivateHome(t *testing.T) {
 	writeFakeCLI(t, fakeBin, "codex", `
 if [ -n "$OPENAI_API_KEY" ]; then echo "LEAKED_OPENAI_KEY" >&2; exit 9; fi
 if [ ! -f "$CODEX_HOME/config.toml" ]; then echo "MISSING_CONFIG" >&2; exit 8; fi
-echo "Resumo codex sobre equip-0001."
+printf '{"type":"item.completed","item":{"type":"agent_message","text":"Resumo codex sobre equip-0001."}}\n'
 `)
 	writeFakeCLI(t, fakeBin, "agy", `
 if [ -n "$GEMINI_API_KEY" ]; then echo "LEAKED_GEMINI_KEY" >&2; exit 9; fi
