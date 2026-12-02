@@ -2,6 +2,7 @@ package composition
 
 import (
 	"context"
+	"infradesktop/internal/adapters/atlasclient"
 	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/adapters/routerssh"
 	"infradesktop/internal/adapters/storage"
@@ -35,6 +36,9 @@ func mountCapabilities(server *ipc.Server, service *access.Service, store *stora
 		inv.Pulse, inv.Live = rounds, collectorLive{rounds}
 		ipc.AttachEquipment(server, composeEquipmentHandler(service, store, inv, radio.New(inv)))
 		server.AttachConfig(newConfig(service, store, provider, registry))
+		ipc.AttachAtlas(server, &atlasclient.Service{
+			Store: store, Vault: vault.New(provider), CollectorVersion: ipc.ProductVersion,
+		})
 		collection := companyCollection{auth: service, provider: provider, registry: registry, interactive: inv, limits: limits}
 		server.StartBackground(func(ctx context.Context) { rounds.run(ctx, store, collection.start) })
 	} else {

@@ -154,7 +154,7 @@ func assertTopLevelContract(t *testing.T, doc map[string]any) {
 	t.Helper()
 	assertKeysAllowed(t, doc, []string{
 		"contract_version", "sequence", "sent_at",
-		"sessions_snapshot", "inventory_snapshot", "events", "live_read_results",
+		"sessions_snapshot", "inventory_snapshot", "session_changes", "events", "live_read_results",
 	}, "sync")
 	if doc["contract_version"] != atlassync.ContractVersion {
 		t.Fatalf("unexpected contract_version: %v", doc["contract_version"])
@@ -170,7 +170,8 @@ func assertSessionsContract(t *testing.T, snap map[string]any) {
 	for _, raw := range snap["items"].([]any) {
 		item := raw.(map[string]any)
 		assertKeysAllowed(t, item, []string{
-			"login", "concentrator_id", "cpe_mac", "ap_id", "state", "state_origin", "since", "signal",
+			"login", "concentrator_id", "ip_address", "caller_id", "cpe_mac", "ap_id",
+			"state", "state_origin", "since", "observed_at", "signal",
 		}, "session")
 		assertEnum(t, item["state"], []string{"ONLINE", "OFFLINE", "BLOQUEADO", "DESCONHECIDO"}, "session.state")
 		assertEnum(t, item["state_origin"], []string{"MEDIDO", "INFERIDO", "IMPORTADO", "MANUAL", "DESCONHECIDO"}, "session.state_origin")
@@ -187,7 +188,8 @@ func assertInventoryContract(t *testing.T, inv map[string]any) {
 	for _, raw := range inv["equipment"].([]any) {
 		eq := raw.(map[string]any)
 		assertKeysAllowed(t, eq, []string{
-			"id", "name", "kind", "vendor", "model", "firmware", "group_id", "state", "maintenance_until", "last_read_at",
+			"id", "name", "kind", "vendor", "model", "firmware", "group_id",
+			"management_address", "state", "maintenance_until", "last_read_at",
 		}, "equipment")
 		assertEnum(t, eq["kind"], []string{
 			"CONCENTRADOR", "AP", "CPE", "PTP", "OLT", "SWITCH", "ROTEADOR", "OUTRO", "DESCONHECIDO",

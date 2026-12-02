@@ -3,6 +3,7 @@ package atlassync
 import (
 	"errors"
 	"fmt"
+	"infradesktop/internal/modules/equipment"
 	"strings"
 	"time"
 )
@@ -13,15 +14,14 @@ var (
 )
 
 type assembledData struct {
-	sentAt     string
-	sessObsAt  string
-	invObsAt   string
-	sessions   []Session
-	equipment  []EquipmentItem
-	groups     []GroupItem
-	links      []LinkItem
-	events     []EventItem
-	redactions int
+	sentAt    string
+	sessObsAt string
+	invObsAt  string
+	sessions  []Session
+	equipment []EquipmentItem
+	groups    []GroupItem
+	links     []LinkItem
+	events    []EventItem
 }
 
 func BuildPreview(now time.Time, data SourceData, hash Hasher, size BodySizer) (PreviewResult, error) {
@@ -29,10 +29,9 @@ func BuildPreview(now time.Time, data SourceData, hash Hasher, size BodySizer) (
 		return PreviewResult{}, errMissingHasher
 	}
 	nowUTC := now.UTC()
-	san := NewSanitizer(collectEquipmentMACs(data.Devices))
-	sessions, sessObsAt := buildSessions(data, san)
-	equip, groups, links, invObsAt := buildInventory(data, san)
-	events := buildEvents(data.Events, nowUTC, hash, san)
+	sessions, sessObsAt := buildSessions(data)
+	equip, groups, links, invObsAt := buildInventory(data)
+	events := buildEvents(data.Events, nowUTC, hash)
 
 	if sessObsAt == "" {
 		sessObsAt = formatUTC(nowUTC)
@@ -41,15 +40,14 @@ func BuildPreview(now time.Time, data SourceData, hash Hasher, size BodySizer) (
 		invObsAt = formatUTC(nowUTC)
 	}
 	in := assembledData{
-		sentAt:     formatUTC(nowUTC),
-		sessObsAt:  sessObsAt,
-		invObsAt:   invObsAt,
-		sessions:   sessions,
-		equipment:  equip,
-		groups:     groups,
-		links:      links,
-		events:     events,
-		redactions: san.Redactions(),
+		sentAt:    formatUTC(nowUTC),
+		sessObsAt: sessObsAt,
+		invObsAt:  invObsAt,
+		sessions:  sessions,
+		equipment: equip,
+		groups:    groups,
+		links:     links,
+		events:    events,
 	}
 	payloads, openTotal, gzipTotal, err := packPayloads(in, hash, size)
 	if err != nil {
@@ -59,17 +57,34 @@ func BuildPreview(now time.Time, data SourceData, hash Hasher, size BodySizer) (
 	return PreviewResult{Summary: summary, Payloads: payloads}, nil
 }
 
-func collectEquipmentMACs(devices []DeviceRecord) []string {
-	macs := make([]string, 0, len(devices))
-	for _, rec := range devices {
-		if rec.WirelessMAC != "" {
-			macs = append(macs, rec.WirelessMAC)
-		}
-		if rec.Device.RadioSummary != nil && rec.Device.RadioSummary.WirelessMAC != "" {
-			macs = append(macs, rec.Device.RadioSummary.WirelessMAC)
-		}
+func BuildSessionsSnapshots(now time.Time, data SourceData, hash Hasher) ([]SessionsSnapshot, error) {
+	if hash == nil {
+		return nil, errMissingHasher
 	}
-	return macs
+	sessions, obsAt := buildSessions(data)
+	if obsAt == "" {
+		obsAt = formatUTC(now.UTC())
+	}
+	return splitSessions(sessions, obsAt, hash, MaxSnapshotItems), nil
+}
+
+func BuildInventorySnapshots(now time.Time, data SourceData, hash Hasher) ([]InventorySnapshot, error) {
+	if hash == nil {
+		return nil, errMissingHasher
+	}
+	equip, groups, links, obsAt := buildInventory(data)
+	if obsAt == "" {
+		obsAt = formatUTC(now.UTC())
+	}
+	in := assembledData{invObsAt: obsAt, equipment: equip, groups: groups, links: links}
+	return splitInventory(in, hash, MaxSnapshotItems), nil
+}
+
+func BuildEvents(now time.Time, rows []equipment.EventRow, hash Hasher) ([]EventItem, error) {
+	if hash == nil {
+		return nil, errMissingHasher
+	}
+	return buildEvents(rows, now.UTC(), hash), nil
 }
 
 func packPayloads(in assembledData, hash Hasher, size BodySizer) ([]SyncPayload, int, int, error) {
@@ -216,15 +231,14 @@ func splitInventory(in assembledData, hash Hasher, maxPerPart int) []InventorySn
 
 func summarizePreview(in assembledData, parts, openBytes, gzipBytes int) PreviewSummary {
 	s := PreviewSummary{
-		Sessions:   len(in.sessions),
-		Equipment:  len(in.equipment),
-		Groups:     len(in.groups),
-		Links:      len(in.links),
-		Events:     len(in.events),
-		Parts:      parts,
-		OpenBytes:  openBytes,
-		GzipBytes:  gzipBytes,
-		Redactions: in.redactions,
+		Sessions:  len(in.sessions),
+		Equipment: len(in.equipment),
+		Groups:    len(in.groups),
+		Links:     len(in.links),
+		Events:    len(in.events),
+		Parts:     parts,
+		OpenBytes: openBytes,
+		GzipBytes: gzipBytes,
 	}
 	for _, sess := range in.sessions {
 		switch sess.State {

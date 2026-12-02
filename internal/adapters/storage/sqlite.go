@@ -46,6 +46,7 @@ type Store struct {
 	lastPulseGC               time.Time
 	lastSamplePrune           time.Time
 	eventsClean               bool
+	atlasWake                 chan struct{}
 }
 type queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
@@ -95,7 +96,8 @@ func openStore(dir string, checkpoint func(string)) (*Store, error) {
 		return fail(e)
 	}
 	s := &Store{mu: new(sync.Mutex), db: db, lock: lock, dir: dir, checkpoint: checkpoint,
-		equipSeq: nextEquipModSeq(), pppoeSeq: nextEquipModSeq()}
+		atlasWake: make(chan struct{}, 1),
+		equipSeq:  nextEquipModSeq(), pppoeSeq: nextEquipModSeq()}
 	if e = s.initializeStore(); e != nil {
 		return fail(e)
 	}

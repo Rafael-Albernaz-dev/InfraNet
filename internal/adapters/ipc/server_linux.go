@@ -24,6 +24,7 @@ type Server struct {
 	deviceLogReader       equipment.DeviceLogReader
 	events                equipment.EventsStore
 	aiDiag                AIDiagStore
+	atlas                 AtlasService
 	inspect               *inspectState
 	config                *cfgbackup.Service
 	backgroundStops       []context.CancelFunc

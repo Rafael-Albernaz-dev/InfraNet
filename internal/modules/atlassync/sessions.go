@@ -16,29 +16,28 @@ type apSignalReading struct {
 type sessionContext struct {
 	links   map[string]equipment.RadioLink
 	signals map[string]apSignalReading
-	san     *Sanitizer
 }
 
-func buildSessions(data SourceData, san *Sanitizer) ([]Session, string) {
+func buildSessions(data SourceData) ([]Session, string) {
 	ctx := sessionContext{
 		links:   indexRadioLinks(data.RadioLinks),
 		signals: indexAPSignals(data.APReadings),
-		san:     san,
 	}
 	var out []Session
 	var latestObs time.Time
 	for _, batch := range data.ConcentratorSessions {
-		if ts, ok := parseTimestamp(batch.ObservedAt); ok && ts.After(latestObs) {
-			latestObs = ts
+		readAt, hasReadAt := parseTimestamp(batch.ObservedAt)
+		if hasReadAt && readAt.After(latestObs) {
+			latestObs = readAt
 		}
+		obsAt := formatTimeOrEmpty(readAt)
 		rows := append([]equipment.PPRow(nil), batch.Rows...)
 		pppoe.MarkBlocked(rows, data.PPPCatalog)
-		readAt, hasReadAt := parseTimestamp(batch.ObservedAt)
 		for _, row := range rows {
 			if strings.TrimSpace(row.Login) == "" {
 				continue
 			}
-			out = append(out, buildSessionItem(batch.ConcentratorID, row, readAt, hasReadAt, ctx))
+			out = append(out, buildSessionItem(batch.ConcentratorID, row, readAt, hasReadAt, obsAt, ctx))
 		}
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -51,7 +50,7 @@ func buildSessions(data SourceData, san *Sanitizer) ([]Session, string) {
 }
 
 func buildSessionItem(
-	concentratorID string, row equipment.PPRow, readAt time.Time, hasReadAt bool, ctx sessionContext,
+	concentratorID string, row equipment.PPRow, readAt time.Time, hasReadAt bool, obsAt string, ctx sessionContext,
 ) Session {
 	state, origin := deriveSessionState(row)
 	link, hasLink := ctx.links[sessionLinkKey(concentratorID, row.Login)]
@@ -64,16 +63,31 @@ func buildSessionItem(
 			apID = &ap
 		}
 	}
+	var ipAddr *string
+	if state != SessionOffline {
+		ipAddr = nonEmptyPtr(row.Address)
+	}
 	return Session{
-		Login:          ctx.san.Sanitize(row.Login),
+		Login:          row.Login,
 		ConcentratorID: concentratorID,
+		IPAddress:      ipAddr,
+		CallerID:       nonEmptyPtr(row.Caller),
 		CPEMAC:         cpeMAC,
 		APID:           apID,
 		State:          state,
 		StateOrigin:    origin,
 		Since:          deriveSessionSince(row, readAt, hasReadAt),
+		ObservedAt:     obsAt,
 		Signal:         deriveSessionSignal(apID, cpeMAC, ctx.signals),
 	}
+}
+
+func nonEmptyPtr(raw string) *string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil
+	}
+	return &trimmed
 }
 
 func deriveSessionState(row equipment.PPRow) (SessionState, Origin) {
@@ -158,7 +172,7 @@ func indexAPSignals(readings []equipment.RadioReading) map[string]apSignalReadin
 
 func extractClientSignal(c equipment.RadioClient, fallbackAt string) (float64, string, bool) {
 	for _, m := range c.Metrics {
-		if m.Name == "signal" || m.Unit == "dBm" {
+		if m.Name == "signal" {
 			at := m.At
 			if at == "" {
 				at = fallbackAt
@@ -167,4 +181,42 @@ func extractClientSignal(c equipment.RadioClient, fallbackAt string) (float64, s
 		}
 	}
 	return 0, "", false
+}
+
+func NormalizeMAC(raw string) string {
+	hex := compactMAC(raw)
+	if hex == "" {
+		return ""
+	}
+	return hex[0:2] + ":" + hex[2:4] + ":" + hex[4:6] + ":" + hex[6:8] + ":" + hex[8:10] + ":" + hex[10:12]
+}
+
+func compactMAC(raw string) string {
+	var b strings.Builder
+	b.Grow(12)
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if c == ':' || c == '-' || c == '.' || c == ' ' {
+			continue
+		}
+		if !isHexByte(c) {
+			return ""
+		}
+		b.WriteByte(upperASCII(c))
+	}
+	if b.Len() != 12 {
+		return ""
+	}
+	return b.String()
+}
+
+func isHexByte(b byte) bool {
+	return (b >= '0' && b <= '9') || (b >= 'a' && b <= 'f') || (b >= 'A' && b <= 'F')
+}
+
+func upperASCII(b byte) byte {
+	if b >= 'a' && b <= 'z' {
+		return b - ('a' - 'A')
+	}
+	return b
 }

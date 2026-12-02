@@ -3,7 +3,6 @@ package atlassync
 import (
 	"fmt"
 	"infradesktop/internal/modules/equipment"
-	"strings"
 	"testing"
 	"time"
 )
@@ -140,49 +139,122 @@ func TestSessionBlockedOnlinePoolAndOfflineProfile(t *testing.T) {
 	}
 }
 
-func TestSanitizerRedactsIPsAndEquipmentMACsWithCounter(t *testing.T) {
+func TestSignalIgnoresNonSignalMetricsLikeChain0(t *testing.T) {
 	now := time.Date(2026, 12, 2, 15, 0, 0, 0, time.UTC)
 	data := SourceData{
-		Devices: []DeviceRecord{{
-			Device: equipment.Device{
-				ID:     "dev_1",
-				Name:   "10.0.0.1",
-				Active: true,
-				Role:   equipment.RoleAP,
-			},
-			BaseRole:    equipment.RoleAP,
-			WirelessMAC: "02:11:22:33:44:55",
+		ConcentratorSessions: []ConcentratorSessionBatch{{
+			ConcentratorID: "dev_conc_1",
+			ObservedAt:     "2026-12-02T14:59:30Z",
+			Rows:           []equipment.PPRow{{Login: "cli.chain0", State: "ONLINE"}},
 		}},
-		Groups: []equipment.Group{{
-			ID:   "grp_1",
-			Name: "Torre 2001:db8::1",
+		RadioLinks: []equipment.RadioLink{{
+			Concentrator: "dev_conc_1", Login: "cli.chain0", AP: "dev_ap_1", MAC: "02:00:00:00:00:01",
 		}},
-		Events: []equipment.EventRow{{
-			DeviceID: "dev_1",
-			Kind:     "OFFLINE",
-			Subject:  "02:11:22:33:44:55",
-			Started:  "2026-12-02T14:00:00Z",
-			Reason:   "sem ping para 192.0.2.55",
+		APReadings: []equipment.RadioReading{{
+			DeviceID: "dev_ap_1", Perspective: "AP",
+			Clients: []equipment.RadioClient{{
+				MAC: "02:00:00:00:00:01",
+				Metrics: []equipment.RadioMetric{
+					{Name: "chain0", Unit: "dBm", Value: -58},
+					{Name: "tx-signal", Unit: "dBm", Value: -60},
+				},
+			}},
 		}},
 	}
 	res, err := BuildPreview(now, data, testHasher, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	eq := res.Payloads[0].InventorySnapshot.Equipment[0]
-	if eq.Name != RedactedPlaceholder {
-		t.Fatalf("expected redacted equipment name, got %q", eq.Name)
+	sess := res.Payloads[0].SessionsSnapshot.Items[0]
+	if sess.Signal.DBM != nil || sess.Signal.Origin != OriginUnknown {
+		t.Fatalf("expected nil dbm and DESCONHECIDO when only chain0/tx-signal exist, got %+v", sess.Signal)
 	}
-	grp := res.Payloads[0].InventorySnapshot.Groups[0]
-	if grp.Name != "Torre "+RedactedPlaceholder || grp.ParentID != nil {
-		t.Fatalf("unexpected group: %+v", grp)
+}
+
+func TestValidateEndpointRequiresTLSOutsideLoopback(t *testing.T) {
+	cases := []struct {
+		raw  string
+		want bool
+	}{
+		{"https://coletor.exemplo.com", true},
+		{"https://coletor.exemplo.com:8443/", true},
+		{"http://127.0.0.1:8080", true},
+		{"http://[::1]:8080", true},
+		{"http://192.0.2.10:8080", false},
+		{"http://coletor.exemplo.com", false},
+		{"http://localhost:8080", false},
+		{"ftp://127.0.0.1", false},
+		{"", false},
 	}
-	ev := res.Payloads[0].Events[0]
-	if ev.Subject != RedactedPlaceholder || !strings.Contains(ev.Reason, RedactedPlaceholder) || strings.Contains(ev.Reason, "192.0.2.55") {
-		t.Fatalf("unexpected sanitized event: %+v", ev)
+	for _, tc := range cases {
+		_, ok := ValidateEndpoint(tc.raw)
+		if ok != tc.want {
+			t.Errorf("ValidateEndpoint(%q) = %v, want %v", tc.raw, ok, tc.want)
+		}
 	}
-	if res.Summary.Redactions != 4 {
-		t.Fatalf("expected 4 redactions, got %d", res.Summary.Redactions)
+}
+
+func TestBuildSessionChangesDetectsUpAndDownWithReason(t *testing.T) {
+	prev := []equipment.PPRow{
+		{Login: "cli.caiu", State: "ONLINE", Caller: "02:00:00:00:00:02", Address: "198.51.100.10"},
+		{Login: "cli.ficou", State: "ONLINE", Caller: "02:00:00:00:00:03", Address: "198.51.100.11"},
+	}
+	curr := []equipment.PPRow{
+		{Login: "cli.caiu", State: "OFFLINE", Caller: "02:00:00:00:00:02", AbsentStart: "2026-12-02T15:00:04Z"},
+		{Login: "cli.ficou", State: "ONLINE", Caller: "02:00:00:00:00:03", Address: "198.51.100.11"},
+		{Login: "cli.subiu", State: "ONLINE", Caller: "02:00:00:00:00:04", Address: "198.51.100.12"},
+	}
+	changes := BuildSessionChanges(SessionDiffInput{
+		ConcentratorID: "dev_conc_1",
+		Previous:       prev,
+		Current:        curr,
+		ObservedAt:     "2026-12-02T15:00:05Z",
+		Links:          []equipment.RadioLink{{Concentrator: "dev_conc_1", Login: "cli.caiu", AP: "dev_ap_1", MAC: "02:00:00:00:00:01"}},
+		Reasons:        map[string]string{"cli.caiu": "peer not responding"},
+		Hash:           testHasher,
+	})
+	if len(changes) != 2 {
+		t.Fatalf("expected 2 changes, got %d: %+v", len(changes), changes)
+	}
+	assertDownChange(t, changes[0])
+	assertUpChange(t, changes[1])
+}
+
+func assertDownChange(t *testing.T, down SessionChange) {
+	t.Helper()
+	if down.Login != "cli.caiu" || down.Change != SessionChangeDown {
+		t.Fatalf("unexpected down identity: %+v", down)
+	}
+	if down.Reason == nil || *down.Reason != "peer not responding" || down.IPAddress != nil {
+		t.Fatalf("unexpected down reason/ip: %+v", down)
+	}
+	if down.CPEMAC == nil || *down.CPEMAC != "02:00:00:00:00:01" || down.APID == nil || *down.APID != "dev_ap_1" {
+		t.Fatalf("unexpected down radio metadata: %+v", down)
+	}
+}
+
+func assertUpChange(t *testing.T, up SessionChange) {
+	t.Helper()
+	if up.Login != "cli.subiu" || up.Change != SessionChangeUp || up.Reason != nil {
+		t.Fatalf("unexpected up identity: %+v", up)
+	}
+	if up.IPAddress == nil || *up.IPAddress != "198.51.100.12" {
+		t.Fatalf("unexpected up ip: %+v", up)
+	}
+}
+
+func TestBlockedSessionDoesNotGenerateDownChange(t *testing.T) {
+	prev := []equipment.PPRow{{Login: "cli.bloq", State: "ONLINE", Blocked: false}}
+	curr := []equipment.PPRow{{Login: "cli.bloq", State: "ONLINE", Blocked: true}}
+	changes := BuildSessionChanges(SessionDiffInput{
+		ConcentratorID: "dev_conc_1",
+		Previous:       prev,
+		Current:        curr,
+		ObservedAt:     "2026-12-02T15:00:05Z",
+		Hash:           testHasher,
+	})
+	if len(changes) != 0 {
+		t.Fatalf("blocked online session must not generate DOWN change, got %+v", changes)
 	}
 }
 

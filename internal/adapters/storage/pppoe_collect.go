@@ -107,6 +107,13 @@ func (s *Store) persistPPCollection(ctx context.Context, tx *sql.Tx, o *equipmen
 	if err := recordSessionHistory(ctx, tx, o); err != nil {
 		return equipment.Unavailable
 	}
+	atlasChanges, err := recordAtlasSessionChanges(ctx, tx, previous, o)
+	if err != nil {
+		return equipment.Unavailable
+	}
+	if atlasChanges > 0 {
+		s.notifyAtlasWakeLocked()
+	}
 	if err := s.removeOfflinePeers(ctx, tx, o); err != nil {
 		return equipment.Unavailable
 	}

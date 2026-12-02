@@ -7,12 +7,11 @@ import (
 )
 
 const (
-	ContractVersion     = "1.0"
-	MaxSnapshotItems    = 5000
-	MaxBodyOpenBytes    = 16 * 1024 * 1024
-	MaxBodyGzipBytes    = 2 * 1024 * 1024
-	EventRetention      = 7 * 24 * time.Hour
-	RedactedPlaceholder = "[oculto]"
+	ContractVersion  = "1.0"
+	MaxSnapshotItems = 5000
+	MaxBodyOpenBytes = 16 * 1024 * 1024
+	MaxBodyGzipBytes = 2 * 1024 * 1024
+	EventRetention   = 7 * 24 * time.Hour
 )
 
 type SessionState string
@@ -91,8 +90,30 @@ type SyncPayload struct {
 	SentAt            string             `json:"sent_at"`
 	SessionsSnapshot  *SessionsSnapshot  `json:"sessions_snapshot,omitempty"`
 	InventorySnapshot *InventorySnapshot `json:"inventory_snapshot,omitempty"`
+	SessionChanges    []SessionChange    `json:"session_changes,omitempty"`
 	Events            []EventItem        `json:"events,omitempty"`
 	LiveReadResults   []LiveReadResult   `json:"live_read_results,omitempty"`
+}
+
+type SessionChangeKind string
+
+const (
+	SessionChangeUp   SessionChangeKind = "UP"
+	SessionChangeDown SessionChangeKind = "DOWN"
+)
+
+type SessionChange struct {
+	ChangeID       string            `json:"change_id"`
+	Login          string            `json:"login"`
+	ConcentratorID string            `json:"concentrator_id"`
+	Change         SessionChangeKind `json:"change"`
+	At             string            `json:"at"`
+	Reason         *string           `json:"reason"`
+	IPAddress      *string           `json:"ip_address"`
+	CallerID       *string           `json:"caller_id"`
+	CPEMAC         *string           `json:"cpe_mac"`
+	APID           *string           `json:"ap_id"`
+	ObservedAt     string            `json:"observed_at"`
 }
 
 type SessionsSnapshot struct {
@@ -106,11 +127,14 @@ type SessionsSnapshot struct {
 type Session struct {
 	Login          string       `json:"login"`
 	ConcentratorID string       `json:"concentrator_id"`
+	IPAddress      *string      `json:"ip_address"`
+	CallerID       *string      `json:"caller_id"`
 	CPEMAC         *string      `json:"cpe_mac"`
 	APID           *string      `json:"ap_id"`
 	State          SessionState `json:"state"`
 	StateOrigin    Origin       `json:"state_origin"`
 	Since          *string      `json:"since"`
+	ObservedAt     string       `json:"observed_at"`
 	Signal         Signal       `json:"signal"`
 }
 
@@ -132,16 +156,17 @@ type InventorySnapshot struct {
 }
 
 type EquipmentItem struct {
-	ID               string         `json:"id"`
-	Name             string         `json:"name"`
-	Kind             EquipmentKind  `json:"kind"`
-	Vendor           string         `json:"vendor"`
-	Model            string         `json:"model"`
-	Firmware         string         `json:"firmware"`
-	GroupID          *string        `json:"group_id"`
-	State            EquipmentState `json:"state"`
-	MaintenanceUntil *string        `json:"maintenance_until"`
-	LastReadAt       *string        `json:"last_read_at"`
+	ID                string         `json:"id"`
+	Name              string         `json:"name"`
+	Kind              EquipmentKind  `json:"kind"`
+	Vendor            string         `json:"vendor"`
+	Model             string         `json:"model"`
+	Firmware          string         `json:"firmware"`
+	GroupID           *string        `json:"group_id"`
+	ManagementAddress string         `json:"management_address"`
+	State             EquipmentState `json:"state"`
+	MaintenanceUntil  *string        `json:"maintenance_until"`
+	LastReadAt        *string        `json:"last_read_at"`
 }
 
 type GroupItem struct {
@@ -225,7 +250,6 @@ type PreviewSummary struct {
 	Parts                 int `json:"parts"`
 	OpenBytes             int `json:"open_bytes"`
 	GzipBytes             int `json:"gzip_bytes"`
-	Redactions            int `json:"redactions"`
 }
 
 type PreviewResult struct {
@@ -251,5 +275,60 @@ func IsAllowedEventKind(kind string) bool {
 }
 
 func ForbiddenKeys() []string {
-	return []string{"address", "ip", "mac_equipment", "password", "secret", "token", "credential", "port"}
+	return []string{"password", "secret", "token", "credential", "private_key", "mac_equipment", "port"}
+}
+
+type SyncRequest struct {
+	Type      string `json:"type"`
+	RequestID string `json:"request_id,omitempty"`
+	Login     string `json:"login,omitempty"`
+	ExpiresAt string `json:"expires_at,omitempty"`
+}
+
+type SyncResponse struct {
+	Accepted struct {
+		Sessions        int `json:"sessions"`
+		SessionChanges  int `json:"session_changes"`
+		Equipment       int `json:"equipment"`
+		Events          int `json:"events"`
+		LiveReadResults int `json:"live_read_results"`
+	} `json:"accepted"`
+	Duplicate      bool          `json:"duplicate"`
+	Stale          bool          `json:"stale"`
+	NextCallAfterS int           `json:"next_call_after_s"`
+	ServerTime     string        `json:"server_time"`
+	Requests       []SyncRequest `json:"requests"`
+}
+
+type LinkRecord struct {
+	CollectorID       string `json:"collector_id"`
+	KeyID             string `json:"key_id"`
+	AccountName       string `json:"account_name"`
+	Endpoint          string `json:"endpoint"`
+	SealedPrivateKey  []byte `json:"-"`
+	Sequence          uint64 `json:"sequence"`
+	State             string `json:"state"`
+	LastCallAt        string `json:"last_call_at"`
+	LastStatusCode    int    `json:"last_status_code"`
+	LastError         string `json:"last_error"`
+	LastInventoryHash string `json:"last_inventory_hash"`
+	LastInventoryAt   string `json:"last_inventory_at"`
+	LastSessionsAt    string `json:"last_sessions_at"`
+	LastEventsAt      string `json:"last_events_at"`
+	LiveReadNotFound  uint64 `json:"live_read_not_found"`
+}
+
+type LinkStatus struct {
+	Linked           bool   `json:"linked"`
+	CollectorID      string `json:"collector_id,omitempty"`
+	KeyID            string `json:"key_id,omitempty"`
+	AccountName      string `json:"account_name,omitempty"`
+	Endpoint         string `json:"endpoint,omitempty"`
+	State            string `json:"state"`
+	LastCallAt       string `json:"last_call_at,omitempty"`
+	LastStatusCode   int    `json:"last_status_code,omitempty"`
+	LastError        string `json:"last_error,omitempty"`
+	QueueSize        int    `json:"queue_size"`
+	Sequence         uint64 `json:"sequence,omitempty"`
+	LiveReadNotFound uint64 `json:"live_read_not_found,omitempty"`
 }

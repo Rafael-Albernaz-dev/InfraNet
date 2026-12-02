@@ -169,6 +169,10 @@ func (s *Store) loadAtlasConcentratorData(
 	return batches, links, equipment.OK
 }
 
+func (s *Store) ReadAtlasEvents(ctx context.Context, company string, since time.Time) ([]equipment.EventRow, equipment.Code) {
+	return s.loadAtlasEvents(ctx, company, since)
+}
+
 func (s *Store) loadAtlasEvents(ctx context.Context, company string, since time.Time) ([]equipment.EventRow, equipment.Code) {
 	allowed := atlassync.AllowedEventKinds()
 	kinds := make([]string, len(allowed))

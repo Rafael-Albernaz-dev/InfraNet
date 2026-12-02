@@ -7,12 +7,12 @@ import (
 	"time"
 )
 
-func buildEvents(rows []equipment.EventRow, now time.Time, hash Hasher, san *Sanitizer) []EventItem {
+func buildEvents(rows []equipment.EventRow, now time.Time, hash Hasher) []EventItem {
 	cutoff := now.UTC().Add(-EventRetention)
 	seen := make(map[string]bool, len(rows))
 	out := make([]EventItem, 0, len(rows))
 	for _, row := range rows {
-		item, ok := convertEventRow(row, cutoff, hash, san)
+		item, ok := convertEventRow(row, cutoff, hash)
 		if !ok || seen[item.EventID] {
 			continue
 		}
@@ -28,7 +28,7 @@ func buildEvents(rows []equipment.EventRow, now time.Time, hash Hasher, san *San
 	return out
 }
 
-func convertEventRow(row equipment.EventRow, cutoff time.Time, hash Hasher, san *Sanitizer) (EventItem, bool) {
+func convertEventRow(row equipment.EventRow, cutoff time.Time, hash Hasher) (EventItem, bool) {
 	kind := strings.ToUpper(strings.TrimSpace(row.Kind))
 	if !IsAllowedEventKind(kind) {
 		return EventItem{}, false
@@ -46,18 +46,17 @@ func convertEventRow(row equipment.EventRow, cutoff time.Time, hash Hasher, san 
 		return EventItem{}, false
 	}
 	startedStr := formatUTC(started)
-	subject := san.Sanitize(row.Subject)
-	idInput := row.DeviceID + "|" + kind + "|" + subject + "|" + startedStr
+	idInput := row.DeviceID + "|" + kind + "|" + row.Subject + "|" + startedStr
 	return EventItem{
 		EventID:   hash(idInput),
 		DeviceID:  row.DeviceID,
 		Kind:      EventKind(kind),
-		Subject:   subject,
+		Subject:   row.Subject,
 		StartedAt: startedStr,
 		EndedAt:   endedPtr,
-		Reason:    san.Sanitize(row.Reason),
-		Before:    san.Sanitize(row.Before),
-		After:     san.Sanitize(row.After),
+		Reason:    row.Reason,
+		Before:    row.Before,
+		After:     row.After,
 	}, true
 }
 

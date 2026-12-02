@@ -69,7 +69,8 @@ func (s *Store) collectorCompanyLocked(ctx context.Context, company string) (*St
 		return nil, err
 	}
 	unit := &Store{mu: new(sync.Mutex), collector: true, dir: s.dir, installation: s.installation,
-		unit: db, unitID: company, unitInfo: info, now: s.now,
+		atlasWake: make(chan struct{}, 1),
+		unit:      db, unitID: company, unitInfo: info, now: s.now,
 		equipSeq: nextEquipModSeq(), pppoeSeq: nextEquipModSeq()}
 	if s.companyUnits == nil {
 		s.companyUnits = make(map[string]*Store)

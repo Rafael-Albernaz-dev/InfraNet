@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func buildInventory(data SourceData, san *Sanitizer) ([]EquipmentItem, []GroupItem, []LinkItem, string) {
+func buildInventory(data SourceData) ([]EquipmentItem, []GroupItem, []LinkItem, string) {
 	items := make([]EquipmentItem, 0, len(data.Devices))
 	validIDs := make(map[string]bool, len(data.Devices))
 	var latestRead time.Time
@@ -15,7 +15,7 @@ func buildInventory(data SourceData, san *Sanitizer) ([]EquipmentItem, []GroupIt
 		if rec.Device.TrashedAt != "" {
 			continue
 		}
-		item, readAt := buildEquipmentItem(rec, san)
+		item, readAt := buildEquipmentItem(rec)
 		items = append(items, item)
 		validIDs[item.ID] = true
 		if readAt.After(latestRead) {
@@ -23,12 +23,12 @@ func buildInventory(data SourceData, san *Sanitizer) ([]EquipmentItem, []GroupIt
 		}
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].ID < items[j].ID })
-	groups := buildGroups(data.Groups, san)
+	groups := buildGroups(data.Groups)
 	links := buildLinks(data.RadioLinks, data.InterfaceAPs, validIDs)
 	return items, groups, links, formatTimeOrEmpty(latestRead)
 }
 
-func buildEquipmentItem(rec DeviceRecord, san *Sanitizer) (EquipmentItem, time.Time) {
+func buildEquipmentItem(rec DeviceRecord) (EquipmentItem, time.Time) {
 	d := rec.Device
 	name := d.Name
 	if strings.TrimSpace(name) == "" {
@@ -45,16 +45,17 @@ func buildEquipmentItem(rec DeviceRecord, san *Sanitizer) (EquipmentItem, time.T
 	}
 	lastReadPtr, lastReadTime := latestDeviceRead(d)
 	return EquipmentItem{
-		ID:               d.ID,
-		Name:             san.Sanitize(name),
-		Kind:             MapEquipmentKind(rec.RadioRole, rec.BaseRole, rec.InventoryRole, d.Role),
-		Vendor:           san.Sanitize(deriveVendor(rec)),
-		Model:            san.Sanitize(deriveModel(d)),
-		Firmware:         san.Sanitize(deriveFirmware(d)),
-		GroupID:          groupID,
-		State:            deriveEquipmentState(rec),
-		MaintenanceUntil: maintUntil,
-		LastReadAt:       lastReadPtr,
+		ID:                d.ID,
+		Name:              name,
+		Kind:              MapEquipmentKind(rec.RadioRole, rec.BaseRole, rec.InventoryRole, d.Role),
+		Vendor:            deriveVendor(rec),
+		Model:             deriveModel(d),
+		Firmware:          deriveFirmware(d),
+		GroupID:           groupID,
+		ManagementAddress: strings.TrimSpace(d.Address),
+		State:             deriveEquipmentState(rec),
+		MaintenanceUntil:  maintUntil,
+		LastReadAt:        lastReadPtr,
 	}, lastReadTime
 }
 
@@ -208,7 +209,7 @@ func latestDeviceRead(d equipment.Device) (*string, time.Time) {
 	return &formatted, latest
 }
 
-func buildGroups(groups []equipment.Group, san *Sanitizer) []GroupItem {
+func buildGroups(groups []equipment.Group) []GroupItem {
 	out := make([]GroupItem, 0, len(groups))
 	for _, g := range groups {
 		var parentID *string
@@ -219,7 +220,7 @@ func buildGroups(groups []equipment.Group, san *Sanitizer) []GroupItem {
 		out = append(out, GroupItem{
 			ID:       g.ID,
 			ParentID: parentID,
-			Name:     san.Sanitize(g.Name),
+			Name:     g.Name,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })

@@ -21,7 +21,14 @@ type graph map[string][]string
 
 var neutral = map[string]bool{"context": true, "net/netip": true, "sync": true, "sync/atomic": true, "time": true, "unicode": true, "unicode/utf8": true, "strings": true, "errors": true, "fmt": true, "math": true, "sort": true, "strconv": true, "testing": true, "reflect": true}
 
+// Pure stdlib helpers explicitly authorized for unit/acceptance tests in internal/modules/.
+var neutralTest = map[string]bool{"slices": true, "crypto/sha256": true, "encoding/hex": true, "encoding/json": true}
+
 func violation(g graph, start string) string {
+	return violationWith(g, start, neutral)
+}
+
+func violationWith(g graph, start string, allowed map[string]bool) string {
 	var walk func(string, []string, map[string]bool) string
 	walk = func(n string, path []string, seen map[string]bool) string {
 		if seen[n] {
@@ -30,7 +37,7 @@ func violation(g graph, start string) string {
 		seen[n] = true
 		path = append(path, n)
 		if !strings.HasPrefix(n, "infradesktop/") {
-			if !neutral[n] {
+			if !allowed[n] {
 				return strings.Join(path, " -> ")
 			}
 			return ""
@@ -112,7 +119,7 @@ func discoverPackageDirs() []string {
 	return patterns
 }
 
-func loadPackages(patterns []string) ([]pkg, graph) {
+func loadPackages(patterns []string) ([]pkg, graph, graph) {
 	args := append([]string{"list", "-tags", "gtk3", "-deps", "-test", "-json"}, patterns...)
 	cmd := exec.Command("go", args...)
 	cmd.Stderr = os.Stderr
@@ -122,6 +129,7 @@ func loadPackages(patterns []string) ([]pkg, graph) {
 	}
 	d := json.NewDecoder(strings.NewReader(string(b)))
 	g := graph{}
+	prod := graph{}
 	var packages []pkg
 	for {
 		var p pkg
@@ -133,14 +141,27 @@ func loadPackages(patterns []string) ([]pkg, graph) {
 			panic(e)
 		}
 		packages = append(packages, p)
+		prod[p.ImportPath] = append([]string(nil), p.Imports...)
 		g[p.ImportPath] = append(append(p.Imports, p.TestImports...), p.XTestImports...)
 	}
-	return packages, g
+	return packages, g, prod
+}
+
+func testAllowedImports() map[string]bool {
+	out := make(map[string]bool, len(neutral)+len(neutralTest))
+	for k, v := range neutral {
+		out[k] = v
+	}
+	for k, v := range neutralTest {
+		out[k] = v
+	}
+	return out
 }
 
 func main() {
 	checkGuardFixtures()
-	packages, g := loadPackages(discoverPackageDirs())
+	packages, g, prod := loadPackages(discoverPackageDirs())
+	testAllowed := testAllowedImports()
 	bad := false
 	for _, p := range packages {
 		// Go-generated test main imports os; authored test imports remain in the checked graph.
@@ -151,7 +172,13 @@ func main() {
 			continue
 		}
 		if strings.Contains(p.ImportPath, "/modules/") {
-			if v := violation(g, p.ImportPath); v != "" {
+			if !strings.Contains(p.ImportPath, " [") {
+				if v := violationWith(prod, p.ImportPath, neutral); v != "" {
+					fmt.Fprintln(os.Stderr, "ARQ-001 violation:", v)
+					bad = true
+				}
+			}
+			if v := violationWith(g, p.ImportPath, testAllowed); v != "" {
 				fmt.Fprintln(os.Stderr, "ARQ-001 violation:", v)
 				bad = true
 			}

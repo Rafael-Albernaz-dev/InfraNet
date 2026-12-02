@@ -26,7 +26,7 @@ func (s *Store) SavePulseReading(ctx context.Context, company string, target equ
 			}
 		}
 		if reading.Observation != nil {
-			if code := s.persistPPCollection(ctx, tx, reading.Observation); code != equipment.OK {
+			if code := unit.persistPPCollection(ctx, tx, reading.Observation); code != equipment.OK {
 				return code
 			}
 		}
