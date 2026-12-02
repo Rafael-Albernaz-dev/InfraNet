@@ -39,6 +39,9 @@ func (s *Store) SavePulseReading(ctx context.Context, company string, target equ
 		if err := unit.maybePulseHistoryGC(ctx, tx, reading.At); err != nil {
 			return equipment.Unavailable
 		}
+		if err := recordPulseReadSuccess(ctx, tx, target, reading); err != nil {
+			return equipment.Unavailable
+		}
 		if s.collector {
 			sample := collectorSample{"metric", target.Device.ID, reading.At, 60, true}
 			if err := saveCollectorSample(ctx, tx, sample); err != nil {

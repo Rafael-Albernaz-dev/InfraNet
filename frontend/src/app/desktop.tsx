@@ -59,6 +59,7 @@ export function Statusbar({
 function DesktopMain({ route, p }: { route: RouteName; p: DesktopProps }) {
   if (route === 'overview') return <h1>Visão geral</h1>;
   if (route === 'settings') return <Settings p={p} />;
+  if (route === 'saude') return p.collectorHealth;
   if (route === 'events') return p.events;
   return p.inventory;
 }

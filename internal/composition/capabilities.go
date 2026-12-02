@@ -26,6 +26,7 @@ func mountCapabilities(server *ipc.Server, service *access.Service, store *stora
 		inv := newInventory(service, store, provider, registry)
 		limits := collectionLimits{ping: make(chan struct{}, 16), dial: make(chan struct{}, 4), contact: make(chan struct{}, 2)}
 		rounds := &collectorRounds{companies: make(map[string]companyRounds)}
+		server.SetCollectorPending(rounds.PendingCount)
 		inv.Pulse, inv.Live = rounds, collectorLive{rounds}
 		ipc.AttachEquipment(server, composeEquipmentHandler(service, store, inv, radio.New(inv)))
 		server.AttachConfig(newConfig(service, store, provider, registry))

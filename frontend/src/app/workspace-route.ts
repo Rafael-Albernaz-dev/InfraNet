@@ -55,6 +55,7 @@ export function parseWorkspaceRoute(raw: string): ParsedWorkspaceRoute {
     credenciais: 'credentials',
     lixeira: 'lixeira',
     adicionar: 'adicionar',
+    saude: 'saude',
     config: 'settings',
   };
   return { page: map[head] || 'equipment' };
@@ -91,6 +92,7 @@ export function formatWorkspaceRoute(p: {
     lixeira: 'lixeira',
     adicionar: 'adicionar',
     pppoe: 'ppp/sessoes',
+    saude: 'saude',
     settings: 'config',
   };
   return map[p.route] || 'equipamentos';
@@ -118,6 +120,7 @@ export function workspaceRouteLabel(
     credenciais: 'Credenciais',
     lixeira: 'Lixeira',
     adicionar: 'Adicionar equipamento',
+    saude: 'Saúde da coleta',
     config: 'Configurações',
   };
   return labels[head] || head || 'Equipamentos';

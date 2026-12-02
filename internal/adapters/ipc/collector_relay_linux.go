@@ -289,7 +289,7 @@ func relayOperationAllowed(hello relayHello, op string) bool {
 	if hello.Invite {
 		return op == "access.invite-redeem"
 	}
-	if op == "collector.status" {
+	if op == "collector.status" || op == "collector.health" {
 		return true
 	}
 	switch op {

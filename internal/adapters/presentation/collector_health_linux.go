@@ -6,13 +6,41 @@ import (
 
 	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/modules/foundation"
+	"infradesktop/internal/modules/pulse"
 )
 
+type CollectorReadHealthView struct {
+	Code   string                 `json:"code"`
+	Health *pulse.CollectorHealth `json:"health,omitempty"`
+}
+
 type collectorHealthLane struct {
-	ctx    context.Context
-	cancel context.CancelFunc
-	remote *ipc.AccountClient
-	read   func(context.Context, ipc.CollectorHealthQuery) ipc.Response
+	ctx        context.Context
+	cancel     context.CancelFunc
+	remote     *ipc.AccountClient
+	read       func(context.Context, ipc.CollectorHealthQuery) ipc.Response
+	readHealth func(context.Context, ipc.CollectorHealthQuery) ipc.Response
+}
+
+func (a *App) CollectorHealth() CollectorReadHealthView {
+	a.mu.Lock()
+	c := a.collector
+	if c == nil || c.remote == nil || !c.config.OnServer {
+		a.mu.Unlock()
+		return CollectorReadHealthView{Code: string(foundation.Unavailable)}
+	}
+	lane := c.collectorHealth(a.ctx)
+	query := c.remote.CollectorHealthQuery()
+	a.mu.Unlock()
+	r := lane.readHealth(lane.ctx, query)
+	if r.Code != foundation.OK || r.Data == nil || r.Data.Collector == nil || r.Data.Collector.Health == nil {
+		code := string(r.Code)
+		if code == "" || code == "OK" {
+			code = string(foundation.Unavailable)
+		}
+		return CollectorReadHealthView{Code: code}
+	}
+	return CollectorReadHealthView{Code: "OK", Health: r.Data.Collector.Health}
 }
 
 func (a *App) CollectorContact() bool {
@@ -83,7 +111,11 @@ func (c *collectorDesktop) trackCollectorContact(ctx context.Context) {
 
 func newCollectorHealthLane(ctx context.Context, remote *ipc.AccountClient) *collectorHealthLane {
 	lifetime, cancel := context.WithCancel(ctx)
-	return &collectorHealthLane{ctx: lifetime, cancel: cancel, remote: remote, read: remote.CollectorHealthReader(lifetime)}
+	return &collectorHealthLane{
+		ctx: lifetime, cancel: cancel, remote: remote,
+		read:       remote.CollectorHealthReader(lifetime),
+		readHealth: remote.CollectorReadHealthReader(lifetime),
+	}
 }
 
 func (c *collectorDesktop) closeCollectorHealth() {

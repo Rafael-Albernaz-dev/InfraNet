@@ -403,7 +403,7 @@ function inspect(name, code) {
             approved.add(binding);
         }
         if (filename === collectorBridge) {
-          for (const binding of ["CollectorContact", "CollectorStatus", "CollectorTest", "CollectorConfigure", "CollectorMigrate",
+          for (const binding of ["CollectorContact", "CollectorStatus", "CollectorHealth", "CollectorTest", "CollectorConfigure", "CollectorMigrate",
             "CollectorUsers", "CollectorInvite", "CollectorSaveInvite", "CollectorClearInvite", "CollectorChangeUser", "CollectorRevokeMachine", "CollectorJoin",
             "CollectorFinishPassword", "CollectorPreviewInvite", "CollectorReadInvite",
             "CollectorServerIdentity", "CollectorBeginInstall", "CollectorInstallProgress",

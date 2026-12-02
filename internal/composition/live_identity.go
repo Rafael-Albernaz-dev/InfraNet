@@ -18,12 +18,17 @@ type identityReadSession struct {
 	previous            []equipment.PPTunnel
 	previousObservation *equipment.PPObservation
 	clock               *inventory.Service
+	ping                *pulse.Collector
 }
 
 func (s *identityReadSession) Read(ctx context.Context, target pulse.ReadTarget) (pulse.Reading, pulse.ReadFault) {
 	s.seedSessionContext(ctx)
+	started := time.Now()
 	reading, fault := s.ReadSession.Read(ctx, target)
 	if fault != pulse.ReadOK {
+		recordLiveReadFailure(ctx, s.inventory.store, s.ping, liveReadFailure{
+			profile: s.profile, target: s.target, started: started, fault: fault,
+		})
 		if s.markGap(ctx) != equipment.OK {
 			return pulse.Reading{}, fault
 		}
@@ -134,6 +139,43 @@ func liveIdentityDevice(state *equipment.State, target equipment.PPTarget) (*equ
 type pulseReadingStore interface {
 	SavePulseReading(context.Context, string, equipment.PPTarget, pulse.Reading) equipment.Code
 	MarkPulseGap(context.Context, string, equipment.PPTarget, time.Time) equipment.Code
+}
+
+type pulseReadHealthStore interface {
+	RecordPulseReadFailure(context.Context, string, equipment.PPTarget, pulse.ReadAttempt, pulse.State, pulse.Network) equipment.Code
+	IsReadCredentialRefused(context.Context, string, string, uint64) bool
+}
+
+type liveReadFailure struct {
+	profile string
+	target  equipment.PPTarget
+	started time.Time
+	fault   pulse.ReadFault
+}
+
+func recordLiveReadFailure(ctx context.Context, store liveStore, ping *pulse.Collector, f liveReadFailure) {
+	hs, ok := store.(pulseReadHealthStore)
+	if !ok {
+		return
+	}
+	now := time.Now().UTC()
+	state, netState := pulse.Online, pulse.NetworkOK
+	if ping != nil {
+		if snap, valid := ping.Snapshot(f.profile, now); valid {
+			netState = snap.Network
+			if dev, exists := snap.Devices[f.target.Device.ID]; exists {
+				state = dev.State
+			}
+		}
+	}
+	attempt := pulse.ReadAttempt{
+		At:                 now,
+		Fault:              f.fault,
+		DurationMS:         max(int64(0), time.Since(f.started).Milliseconds()),
+		CredentialRevision: f.target.Credential.Metadata.Revision,
+	}
+	// ignored: failure telemetry must not disrupt the live collector loop.
+	_ = hs.RecordPulseReadFailure(ctx, f.profile, f.target, attempt, state, netState)
 }
 
 func (s *identityReadSession) prepareSessions(reading *pulse.Reading) {

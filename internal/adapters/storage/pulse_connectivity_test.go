@@ -45,7 +45,7 @@ func TestConnectivityMigrationPreservesHistoricalEventsAndIsAtomic(t *testing.T)
 	if !found {
 		t.Fatal("previous events view missing")
 	}
-	rewind := "DROP TABLE collector_connectivity_events; DELETE FROM schema_migrations WHERE version=32;"
+	rewind := "DROP TABLE collector_connectivity_events; DELETE FROM schema_migrations WHERE version>=32;"
 	if _, err := db.Exec(rewind + " DROP VIEW" + oldView); err != nil {
 		t.Fatal(err)
 	}
