@@ -1,0 +1,13 @@
+.ai-diag-page .head h1 {
+  margin: 0 0 12px;
+}
+
+.ai-scope-line {
+  margin: 10px 0 4px;
+}
+
+.ai-question-box {
+  width: 100%;
+  max-width: 760px;
+  font: inherit;
+}

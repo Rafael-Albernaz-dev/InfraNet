@@ -28,6 +28,8 @@ func (s *Server) dispatchCapability(ctx context.Context, uid uint32, q Request, 
 		return s.finishInspectAudit(uid, peer, q, s.dispatchDeviceLog(ctx, uid, q, owner)), true
 	case isEvents(q.Op):
 		return s.finishInspectAudit(uid, peer, q, s.dispatchEvents(ctx, uid, q, owner)), true
+	case isAIDiag(q.Op):
+		return s.finishInspectAudit(uid, peer, q, s.dispatchAIDiag(ctx, uid, q, owner)), true
 	case isInspect(q.Op):
 		return s.finishInspectAudit(uid, peer, q, s.dispatchInspect(ctx, uid, q, peer)), true
 	case isConfig(q.Op):
@@ -102,7 +104,7 @@ func (s *Server) authorizeAccessRequest(q Request) foundation.Code {
 }
 
 func (s *Server) localCollectionSuspended(ctx context.Context, op string) bool {
-	if s.collector != nil || s.collectorTransfer == nil || isAccessOperation(op) || op == "inspect.status" {
+	if s.collector != nil || s.collectorTransfer == nil || isAccessOperation(op) || op == "inspect.status" || isAIDiag(op) {
 		return false
 	}
 	paused, code := s.account.CollectionPaused(ctx)

@@ -20,6 +20,7 @@ import {
   equipmentDisplayState,
 } from '../../features/equipment/equipment-access-state';
 import { PageHeader } from '../../shared/ui/PageHeader';
+import { useWorkspace } from '../../shared/workspace-context';
 
 import type { Props } from './equipment-detail';
 
@@ -114,10 +115,18 @@ function EquipmentConsoleActions({
   locked: boolean;
 }) {
   const console = useContext(ConsoleWorkspaceContext);
-  if (!console) return null;
+  const ws = useWorkspace();
   return (
     <>
-      {supportsTerminal(device) && (
+      {ws?.openAI && (
+        <Button
+          title="Perguntar à IA sobre este equipamento"
+          onClick={() => ws.openAI?.(device.name)}
+        >
+          Perguntar à IA
+        </Button>
+      )}
+      {console && supportsTerminal(device) && (
         <Button
           disabled={
             locked ||
@@ -130,7 +139,7 @@ function EquipmentConsoleActions({
           Terminal
         </Button>
       )}
-      {
+      {console && (
         <Button
           disabled={locked || !device.active || !device.address}
           onClick={() =>
@@ -143,7 +152,7 @@ function EquipmentConsoleActions({
         >
           Ping
         </Button>
-      }
+      )}
     </>
   );
 }

@@ -12,6 +12,7 @@ export type RouteName =
   | 'lixeira'
   | 'credentials'
   | 'pppoe'
+  | 'ai'
   | 'topology'
   | 'saude'
   | 'settings';
@@ -37,6 +38,7 @@ const ROUTE_TO_LEGACY: Record<RouteName, LegacyPage> = {
   lixeira: 4,
   vitrine: 4,
   pppoe: 5,
+  ai: 4,
   topology: 6,
   saude: 7,
   settings: 7,
@@ -160,6 +162,7 @@ export type DesktopProps = {
   events?: ReactNode;
   collectorHealth?: ReactNode;
   collectorHealthCard?: ReactNode;
+  ai?: ReactNode;
   addEquipment?: () => void;
   inventoryHasDevices?: boolean;
   inventoryDetailOpen?: boolean;

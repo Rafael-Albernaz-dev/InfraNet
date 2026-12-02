@@ -33,6 +33,7 @@ type Request struct {
 	invitationID       string
 	DeviceLog          *equipment.LogInput    `json:"device_log,omitempty"`
 	Events             *equipment.EventsInput `json:"events,omitempty"`
+	AIDiag             *AIDiagInput           `json:"aidiag,omitempty"`
 	Inspect            *InspectInput          `json:"inspect,omitempty"`
 	Config             *cfgbackup.Input       `json:"config,omitempty"`
 	Columns            []string               `json:"columns,omitempty"`
@@ -81,6 +82,7 @@ type Data struct {
 	CollectorAccess  *CollectorAccessView  `json:"collector_access,omitempty"`
 	DeviceLog        *equipment.LogView    `json:"device_log,omitempty"`
 	Events           *equipment.EventsView `json:"events,omitempty"`
+	AIDiag           *AIDiagView           `json:"aidiag,omitempty"`
 	Inspect          *InspectView          `json:"inspect,omitempty"`
 	Config           *cfgbackup.View       `json:"config,omitempty"`
 	ConfigExport     *cfgbackup.Exported   `json:"config_export,omitempty"`
@@ -288,6 +290,9 @@ func validateCapability(b []byte, q Request, fields map[string]json.RawMessage) 
 	}
 	if isEvents(q.Op) {
 		return validateEvents(b, q, fields)
+	}
+	if isAIDiag(q.Op) {
+		return validateAIDiag(b, q, fields)
 	}
 	if isInspect(q.Op) {
 		return validateInspect(b, q, fields)

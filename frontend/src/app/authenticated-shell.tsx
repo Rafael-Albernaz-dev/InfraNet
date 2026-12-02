@@ -16,7 +16,7 @@ import {
 } from '../features/access/desktop-model';
 import { Equipment } from './pages/equipment';
 import { EventsPage } from './pages/events-page';
-import { CollectorHealthPage } from '../features/monitoring/collector-health-page';
+import { renderSidePages, useDeviceEventsLink } from './shell-side-pages';
 import type { EventsSubPage } from './navigation-controls';
 import type { useInventoryNavigation } from '../features/inventory/inventory-navigation';
 import type { NavigationAttempt } from '../shared/navigation-guard';
@@ -208,13 +208,9 @@ function useShellWorkspace(props: AuthenticatedShellProps) {
   const secondaryApplied = useRef(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [editRequest, setEditRequest] = useState<{ id: string; seq: number }>();
+  const [aiScope, setAIScope] = useState('');
   const [deviceLabels, setDeviceLabels] = useState<Record<string, string>>({});
-  const [eventsDeviceId, setEventsDeviceId] = useState('');
-  const openDeviceEvents = (id: string) => {
-    setEventsDeviceId(id);
-    props.setEventsSub('general');
-    setPage('events');
-  };
+  const { eventsDeviceId, openDeviceEvents } = useDeviceEventsLink(props);
   const registerDeviceLabel = useCallback((id: string, name: string) => {
     if (id && name)
       setDeviceLabels((prev) =>
@@ -303,6 +299,8 @@ function useShellWorkspace(props: AuthenticatedShellProps) {
     registerDeviceLabel,
     wsTabs,
     controller,
+    aiScope,
+    setAIScope,
   };
 }
 
@@ -337,14 +335,7 @@ function buildDesktopProps(
       editRequest: ws.editRequest,
     }),
     events: renderEvents(props, openEquipment, ws.eventsDeviceId),
-    collectorHealth:
-      route === 'saude' ? (
-        <CollectorHealthPage
-          onBack={() => setPage('settings')}
-          openEquipment={openEquipment}
-          openDeviceEvents={ws.openDeviceEvents}
-        />
-      ) : undefined,
+    ...renderSidePages(props, ws, openEquipment),
     addEquipment: () => setPage('adicionar'),
     page: route,
     navigate: createDesktopNavigator(props, close),
@@ -443,6 +434,10 @@ function AuthenticatedContent(props: AuthenticatedShellProps) {
         openDeviceContextMenu: ws.controller.openDeviceContextMenu,
         openSessionContextMenu: ws.controller.openSessionContextMenu,
         registerDeviceLabel: ws.registerDeviceLabel,
+        openAI: (scope = '') => {
+          ws.setAIScope(scope);
+          setPage('ai');
+        },
         trashedCount: ws.controller.trashedCount,
         setTrashedCount: ws.controller.setTrashedCount,
       }}

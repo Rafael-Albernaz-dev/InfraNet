@@ -61,6 +61,7 @@ function DesktopMain({ route, p }: { route: RouteName; p: DesktopProps }) {
   if (route === 'settings') return <Settings p={p} />;
   if (route === 'saude') return p.collectorHealth;
   if (route === 'events') return p.events;
+  if (route === 'ai') return p.ai;
   return p.inventory;
 }
 function CompanyShell({ p }: { p: DesktopProps }) {

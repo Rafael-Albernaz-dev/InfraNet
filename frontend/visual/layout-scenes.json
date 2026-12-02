@@ -720,5 +720,48 @@
     "now": "2026-11-30T13:12:00-03:00",
     "ready": "19 tempos esgotados em 12 h; o ping segue normal. Some quando a leitura voltar",
     "themes": ["claro"]
+  },
+  {
+    "id": "ia-vazia",
+    "referenceDir": "docs/contracts/wireframe/capturas-ia",
+    "reference": "ia-01-vazia",
+    "route": "ia",
+    "fullPage": false,
+    "ready": "Perguntas anteriores"
+  },
+  {
+    "id": "ia-resposta",
+    "referenceDir": "docs/contracts/wireframe/capturas-ia",
+    "reference": "ia-02-resposta",
+    "route": "ia",
+    "fullPage": true,
+    "ready": "Eventos citados:"
+  },
+  {
+    "id": "ia-da-ficha",
+    "referenceDir": "docs/contracts/wireframe/capturas-ia",
+    "reference": "ia-03-da-ficha",
+    "route": "ia",
+    "themes": ["claro"],
+    "fullPage": false,
+    "ready": "AP-NORTE"
+  },
+  {
+    "id": "ia-de-eventos",
+    "referenceDir": "docs/contracts/wireframe/capturas-ia",
+    "reference": "ia-05-de-eventos",
+    "route": "ia",
+    "themes": ["claro"],
+    "fullPage": false,
+    "ready": "Eventos das últimas 24 h"
+  },
+  {
+    "id": "ia-sem-cli",
+    "referenceDir": "docs/contracts/wireframe/capturas-ia",
+    "reference": "ia-06-sem-cli",
+    "route": "ia",
+    "themes": ["claro"],
+    "fullPage": false,
+    "ready": "Nenhuma IA encontrada neste computador."
   }
 ]

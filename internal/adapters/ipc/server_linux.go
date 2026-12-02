@@ -23,6 +23,7 @@ type Server struct {
 	deviceLog             equipment.DeviceLogStore
 	deviceLogReader       equipment.DeviceLogReader
 	events                equipment.EventsStore
+	aiDiag                AIDiagStore
 	inspect               *inspectState
 	config                *cfgbackup.Service
 	backgroundStops       []context.CancelFunc

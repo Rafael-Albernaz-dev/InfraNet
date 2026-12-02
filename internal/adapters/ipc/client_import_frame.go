@@ -15,14 +15,18 @@ func clientFrameLimit(op string, response bool) int {
 	if response && op == "config.export" {
 		return MaxConfigFrame
 	}
-	if response && (isTablePage(op) || isGroupOperation(op) || op == "config.compare" ||
-		op == "collector.health" || isInspect(op) || isEvents(op) || isDeviceLog(op)) {
+	if response && largeResponse(op) {
 		return MaxBrandFrame
 	}
 	if isImport(op) || op == "company.brand-set" || response && op == "company.brand-get" {
 		return MaxBrandFrame
 	}
 	return MaxFrame
+}
+
+func largeResponse(op string) bool {
+	return isTablePage(op) || isGroupOperation(op) || op == "config.compare" ||
+		op == "collector.health" || isInspect(op) || isEvents(op) || isDeviceLog(op) || isAIDiag(op)
 }
 
 func (c *Client) exchangeFrame(ctx context.Context, q Request) (Response, error) {
