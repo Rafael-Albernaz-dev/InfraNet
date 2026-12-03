@@ -15,7 +15,7 @@ import (
 )
 
 const ProductRevision = 24
-const ProductVersion = "0.7.5"
+const ProductVersion = "0.7.9"
 const MaxFrame = 65536
 const MaxBrandFrame = 2863104
 
