@@ -35,3 +35,13 @@ func (c *AccountClient) collectorLaneReader(lifetime context.Context, op string)
 		})
 	}
 }
+
+func (c *AccountClient) AtlasExchange(ctx context.Context, query CollectorHealthQuery, op string, in AtlasInput) Response {
+	ctx, cancel := context.WithTimeout(ctx, Budget)
+	defer cancel()
+	return c.exchange(ctx, Request{
+		Op: op, Atlas: &in,
+		Session: query.session, Profile: query.profile, Activation: query.activation,
+		ExpectedProfile: query.profile, ExpectedActivation: query.activation,
+	})
+}

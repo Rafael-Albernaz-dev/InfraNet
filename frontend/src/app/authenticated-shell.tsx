@@ -15,13 +15,18 @@ import {
   normalizeRoute,
   type RouteName,
 } from '../features/access/desktop-model';
+import type { SettingsTab } from '../features/access/settings-tabs';
 import {
   renderEvents,
   renderInventory,
   renderRetainedWorkspace,
   retainedWorkspaceRoute,
 } from './shell-workspace-pages';
-import { renderSidePages, useDeviceEventsLink } from './shell-side-pages';
+import {
+  renderSidePages,
+  useDeviceEventsLink,
+  useSettingsTabState,
+} from './shell-side-pages';
 import type { EventsSubPage } from './navigation-controls';
 import type { useInventoryNavigation } from '../features/inventory/inventory-navigation';
 import type { NavigationAttempt } from '../shared/navigation-guard';
@@ -112,7 +117,10 @@ export function AuthenticatedShell(props: AuthenticatedShellProps) {
     </NetworkPulseProvider>
   );
 }
-function createWorkspaceRouteNavigator(props: AuthenticatedShellProps) {
+function createWorkspaceRouteNavigator(
+  props: AuthenticatedShellProps,
+  setSettingsTab: (tab: SettingsTab) => void,
+) {
   const { inv, setPage, openSession, leaveSession, setEventsSub } = props;
   return (rawRoute: string) => {
     const parsed = parseWorkspaceRoute(rawRoute);
@@ -128,6 +136,7 @@ function createWorkspaceRouteNavigator(props: AuthenticatedShellProps) {
     }
     leaveSession();
     if (parsed.eventsSub) setEventsSub(parsed.eventsSub);
+    if (parsed.settingsTab) setSettingsTab(parsed.settingsTab);
     if (parsed.deviceId) {
       inv.selectInventory(parsed.deviceId);
       setPage('equipment');
@@ -164,14 +173,45 @@ function useWorkspaceDeviceOpening(
   };
 }
 
+function useSecondaryWindowSync(
+  secondary: { isSecondary: boolean; initialRoute: string },
+  view: { authenticated: boolean; profile_id: string },
+  currentLabel: string,
+  navigateWorkspaceRoute: (rawRoute: string) => void,
+) {
+  const applied = useRef(false);
+  useEffect(() => {
+    if (
+      !secondary.isSecondary ||
+      applied.current ||
+      !view.authenticated ||
+      !view.profile_id
+    )
+      return;
+    applied.current = true;
+    navigateWorkspaceRoute(secondary.initialRoute);
+  }, [
+    secondary.isSecondary,
+    secondary.initialRoute,
+    view.authenticated,
+    view.profile_id,
+    navigateWorkspaceRoute,
+  ]);
+  useEffect(() => {
+    if (secondary.isSecondary && view.authenticated) {
+      void workspaceAPI.setWindowTitle(`${currentLabel} — InfraNet`);
+    }
+  }, [secondary.isSecondary, view.authenticated, currentLabel]);
+}
+
 function useShellWorkspace(props: AuthenticatedShellProps) {
   const { route, setPage, session, inv } = props;
   const { view, connected } = session;
   const [secondary] = useState(() => detectSecondaryWindow());
-  const secondaryApplied = useRef(false);
   const [reloadTick, setReloadTick] = useState(0);
   const [editRequest, setEditRequest] = useState<{ id: string; seq: number }>();
   const [aiScope, setAIScope] = useState('');
+  const settings = useSettingsTabState(route, setPage);
   const opening = useWorkspaceDeviceOpening(inv, setPage);
   const [deviceLabels, setDeviceLabels] = useState<Record<string, string>>({});
   const { eventsDeviceId, openDeviceEvents } = useDeviceEventsLink(props);
@@ -182,27 +222,10 @@ function useShellWorkspace(props: AuthenticatedShellProps) {
       );
   }, []);
   const navigateWorkspaceRoute = useCallback(
-    (rawRoute: string) => createWorkspaceRouteNavigator(props)(rawRoute),
-    [props],
+    (rawRoute: string) =>
+      createWorkspaceRouteNavigator(props, settings.setSettingsTab)(rawRoute),
+    [props, settings.setSettingsTab],
   );
-
-  useEffect(() => {
-    if (
-      !secondary.isSecondary ||
-      secondaryApplied.current ||
-      !view.authenticated ||
-      !view.profile_id
-    )
-      return;
-    secondaryApplied.current = true;
-    navigateWorkspaceRoute(secondary.initialRoute);
-  }, [
-    secondary.isSecondary,
-    secondary.initialRoute,
-    view.authenticated,
-    view.profile_id,
-    navigateWorkspaceRoute,
-  ]);
 
   const activeDeviceId =
     route === 'equipment' &&
@@ -214,17 +237,13 @@ function useShellWorkspace(props: AuthenticatedShellProps) {
     route,
     deviceId: activeDeviceId,
     eventsSub: props.eventsSub,
+    settingsTab: settings.settingsTab,
     sessionLogin: props.selectedSession?.login,
     sessionDevice: props.selectedSession?.device,
     sessionObservation: props.selectedSession?.observation,
   });
   const currentLabel = workspaceRouteLabel(currentRoute, deviceLabels);
-
-  useEffect(() => {
-    if (secondary.isSecondary && view.authenticated) {
-      void workspaceAPI.setWindowTitle(`${currentLabel} — InfraNet`);
-    }
-  }, [secondary.isSecondary, view.authenticated, currentLabel]);
+  useSecondaryWindowSync(secondary, view, currentLabel, navigateWorkspaceRoute);
 
   const doc = props.root?.ownerDocument;
   const wsTabs = useWorkspaceTabs({
@@ -268,6 +287,8 @@ function useShellWorkspace(props: AuthenticatedShellProps) {
     controller,
     aiScope,
     setAIScope,
+    settingsTab: settings.settingsTab,
+    openSettingsTab: settings.openSettingsTab,
   };
 }
 
@@ -340,6 +361,8 @@ function buildDesktopProps(
     openEquipment,
     inventoryHasDevices: hasDevices,
     ...workspacePages,
+    settingsTab: ws.settingsTab,
+    onSettingsTab: ws.openSettingsTab,
     addEquipment: () => setPage('adicionar'),
     page: route,
     navigate: createDesktopNavigator(props, close),

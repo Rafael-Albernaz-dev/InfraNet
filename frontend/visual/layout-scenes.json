@@ -173,11 +173,11 @@
   },
   {
     "id": "collector-settings",
-    "reference": "collector-settings",
+    "reference": "cfg129-usuarios",
     "route": "config",
     "fullPage": true,
     "ready": "Usuários do coletor",
-    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras"
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras"
   },
   {
     "id": "collector-migrate",
@@ -188,6 +188,10 @@
     "preserveScroll": true,
     "collectorActions": [
       {
+        "role": "tab",
+        "name": "Coletor"
+      },
+      {
         "role": "button",
         "name": "Levar para um servidor"
       }
@@ -195,16 +199,8 @@
     "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras"
   },
   {
-    "id": "collector-migrated",
-    "reference": "collector-migrated",
-    "route": "config",
-    "fullPage": true,
-    "ready": "Usuários do coletor",
-    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras"
-  },
-  {
     "id": "collector-invite",
-    "reference": "collector-invite",
+    "reference": "cfg129-usuarios-convidar",
     "route": "config",
     "themes": ["claro"],
     "fullPage": false,
@@ -215,11 +211,11 @@
         "name": "Convidar usuário"
       }
     ],
-    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras"
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras"
   },
   {
     "id": "collector-invite-code",
-    "reference": "collector-invite-code",
+    "reference": "cfg129-usuarios-convite",
     "route": "config",
     "fullPage": false,
     "preserveScroll": true,
@@ -241,11 +237,11 @@
       }
     ],
     "ready": "Convite de tecnico-05",
-    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras"
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras"
   },
   {
     "id": "collector-reset",
-    "reference": "collector-reset",
+    "reference": "cfg129-usuarios-redefinir",
     "route": "config",
     "themes": ["claro"],
     "fullPage": false,
@@ -256,16 +252,16 @@
         "name": "Redefinir senha"
       }
     ],
-    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras"
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras"
   },
   {
     "id": "collector-technician",
-    "reference": "collector-technician",
+    "reference": "cfg129-tecnico",
     "route": "config",
     "themes": ["claro"],
     "fullPage": true,
     "referenceQuery": "?coletor=servidor&papel=tecnico",
-    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras"
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras"
   },
   {
     "id": "collector-login",
@@ -669,8 +665,8 @@
   },
   {
     "id": "collector-1b-settings",
-    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
-    "reference": "collector-1b-settings",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "reference": "cfg129-coletor",
     "route": "config",
     "fullPage": false,
     "ready": "Coletor desta empresa"
@@ -685,8 +681,8 @@
   },
   {
     "id": "collector-health-card",
-    "referenceDir": "docs/contracts/wireframe/capturas-saude-ancoras",
-    "reference": "collector-health-card",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "reference": "cfg129-saude",
     "route": "config",
     "fullPage": true,
     "now": "2026-11-30T13:12:00-03:00",
@@ -694,8 +690,8 @@
   },
   {
     "id": "collector-health-page",
-    "referenceDir": "docs/contracts/wireframe/capturas-saude-ancoras",
-    "reference": "collector-health-page",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "reference": "cfg129-saude-tela",
     "route": "saude",
     "fullPage": false,
     "now": "2026-11-30T13:12:00-03:00",
@@ -703,8 +699,8 @@
   },
   {
     "id": "collector-health-problem",
-    "referenceDir": "docs/contracts/wireframe/capturas-saude-ancoras",
-    "reference": "collector-health-problem",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "reference": "cfg129-saude-problema",
     "route": "saude",
     "fullPage": false,
     "now": "2026-11-30T13:12:00-03:00",
@@ -765,11 +761,97 @@
   },
   {
     "id": "ia-config",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev128",
-    "reference": "ia-cfg-01-nada-vinculado",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "reference": "cfg129-ia",
     "route": "config",
-    "clipCard": { "selector": "#cfg-ia", "reference": [230, 70, 1190, 683] },
+    "clipCard": { "selector": "#cfg-ia", "reference": [230, 188, 1190, 801] },
     "ready": "Não vinculada"
+  },
+  {
+    "id": "cfg129-conta",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "reference": "cfg129-conta",
+    "route": "config",
+    "fullPage": false,
+    "ready": "Código de recuperação"
+  },
+  {
+    "id": "cfg129-rede-nao-vinculada",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "reference": "cfg129-rede-nao-vinculada",
+    "route": "config",
+    "fullPage": true,
+    "ready": "Vincular ao Serviço de Rede"
+  },
+  {
+    "id": "cfg129-rede-vincular",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "reference": "cfg129-rede-vincular",
+    "route": "config",
+    "fullPage": false,
+    "ready": "Endereço do Serviço de Rede"
+  },
+  {
+    "id": "cfg129-rede-convite-recusado",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "reference": "cfg129-rede-convite-recusado",
+    "route": "config",
+    "themes": ["claro"],
+    "fullPage": false,
+    "ready": "Convite inválido, já usado, expirado ou revogado. Gere outro no Serviço de Rede."
+  },
+  {
+    "id": "cfg129-rede-enviando",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "reference": "cfg129-rede-enviando",
+    "route": "config",
+    "fullPage": true,
+    "ready": "Últimas chamadas"
+  },
+  {
+    "id": "cfg129-rede-desvincular",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "reference": "cfg129-rede-desvincular",
+    "route": "config",
+    "themes": ["claro"],
+    "fullPage": false,
+    "ready": "Desvincular do Serviço de Rede?"
+  },
+  {
+    "id": "cfg129-rede-fora",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "reference": "cfg129-rede-fora",
+    "route": "config",
+    "themes": ["claro"],
+    "fullPage": true,
+    "ready": "Fora do ar (503)"
+  },
+  {
+    "id": "cfg129-rede-revogado",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "reference": "cfg129-rede-revogado",
+    "route": "config",
+    "themes": ["claro"],
+    "fullPage": true,
+    "ready": "Vincular de novo"
+  },
+  {
+    "id": "cfg129-rede-tecnico",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "reference": "cfg129-rede-tecnico",
+    "route": "config",
+    "themes": ["claro"],
+    "fullPage": true,
+    "ready": "Só o Administrador vincula."
+  },
+  {
+    "id": "cfg129-rede-neste-computador",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "reference": "cfg129-rede-neste-computador",
+    "route": "config",
+    "themes": ["claro"],
+    "fullPage": true,
+    "ready": "Levar para um servidor"
   },
   {
     "id": "carga-01-abrindo",

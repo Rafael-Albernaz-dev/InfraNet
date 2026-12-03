@@ -37,6 +37,7 @@ export function AIDiagLayoutScene({
     >
       <Desktop
         page={scene === 'ia-config' ? 'settings' : 'ai'}
+        settingsTab={scene === 'ia-config' ? 'ia' : undefined}
         navigate={noop}
         brand={{ name: 'Empresa-0001', accent: 'teal', logo: '' }}
         account="Administrador"

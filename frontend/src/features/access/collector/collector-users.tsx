@@ -102,8 +102,8 @@ export function CollectorUsers() {
       />
       <h3>Computadores com acesso</h3>
       <p className="muted">
-        Cada computador conecta com uma chave própria. Desligar apaga a chave no
-        coletor.
+        Cada computador conecta com uma chave própria, criada quando o técnico
+        usa o convite. Desligar apaga a chave no coletor.
       </p>
       <MachinesTable
         machines={machines}

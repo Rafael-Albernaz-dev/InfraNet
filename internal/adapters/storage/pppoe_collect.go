@@ -14,14 +14,14 @@ func (s *Store) FinishPPCollection(
 	ctx context.Context, company string, target equipment.PPTarget,
 	job string, a equipment.PPAttempt, o *equipment.PPObservation,
 ) equipment.Code {
-	return s.ppWritePPPoE(ctx, company, o != nil, func(tx *sql.Tx) equipment.Code {
+	return s.ppWritePPPoE(ctx, company, o != nil, func(unit *Store, tx *sql.Tx) equipment.Code {
 		s.observe("pp-phase-read-start")
 		t, code := s.verifyCollectionTarget(ctx, tx, company, target, job)
 		if code != equipment.OK {
 			return code
 		}
 		if o != nil {
-			if code = s.persistPPCollection(ctx, tx, o); code != equipment.OK {
+			if code = unit.persistPPCollection(ctx, tx, o); code != equipment.OK {
 				return code
 			}
 		} else {

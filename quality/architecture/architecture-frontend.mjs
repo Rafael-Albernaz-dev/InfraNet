@@ -408,7 +408,8 @@ function inspect(name, code) {
             "CollectorUsers", "CollectorInvite", "CollectorSaveInvite", "CollectorClearInvite", "CollectorChangeUser", "CollectorRevokeMachine", "CollectorJoin",
             "CollectorFinishPassword", "CollectorPreviewInvite", "CollectorReadInvite",
             "CollectorServerIdentity", "CollectorBeginInstall", "CollectorInstallProgress",
-            "CollectorAcknowledgeInstall", "CollectorUseExisting", "CollectorCreateLocal", "CollectorLoginCompany"])
+            "CollectorAcknowledgeInstall", "CollectorUseExisting", "CollectorCreateLocal", "CollectorLoginCompany",
+            "NetworkServiceStatus", "NetworkServiceLink", "NetworkServiceUnlink"])
             approved.add(binding);
         }
         if (filename === aiDiagBridge) {

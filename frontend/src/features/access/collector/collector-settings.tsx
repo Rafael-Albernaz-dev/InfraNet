@@ -17,7 +17,7 @@ export function CollectorSettings(p: { healthCard?: ReactNode }) {
   );
 }
 
-function CollectorCard() {
+export function CollectorCard() {
   const { status, technician, account, update } = useCollector();
   const journey = useCollectorJourney();
   const [busy, setBusy] = useState(false);
@@ -45,6 +45,10 @@ function CollectorCard() {
       aria-label="Coletor desta empresa"
     >
       <h2>Coletor desta empresa</h2>
+      <p className="muted">
+        Quem lê os equipamentos o tempo todo e guarda o histórico que o MCP e a
+        IA consultam.
+      </p>
       <KeyValues
         rows={[
           ['Servidor', status.selected ? status.host : 'Neste computador'],

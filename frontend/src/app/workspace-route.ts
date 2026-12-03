@@ -1,4 +1,8 @@
 import type { RouteName } from '../features/access/desktop-model';
+import {
+  parseSettingsTab,
+  type SettingsTab,
+} from '../features/access/settings-tabs';
 import type { EventsSubPage } from './navigation-controls';
 
 export type ParsedWorkspaceRoute = {
@@ -6,6 +10,7 @@ export type ParsedWorkspaceRoute = {
   deviceId?: string;
   aiScope?: string;
   eventsSub?: EventsSubPage;
+  settingsTab?: SettingsTab;
   session?: { login: string; device?: string; observation?: string };
 };
 
@@ -29,6 +34,30 @@ function parseEventsSub(arg: string): EventsSubPage {
   return 'general';
 }
 
+const STATIC_ROUTE_MAP: Record<string, RouteName> = {
+  visao: 'overview',
+  equipamentos: 'equipment',
+  grupos: 'grupos',
+  credenciais: 'credentials',
+  lixeira: 'lixeira',
+  adicionar: 'adicionar',
+};
+
+function parseSessionRoute(
+  decoded: string,
+  query: string,
+): ParsedWorkspaceRoute {
+  const params = new URLSearchParams(query);
+  return {
+    page: 'sessao',
+    session: {
+      login: decoded,
+      device: params.get('device') || '',
+      observation: params.get('obs') || '',
+    },
+  };
+}
+
 export function parseWorkspaceRoute(raw: string): ParsedWorkspaceRoute {
   const clean = raw.replace(/^#/, '').replace(/^\/+/, '');
   const [path, query = ''] = clean.split('?');
@@ -38,38 +67,25 @@ export function parseWorkspaceRoute(raw: string): ParsedWorkspaceRoute {
     return { page: 'equipment', deviceId: decoded };
   }
   if (head === 'sessao' && decoded) {
-    const params = new URLSearchParams(query);
-    return {
-      page: 'sessao',
-      session: {
-        login: decoded,
-        device: params.get('device') || '',
-        observation: params.get('obs') || '',
-      },
-    };
+    return parseSessionRoute(decoded, query);
   }
   if (head === 'eventos') {
     return { page: 'events', eventsSub: parseEventsSub(arg) };
   }
   if (head === 'ppp') return { page: 'pppoe' };
   if (head === 'ia') return { page: 'ai', aiScope: decoded || undefined };
-  const map: Record<string, RouteName> = {
-    visao: 'overview',
-    equipamentos: 'equipment',
-    grupos: 'grupos',
-    credenciais: 'credentials',
-    lixeira: 'lixeira',
-    adicionar: 'adicionar',
-    saude: 'saude',
-    config: 'settings',
-  };
-  return { page: map[head] || 'equipment' };
+  if (head === 'saude') return { page: 'settings', settingsTab: 'saude' };
+  if (head === 'config') {
+    return { page: 'settings', settingsTab: parseSettingsTab(arg) };
+  }
+  return { page: STATIC_ROUTE_MAP[head] || 'equipment' };
 }
 
 export function formatWorkspaceRoute(p: {
   route: RouteName;
   deviceId?: string;
   eventsSub?: EventsSubPage;
+  settingsTab?: SettingsTab;
   sessionLogin?: string;
   sessionDevice?: string;
   sessionObservation?: string;
@@ -89,6 +105,10 @@ export function formatWorkspaceRoute(p: {
     if (p.eventsSub === 'logs') return 'eventos/logs';
     return 'eventos';
   }
+  if (p.route === 'saude') return 'config/saude';
+  if (p.route === 'settings') {
+    return `config/${p.settingsTab || 'conta'}`;
+  }
   const map: Partial<Record<RouteName, string>> = {
     overview: 'visao',
     equipment: 'equipamentos',
@@ -97,9 +117,7 @@ export function formatWorkspaceRoute(p: {
     lixeira: 'lixeira',
     adicionar: 'adicionar',
     pppoe: 'ppp/sessoes',
-    saude: 'saude',
     ai: 'ia',
-    settings: 'config',
   };
   return map[p.route] || 'equipamentos';
 }

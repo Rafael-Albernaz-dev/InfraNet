@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"infradesktop/internal/modules/equipment"
 	"sync/atomic"
 )
@@ -192,8 +193,8 @@ func (s *Store) ppWriteEquipment(ctx context.Context, company string, fn ppTx) e
 	return code
 }
 
-func (s *Store) ppWritePPPoE(ctx context.Context, company string, bump bool, fn ppTx) equipment.Code {
-	code := s.ppWrite(ctx, company, fn)
+func (s *Store) ppWritePPPoE(ctx context.Context, company string, bump bool, fn func(*Store, *sql.Tx) equipment.Code) equipment.Code {
+	code := s.ppWriteUnit(ctx, company, fn)
 	if code == equipment.OK && bump {
 		s.bumpCompanyPPPoESeq(company)
 	}

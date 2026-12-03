@@ -36,10 +36,14 @@ func mountCapabilities(server *ipc.Server, service *access.Service, store *stora
 		inv.Pulse, inv.Live = rounds, collectorLive{rounds}
 		ipc.AttachEquipment(server, composeEquipmentHandler(service, store, inv, radio.New(inv)))
 		server.AttachConfig(newConfig(service, store, provider, registry))
+		atlasHistory := atlasclient.NewCallHistory()
 		ipc.AttachAtlas(server, &atlasclient.Service{
-			Store: store, Vault: vault.New(provider), CollectorVersion: ipc.ProductVersion,
+			Store: store, Vault: vault.New(provider), History: atlasHistory, CollectorVersion: ipc.ProductVersion,
 		})
-		collection := companyCollection{auth: service, provider: provider, registry: registry, interactive: inv, limits: limits}
+		collection := companyCollection{
+			auth: service, provider: provider, registry: registry,
+			interactive: inv, limits: limits, atlasHistory: atlasHistory,
+		}
 		server.StartBackground(func(ctx context.Context) { rounds.run(ctx, store, collection.start) })
 	} else {
 		ipc.AttachEquipment(server, composeLiveEquipment(server, service, store, provider, registry))

@@ -22,6 +22,9 @@ import {
   CollectorTest,
   CollectorUseExisting,
   CollectorUsers,
+  NetworkServiceLink,
+  NetworkServiceStatus as NetworkServiceStatusBinding,
+  NetworkServiceUnlink,
 } from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
 import type { Result } from './access';
 import type { CollectorInstallRequest } from '../../../wailsjs/infradesktop/internal/adapters/presentation/models';
@@ -77,6 +80,7 @@ type CollectorUserResult = {
   code: string;
   data?: {
     invite?: string;
+    invite_until?: string;
     provisional?: string;
     users?: CollectorUser[];
     machines?: CollectorMachine[];
@@ -134,6 +138,58 @@ export type CollectorReadHealthResult = {
   health?: CollectorReadHealth;
 };
 
+export type NetworkServiceRecentCall = {
+  at: string;
+  kind: string;
+  part?: number;
+  parts?: number;
+  sessions?: number;
+  changes?: number;
+  change_login?: string;
+  change_kind?: string;
+  events?: number;
+  equipment?: number;
+  groups?: number;
+  links?: number;
+  live_reads?: number;
+  status_code: number;
+  error_code?: string;
+  duration_ms: number;
+};
+
+export type NetworkServiceStatus = {
+  linked: boolean;
+  collector_id?: string;
+  key_id?: string;
+  account_name?: string;
+  endpoint?: string;
+  linked_at?: string;
+  linked_by?: string;
+  state: string;
+  state_since?: string;
+  next_attempt_at?: string;
+  last_call_at?: string;
+  last_status_code?: number;
+  last_error?: string;
+  last_sessions_at?: string;
+  last_sessions_count?: number;
+  last_inventory_at?: string;
+  last_inventory_count?: number;
+  recent_session_changes_1m?: number;
+  pending_sessions_at?: string;
+  pending_events?: number;
+  pending_session_changes?: number;
+  queue_size: number;
+  sequence?: number;
+  live_read_not_found?: number;
+  recent_calls?: NetworkServiceRecentCall[];
+};
+
+export type NetworkServiceResult = {
+  code: string;
+  status?: NetworkServiceStatus;
+};
+
 export const collectorAPI = {
   contact: CollectorContact,
   acknowledgeInstall: CollectorAcknowledgeInstall,
@@ -182,4 +238,12 @@ export const collectorAPI = {
   finishPassword: CollectorFinishPassword as (
     password: string,
   ) => Promise<Result>,
+  networkServiceStatus:
+    NetworkServiceStatusBinding as () => Promise<NetworkServiceResult>,
+  networkServiceLink: NetworkServiceLink as (
+    endpoint: string,
+    invite: string,
+  ) => Promise<NetworkServiceResult>,
+  networkServiceUnlink:
+    NetworkServiceUnlink as () => Promise<NetworkServiceResult>,
 };

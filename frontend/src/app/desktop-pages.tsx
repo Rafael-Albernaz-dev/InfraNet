@@ -5,19 +5,26 @@ import type {
   DesktopProps,
 } from '../features/access/desktop-model';
 import { SettingsPassword } from '../features/access/settings-password';
+import {
+  visibleSettingsTabs,
+  type SettingsTab,
+} from '../features/access/settings-tabs';
 import { AISettings } from '../features/aidiag/ai-settings';
-import { CollectorSettings } from '../features/access/collector/collector-settings';
+import { CollectorCard } from '../features/access/collector/collector-settings';
+import { CollectorUsers } from '../features/access/collector/collector-users';
 import {
   collectorClock,
   useCollector,
 } from '../features/access/collector/collector-context';
 import { useCollectorJourney } from '../features/access/collector/collector-journey-context';
 import { CollectorHealthCard } from '../features/monitoring/collector-health-card';
+import { NetworkServiceTab } from '../features/monitoring/network-service-tab';
 import { CompanyLogin } from './company-login';
 import '../shared/ui/collector.css';
 import { Button } from '../shared/ui/Button';
 import { DataTable } from '../shared/ui/DataTable';
 import { ProductBrand } from '../shared/ui/ProductBrand';
+import { Tabs } from '../shared/ui/Tabs';
 export function CompanyList({ p }: { p: DesktopProps }) {
   const journey = useCollectorJourney();
   const [login, setLogin] = useState<Company>();
@@ -178,20 +185,15 @@ function companySituation(entry?: CompanyAccess, count?: number) {
     );
   return 'Conta local';
 }
-export function Settings({ p }: { p: DesktopProps }) {
-  const { status, technician } = useCollector();
-  const healthCard =
-    p.collectorHealthCard !== undefined ? (
-      p.collectorHealthCard
-    ) : (
-      <CollectorHealthCard
-        selected={status.selected}
-        onOpenDetails={() => p.navigate('saude')}
-      />
-    );
+function SettingsAccountTab({
+  p,
+  technician,
+}: {
+  p: DesktopProps;
+  technician: boolean;
+}) {
   return (
     <>
-      <h1>Configurações</h1>
       <SettingsPassword p={p} />
       {!technician && (
         <div className="card settings-card">
@@ -201,8 +203,59 @@ export function Settings({ p }: { p: DesktopProps }) {
           </Button>
         </div>
       )}
-      <CollectorSettings healthCard={healthCard} />
-      <AISettings />
+    </>
+  );
+}
+
+export function Settings({ p }: { p: DesktopProps }) {
+  const { status, technician } = useCollector();
+  const [localTab, setLocalTab] = useState<SettingsTab>('conta');
+  const tabs = visibleSettingsTabs(status.selected, technician);
+  const requested = p.settingsTab ?? localTab;
+  const activeTab = tabs.some(([k]) => k === requested)
+    ? requested
+    : tabs[0][0];
+  const selectTab = (next: SettingsTab) => {
+    setLocalTab(next);
+    p.onSettingsTab?.(next);
+  };
+  const healthCard =
+    p.collectorHealthCard !== undefined ? (
+      p.collectorHealthCard
+    ) : (
+      <CollectorHealthCard selected={status.selected} />
+    );
+  return (
+    <>
+      <h1>Configurações</h1>
+      <Tabs
+        items={tabs}
+        value={activeTab}
+        onChange={selectTab}
+        label="Seções de Configurações"
+      />
+      <div className="cfg-aba">
+        {activeTab === 'conta' && (
+          <SettingsAccountTab p={p} technician={technician} />
+        )}
+        {activeTab === 'coletor' && <CollectorCard />}
+        {activeTab === 'saude' && (
+          <>
+            {healthCard}
+            {p.collectorHealth}
+          </>
+        )}
+        {activeTab === 'rede' &&
+          (p.networkServiceTab !== undefined ? (
+            p.networkServiceTab
+          ) : (
+            <NetworkServiceTab />
+          ))}
+        {activeTab === 'ia' && <AISettings />}
+        {activeTab === 'usuarios' && status.selected && !technician && (
+          <CollectorUsers />
+        )}
+      </div>
     </>
   );
 }

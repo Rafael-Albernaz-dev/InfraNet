@@ -1,13 +1,27 @@
 import { useState } from 'react';
-import type { CollectorReadHealth } from '../../platform/wails/collector';
-import { Button } from '../../shared/ui/Button';
+import type {
+  CollectorReadHealth,
+  NetworkServiceStatus,
+} from '../../platform/wails/collector';
 import { KeyValues } from '../../shared/ui/KeyValues';
 import {
   formatLast24hLine,
   formatQueueLine,
   formatServerLine,
 } from './collector-health-format';
+import {
+  formatNetworkServiceHealthRow,
+  type NetworkServiceTone,
+} from './network-service-model';
 import { useCollectorHealth } from './use-collector-health';
+import { useNetworkService } from './use-network-service';
+
+function toneClass(tone: NetworkServiceTone): string {
+  if (tone === 'on') return 'st-on';
+  if (tone === 'aviso') return 'st-aviso';
+  if (tone === 'off') return 'st-off';
+  return 'muted';
+}
 
 function ProblemSummary({ health }: { health: CollectorReadHealth }) {
   const failing =
@@ -34,8 +48,10 @@ function emptyStatusText(loading: boolean, error: string): string {
 
 export function CollectorHealthCard(p: {
   selected: boolean;
-  onOpenDetails: () => void;
+  onOpenDetails?: () => void;
   initial?: CollectorReadHealth;
+  initialNetworkService?: NetworkServiceStatus;
+  initialNowMs?: number;
 }) {
   const [container, setContainer] = useState<HTMLElement | null>(null);
   const { health, loading, error } = useCollectorHealth(
@@ -43,24 +59,39 @@ export function CollectorHealthCard(p: {
     container,
     p.initial,
   );
+  const ns = useNetworkService(
+    p.selected,
+    container,
+    p.initialNetworkService,
+    p.initialNowMs,
+  );
   if (!p.selected) return null;
+  const nsRow = formatNetworkServiceHealthRow(ns.status, ns.nowMs);
+  const nsNode = (
+    <>
+      <span className={toneClass(nsRow.tone)}>{nsRow.main}</span>
+      {nsRow.detail ? ` · ${nsRow.detail}` : ''}
+    </>
+  );
   const rows: [string, React.ReactNode][] = health
     ? [
         ['Últimas 24 h', formatLast24hLine(health)],
         ['Com problema agora', <ProblemSummary key="p" health={health} />],
         ['Fila de leitura', formatQueueLine(health)],
         ['Servidor', formatServerLine(health.server)],
+        ['Serviço de Rede', nsNode],
       ]
     : [
         ['Últimas 24 h', emptyStatusText(loading, error)],
         ['Com problema agora', '—'],
         ['Fila de leitura', '—'],
         ['Servidor', '—'],
+        ['Serviço de Rede', nsNode],
       ];
   return (
     <section
       ref={setContainer}
-      className="card collector-settings"
+      className="card collector-health-card"
       aria-label="Saúde da coleta"
     >
       <h2>Saúde da coleta</h2>
@@ -69,9 +100,6 @@ export function CollectorHealthCard(p: {
         cada 10 s.
       </p>
       <KeyValues rows={rows} />
-      <div className="actions">
-        <Button onClick={p.onOpenDetails}>Ver por equipamento</Button>
-      </div>
     </section>
   );
 }

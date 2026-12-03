@@ -95,7 +95,7 @@ export function RadioEquipmentLimits({ state }: { state: ReadyEquipment }) {
               <>
                 <RadioThresholdFields state={state} />
                 <p className="muted">
-                  Limiares configuráveis · origem: herdado do Atlas.
+                  Limiares configuráveis · origem: padrão da empresa.
                 </p>
                 <div className="actions">
                   <Button

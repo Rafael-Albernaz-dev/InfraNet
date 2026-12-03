@@ -183,11 +183,12 @@ function buildHealthBlockState(p: {
 }
 
 export function CollectorHealthPage(p: {
-  onBack: () => void;
+  onBack?: () => void;
   openEquipment: (id: string) => void;
   openDeviceEvents: (id: string) => void;
   initial?: CollectorReadHealth;
   initialOnlyProblem?: boolean;
+  embedded?: boolean;
 }) {
   const [onlyProblem, setOnlyProblem] = useState(Boolean(p.initialOnlyProblem));
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
@@ -209,14 +210,18 @@ export function CollectorHealthPage(p: {
   });
   return (
     <div ref={setContainer}>
-      <div className="head">
-        <h1 className="grow">Saúde da coleta</h1>
-        <span className="ch-vivo on">
-          <i />
-          Atualiza sozinha a cada 10 s
-        </span>
-        <Button onClick={p.onBack}>Voltar às Configurações</Button>
-      </div>
+      {!p.embedded && (
+        <div className="head">
+          <h1 className="grow">Saúde da coleta</h1>
+          <span className="ch-vivo on">
+            <i />
+            Atualiza sozinha a cada 10 s
+          </span>
+          {p.onBack && (
+            <Button onClick={p.onBack}>Voltar às Configurações</Button>
+          )}
+        </div>
+      )}
       <DataBlock
         title="Por equipamento"
         source="coletor"

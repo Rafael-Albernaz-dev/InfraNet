@@ -22,6 +22,7 @@ type Service struct {
 	Store            *storage.Store
 	Vault            *vault.Vault
 	Client           *Client
+	History          *CallHistory
 	CollectorVersion string
 	CollectorName    string
 	Now              func() time.Time
@@ -66,6 +67,12 @@ func (s *Service) companyLabel(ctx context.Context, company string) string {
 func (s *Service) Link(
 	ctx context.Context, company, endpoint, invite string,
 ) (atlassync.LinkStatus, equipment.Code) {
+	return s.LinkAs(ctx, company, endpoint, invite, "")
+}
+
+func (s *Service) LinkAs(
+	ctx context.Context, company, endpoint, invite, actor string,
+) (atlassync.LinkStatus, equipment.Code) {
 	base, ok := atlassync.ValidateEndpoint(endpoint)
 	if !ok || strings.TrimSpace(invite) == "" {
 		return atlassync.LinkStatus{}, equipment.Invalid
@@ -76,18 +83,22 @@ func (s *Service) Link(
 	}
 	defer clear(priv)
 
+	// Decouple enroll from the 3 s IPC deadline so a one-time invite is never burned.
+	enrollCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+
 	pubB64 := base64.StdEncoding.EncodeToString(pub)
 	proofInput := atlassync.EnrollProofInput(SHA256Hex(invite), pubB64)
 	proofB64 := base64.StdEncoding.EncodeToString(ed25519.Sign(priv, proofInput))
 	req := EnrollRequest{
 		ContractVersion:  atlassync.ContractVersion,
 		PublicKey:        pubB64,
-		CompanyLabel:     s.companyLabel(ctx, company),
+		CompanyLabel:     s.companyLabel(enrollCtx, company),
 		CollectorName:    s.collectorName(),
 		CollectorVersion: s.CollectorVersion,
 		Proof:            proofB64,
 	}
-	resp, status, errCode, err := s.client().Enroll(ctx, base, invite, req)
+	resp, status, errCode, err := s.client().Enroll(enrollCtx, base, invite, req)
 	if err != nil {
 		log.Printf("atlas event=enroll_error company=%s status=%d", company, status)
 		return atlassync.LinkStatus{}, equipment.Unavailable
@@ -96,11 +107,13 @@ func (s *Service) Link(
 		log.Printf("atlas event=enroll_rejected company=%s status=%d code=%s", company, status, errCode)
 		return atlassync.LinkStatus{}, mapEnrollErrorCode(status)
 	}
-	return s.persistLink(ctx, company, base, resp, priv)
+	// After 201 Created, persistence must never be cancelled by IPC or HTTP deadlines.
+	persistCtx := context.WithoutCancel(ctx)
+	return s.persistLink(persistCtx, company, base, actor, resp, priv)
 }
 
 func (s *Service) persistLink(
-	ctx context.Context, company, base string, resp EnrollResponse, priv ed25519.PrivateKey,
+	ctx context.Context, company, base, actor string, resp EnrollResponse, priv ed25519.PrivateKey,
 ) (atlassync.LinkStatus, equipment.Code) {
 	if resp.CollectorID == "" || resp.KeyID == "" {
 		return atlassync.LinkStatus{}, equipment.Unavailable
@@ -117,6 +130,7 @@ func (s *Service) persistLink(
 	if len(wrapped) == 0 {
 		saveWrapped = newWrapped
 	}
+	nowStr := s.now().Format(time.RFC3339)
 	rec := atlassync.LinkRecord{
 		CollectorID:      resp.CollectorID,
 		KeyID:            resp.KeyID,
@@ -125,26 +139,40 @@ func (s *Service) persistLink(
 		SealedPrivateKey: sealed,
 		Sequence:         0,
 		State:            "VINCULADO",
+		LinkedAt:         nowStr,
+		LinkedBy:         strings.TrimSpace(actor),
+		StateSince:       nowStr,
 		LastStatusCode:   http.StatusCreated,
-		LastCallAt:       s.now().Format(time.RFC3339),
+		LastCallAt:       nowStr,
 	}
 	if code = s.Store.SaveAtlasLink(ctx, company, rec, saveWrapped); code != equipment.OK {
 		return atlassync.LinkStatus{}, code
 	}
+	s.History.Clear(company)
 	log.Printf("atlas event=linked company=%s collector_id=%s key_id=%s", company, resp.CollectorID, resp.KeyID)
-	return s.Store.AtlasStatus(ctx, company, s.now())
+	return s.Status(ctx, company)
 }
 
 func (s *Service) Unlink(ctx context.Context, company string) equipment.Code {
 	code := s.Store.DeleteAtlasLink(ctx, company)
 	if code == equipment.OK {
+		s.History.Clear(company)
 		log.Printf("atlas event=unlinked company=%s", company)
 	}
 	return code
 }
 
 func (s *Service) Status(ctx context.Context, company string) (atlassync.LinkStatus, equipment.Code) {
-	return s.Store.AtlasStatus(ctx, company, s.now())
+	now := s.now()
+	st, code := s.Store.AtlasStatus(ctx, company, now)
+	if code != equipment.OK || !st.Linked {
+		return st, code
+	}
+	if s.History != nil {
+		st.RecentCalls = s.History.Recent(company)
+		st.RecentSessionChanges1m = s.History.RecentSessionChanges1m(company, now)
+	}
+	return st, equipment.OK
 }
 
 func mapEnrollErrorCode(status int) equipment.Code {

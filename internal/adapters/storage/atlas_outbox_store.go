@@ -242,24 +242,42 @@ func pruneAtlasOutbox(ctx context.Context, db *sql.DB, now time.Time) error {
 	return err
 }
 
-func countAtlasOutbox(ctx context.Context, db *sql.DB, now time.Time) (int, error) {
+type atlasOutboxSummary struct {
+	Total             int
+	PendingSessionsAt string
+	PendingEvents     int
+	PendingChanges    int
+}
+
+func countAtlasOutbox(ctx context.Context, db *sql.DB, now time.Time) (atlasOutboxSummary, error) {
 	if err := pruneAtlasOutbox(ctx, db, now); err != nil {
-		return 0, err
+		return atlasOutboxSummary{}, err
 	}
 	var snaps, evs, chs, lrs int
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM atlas_outbox_snapshots").Scan(&snaps); err != nil {
-		return 0, err
+		return atlasOutboxSummary{}, err
+	}
+	var sessionsAt string
+	if err := db.QueryRowContext(ctx,
+		"SELECT observed_at FROM atlas_outbox_snapshots WHERE kind='sessions'",
+	).Scan(&sessionsAt); err != nil && err != sql.ErrNoRows {
+		return atlasOutboxSummary{}, err
 	}
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM atlas_outbox_events").Scan(&evs); err != nil {
-		return 0, err
+		return atlasOutboxSummary{}, err
 	}
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM atlas_outbox_session_changes").Scan(&chs); err != nil {
-		return 0, err
+		return atlasOutboxSummary{}, err
 	}
 	if err := db.QueryRowContext(ctx, "SELECT COUNT(*) FROM atlas_outbox_live_reads").Scan(&lrs); err != nil {
-		return 0, err
+		return atlasOutboxSummary{}, err
 	}
-	return snaps + evs + chs + lrs, nil
+	return atlasOutboxSummary{
+		Total:             snaps + evs + chs + lrs,
+		PendingSessionsAt: sessionsAt,
+		PendingEvents:     evs,
+		PendingChanges:    chs,
+	}, nil
 }
 
 func loadAtlasSnapshots(ctx context.Context, db *sql.DB, out *AtlasPendingBatch) error {

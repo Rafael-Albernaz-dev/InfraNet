@@ -56,14 +56,15 @@ type Server struct {
 	Now            func() time.Time
 	NextCallAfterS int
 
-	mu        sync.Mutex
-	seqNum    int
-	invites   map[string]*inviteRecord
-	keys      map[string]*keyRecord
-	syncs     map[string][]RecordedSync
-	overrides map[string]*KeyOverride
-	requests  map[string][]atlassync.SyncRequest
-	callCount int
+	mu          sync.Mutex
+	seqNum      int
+	enrollDelay time.Duration
+	invites     map[string]*inviteRecord
+	keys        map[string]*keyRecord
+	syncs       map[string][]RecordedSync
+	overrides   map[string]*KeyOverride
+	requests    map[string][]atlassync.SyncRequest
+	callCount   int
 }
 
 func New() *Server {
@@ -91,6 +92,12 @@ func (s *Server) now() time.Time {
 		return s.Now().UTC()
 	}
 	return time.Now().UTC()
+}
+
+func (s *Server) SetEnrollDelay(d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.enrollDelay = d
 }
 
 func (s *Server) AddInvite(token, accountName string) {
@@ -139,7 +146,11 @@ func (s *Server) TotalCalls() int {
 func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.callCount++
+	delay := s.enrollDelay
 	s.mu.Unlock()
+	if delay > 0 {
+		time.Sleep(delay)
+	}
 	if r.Method != http.MethodPost {
 		writeErr(w, http.StatusMethodNotAllowed, "METHOD")
 		return
@@ -198,7 +209,11 @@ func (s *Server) completeEnroll(w http.ResponseWriter, tokenHash string, pub ed2
 func (s *Server) handleSync(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.callCount++
+	delay := s.enrollDelay
 	s.mu.Unlock()
+	if delay > 0 {
+		time.Sleep(delay)
+	}
 	rawBody, err := io.ReadAll(io.LimitReader(r.Body, atlassync.MaxBodyGzipBytes+1))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, "READ_ERROR")

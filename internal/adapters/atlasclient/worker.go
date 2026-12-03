@@ -22,6 +22,7 @@ type WorkerConfig struct {
 	Store             *storage.Store
 	Vault             *vault.Vault
 	Client            *Client
+	History           *CallHistory
 	Pulse             inventory.PulseReader
 	Now               func() time.Time
 	SessionsInterval  time.Duration
@@ -30,13 +31,16 @@ type WorkerConfig struct {
 }
 
 type stateRecord struct {
-	state      string
-	now        time.Time
-	statusCode int
-	errCode    string
-	invHash    string
-	sentSess   bool
-	sentInv    bool
+	state       string
+	now         time.Time
+	nextAttempt string
+	statusCode  int
+	errCode     string
+	invHash     string
+	sentSess    bool
+	sessCount   int
+	sentInv     bool
+	invCount    int
 }
 
 type Worker struct {
@@ -44,6 +48,7 @@ type Worker struct {
 	attempt            int
 	forceFullInventory bool
 	lastEventWatermark time.Time
+	seenAtWatermark    map[string]bool
 	lastEquipModSeq    uint64
 	hasEquipModSeq     bool
 	inFlight           *inFlightCall
@@ -52,14 +57,16 @@ type Worker struct {
 }
 
 type inFlightCall struct {
-	keyID    string
-	sequence uint64
-	payload  atlassync.SyncPayload
-	ack      storage.AtlasOutboxAck
-	invHash  string
-	sentSess bool
-	sentInv  bool
-	hasMore  bool
+	keyID     string
+	sequence  uint64
+	payload   atlassync.SyncPayload
+	ack       storage.AtlasOutboxAck
+	invHash   string
+	sentSess  bool
+	sessCount int
+	sentInv   bool
+	invCount  int
+	hasMore   bool
 }
 
 func NewWorker(cfg WorkerConfig) *Worker {
@@ -155,14 +162,25 @@ func (w *Worker) sendNext(ctx context.Context, rec *atlassync.LinkRecord, now ti
 	}
 	defer clear(privKey)
 
+	started := time.Now()
 	res, err := w.client().Sync(ctx, rec.Endpoint, rec.KeyID, privKey, call.payload)
+	durationMS := time.Since(started).Milliseconds()
 	if err != nil {
 		w.attempt++
 		w.inFlight = nil
 		reaction := atlassync.ClassifyResponse(0, "", 0, w.attempt)
-		w.persistState(ctx, rec, stateRecord{state: reaction.State, now: now, errCode: "NETWORK"})
+		w.cfg.History.Record(w.cfg.Company, summarizeSyncCall(call.payload, now, 0, "NETWORK", durationMS), 0, now)
+		nextAt := nextAttemptStr(now, reaction.After)
+		w.persistState(ctx, rec, stateRecord{
+			state: reaction.State, now: now, nextAttempt: nextAt, errCode: "NETWORK",
+		})
 		return reaction.After, false
 	}
+	acceptedChanges := 0
+	if res.StatusCode == 200 {
+		acceptedChanges = len(call.payload.SessionChanges)
+	}
+	w.cfg.History.Record(w.cfg.Company, summarizeSyncCall(call.payload, now, res.StatusCode, res.ErrorCode, durationMS), acceptedChanges, now)
 	return w.handleResponse(ctx, rec, call, res, now)
 }
 
@@ -212,6 +230,11 @@ func (w *Worker) attachSnapshots(payload *atlassync.SyncPayload, call *inFlightC
 		if w.sessPartIdx == len(batch.SessionsParts)-1 {
 			call.ack.SessionsSnapshotID = batch.SessionsSnapshotID
 			call.sentSess = true
+			total := 0
+			for _, p := range batch.SessionsParts {
+				total += len(p.Items)
+			}
+			call.sessCount = total
 		}
 	}
 	if len(batch.InventoryParts) > 0 {
@@ -224,6 +247,11 @@ func (w *Worker) attachSnapshots(payload *atlassync.SyncPayload, call *inFlightC
 			call.ack.InventorySnapshotID = batch.InventorySnapshotID
 			call.invHash = inventoryContentHash(batch.InventoryParts)
 			call.sentInv = true
+			total := 0
+			for _, p := range batch.InventoryParts {
+				total += len(p.Equipment)
+			}
+			call.invCount = total
 		}
 	}
 }
@@ -244,8 +272,10 @@ func (w *Worker) handleResponse(
 		moreParts := w.advancePartCursors(call)
 		w.applyServerRequests(ctx, rec, res.Response.Requests)
 		w.persistState(ctx, rec, stateRecord{
-			state: reaction.State, now: now, statusCode: res.StatusCode,
-			invHash: call.invHash, sentSess: call.sentSess, sentInv: call.sentInv,
+			state: reaction.State, now: now, nextAttempt: nextAttemptStr(now, reaction.After),
+			statusCode: res.StatusCode, invHash: call.invHash,
+			sentSess: call.sentSess, sessCount: call.sessCount,
+			sentInv: call.sentInv, invCount: call.invCount,
 		})
 		if moreParts || call.hasMore {
 			return 0, true
@@ -255,7 +285,10 @@ func (w *Worker) handleResponse(
 		_ = w.cfg.Store.AckAtlasOutbox(ctx, w.cfg.Company, call.ack) // ignored: drop rejected batch.
 		w.inFlight = nil
 		w.sessPartIdx, w.invPartIdx, w.attempt = 0, 0, 0
-		w.persistState(ctx, rec, stateRecord{state: reaction.State, now: now, statusCode: res.StatusCode, errCode: res.ErrorCode})
+		w.persistState(ctx, rec, stateRecord{
+			state: reaction.State, now: now, nextAttempt: nextAttemptStr(now, reaction.After),
+			statusCode: res.StatusCode, errCode: res.ErrorCode,
+		})
 		return reaction.After, true
 	case atlassync.ReactStop:
 		w.inFlight = nil
@@ -266,7 +299,10 @@ func (w *Worker) handleResponse(
 		if res.StatusCode != 409 || res.ErrorCode == "SEQUENCE_CONFLICT" {
 			w.inFlight = nil
 		}
-		w.persistState(ctx, rec, stateRecord{state: reaction.State, now: now, statusCode: res.StatusCode, errCode: res.ErrorCode})
+		w.persistState(ctx, rec, stateRecord{
+			state: reaction.State, now: now, nextAttempt: nextAttemptStr(now, reaction.After),
+			statusCode: res.StatusCode, errCode: res.ErrorCode,
+		})
 		allowWake := res.StatusCode != 429
 		return reaction.After, allowWake
 	}
@@ -314,24 +350,41 @@ func (w *Worker) applyServerRequests(ctx context.Context, rec *atlassync.LinkRec
 	}
 }
 
+func nextAttemptStr(now time.Time, after time.Duration) string {
+	if after <= 0 {
+		return ""
+	}
+	return now.Add(after).UTC().Format(time.RFC3339)
+}
+
 func (w *Worker) persistState(ctx context.Context, rec *atlassync.LinkRecord, st stateRecord) {
 	nowStr := st.now.Format(time.RFC3339)
+	stateSince := rec.StateSince
+	if stateSince == "" || st.state != rec.State {
+		stateSince = nowStr
+	}
 	upd := storage.AtlasStateUpdate{
-		State:             st.state,
-		LastCallAt:        nowStr,
-		LastStatusCode:    st.statusCode,
-		LastError:         st.errCode,
-		LastInventoryHash: rec.LastInventoryHash,
-		LastInventoryAt:   rec.LastInventoryAt,
-		LastSessionsAt:    rec.LastSessionsAt,
-		LastEventsAt:      rec.LastEventsAt,
-		LiveReadNotFound:  rec.LiveReadNotFound,
+		State:              st.state,
+		StateSince:         stateSince,
+		NextAttemptAt:      st.nextAttempt,
+		LastCallAt:         nowStr,
+		LastStatusCode:     st.statusCode,
+		LastError:          st.errCode,
+		LastInventoryHash:  rec.LastInventoryHash,
+		LastInventoryAt:    rec.LastInventoryAt,
+		LastInventoryCount: rec.LastInventoryCount,
+		LastSessionsAt:     rec.LastSessionsAt,
+		LastSessionsCount:  rec.LastSessionsCount,
+		LastEventsAt:       rec.LastEventsAt,
+		LiveReadNotFound:   rec.LiveReadNotFound,
 	}
 	if st.sentSess {
 		upd.LastSessionsAt = nowStr
+		upd.LastSessionsCount = st.sessCount
 	}
 	if st.sentInv {
 		upd.LastInventoryAt = nowStr
+		upd.LastInventoryCount = st.invCount
 		if st.invHash != "" {
 			upd.LastInventoryHash = st.invHash
 		}

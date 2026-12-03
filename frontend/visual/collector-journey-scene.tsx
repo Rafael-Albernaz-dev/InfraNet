@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { CompanyList } from '../src/app/desktop-pages';
+import { CompanyList, Settings } from '../src/app/desktop-pages';
 import { AccessScreen } from '../src/features/access/access-screen';
-import { CollectorSettings } from '../src/features/access/collector/collector-settings';
 import {
   CollectorContext,
   localCollector,
@@ -133,7 +132,26 @@ function CollectorSettingsFixture({ local }: { local: boolean }) {
       value={{ status, account: 'admin-01', technician: false, update: noop }}
     >
       <main>
-        <CollectorSettings />
+        <Settings
+          p={{
+            page: 'settings',
+            theme: 'light',
+            account: 'admin-01',
+            connected: true,
+            busy: false,
+            brand: { name: 'Empresa-0001', logo: '', accent: 'teal' },
+            activeProfile: 'a',
+            companies: [{ id: 'a', name: 'Empresa-0001', count: 17 }],
+            enter: noop,
+            create: noop,
+            setTheme: noop,
+            navigate: noop,
+            logout: noop,
+            unavailable: noop,
+            security: noop,
+            changePassword: async () => true,
+          }}
+        />
       </main>
     </CollectorContext.Provider>
   );

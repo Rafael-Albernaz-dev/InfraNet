@@ -1,5 +1,6 @@
 import type { AccessErrorKind } from './access-error-state';
 import type { ReactNode } from 'react';
+import type { SettingsTab } from './settings-tabs';
 export type RouteName =
   | 'companies'
   | 'overview'
@@ -162,6 +163,9 @@ export type DesktopProps = {
   events?: ReactNode;
   collectorHealth?: ReactNode;
   collectorHealthCard?: ReactNode;
+  networkServiceTab?: ReactNode;
+  settingsTab?: SettingsTab;
+  onSettingsTab?: (tab: SettingsTab) => void;
   ai?: ReactNode;
   addEquipment?: () => void;
   inventoryHasDevices?: boolean;

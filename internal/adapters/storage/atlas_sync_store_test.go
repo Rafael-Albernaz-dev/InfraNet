@@ -165,6 +165,45 @@ func TestPersistPPCollectionRecordsDownChangeWithReasonAndSignalsWake(t *testing
 	}
 }
 
+func TestFinishPPCollectionWakesCompanyUnitInCollectorMode(t *testing.T) {
+	ctx := context.Background()
+	j, target := ppStoreSetup(t)
+	st := j.st
+	company := companyX
+	st.collector = true
+	if _, err := st.OpenCollectionCompany(ctx, company); err != nil {
+		t.Fatal(err)
+	}
+	link := atlassync.LinkRecord{
+		CollectorID: "col_w", KeyID: "key_w", AccountName: "Provedor Wake",
+		Endpoint: "http://127.0.0.1:9999", SealedPrivateKey: []byte("sealed"), State: "OK",
+	}
+	if code := st.SaveAtlasLink(ctx, company, link, nil); code != equipment.OK {
+		t.Fatal(code)
+	}
+	t1 := time.Date(2026, 12, 2, 16, 0, 0, 0, time.UTC)
+	persistObsForTest(t, st, company, ppObsAt(target, "obs-wake-0", t1,
+		equipment.PPRow{ID: "rw1", RemoteID: "*1", SessionID: "sw1", Login: "cli.wake", Address: "198.51.100.9", Caller: "02:00:00:00:00:09"},
+	))
+	wake := st.AtlasWake(ctx, company)
+	drainWake(wake)
+
+	job := "job-wake-1"
+	in := equipment.PPInput{DeviceID: target.Device.ID, Revision: target.Device.Revision, Operation: "op-wake-1"}
+	if _, _, code := st.ReservePPCollection(ctx, company, in, "synthetic", job); code != equipment.OK {
+		t.Fatalf("ReservePPCollection: %s", code)
+	}
+	obs := ppObsAt(target, "obs-wake-1", t1.Add(15*time.Second))
+	if code := st.FinishPPCollection(ctx, company, target, job, equipment.PPAttempt{JobID: job}, obs); code != equipment.OK {
+		t.Fatalf("FinishPPCollection: %s", code)
+	}
+	select {
+	case <-wake:
+	default:
+		t.Fatal("expected company unit AtlasWake channel to be signaled by FinishPPCollection")
+	}
+}
+
 func persistObsForTest(t *testing.T, st *Store, company string, obs *equipment.PPObservation) {
 	t.Helper()
 	ctx := context.Background()

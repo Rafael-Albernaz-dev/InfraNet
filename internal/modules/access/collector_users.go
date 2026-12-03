@@ -206,6 +206,29 @@ func (s *Service) CollectorExportAllowed(ctx context.Context, uid uint32, q Comm
 	return OK
 }
 
+func (s *Service) AuthorizeAdminSession(ctx context.Context, uid uint32, q Command) (string, Code) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	st, code := s.store.Read(ctx)
+	if code != OK {
+		return "", code
+	}
+	if code = s.authorized(st, uid, q); code != OK {
+		return "", code
+	}
+	if q.Profile == "" || q.ExpectedProfile != q.Profile || q.ExpectedActivation != q.Activation {
+		return "", Changed
+	}
+	if len(s.pendingRecovery) > 0 {
+		return "", Busy
+	}
+	p := st.principal(s.sessions[q.Session].User)
+	if p.Role != RoleAdmin {
+		return "", Unauthorized
+	}
+	return p.Name, OK
+}
+
 func (s *Service) SetCollectionPaused(ctx context.Context, uid uint32, q Command, paused bool) Code {
 	s.mu.Lock()
 	defer s.mu.Unlock()

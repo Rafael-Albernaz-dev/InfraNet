@@ -12,6 +12,7 @@ func (w *Worker) refreshOutbox(ctx context.Context, rec *atlassync.LinkRecord, n
 	if w.lastEventWatermark.IsZero() && rec.LastEventsAt != "" {
 		if ts, err := time.Parse(time.RFC3339, rec.LastEventsAt); err == nil {
 			w.lastEventWatermark = ts.UTC()
+			w.seenAtWatermark = decodeEventIDSet(rec.LastEventIDs)
 		}
 	}
 	since := w.lastEventWatermark
@@ -118,21 +119,71 @@ func (w *Worker) refreshEvents(ctx context.Context, rec *atlassync.LinkRecord, r
 	}
 	filtered := make([]atlassync.EventItem, 0, len(events))
 	maxTS := w.lastEventWatermark
+	nextSeen := copyEventIDSet(w.seenAtWatermark)
 	for _, ev := range events {
 		ts, err := time.Parse(time.RFC3339, ev.StartedAt)
-		if err == nil && !w.lastEventWatermark.IsZero() && !ts.After(w.lastEventWatermark) {
-			continue
+		if err == nil && !w.lastEventWatermark.IsZero() {
+			if ts.Before(w.lastEventWatermark) {
+				continue
+			}
+			if ts.Equal(w.lastEventWatermark) && w.seenAtWatermark[ev.EventID] {
+				continue
+			}
 		}
 		filtered = append(filtered, ev)
-		if err == nil && ts.After(maxTS) {
-			maxTS = ts
+		if err == nil {
+			if ts.After(maxTS) {
+				maxTS = ts
+				nextSeen = map[string]bool{ev.EventID: true}
+			} else if ts.Equal(maxTS) {
+				nextSeen[ev.EventID] = true
+			}
 		}
 	}
 	if len(filtered) > 0 && w.cfg.Store.AddAtlasEvents(ctx, w.cfg.Company, filtered) == equipment.OK {
 		w.lastEventWatermark = maxTS
+		w.seenAtWatermark = nextSeen
 		rec.LastEventsAt = maxTS.UTC().Format(time.RFC3339)
-		_ = w.cfg.Store.UpdateAtlasEventsWatermark(ctx, w.cfg.Company, rec.LastEventsAt) // ignored: retried on next tick.
+		rec.LastEventIDs = encodeEventIDSet(nextSeen)
+		_ = w.cfg.Store.UpdateAtlasEventsWatermark(ctx, w.cfg.Company, rec.LastEventsAt, rec.LastEventIDs) // ignored: retried on next tick.
 	}
+}
+
+func decodeEventIDSet(raw string) map[string]bool {
+	out := make(map[string]bool)
+	if raw == "" {
+		return out
+	}
+	var ids []string
+	if json.Unmarshal([]byte(raw), &ids) == nil {
+		for _, id := range ids {
+			out[id] = true
+		}
+	}
+	return out
+}
+
+func encodeEventIDSet(set map[string]bool) string {
+	if len(set) == 0 {
+		return ""
+	}
+	ids := make([]string, 0, len(set))
+	for id := range set {
+		ids = append(ids, id)
+	}
+	raw, err := json.Marshal(ids)
+	if err != nil {
+		return ""
+	}
+	return string(raw)
+}
+
+func copyEventIDSet(src map[string]bool) map[string]bool {
+	out := make(map[string]bool, len(src))
+	for k, v := range src {
+		out[k] = v
+	}
+	return out
 }
 
 func inventoryContentHash(parts []atlassync.InventorySnapshot) string {

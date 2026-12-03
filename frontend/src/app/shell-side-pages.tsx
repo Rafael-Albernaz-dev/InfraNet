@@ -1,7 +1,27 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { CollectorHealthPage } from '../features/monitoring/collector-health-page';
 import { AIDiagPage } from '../features/aidiag/ai-diag-page';
 import type { Page, RouteName } from '../features/access/desktop-model';
+import type { SettingsTab } from '../features/access/settings-tabs';
+
+export function useSettingsTabState(
+  route: RouteName,
+  setPage: (p: Page) => void,
+) {
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('conta');
+  const openSettingsTab = useCallback(
+    (tab: SettingsTab) => {
+      setSettingsTab(tab);
+      setPage('settings');
+    },
+    [setPage],
+  );
+  return {
+    settingsTab: route === 'saude' ? ('saude' as const) : settingsTab,
+    setSettingsTab,
+    openSettingsTab,
+  };
+}
 
 export function useDeviceEventsLink(props: {
   setEventsSub: (sub: 'general') => void;
@@ -25,21 +45,24 @@ export function renderSidePages(
   ws: {
     aiScope: string;
     setAIScope: (scope: string) => void;
+    settingsTab: SettingsTab;
+    openSettingsTab: (tab: SettingsTab) => void;
     openDeviceEvents: (id: string) => void;
   },
   openEquipment: (id: string) => void,
 ) {
   const { route, setPage, session } = props;
   const { view } = session;
+  const showHealth =
+    route === 'saude' || (route === 'settings' && ws.settingsTab === 'saude');
   return {
-    collectorHealth:
-      route === 'saude' ? (
-        <CollectorHealthPage
-          onBack={() => setPage('settings')}
-          openEquipment={openEquipment}
-          openDeviceEvents={ws.openDeviceEvents}
-        />
-      ) : undefined,
+    collectorHealth: showHealth ? (
+      <CollectorHealthPage
+        embedded
+        openEquipment={openEquipment}
+        openDeviceEvents={ws.openDeviceEvents}
+      />
+    ) : undefined,
     ai:
       route === 'ai' ? (
         <AIDiagPage
@@ -49,7 +72,7 @@ export function renderSidePages(
           scope={ws.aiScope}
           onClearScope={() => ws.setAIScope('')}
           onOpenEvents={() => setPage('events')}
-          onConfigure={() => setPage('settings')}
+          onConfigure={() => ws.openSettingsTab('ia')}
         />
       ) : undefined,
   };

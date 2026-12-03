@@ -9,7 +9,7 @@ import { Button } from '../../../shared/ui/Button';
 import { Dialog } from '../../../shared/ui/Dialog';
 import { Field } from '../../../shared/ui/Field';
 import { KeyValues } from '../../../shared/ui/KeyValues';
-import { useCollector } from './collector-context';
+import { collectorDate, useCollector } from './collector-context';
 
 export type UserDialog =
   | { mode: 'invite' }
@@ -33,6 +33,7 @@ export function CollectorUserDialog(p: {
   const [role, setRole] = useState<CollectorRole>('technician');
   const [receipt, setReceipt] = useState<{
     invite?: string;
+    invite_until?: string;
     provisional?: string;
   }>();
   const [busy, setBusy] = useState(false);
@@ -69,7 +70,7 @@ export function CollectorUserDialog(p: {
     );
   const [title, action] = dialogCopy(p.dialog);
   return (
-    <Dialog title={title} close={close} portal>
+    <Dialog title={title} close={close} portal showClose={false}>
       <form onSubmit={(e) => void submit(e)}>
         {p.dialog.mode === 'invite' ? (
           <InviteFields
@@ -115,7 +116,8 @@ function dialogExplanation(dialog: Exclude<UserDialog, { mode: 'invite' }>) {
     'user-enable':
       'O usuário volta a entrar pelo app nos computadores registrados.',
     'user-reset':
-      'A senha provisória aparece uma vez. O usuário cria uma senha nova no próximo acesso e as sessões abertas são encerradas.',
+      'Gera uma senha provisória, que aparece uma vez. No próximo acesso, ' +
+      'o usuário escolhe uma senha nova. As sessões abertas dele são encerradas.',
   }[dialog.action];
 }
 
@@ -162,8 +164,16 @@ function InviteFields(p: {
   );
 }
 
+function receiptSubtitle(receipt: { invite?: string; invite_until?: string }) {
+  if (!receipt.invite) return 'Aparece só agora. Vale para um acesso.';
+  if (receipt.invite_until) {
+    return `Aparece só agora. Vale até ${collectorDate(receipt.invite_until)} e para um computador só.`;
+  }
+  return 'Aparece só agora. Vale por 24 h e para um computador só.';
+}
+
 function UserReceipt(p: {
-  receipt: { invite?: string; provisional?: string };
+  receipt: { invite?: string; invite_until?: string; provisional?: string };
   user: string;
   close: () => void;
 }) {
@@ -206,23 +216,8 @@ function UserReceipt(p: {
       portal
       showClose={false}
     >
-      <p className="muted">
-        {p.receipt.invite
-          ? 'Aparece só agora. Vale por 24 h e para um computador só.'
-          : 'Aparece só agora. Vale para um acesso.'}
-      </p>
-      <p className="codigo collector-code">{value}</p>
-      <Button onClick={() => void copy()}>
-        {p.receipt.invite ? 'Copiar texto' : 'Copiar código'}
-      </Button>
-      {p.receipt.invite && (
-        <>
-          {' '}
-          <Button onClick={() => void save()}>Salvar arquivo de convite</Button>
-        </>
-      )}
-      {copied && <p role="status">{copied}</p>}
-      {p.receipt.invite && (
+      <p className="muted">{receiptSubtitle(p.receipt)}</p>
+      {p.receipt.invite ? (
         <>
           <KeyValues
             rows={[
@@ -231,13 +226,27 @@ function UserReceipt(p: {
               ['Usuário', p.user],
             ]}
           />
+          <pre className="term collector-invite-pre">{value}</pre>
+          <div className="codigo-acoes">
+            <Button onClick={() => void save()}>
+              Salvar arquivo de convite
+            </Button>
+            <Button onClick={() => void copy()}>Copiar texto</Button>
+          </div>
+          {copied && <p role="status">{copied}</p>}
           <p className="muted">
-            No app, abra Entrar com convite, leia o arquivo ou cole o texto e
-            crie sua senha.
+            Mande o arquivo ou o texto para a pessoa. No app, ela escolhe
+            &quot;Entrar com convite&quot; e só cria a senha.
           </p>
         </>
+      ) : (
+        <>
+          <p className="codigo collector-code">{value}</p>
+          <Button onClick={() => void copy()}>Copiar código</Button>
+          {copied && <p role="status">{copied}</p>}
+        </>
       )}
-      <div className="dialog-actions">
+      <div className="foot">
         <Button kind="primary" onClick={close}>
           Pronto
         </Button>

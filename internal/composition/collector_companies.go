@@ -124,11 +124,12 @@ func (r *collectorRounds) reconcile(ctx context.Context, store *storage.Store, s
 }
 
 type companyCollection struct {
-	auth        *access.Service
-	provider    vault.Provider
-	registry    *routerssh.Registry
-	interactive *inventory.Service
-	limits      collectionLimits
+	auth         *access.Service
+	provider     vault.Provider
+	registry     *routerssh.Registry
+	interactive  *inventory.Service
+	limits       collectionLimits
+	atlasHistory *atlasclient.CallHistory
 }
 
 func (c companyCollection) start(ctx context.Context, store *storage.Store, profile collectorCompany) companyRounds {
@@ -151,6 +152,7 @@ func (c companyCollection) start(ctx context.Context, store *storage.Store, prof
 		Company: string(profile),
 		Store:   store,
 		Vault:   vault.New(c.provider),
+		History: c.atlasHistory,
 		Pulse:   ping,
 	})
 	start(atlasWorker.Run)

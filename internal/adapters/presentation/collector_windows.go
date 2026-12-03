@@ -19,3 +19,19 @@ type CollectorReadHealthView struct {
 func (a *App) CollectorHealth() CollectorReadHealthView {
 	return CollectorReadHealthView{Code: "SERVICE_UNAVAILABLE"}
 }
+
+type NetworkServiceView struct {
+	Code string `json:"code"`
+}
+
+func (a *App) NetworkServiceStatus() NetworkServiceView {
+	return NetworkServiceView{Code: "SERVICE_UNAVAILABLE"}
+}
+
+func (a *App) NetworkServiceLink(_, _ string) NetworkServiceView {
+	return NetworkServiceView{Code: "SERVICE_UNAVAILABLE"}
+}
+
+func (a *App) NetworkServiceUnlink() NetworkServiceView {
+	return NetworkServiceView{Code: "SERVICE_UNAVAILABLE"}
+}

@@ -1,4 +1,8 @@
-import { CollectorContext } from '../src/features/access/collector/collector-context';
+import type { SettingsTab } from '../src/features/access/settings-tabs';
+import {
+  CollectorContext,
+  localCollector,
+} from '../src/features/access/collector/collector-context';
 import {
   CollectorJoinScreen,
   CollectorProvisionalScreen,
@@ -10,7 +14,7 @@ import { EventsPage } from '../src/app/pages/events-page';
 import { CollectorHealthCard } from '../src/features/monitoring/collector-health-card';
 import { CollectorHealthPage } from '../src/features/monitoring/collector-health-page';
 import type { CollectorStatus } from '../src/platform/wails/collector';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { CollectorJourneyScene } from './collector-journey-scene';
 import { collectorHealthFixture } from './collector-health-fixture-data';
 import {
@@ -32,6 +36,7 @@ const info: CollectorStatus = {
   equipment_count: 17,
   collection_age: 3,
   machine_name: 'PC-0001',
+  company_name: 'Empresa-0001',
 };
 
 export function CollectorLayoutScene(p: {
@@ -41,7 +46,12 @@ export function CollectorLayoutScene(p: {
 }) {
   if (p.scene === 'collector-1b-no-network')
     return <CollectorOfflineLayout {...p} />;
-  if (p.scene.startsWith('collector-1b-') || p.scene === 'collector-migrate')
+  if (
+    p.scene.startsWith('collector-1b-') &&
+    p.scene !== 'collector-1b-settings'
+  )
+    return <CollectorJourneyScene scene={p.scene} theme={p.theme} />;
+  if (p.scene === 'collector-migrate')
     return <CollectorJourneyScene scene={p.scene} theme={p.theme} />;
   switch (p.scene) {
     case 'collector-join':
@@ -115,6 +125,19 @@ function CollectorOfflineLayout(p: {
   );
 }
 
+function collectorSettingsTab(scene: string): SettingsTab {
+  if (scene === 'collector-1b-settings') return 'coletor';
+  if (
+    scene === 'collector-health-card' ||
+    scene === 'collector-health-page' ||
+    scene === 'collector-health-problem'
+  ) {
+    return 'saude';
+  }
+  if (scene === 'collector-technician') return 'conta';
+  return 'usuarios';
+}
+
 function CollectorDesktopLayout(p: {
   scene: string;
   theme: string;
@@ -124,6 +147,10 @@ function CollectorDesktopLayout(p: {
   const technician = p.scene === 'collector-technician';
   const page = collectorPage(p.scene);
   const account = technician ? 'tecnico-02' : 'admin-01';
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>(() =>
+    collectorSettingsTab(p.scene),
+  );
+  const unlinkedNS = { linked: false, state: 'NAO_VINCULADO', queue_size: 0 };
   return (
     <CollectorContext.Provider
       value={{ status, account, technician, update: noop }}
@@ -135,11 +162,23 @@ function CollectorDesktopLayout(p: {
       >
         <Desktop
           {...collectorDesktopProps(p.theme, page)}
+          settingsTab={settingsTab}
+          onSettingsTab={setSettingsTab}
           inventory={p.inventory}
           tabBar={
-            <div className="ws-tabs">
-              <span className="ws-tab active">{collectorPageTitle(page)}</span>
-            </div>
+            page === 'settings' || page === 'saude' ? (
+              <div className="ws-abas" role="tablist" aria-label="Abas abertas">
+                <span className="ws-aba on" role="tab" aria-selected>
+                  <span className="ws-t">{collectorPageTitle(page)}</span>
+                </span>
+              </div>
+            ) : (
+              <div className="ws-tabs">
+                <span className="ws-tab active">
+                  {collectorPageTitle(page)}
+                </span>
+              </div>
+            )
           }
           events={
             <EventsPage
@@ -151,17 +190,15 @@ function CollectorDesktopLayout(p: {
             />
           }
           collectorHealthCard={
-            p.scene === 'collector-health-card' ? (
-              <CollectorHealthCard
-                selected={status.selected}
-                onOpenDetails={noop}
-                initial={collectorHealthFixture}
-              />
-            ) : null
+            <CollectorHealthCard
+              selected={status.selected}
+              initial={collectorHealthFixture}
+              initialNetworkService={unlinkedNS}
+            />
           }
           collectorHealth={
             <CollectorHealthPage
-              onBack={noop}
+              embedded
               openEquipment={noop}
               openDeviceEvents={noop}
               initial={collectorHealthFixture}
@@ -183,10 +220,28 @@ function collectorSceneStatus(scene: string) {
     };
   }
   if (scene === 'collector-migrate') {
-    return { ...info, selected: false, migration_open: true, migrated_at: '' };
+    return { ...localCollector, migration_open: true };
   }
-  if (scene === 'collector-settings') {
-    return { ...info, migration_open: true, migrated_at: '' };
+  if (scene === 'collector-1b-settings') {
+    return {
+      ...info,
+      host: '192.0.2.10:22',
+      fingerprint: 'SHA256:Q2xhdWRlRXhlbXBsb0ZpbmdlcnByaW50MDAw',
+      other_companies: 2,
+    };
+  }
+  if (
+    scene === 'collector-settings' ||
+    scene === 'collector-invite' ||
+    scene === 'collector-invite-code' ||
+    scene === 'collector-reset'
+  ) {
+    return {
+      ...info,
+      host: '192.0.2.10:22',
+      migration_open: true,
+      migrated_at: '',
+    };
   }
   if (scene === 'collector-technician')
     return { ...info, machine_name: 'PC-0002' };

@@ -21,6 +21,7 @@ import { credentialSceneReady, installFixture } from './layout-fixture';
 import { WorkspaceScene } from './workspace-scenes';
 import { CollectorLayoutScene } from './collector-layout-fixture';
 import { AIDiagLayoutScene } from './ai-diag-layout-fixture';
+import { Cfg129LayoutScene } from './network-service-fixture';
 const query = new URLSearchParams(location.search),
   scene = query.get('scene') || 'login';
 installFixture();
@@ -216,7 +217,46 @@ function sceneEquipmentId(scene: string) {
   return base.startsWith('eqp-0001') ? 'EQP-0001' : '';
 }
 
-export function Scene() {
+function renderSpecialScene(scene: string, theme: string, ready: boolean) {
+  const attr = ready || undefined;
+  if (scene.startsWith('ws-')) {
+    return (
+      <div data-layout-ready={attr}>
+        <WorkspaceScene scene={scene} theme={theme} />
+      </div>
+    );
+  }
+  if (scene.startsWith('cfg129-')) {
+    return (
+      <div data-layout-ready={attr}>
+        <Cfg129LayoutScene scene={scene} theme={theme} />
+      </div>
+    );
+  }
+  if (scene.startsWith('ia-')) {
+    return (
+      <div data-layout-ready={attr}>
+        <AIDiagLayoutScene scene={scene} theme={theme} />
+      </div>
+    );
+  }
+  if (scene.startsWith('collector-')) {
+    return (
+      <div data-layout-ready={attr}>
+        <CollectorLayoutScene
+          scene={scene}
+          theme={theme}
+          inventory={
+            <Equipment profile="visual" activation="fixture" connected />
+          }
+        />
+      </div>
+    );
+  }
+  return null;
+}
+
+function Scene() {
   const [ready, setReady] = useState(false);
   useEffect(() => {
     void credentialSceneReady().then(() =>
@@ -264,33 +304,8 @@ export function Scene() {
     });
   }, []);
   const equipmentId = sceneEquipmentId(scene);
-  if (scene.startsWith('ws-')) {
-    return (
-      <div data-layout-ready={ready || undefined}>
-        <WorkspaceScene scene={scene} theme={theme} />
-      </div>
-    );
-  }
-  if (scene.startsWith('ia-')) {
-    return (
-      <div data-layout-ready={ready || undefined}>
-        <AIDiagLayoutScene scene={scene} theme={theme} />
-      </div>
-    );
-  }
-  if (scene.startsWith('collector-')) {
-    return (
-      <div data-layout-ready={ready || undefined}>
-        <CollectorLayoutScene
-          scene={scene}
-          theme={theme}
-          inventory={
-            <Equipment profile="visual" activation="fixture" connected />
-          }
-        />
-      </div>
-    );
-  }
+  const special = renderSpecialScene(scene, theme, ready);
+  if (special) return special;
   return (
     <div data-layout-ready={ready || undefined}>
       {['login', 'criar', 'recuperar', 'redefinir', 'codigo'].includes(

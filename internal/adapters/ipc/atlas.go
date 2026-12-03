@@ -13,7 +13,7 @@ import (
 )
 
 type AtlasService interface {
-	Link(ctx context.Context, company, endpoint, invite string) (atlassync.LinkStatus, equipment.Code)
+	LinkAs(ctx context.Context, company, endpoint, invite, actor string) (atlassync.LinkStatus, equipment.Code)
 	Unlink(ctx context.Context, company string) equipment.Code
 	Status(ctx context.Context, company string) (atlassync.LinkStatus, equipment.Code)
 }
@@ -102,9 +102,19 @@ func (s *Server) dispatchAtlas(ctx context.Context, uid uint32, q Request, owner
 		ExpectedProfile: q.ExpectedProfile, ExpectedActivation: q.ExpectedActivation,
 	}
 	var view AtlasView
-	code := s.account.WithAuthorization(ctx, uid, scope, func(uint64) access.Code {
-		return s.executeAtlasOp(ctx, q, &view)
-	})
+	var code access.Code
+	if q.Op == "atlas.status" {
+		scope.ReadOnly = true
+		code = s.account.WithAuthorization(ctx, uid, scope, func(uint64) access.Code {
+			return s.executeAtlasOp(ctx, q, "", &view)
+		})
+	} else {
+		var actor string
+		actor, code = s.account.AuthorizeAdminSession(ctx, uid, scope)
+		if code == access.OK {
+			code = s.executeAtlasOp(ctx, q, actor, &view)
+		}
+	}
 	q.Atlas.Invite = ""
 	r.Code = foundation.Code(code)
 	if code != access.OK {
@@ -118,10 +128,10 @@ func (s *Server) dispatchAtlas(ctx context.Context, uid uint32, q Request, owner
 	return r
 }
 
-func (s *Server) executeAtlasOp(ctx context.Context, q Request, out *AtlasView) access.Code {
+func (s *Server) executeAtlasOp(ctx context.Context, q Request, actor string, out *AtlasView) access.Code {
 	switch q.Op {
 	case "atlas.link":
-		st, code := s.atlas.Link(ctx, q.Profile, q.Atlas.Endpoint, q.Atlas.Invite)
+		st, code := s.atlas.LinkAs(ctx, q.Profile, q.Atlas.Endpoint, q.Atlas.Invite, actor)
 		if code != equipment.OK {
 			return code
 		}

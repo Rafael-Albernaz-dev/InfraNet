@@ -91,7 +91,11 @@ export const collectorFixtureOperations = {
   CollectorHealth: async () => ({ code: 'OK', health: collectorHealthFixture }),
   CollectorInvite: async () => ({
     code: 'OK',
-    data: { invite: 'XXXX-XXXX-XXXX' },
+    data: {
+      invite:
+        'InfraNet · convite\nEmpresa-0001 · 192.0.2.10:22\nSHA256:Q2xhdWRlRXhlbXBsb0ZpbmdlcnByaW50MDAw\ntecnico-05 · XXXX-XXXX-XXXX',
+      invite_until: '2026-12-01T10:15:00-03:00',
+    },
   }),
 };
 

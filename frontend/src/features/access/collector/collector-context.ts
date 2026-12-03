@@ -40,10 +40,12 @@ export function collectorClock(value: string) {
 
 export function collectorDate(value: string) {
   if (!value || value.startsWith('0001-')) return '—';
-  return new Date(value).toLocaleString('pt-BR', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return new Date(value)
+    .toLocaleString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+    .replace(', ', ' ');
 }

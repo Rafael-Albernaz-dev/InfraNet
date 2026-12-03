@@ -70,6 +70,43 @@ func TestWorkerRestartDoesNotResendAckedEventsAndSendsNewEvents(t *testing.T) {
 	}
 }
 
+func TestEventWatermarkIncludesEventsAtSameSecond(t *testing.T) {
+	now := time.Date(2026, 12, 2, 15, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	env := newTestEnv(t, clock)
+	env.server.AddInvite("atlasci_same_sec", "Provedor SameSec")
+	ctx := context.Background()
+	st, code := env.svc.LinkAs(ctx, env.compA, env.server.URL(), "atlasci_same_sec", "admin-01")
+	if code != equipment.OK || st.LinkedBy != "admin-01" || st.LinkedAt == "" {
+		t.Fatalf("LinkAs failed: %+v (%s)", st, code)
+	}
+	db := openCompanyDBForTest(t, env)
+	seedCompanyEvent(t, db, "d_1", "reboot", "2026-12-02T14:59:00Z")
+
+	hist := NewCallHistory()
+	env.svc.History = hist
+	w := NewWorker(WorkerConfig{
+		Company: env.compA, Store: env.store, Vault: env.vault, Client: env.svc.Client, History: hist, Now: clock,
+	})
+	w.Step(ctx)
+	if len(env.server.SyncsFor(st.KeyID)) != 1 || len(env.server.SyncsFor(st.KeyID)[0].Payload.Events) != 1 {
+		t.Fatalf("expected first event sent")
+	}
+
+	// Second distinct event arriving in the exact same second must not be skipped.
+	seedCompanyEvent(t, db, "d_2", "reboot", "2026-12-02T14:59:00Z")
+	now = now.Add(10 * time.Second)
+	w.Step(ctx)
+	syncs := env.server.SyncsFor(st.KeyID)
+	if len(syncs) != 2 || len(syncs[1].Payload.Events) != 1 || syncs[1].Payload.Events[0].DeviceID != "d_2" {
+		t.Fatalf("expected second event at same second to be sent, got %+v", syncs[1].Payload.Events)
+	}
+	status, code := env.svc.Status(ctx, env.compA)
+	if code != equipment.OK || len(status.RecentCalls) != 2 || status.NextAttemptAt == "" || status.StateSince == "" {
+		t.Fatalf("expected status with 2 recent calls and timestamps, got %+v (%s)", status, code)
+	}
+}
+
 func seedCompanyEvent(t *testing.T, db *sql.DB, devID, kind, at string) {
 	t.Helper()
 	// ignored: only SQL error is needed to seed test event.
