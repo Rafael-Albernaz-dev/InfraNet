@@ -88,3 +88,26 @@ func (s *Store) closeCompanyUnits() {
 	}
 	s.companyUnits = nil
 }
+
+// CollectorDeviceIDs scopes connection diagnostics to the selected company's inventory.
+func (s *Store) CollectorDeviceIDs(ctx context.Context, company string) (map[string]bool, error) {
+	unit, unlock := s.lockCompany(ctx, company)
+	defer unlock()
+	if unit.unitID != company || unit.unit == nil {
+		return nil, errors.New("collector company unavailable")
+	}
+	rows, err := unit.unit.QueryContext(ctx, "SELECT id FROM devices WHERE purged_at=''")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	ids := make(map[string]bool)
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids[id] = true
+	}
+	return ids, rows.Err()
+}

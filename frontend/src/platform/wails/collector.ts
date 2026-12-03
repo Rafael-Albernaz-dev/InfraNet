@@ -24,7 +24,10 @@ import {
   CollectorUsers,
 } from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
 import type { Result } from './access';
-import type { CollectorInstallRequest } from '../../../wailsjs/infradesktop/internal/adapters/presentation/models';
+import type {
+  CollectorExistingRequest,
+  CollectorInstallRequest,
+} from '../../../wailsjs/infradesktop/internal/adapters/presentation/models';
 export type { CollectorInstallRequest };
 
 export type CollectorStatus = {
@@ -75,6 +78,7 @@ export type CollectorAction =
 
 type CollectorUserResult = {
   code: string;
+  verification_code?: string;
   data?: {
     invite?: string;
     provisional?: string;
@@ -141,7 +145,7 @@ export const collectorAPI = {
   beginInstall: CollectorBeginInstall,
   installProgress: CollectorInstallProgress,
   useExisting: CollectorUseExisting as (
-    request: CollectorInstallRequest,
+    request: CollectorExistingRequest,
   ) => Promise<Result>,
   createLocal: CollectorCreateLocal as (company: string) => Promise<Result>,
   loginCompany: CollectorLoginCompany as (

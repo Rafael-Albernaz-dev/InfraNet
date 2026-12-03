@@ -35,7 +35,7 @@ func (a *App) finishCompanyMigration(ctx context.Context, fresh freshCollector) 
 
 func (a *App) transferCompany(ctx context.Context, fresh freshCollector) Result {
 	local := a.collector.local
-	r := withoutAppLock(a, func() ipcResponse { return ipc.ImportCollectorCompany(ctx, local, fresh.client) })
+	r := withoutAppLock(a, func() ipcResponse { return importOrRecoverCompany(ctx, local, fresh) })
 	if r.Code != "OK" {
 		return Result{Code: string(r.Code)}
 	}
@@ -45,4 +45,27 @@ func (a *App) transferCompany(ctx context.Context, fresh freshCollector) Result 
 		return Result{Code: "SERVICE_UNAVAILABLE"}
 	}
 	return a.acceptFreshCollectorLocked(fresh, view)
+}
+
+// importOrRecoverCompany finishes a migration whose reply was lost before it
+// imports again, and asks once more after a failed import. It runs without App.mu.
+func importOrRecoverCompany(ctx context.Context, local *ipc.AccountClient, fresh freshCollector) ipc.Response {
+	if recovered := recoverCompanyMigration(ctx, fresh); recovered.Code == "OK" {
+		return recovered
+	}
+	r := ipc.ImportCollectorCompany(ctx, local, fresh.client)
+	if r.Code == "OK" {
+		return r
+	}
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), collectorLoginTimeout)
+	defer cancel()
+	if recovered := recoverCompanyMigration(cleanup, fresh); recovered.Code == "OK" {
+		return recovered
+	}
+	return r
+}
+
+func recoverCompanyMigration(ctx context.Context, fresh freshCollector) ipc.Response {
+	fresh.client.CloseCollectorRelay()
+	return fresh.client.Call(ctx, ipc.Request{Op: "collector.import-recover", Collector: &ipc.CollectorInput{ID: fresh.profile}})
 }

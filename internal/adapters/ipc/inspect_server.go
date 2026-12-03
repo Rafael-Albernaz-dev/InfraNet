@@ -68,7 +68,7 @@ func (s *Server) finishInspectAudit(uid uint32, peer string, q Request, r Respon
 	}
 	if tracked && !(isInspectPoll(q.Op) && r.Code == foundation.OK) {
 		at := time.Now().UTC().Format(time.RFC3339Nano)
-		entry := InspectAuditEntry{UID: uid, Peer: peer, At: at, Op: q.Op, Code: r.Code}
+		entry := InspectAuditEntry{UID: uid, Peer: peer, At: at, Op: q.Op, Code: r.Code, profile: q.Profile}
 		if len(st.audit) >= 256 {
 			st.audit = append(st.audit[1:], entry)
 		} else {
@@ -110,7 +110,19 @@ func (s *Server) captureAccountMetadataLocked(st *inspectState, q Request, r Res
 		}
 	}
 	if q.Op == "access.logout" || q.Op == "access.recover" || q.Op == "access.reset-complete" {
-		st.sessions = map[string]inspectSession{}
+		forgetInspectSessions(st, q.machineID)
+	}
+}
+
+func forgetInspectSessions(st *inspectState, machine string) {
+	if machine == "" {
+		clear(st.sessions)
+		return
+	}
+	for id, session := range st.sessions {
+		if session.machine == machine {
+			delete(st.sessions, id)
+		}
 	}
 }
 
@@ -124,9 +136,9 @@ func (s *Server) captureDeviceOutcomesLocked(st *inspectState, q Request, r Resp
 		if j.DeviceID != "" && j.State == "FAILED" {
 			// ignored: device error summary records only the reason string, not failure byte counts.
 			reason, _ := extractRadioFailureReason(r.Data.Radio, *j)
-			st.errors[j.DeviceID] = InspectDeviceError{Code: string(j.Code), Reason: reason, At: at}
+			st.errors[inspectDeviceKey(q, j.DeviceID)] = InspectDeviceError{Code: string(j.Code), Reason: reason, At: at}
 		} else if j.DeviceID != "" && j.State == "SUCCEEDED" {
-			delete(st.errors, j.DeviceID)
+			delete(st.errors, inspectDeviceKey(q, j.DeviceID))
 		}
 	}
 	s.capturePPOutcomesLocked(st, q, r, at)
@@ -142,18 +154,18 @@ func (s *Server) capturePPOutcomesLocked(st *inspectState, q Request, r Response
 		if j.PPPoE != nil {
 			reason = j.PPPoE.Quality.Reason
 		}
-		st.errors[j.DeviceID] = InspectDeviceError{Code: string(j.Code), Reason: reason, At: at}
+		st.errors[inspectDeviceKey(q, j.DeviceID)] = InspectDeviceError{Code: string(j.Code), Reason: reason, At: at}
 	}
 	if q.Op == "pppoe.read-status" && r.Data.PPPoE.Read != nil && j.DeviceID != "" {
 		read := r.Data.PPPoE.Read
 		// ignored: only existence of a previous sample is checked.
-		if _, exists := st.firstSamples[j.DeviceID]; !exists || read.Cost.Commands > 0 {
+		if _, exists := st.firstSamples[inspectDeviceKey(q, j.DeviceID)]; !exists || read.Cost.Commands > 0 {
 			src := "measured"
 			if read.Cost.Commands == 0 {
 				src = "seed"
 			}
 			ms := read.Duration / int64(time.Millisecond)
-			st.firstSamples[j.DeviceID] = InspectFirstSample{
+			st.firstSamples[inspectDeviceKey(q, j.DeviceID)] = InspectFirstSample{
 				Scope: read.Scope, Source: src, ElapsedMS: ms, At: read.Ended,
 			}
 		}
@@ -180,6 +192,9 @@ func (s *Server) dispatchInspect(ctx context.Context, uid uint32, q Request, pee
 	case "inspect.logout":
 		return s.handleInspectLogout(q)
 	case "inspect.conns":
+		if q.machineID != "" {
+			return s.collectorInspectConns(ctx, uid, q)
+		}
 		return s.handleInspectConns(ctx, q)
 	case "inspect.events":
 		return s.handleInspectEvents(ctx, uid, q, s.resolveInspectOwner(q, peer))
@@ -195,16 +210,14 @@ func (s *Server) dispatchInspect(ctx context.Context, uid uint32, q Request, pee
 }
 
 func (s *Server) handleInspectStatus(ctx context.Context, uid uint32, q Request) Response {
+	if q.machineID != "" {
+		return s.collectorInspectStatus(ctx, uid, q)
+	}
 	st := s.ensureInspect()
 	companyID, companyName := s.activeCompanyInfo(ctx, st)
 	vaultOK := s.equipment != nil && s.equipment.VaultAvailable()
 	sess, activation, ok := s.lookupInspectSession(st, q.Session)
-	if q.machineID != "" {
-		companyID, activation = sess.profile, sess.activation
-		st.mu.Lock()
-		companyName = st.companies[companyID]
-		st.mu.Unlock()
-	}
+
 	auth := ok && s.inspectSessionUsable(ctx, uid, q.Session, sess.owner, companyID, activation)
 	if auth {
 		s.syncInspectSession(st, q.Session, companyID, activation)

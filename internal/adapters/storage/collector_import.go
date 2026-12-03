@@ -46,8 +46,11 @@ func currentCollectorDirectory(root string) (string, error) {
 }
 
 func (s *Store) PromoteCollector(ctx context.Context, dir string, vault CompanyKeyImporter,
-	keys []CollectorCompanyKey, machine access.Machine,
+	keys []CollectorCompanyKey, machine access.Machine, beforePublish func() error,
 ) error {
+	if err := validateCollectorCatalog(ctx, dir); err != nil {
+		return err
+	}
 	staged, err := Open(dir)
 	if err != nil {
 		return err
@@ -64,8 +67,13 @@ func (s *Store) PromoteCollector(ctx context.Context, dir string, vault CompanyK
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st, err := load(ctx, s.db)
-	if err != nil || st.Account != nil || filepath.Dir(dir) != s.dir {
+	if err != nil || st.Account != nil || len(st.Companies) != 0 || filepath.Dir(dir) != s.dir {
 		return errors.New("collector already contains data")
+	}
+	if beforePublish != nil {
+		if err := beforePublish(); err != nil {
+			return err
+		}
 	}
 	if err = publishCollectorDirectory(s.dir, filepath.Base(dir)); err != nil {
 		return err
@@ -93,15 +101,30 @@ func (s *Store) prepareCollector(ctx context.Context, vault CompanyKeyImporter, 
 	if code != access.OK {
 		return errors.New("migrated account unavailable")
 	}
+	byCompany := make(map[string]CollectorCompanyKey, len(keys))
+	for _, key := range keys {
+		// ignored: only duplicate membership is relevant.
+		if _, duplicate := byCompany[key.Company]; duplicate {
+			return errors.New("duplicate transferred company key")
+		}
+		byCompany[key.Company] = key
+	}
 	for _, company := range st.Companies {
-		if err := s.rewrapCollectorCompany(ctx, company.ID, vault, keys); err != nil {
+		key, provided := byCompany[company.ID]
+		if err := s.rewrapCollectorCompany(ctx, company.ID, vault, key, provided); err != nil {
 			return err
 		}
+		delete(byCompany, company.ID)
+	}
+	if len(byCompany) != 0 {
+		return errors.New("unexpected transferred company key")
 	}
 	return nil
 }
 
-func (s *Store) rewrapCollectorCompany(ctx context.Context, company string, vault CompanyKeyImporter, keys []CollectorCompanyKey) error {
+func (s *Store) rewrapCollectorCompany(
+	ctx context.Context, company string, vault CompanyKeyImporter, key CollectorCompanyKey, provided bool,
+) error {
 	db, err := s.openUnit(company)
 	if err != nil {
 		return err
@@ -109,24 +132,22 @@ func (s *Store) rewrapCollectorCompany(ctx context.Context, company string, vaul
 	defer db.Close()
 	var envelope []byte
 	err = db.QueryRowContext(ctx, "SELECT envelope FROM vault_key WHERE singleton=1").Scan(&envelope)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
+	if errors.Is(err, sql.ErrNoRows) && !provided {
+		return verifyMigratedVault(ctx, db, vault, s.installation, company, nil)
 	}
+	if err != nil || !provided {
+		return errors.New("missing transferred company key or envelope")
+	}
+	wrapped, err := vault.ImportCompanyKey(s.installation, company, key.KeyID, key.Key)
 	if err != nil {
 		return err
 	}
-	for _, key := range keys {
-		if key.Company == company {
-			wrapped, err := vault.ImportCompanyKey(s.installation, company, key.KeyID, key.Key)
-			if err != nil {
-				return err
-			}
-			// ignored: the existing singleton row was verified above.
-			_, err = db.ExecContext(ctx, "UPDATE vault_key SET envelope=? WHERE singleton=1", wrapped)
-			return err
-		}
+	if err := verifyMigratedVault(ctx, db, vault, s.installation, company, wrapped); err != nil {
+		return err
 	}
-	return errors.New("missing transferred company key")
+	// ignored: the existing singleton row was verified above.
+	_, err = db.ExecContext(ctx, "UPDATE vault_key SET envelope=? WHERE singleton=1", wrapped)
+	return err
 }
 
 func publishCollectorDirectory(root, name string) error {
@@ -168,4 +189,23 @@ func (s *Store) adoptCollector(staged *Store) {
 	s.eventsClean = false
 	s.bumpEquipSeq()
 	s.bumpPPPoESeq()
+}
+
+// CollectorMigrationPublished confirms the original computer and company in a published import.
+func (s *Store) CollectorMigrationPublished(ctx context.Context, machine, company string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !strings.HasPrefix(filepath.Base(s.dir), "collector-import-") || !access.ValidCompanyID(company) {
+		return false
+	}
+	current, err := load(ctx, s.db)
+	if err != nil || current.Account == nil || current.Account.Profile != company {
+		return false
+	}
+	for _, m := range current.Machines {
+		if m.ID == machine && m.User == "" {
+			return true
+		}
+	}
+	return false
 }

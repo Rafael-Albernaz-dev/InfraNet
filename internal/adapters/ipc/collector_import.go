@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"infradesktop/internal/modules/access"
@@ -12,11 +11,13 @@ import (
 )
 
 func (t *collectorTransfer) importRequest(
-	ctx context.Context, owner string, q Request, machine access.Machine,
+	ctx context.Context, owner string, q Request, machine access.Machine, beforePublish func() error,
 ) (CollectorResult, foundation.Code) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	in := q.Collector
+	defer clearTransferKeys(in)
+	defer clear(in.Chunk)
 	if q.Op == "collector.import-start" {
 		if t.incoming != nil {
 			return CollectorResult{}, foundation.Busy
@@ -33,11 +34,16 @@ func (t *collectorTransfer) importRequest(
 	if current.number != len(current.files) || !validCollectorKeys(in) {
 		return CollectorResult{}, foundation.Invalid
 	}
-	defer clearTransferKeys(in)
-	if err := t.store.PromoteCollector(ctx, current.dir, t.vault, in.Keys, machine); err != nil {
+	t.incoming = nil
+	defer current.close()
+	staged, err := materializeCollectorImport(t.root, current)
+	if err != nil {
 		return CollectorResult{}, foundation.Unavailable
 	}
-	t.incoming = nil
+	if err := t.store.PromoteCollector(ctx, staged, t.vault, in.Keys, machine, beforePublish); err != nil {
+		os.RemoveAll(staged)
+		return CollectorResult{}, foundation.Unavailable
+	}
 	return CollectorResult{}, foundation.OK
 }
 
@@ -45,22 +51,18 @@ func (t *collectorTransfer) startImport(ctx context.Context, files []CollectorFi
 	if !validCollectorFiles(files) {
 		return CollectorResult{}, foundation.Invalid
 	}
-	if err := t.store.BackupEmptyCollector(ctx); err != nil {
-		return CollectorResult{}, foundation.Unavailable
+	if !t.store.CollectorEmpty(ctx) {
+		return CollectorResult{}, foundation.Denied
 	}
 	id, err := RandomID()
 	if err != nil {
 		return CollectorResult{}, foundation.Unavailable
 	}
-	dir, err := os.MkdirTemp(t.root, "collector-import-")
+	dir, err := os.MkdirTemp("/dev/shm", "infranet-collector-import-")
 	if err != nil {
 		return CollectorResult{}, foundation.Unavailable
 	}
-	if err = os.Mkdir(filepath.Join(dir, "companies"), 0700); err != nil {
-		os.Remove(dir)
-		return CollectorResult{}, foundation.Unavailable
-	}
-	t.incoming = &collectorImport{dir: dir, id: id, owner: owner, files: files}
+	t.incoming = &collectorImport{dir: dir, id: id, owner: owner, files: files, cipher: newCollectorSnapshotCipher()}
 	return CollectorResult{ID: id}, foundation.OK
 }
 
@@ -70,11 +72,17 @@ func (im *collectorImport) appendChunk(in *CollectorInput) foundation.Code {
 	}
 	file := im.files[im.number]
 	length := int64(len(in.Chunk))
-	if length == 0 || length > CollectorChunkBytes || length > file.Size-im.offset {
+	if length != min(CollectorChunkBytes, file.Size-im.offset) {
 		return foundation.Invalid
 	}
-	path := filepath.Join(im.dir, file.Name)
-	if err := appendCollectorFile(path, in.Chunk, im.offset); err != nil {
+	path := snapshotCipherPath(im.dir, im.number)
+	aead, err := im.cipher.aead()
+	if err != nil {
+		return foundation.Unavailable
+	}
+	data := aead.Seal(nil, nil, in.Chunk, snapshotChunkAAD(im.number, im.offset))
+	sealedOffset := im.offset / CollectorChunkBytes * (CollectorChunkBytes + sealedChunkOverhead)
+	if err := appendCollectorFile(path, data, sealedOffset); err != nil {
 		return foundation.Unavailable
 	}
 	im.offset += length
@@ -104,7 +112,7 @@ func (t *collectorTransfer) abortOwner(owner string) {
 	defer t.mu.Unlock()
 	if t.incoming != nil && t.incoming.owner == owner {
 		// ignored: a failed transfer is never published even if cleanup cannot delete staging.
-		_ = os.RemoveAll(t.incoming.dir)
+		_ = t.incoming.close()
 		t.incoming = nil
 	}
 }

@@ -34,6 +34,7 @@ export function CollectorUserDialog(p: {
   const [receipt, setReceipt] = useState<{
     invite?: string;
     provisional?: string;
+    verification?: string;
   }>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -51,7 +52,8 @@ export function CollectorUserDialog(p: {
         return;
       }
       await p.updated();
-      if (r.data?.invite || r.data?.provisional) setReceipt(r.data);
+      if (r.data?.invite || r.data?.provisional)
+        setReceipt({ ...r.data, verification: r.verification_code });
       else p.close();
     } catch {
       setError('Não foi possível salvar a alteração.');
@@ -163,7 +165,7 @@ function InviteFields(p: {
 }
 
 function UserReceipt(p: {
-  receipt: { invite?: string; provisional?: string };
+  receipt: { invite?: string; provisional?: string; verification?: string };
   user: string;
   close: () => void;
 }) {
@@ -232,8 +234,9 @@ function UserReceipt(p: {
             ]}
           />
           <p className="muted">
-            No app, abra Entrar com convite, leia o arquivo ou cole o texto e
-            crie sua senha.
+            {p.receipt.verification
+              ? `Passe o código ${p.receipt.verification} por outro canal para quem receber o convite.`
+              : 'No app, abra Entrar com convite, leia o arquivo ou cole o texto e crie sua senha.'}
           </p>
         </>
       )}

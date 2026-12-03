@@ -93,11 +93,12 @@ type InspectDeviceError struct {
 }
 
 type InspectAuditEntry struct {
-	UID  uint32          `json:"uid"`
-	Peer string          `json:"peer"`
-	At   string          `json:"at"`
-	Op   string          `json:"op"`
-	Code foundation.Code `json:"code"`
+	profile string
+	UID     uint32          `json:"uid"`
+	Peer    string          `json:"peer"`
+	At      string          `json:"at"`
+	Op      string          `json:"op"`
+	Code    foundation.Code `json:"code"`
 }
 
 type InspectStage struct {

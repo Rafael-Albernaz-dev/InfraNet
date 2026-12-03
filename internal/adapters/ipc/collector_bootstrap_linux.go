@@ -15,6 +15,7 @@ const bootstrapFile = "collector-bootstrap"
 
 type collectorBootstrap struct {
 	id, key string
+	expires time.Time
 }
 
 func readCollectorBootstrap(state string, uid uint32) (collectorBootstrap, error) {
@@ -31,14 +32,19 @@ func readCollectorBootstrap(state string, uid uint32) (collectorBootstrap, error
 	if err != nil {
 		return collectorBootstrap{}, err
 	}
-	id, key, ok := strings.Cut(strings.TrimSuffix(string(body), "\n"), "\n")
-	if !ok {
+	fields := strings.Split(strings.TrimSuffix(string(body), "\n"), "\n")
+	if len(fields) == 2 {
+		// Installed, paired collectors may still carry an obsolete bootstrap file.
+		return collectorBootstrap{}, nil
+	}
+	if len(fields) != 3 || !validRelayMachine(fields[0]) || !validMachinePublicKey(fields[1]) {
 		return collectorBootstrap{}, errUnsafe
 	}
-	if !validRelayMachine(id) || !validMachinePublicKey(key) {
+	expires, err := time.Parse(time.RFC3339, fields[2])
+	if err != nil {
 		return collectorBootstrap{}, errUnsafe
 	}
-	return collectorBootstrap{id: id, key: key}, nil
+	return collectorBootstrap{id: fields[0], key: fields[1], expires: expires}, nil
 }
 
 func (b collectorBootstrap) machine() access.Machine {
@@ -47,5 +53,5 @@ func (b collectorBootstrap) machine() access.Machine {
 }
 
 func (r *collectorRelay) bootstrapAllowed(ctx context.Context, id string) bool {
-	return id != "" && id == r.bootstrap.id && r.transfer.store.CollectorEmpty(ctx)
+	return id != "" && id == r.bootstrap.id && time.Now().Before(r.bootstrap.expires) && r.transfer.store.CollectorEmpty(ctx)
 }

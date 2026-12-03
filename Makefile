@@ -50,9 +50,13 @@ daemon-build: assets
 	go build -trimpath -tags gtk3 -o build/bin/infranet-inspect-mcp ./cmd/infranet-inspect-mcp
 	go build -trimpath -tags gtk3 -o build/bin/infranet-ai-mcp ./cmd/infranet-ai-mcp
 
-build: tools-check daemon-build
-	go build -trimpath -tags "production gtk3" -ldflags="-s -w" -o build/bin/infradesktop .
-package: build package-collector
+build: tools-check daemon-build package-collector
+	installer_sum=$$(sha256sum packaging/linux/install-collector | cut -d ' ' -f 1) && \
+	collector_sum=$$(sha256sum build/infradesktop-coletor_$$(cat VERSION)_amd64.deb | cut -d ' ' -f 1) && \
+	go build -trimpath -tags "production gtk3" -o build/bin/infradesktop \
+		-ldflags="-s -w -X infradesktop/internal/adapters/collectorssh.bundledInstallerSHA256=$$installer_sum \
+		-X infradesktop/internal/adapters/collectorssh.bundledCollectorSHA256=$$collector_sum" .
+package: build
 	python3 scripts/build/package.py
 
 .PHONY: package-collector

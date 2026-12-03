@@ -11,6 +11,9 @@ FILES = (
     ("build/bin/infranet-inspect-collector", "usr/bin/infranet-inspect", 0o755),
     ("packaging/linux/infradesktopd@.service", "usr/lib/systemd/system/infradesktopd@.service", 0o644),
     ("packaging/linux/provision-vault", "usr/lib/infradesktop/provision-vault", 0o755),
+    ("packaging/linux/infradesktop-collector-tmpfiles.conf",
+     "usr/lib/tmpfiles.d/infradesktop-collector.conf", 0o644),
+    ("packaging/linux/collector-relay-policy", "usr/lib/infradesktop/collector-relay-policy", 0o755),
     ("packaging/linux/install-collector", "usr/lib/infradesktop/install-collector", 0o755),
     ("packaging/linux/measure-collector", "usr/lib/infradesktop/measure-collector", 0o755),
 )
@@ -35,7 +38,7 @@ def build():
         control.write_text(
             f"Package: infradesktop-coletor\nVersion: {version}\nArchitecture: {architecture}\n"
             "Section: net\nPriority: optional\nMaintainer: InfraNet <noreply@localhost>\n"
-            "Depends: systemd, openssh-server, python3, libc6, libwebp7\nConflicts: infradesktop\n"
+            "Depends: systemd, openssh-server, openssl, python3, libc6, libwebp7\nConflicts: infradesktop\n"
             "Description: InfraNet headless network collector\n"
         )
         subprocess.run(["dpkg-deb", "--root-owner-group", "--build", stage, output], check=True)

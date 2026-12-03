@@ -66,6 +66,7 @@ type collectorTransfer struct {
 
 type collectorExport struct {
 	snapshot  *storage.CollectorSnapshot
+	cipher    *collectorSnapshotCipher
 	files     []CollectorFile
 	owner, id string
 	expires   time.Time
@@ -73,6 +74,7 @@ type collectorExport struct {
 
 type collectorImport struct {
 	owner, id, dir string
+	cipher         *collectorSnapshotCipher
 	files          []CollectorFile
 	number         int
 	offset         int64
@@ -80,6 +82,7 @@ type collectorImport struct {
 
 func (s *Server) AttachCollectorTransfer(root string, store *storage.Store, vault collectorVault) {
 	s.collectorTransfer = &collectorTransfer{root: root, store: store, vault: vault}
+	s.StartBackground(s.collectorTransfer.expireExports)
 }
 
 func (s *Server) SetCollectorPending(fn func(string) int) {
@@ -92,7 +95,7 @@ func isCollectorTransfer(op string) bool {
 	switch op {
 	case "collector.status", "collector.health", "collector.pause-local",
 		"collector.export-start", "collector.export-chunk", "collector.export-finish",
-		"collector.import-start", "collector.import-chunk", "collector.import-finish":
+		"collector.import-start", "collector.import-chunk", "collector.import-finish", "collector.import-recover":
 		return true
 	}
 	return false
@@ -113,6 +116,9 @@ func (s *Server) dispatchCollector(ctx context.Context, uid uint32, q Request, o
 		return r
 	}
 	command := accessCommand(q, owner, access.Branding{})
+	if !bootstrap && q.Op == "collector.import-recover" {
+		return s.recoverCollectorImport(ctx, uid, q, command, r)
+	}
 	if bootstrap && isCollectorImport(q.Op) {
 		return s.finishCollectorImport(ctx, uid, q, command, r)
 	}
@@ -180,7 +186,7 @@ func (s *Server) finishCollectorImport(ctx context.Context, uid uint32, q Reques
 	if s.collector == nil || !s.collector.bootstrapAllowed(ctx, q.machineID) {
 		return r
 	}
-	data, code := s.collectorTransfer.importRequest(ctx, command.Owner, q, s.collector.bootstrap.machine())
+	data, code := s.collector.importStaged(ctx, command.Owner, q)
 	r.Code = code
 	if code != foundation.OK {
 		return r
@@ -189,13 +195,28 @@ func (s *Server) finishCollectorImport(ctx context.Context, uid uint32, q Reques
 		r.Data = s.collectorData(data)
 		return r
 	}
-	if err := s.collector.syncKeys(ctx, s.account); err != nil {
-		r.Code = foundation.Unavailable
-		return r
-	}
 	v, c := s.account.OpenMigratedAdmin(ctx, uid, command)
 	r.Code = foundation.Code(c)
 	if c == access.OK {
+		r.Data = accessData(v, s.identity.Instance, int64(time.Since(s.started)/time.Second))
+	}
+	return r
+}
+
+func (s *Server) recoverCollectorImport(
+	ctx context.Context, uid uint32, q Request, command access.Command, r Response,
+) Response {
+	if s.collector == nil {
+		return r
+	}
+	b := s.collector.bootstrap
+	if q.machineID != b.id || !time.Now().Before(b.expires) ||
+		!s.collectorTransfer.store.CollectorMigrationPublished(ctx, b.id, q.Collector.ID) {
+		return r
+	}
+	v, code := s.account.OpenMigratedAdmin(ctx, uid, command)
+	r.Code = foundation.Code(code)
+	if code == access.OK {
 		r.Data = accessData(v, s.identity.Instance, int64(time.Since(s.started)/time.Second))
 	}
 	return r

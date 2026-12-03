@@ -20,13 +20,23 @@ func (s *Service) changePassword(ctx context.Context, uid uint32, q Command) (Vi
 	if !provisional && !validExistingPassword(q.CurrentPassword) {
 		return View{ErrorReason: WrongPasswordReason}, Unauthorized
 	}
+	kdf := s.kdf
+	if q.MachineID != "" {
+		kdf = s.passwordChangeKDF
+	}
 	select {
-	case s.kdf <- struct{}{}:
-		defer func() { <-s.kdf }()
+	case kdf <- struct{}{}:
+		defer func() { <-kdf }()
 	default:
 		return View{}, Busy
 	}
-	if code = s.reserve(ctx); code != OK {
+	if q.MachineID == "" {
+		code = s.reserve(ctx)
+	} else {
+		q.Name = user.Name
+		code = s.collectorAttempts.reserve(s.now(), q)
+	}
+	if code != OK {
 		return View{}, code
 	}
 	if !provisional && !s.crypto.Verify(q.CurrentPassword, user.Password) {
@@ -36,16 +46,31 @@ func (s *Service) changePassword(ctx context.Context, uid uint32, q Command) (Vi
 	if code != OK {
 		return View{}, code
 	}
+	return s.finishPasswordChange(ctx, uid, q, user, verifier)
+}
+
+func (s *Service) finishPasswordChange(ctx context.Context, uid uint32, q Command, user User, verifier Verifier) (View, Code) {
+	replacement := ""
+	if user.MustChangePassword {
+		id, c := s.crypto.Token()
+		if c != OK {
+			return View{}, c
+		}
+		replacement = id
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var st State
-	code = s.store.Update(ctx, func(current *State) Code {
+	code := s.store.Update(ctx, func(current *State) Code {
 		c := s.commitPasswordChange(current, uid, q, user, verifier)
 		st = *current
 		return c
 	})
 	if code != OK {
 		return View{}, code
+	}
+	if replacement != "" {
+		return s.replaceProvisionalSession(st, q, user.ID, replacement), OK
 	}
 	v := s.sessionView(st, q.Session)
 	v.Authenticated = true
@@ -78,4 +103,19 @@ func (s *Service) commitPasswordChange(st *State, uid uint32, q Command, old Use
 	st.Failures = 0
 	st.NextAttempt = time.Time{}
 	return OK
+}
+
+func (s *Service) replaceProvisionalSession(st State, q Command, user, replacement string) View {
+	completed := s.sessions[q.Session]
+	for id, current := range s.sessions {
+		if current.User == user {
+			delete(s.sessions, id)
+			delete(s.pendingRecovery, id)
+		}
+	}
+	completed.Epoch, completed.Expires = st.principal(user).Epoch, time.Time{}
+	s.sessions[replacement] = completed
+	v := s.sessionView(st, replacement)
+	v.Authenticated, v.Session = true, replacement
+	return v
 }

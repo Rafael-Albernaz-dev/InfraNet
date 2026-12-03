@@ -7,8 +7,13 @@ import (
 	"infradesktop/internal/modules/access"
 )
 
+type CollectorExistingRequest struct {
+	Host, Fingerprint, Admin, AdminPassword, Company string
+	Port                                             uint16
+}
+
 // CollectorUseExisting creates the company with an already enrolled administrator.
-func (a *App) CollectorUseExisting(req CollectorInstallRequest) Result {
+func (a *App) CollectorUseExisting(req CollectorExistingRequest) Result {
 	a.accountMu.Lock()
 	defer a.accountMu.Unlock()
 	a.mu.Lock()
@@ -25,7 +30,10 @@ func (a *App) CollectorUseExisting(req CollectorInstallRequest) Result {
 	q := ipc.Request{Op: "access.login", Name: req.Admin, Password: req.AdminPassword, Remember: true}
 	ctx := a.ctx
 	login := withoutAppLock(a, func() collectorLoginResult { return c.authenticateSite(ctx, id, q) })
-	if login.view.CollectorRole != string(access.RoleAdmin) || !login.view.Authenticated {
+	if login.view.CollectorRole != string(access.RoleAdmin) || !login.view.Authenticated || login.view.MustChangePassword {
+		if login.client != nil {
+			login.client.CloseCollectorRelay()
+		}
 		if login.view.Code != "OK" {
 			return login.view
 		}
@@ -34,7 +42,7 @@ func (a *App) CollectorUseExisting(req CollectorInstallRequest) Result {
 	return a.createOnExistingCollector(id, server, login, req.Company)
 }
 
-func matchingInstallSite(config collectorConfiguration, req CollectorInstallRequest) (string, ipc.DesktopCollector) {
+func matchingInstallSite(config collectorConfiguration, req CollectorExistingRequest) (string, ipc.DesktopCollector) {
 	for id, server := range config.Servers {
 		if server.Host == req.Host && server.Port == req.Port && server.Fingerprint == req.Fingerprint &&
 			strings.EqualFold(server.User, req.Admin) {

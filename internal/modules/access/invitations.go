@@ -118,16 +118,17 @@ func (s *Service) redeemInvitation(ctx context.Context, uid uint32, q Command) (
 	if !validInviteRedemption(q) {
 		return View{}, Invalid
 	}
-	select {
-	case s.kdf <- struct{}{}:
-		defer func() { <-s.kdf }()
-	default:
-		return View{}, Busy
+	kdf := s.kdf
+	if q.MachineID != "" {
+		kdf = s.collectorKDF
+		if c := s.collectorAttempts.reserve(s.now(), q); c != OK {
+			return View{}, c
+		}
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.pruneExpiredSessions()
-	if len(s.sessions) >= 32 && s.ownerSession(q.Owner) == "" {
+	select {
+	case kdf <- struct{}{}:
+		defer func() { <-kdf }()
+	default:
 		return View{}, Busy
 	}
 	st, c := s.store.Read(ctx)
@@ -138,8 +139,9 @@ func (s *Service) redeemInvitation(ctx context.Context, uid uint32, q Command) (
 	if i < 0 {
 		return View{}, InviteUnavailable
 	}
-	pw := st.Users[i].Password
-	if st.Users[i].Epoch == 0 {
+	verified := st.Users[i]
+	pw := verified.Password
+	if verified.Epoch == 0 {
 		pw, c = s.crypto.Hash(q.Password)
 		if c != OK {
 			return View{}, c
@@ -154,9 +156,21 @@ func (s *Service) redeemInvitation(ctx context.Context, uid uint32, q Command) (
 	if c != OK {
 		return View{}, c
 	}
+	return s.commitInvitation(ctx, uid, q, id, verified, pw)
+}
+
+func (s *Service) commitInvitation(ctx context.Context, uid uint32, q Command, id string, verified User, pw Verifier) (View, Code) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pruneExpiredSessions()
+	if len(s.sessions) >= 32 && s.ownerSession(q.Owner) == "" {
+		return View{}, Busy
+	}
 	var redeemed User
+	var st State
+	var c Code
 	c = s.store.Update(ctx, func(current *State) Code {
-		redeemed, c = s.redeemUser(current, q, pw, id)
+		redeemed, c = s.redeemUser(current, q, verified, pw, id)
 		st = *current
 		return c
 	})
@@ -180,12 +194,13 @@ func (s *Service) invitedUser(st State, q Command) int {
 	return -1
 }
 
-func (s *Service) redeemUser(st *State, q Command, pw Verifier, id string) (User, Code) {
+func (s *Service) redeemUser(st *State, q Command, verified User, pw Verifier, id string) (User, Code) {
 	i := s.invitedUser(*st, q)
-	if i < 0 {
+	if i < 0 || st.Users[i].ID != verified.ID || st.Users[i].Epoch != verified.Epoch ||
+		!s.crypto.Equal(st.Users[i].Password.Hash, verified.Password.Hash) {
 		return User{}, InviteUnavailable
 	}
-	if machineKeyExists(st.Machines, q.MachineKey) {
+	if machineKeyExists(st.Machines, q.MachineKey) || s.revokedMachineKey(*st, q.MachineKey) {
 		return User{}, Conflict
 	}
 	st.Users = append([]User(nil), st.Users...)

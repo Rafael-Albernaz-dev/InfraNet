@@ -21,13 +21,19 @@ const relayIdle = 30 * time.Second
 
 type collectorRelay struct {
 	state     string
+	relayUID  uint32
 	bootstrap collectorBootstrap
 	transfer  *collectorTransfer
 	listener  *net.UnixListener
 	mu        sync.Mutex
-	conns     map[*net.UnixConn]string
+	conns     map[*net.UnixConn]relayConnection
 	active    sync.WaitGroup
 	slots     chan struct{}
+}
+
+type relayConnection struct {
+	hello  relayHello
+	cancel context.CancelFunc
 }
 
 type relayHello struct {
@@ -41,23 +47,33 @@ func (s *Server) EnableCollectorRelay(state string) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(s.dir, relaySocket)
+	runtime, relayUID, socketMode, err := collectorRelayListener(s.dir, s.uid)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(runtime, relaySocket)
+	if runtime == isolatedCollectorRuntime {
+		if err := removeStaleRelaySocket(path, s.uid); err != nil {
+			return err
+		}
+	}
 	l, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {
 		return err
 	}
-	if err = os.Chmod(path, 0600); err != nil {
+	if err = os.Chmod(path, socketMode); err != nil {
 		return errors.Join(err, l.Close())
 	}
 	r := &collectorRelay{
-		state: state, bootstrap: bootstrap, transfer: s.collectorTransfer,
-		listener: l, conns: make(map[*net.UnixConn]string), slots: make(chan struct{}, 32),
+		state: state, relayUID: relayUID, bootstrap: bootstrap, transfer: s.collectorTransfer,
+		listener: l, conns: make(map[*net.UnixConn]relayConnection), slots: make(chan struct{}, 32),
 	}
 	if err = r.syncKeys(context.Background(), s.account); err != nil {
 		return errors.Join(err, l.Close())
 	}
 	s.collector = r
 	s.StartBackground(func(ctx context.Context) { r.run(ctx, s) })
+	s.StartBackground(func(ctx context.Context) { r.reconcileKeys(ctx, s.account) })
 	return nil
 }
 
@@ -91,8 +107,10 @@ func (r *collectorRelay) serve(ctx context.Context, s *Server, conn *net.UnixCon
 	defer r.active.Done()
 	defer func() { <-r.slots }()
 	defer conn.Close()
-	hello, peer, err := identifyRelay(conn, s.uid)
-	if err != nil || !r.admit(ctx, s.account, conn, hello) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	hello, peer, err := identifyRelay(conn, r.relayUID)
+	if err != nil || !r.admit(ctx, s.account, conn, relayConnection{hello: hello, cancel: cancel}) {
 		return
 	}
 	defer r.remove(conn)
@@ -161,7 +179,7 @@ type relayReplyWriter struct {
 func (w *relayReplyWriter) reply(
 	ctx context.Context, s *Server, hello relayHello, peer string, q Request, code foundation.Code,
 ) {
-	callCtx, cancel := context.WithTimeout(ctx, Budget)
+	callCtx, cancel := context.WithTimeout(ctx, RequestBudget(q.Op))
 	defer cancel()
 	res := s.relayResponse(callCtx, hello, peer, q, code)
 	w.mu.Lock()
@@ -178,8 +196,8 @@ func collectorRelayOwner(machine string) string { return "collector:" + machine 
 func (r *collectorRelay) hasOwner(owner string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, id := range r.conns {
-		if collectorRelayOwner(id) == owner {
+	for _, current := range r.conns {
+		if collectorRelayOwner(current.hello.Machine) == owner {
 			return true
 		}
 	}
@@ -212,16 +230,22 @@ func identifyRelay(conn *net.UnixConn, uid uint32) (relayHello, string, error) {
 	return hello, peer, err
 }
 
-func (r *collectorRelay) admit(ctx context.Context, svc *access.Service, conn *net.UnixConn, hello relayHello) bool {
+func (r *collectorRelay) admit(ctx context.Context, svc *access.Service, conn *net.UnixConn, peer relayConnection) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if ctx.Err() != nil {
 		return false
 	}
-	if !r.allowedIdentity(ctx, svc, hello) {
+	count := 0
+	for _, current := range r.conns {
+		if current.hello.Machine == peer.hello.Machine {
+			count++
+		}
+	}
+	if count >= 8 || !r.allowedIdentity(ctx, svc, peer.hello) {
 		return false
 	}
-	r.conns[conn] = hello.Machine
+	r.conns[conn] = peer
 	return true
 }
 
@@ -246,12 +270,20 @@ func (r *collectorRelay) remove(conn *net.UnixConn) {
 func (r *collectorRelay) closeRevoked(ctx context.Context, svc *access.Service) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	machines, code := svc.AuthorizedMachines(ctx)
-	for conn, id := range r.conns {
-		if code != access.OK || !knownRelayMachine(machines, id) {
+	// ignored: machine revocation leaves in-flight one-use invitation replies intact.
+	machines, _, code := svc.CollectorSSHIdentities(ctx)
+	for conn, current := range r.conns {
+		who := current.hello
+		if who.Bootstrap || who.Invite {
+			// The invite that committed must deliver its receipt before its one-request relay ends.
+			continue
+		}
+		if code != access.OK || !knownRelayMachine(machines, who.Machine) {
+			current.cancel()
 			conn.Close()
 		}
 	}
+
 }
 
 func knownRelayMachine(machines []access.Machine, id string) bool {
@@ -339,7 +371,7 @@ func relayOperationAllowed(hello relayHello, op string) bool {
 	if hello.Invite {
 		return op == "access.invite-redeem"
 	}
-	if op == "collector.status" || op == "collector.health" {
+	if op == "collector.status" || op == "collector.health" || op == "collector.import-recover" {
 		return true
 	}
 	switch op {
@@ -352,15 +384,10 @@ func relayOperationAllowed(hello relayHello, op string) bool {
 }
 
 func RunCollectorRelay(runtime, machine string, invite, bootstrap bool, in, out *os.File) error {
-	uid := uint32(os.Getuid())
-	if !validRelayMachine(machine) || safeDir(runtime, uid) != nil {
+	if !validRelayMachine(machine) || validateRelaySocket(runtime) != nil {
 		return errUnsafe
 	}
 	path := filepath.Join(runtime, relaySocket)
-	// ignored: the socket must only pass file type and ownership validation.
-	if _, err := privateFile(path, uid, os.ModeSocket); err != nil {
-		return err
-	}
 	conn, err := net.DialUnix("unix", nil, &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {
 		return err

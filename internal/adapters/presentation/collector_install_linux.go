@@ -26,8 +26,8 @@ type CollectorInstallRequest struct {
 }
 
 type CollectorServerIdentity struct {
-	Code, Fingerprint, KeyType string
-	Registered                 bool
+	Code, Fingerprint, KeyType, VerificationCode, ConsoleCommand string
+	Registered                                                   bool
 }
 
 type CollectorInstallProgress struct {
@@ -55,12 +55,7 @@ func (a *App) CollectorServerIdentity(host string, port uint16) CollectorServerI
 	c, parent := a.collector, a.ctx
 	var pinned string
 	if c != nil {
-		for _, site := range c.config.Servers {
-			if site.Host == addr.Host && site.Port == addr.Port {
-				pinned = site.Fingerprint
-				break
-			}
-		}
+		pinned = c.pinnedFingerprint(addr)
 	}
 	a.mu.Unlock()
 	if c == nil || !validInstallServer(addr) {
@@ -73,13 +68,13 @@ func (a *App) CollectorServerIdentity(host string, port uint16) CollectorServerI
 		if code != "OK" {
 			return CollectorServerIdentity{Code: code}
 		}
-		return CollectorServerIdentity{Code: code, Fingerprint: pinned, KeyType: key.Type(), Registered: true}
+		return collectorServerIdentity(key, true)
 	}
 	key, err := addr.HostKey(ctx)
 	if err != nil {
 		return CollectorServerIdentity{Code: "SERVICE_UNAVAILABLE"}
 	}
-	return CollectorServerIdentity{Code: "OK", Fingerprint: ssh.FingerprintSHA256(key), KeyType: key.Type()}
+	return collectorServerIdentity(key, false)
 }
 
 func validInstallServer(server collectorssh.Server) bool {
@@ -200,6 +195,7 @@ type collectorProgressWriter struct {
 	partial    string
 	remoteStep string
 	rolledBack bool
+	existing   bool
 	restartMS  int64
 }
 
@@ -219,6 +215,8 @@ func (w *collectorProgressWriter) readLine(line string) {
 	// ignored: a marker without a payload has an empty value.
 	kind, value, _ := strings.Cut(line, " ")
 	switch kind {
+	case "COLLECTOR_EXISTS":
+		w.existing = true
 	case "ROLLED_BACK":
 		w.rolledBack = true
 	case "RESTART_MS":
@@ -240,6 +238,10 @@ func (w *collectorProgressWriter) readLine(line string) {
 }
 
 func (w *collectorProgressWriter) fail() {
+	if w.existing {
+		w.job.finish(Result{}, "COLLECTOR_EXISTS", false)
+		return
+	}
 	if w.remoteStep == "system" {
 		w.job.mu.Lock()
 		w.job.progress.Step, w.job.progress.Percent = "system", 66
@@ -258,6 +260,13 @@ func (a *App) runCollectorInstall(parent context.Context, job *collectorInstallJ
 		return
 	}
 	addr := collectorssh.Server{Host: req.Host, Port: req.Port}
+	a.mu.Lock()
+	allowed := a.collector.acceptsHostFingerprint(addr, req.Fingerprint)
+	a.mu.Unlock()
+	if !allowed {
+		job.finish(Result{}, "TRUST_CHANGED", false)
+		return
+	}
 	key, code := confirmedCollectorKey(ctx, addr, req.Fingerprint)
 	if code != "OK" {
 		job.finish(Result{}, code, false)
@@ -267,6 +276,7 @@ func (a *App) runCollectorInstall(parent context.Context, job *collectorInstallJ
 	installer, err := addr.Installer(ctx, key, collectorssh.Credentials{
 		User: req.ServerUser, Password: req.ServerPassword, UseAgent: req.UseAgent,
 	})
+	req.ServerPassword = ""
 	if err != nil {
 		job.finish(Result{}, "COLLECTOR_SSH_AUTH_FAILED", false)
 		return
@@ -280,10 +290,6 @@ func (a *App) runCollectorInstall(parent context.Context, job *collectorInstallJ
 	}
 	if req.Action == "update" {
 		a.updateCollector(ctx, job, installer, existing)
-		return
-	}
-	if existing {
-		job.finish(Result{}, "COLLECTOR_EXISTS", false)
 		return
 	}
 	a.installFreshCollector(ctx, job, installer, req, key)

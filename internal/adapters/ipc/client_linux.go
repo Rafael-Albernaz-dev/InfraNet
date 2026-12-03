@@ -31,7 +31,7 @@ func (c *Client) reset() {
 	c.mu.Unlock()
 }
 func (c *Client) Call(ctx context.Context, op, label string) Response {
-	ctx, cancel := context.WithTimeout(ctx, Budget)
+	ctx, cancel := context.WithTimeout(ctx, RequestBudget(op))
 	defer cancel()
 	if safeDir(c.dir, c.uid) != nil {
 		return Response{Version: 1, Code: foundation.Unavailable}
@@ -81,7 +81,7 @@ func (c *Client) Call(ctx context.Context, op, label string) Response {
 	return r
 }
 func (c *Client) exchange(parent context.Context, q Request) Response {
-	ctx, cancel := context.WithTimeout(parent, Budget)
+	ctx, cancel := context.WithTimeout(parent, RequestBudget(q.Op))
 	defer cancel()
 	failure := func() Response {
 		code := foundation.Unavailable
