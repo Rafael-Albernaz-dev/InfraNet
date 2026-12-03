@@ -70,10 +70,10 @@ func (i *Installer) Stage(ctx context.Context, public string, progress func(int)
 	if err := i.run(ctx, "umask 077; mkdir -- "+i.dir, nil, io.Discard); err != nil {
 		return err
 	}
-	if err := i.uploadBundle(ctx, "install-collector", nil); err != nil {
+	if err := i.uploadBundle(ctx, "install-collector", bundledInstallerSHA256, nil); err != nil {
 		return err
 	}
-	if err := i.uploadBundle(ctx, "infradesktop-coletor.deb", progress); err != nil {
+	if err := i.uploadBundle(ctx, "infradesktop-coletor.deb", bundledCollectorSHA256, progress); err != nil {
 		return err
 	}
 	if public == "" {
@@ -84,7 +84,7 @@ func (i *Installer) Stage(ctx context.Context, public string, progress func(int)
 	return i.upload(ctx, "machine.pub", strings.NewReader(public+"\n"))
 }
 
-func (i *Installer) uploadBundle(ctx context.Context, name string, progress func(int)) error {
+func (i *Installer) uploadBundle(ctx context.Context, name, expected string, progress func(int)) error {
 	executable, err := os.Executable()
 	if err != nil {
 		return err
@@ -95,18 +95,32 @@ func (i *Installer) uploadBundle(ctx context.Context, name string, progress func
 		return err
 	}
 	defer f.Close()
-	if progress == nil {
-		return i.upload(ctx, name, f)
+	var body io.Reader = f
+	if progress != nil {
+		info, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		body = io.TeeReader(f, &packageTransfer{total: max(1, info.Size()), report: progress})
 	}
-	info, err := f.Stat()
-	if err != nil {
+	err = uploadVerifiedBundle(body, expected, func(stream io.Reader) error {
+		return i.upload(ctx, name, stream)
+	})
+	if err == nil && progress != nil {
+		progress(100)
+	}
+	return err
+}
+
+func uploadVerifiedBundle(body io.Reader, expected string, upload func(io.Reader) error) error {
+	// Check the exact bytes sent by this PC before the caller can invoke sudo.
+	digest := sha256.New()
+	if err := upload(io.TeeReader(body, digest)); err != nil {
 		return err
 	}
-	transfer := &packageTransfer{total: max(1, info.Size()), report: progress}
-	if err := i.upload(ctx, name, io.TeeReader(f, transfer)); err != nil {
-		return err
+	if hex.EncodeToString(digest.Sum(nil)) != expected {
+		return errors.New("collector bundle digest does not match the manifest")
 	}
-	progress(100)
 	return nil
 }
 

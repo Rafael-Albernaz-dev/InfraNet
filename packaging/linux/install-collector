@@ -257,8 +257,10 @@ def ensure_user():
     except KeyError:
         run("useradd", "--system", "--user-group", "--home-dir", "/nonexistent", "--no-create-home", "--shell", RELAY_POLICY, USER)
     else:
-        if relay.pw_shell != RELAY_POLICY or relay.pw_dir != "/nonexistent":
-            run("usermod", "--home", "/nonexistent", "--shell", RELAY_POLICY, USER)
+        # A legacy SSH session can outlive the stopped daemon. Change only the
+        # shell so the upgrade preserves the existing home and active relay UID.
+        if relay.pw_shell != RELAY_POLICY:
+            run("chsh", "--shell", RELAY_POLICY, USER)
     try:
         pwd.getpwnam(DAEMON)
     except KeyError:
@@ -594,7 +596,7 @@ def recover_update():
         old_mode = (restored / "mode.conf").read_bytes()
         isolated = f"User={DAEMON}".encode() in old_mode
         if not isolated:
-            run("usermod", "--home", STATE, "--shell", "/bin/sh", USER)
+            run("chsh", "--shell", "/bin/sh", USER)
         daemon = pwd.getpwnam(DAEMON if isolated else USER)
         adopt_backup(restored, daemon.pw_uid, daemon.pw_gid)
         restore_vault(restored)
