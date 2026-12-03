@@ -13,6 +13,14 @@ export async function prepareMenuScene(page, steps) {
     if (step.action === 'ready') continue;
     if (step.action === 'ctrl') {
       await control.dispatchEvent('click', { ctrlKey: true, button: 0 }, { timeout });
+    } else if (step.action === 'counts') {
+      const choices = control.locator('.col-item');
+      if (!(await choices.count())) throw new Error('O menu Mostrar está vazio');
+      const missing = await choices.evaluateAll((items) =>
+        items.filter((item) => !(Number(item.querySelector('span')?.textContent) > 0))
+          .map((item) => item.querySelector('label')?.textContent?.trim()),
+      );
+      if (missing.length) throw new Error(`Fixture sem linhas para: ${missing.join(', ')}`);
     } else if (step.action === 'double') {
       await control.dblclick({ timeout });
     } else if (step.action === 'scroll') {

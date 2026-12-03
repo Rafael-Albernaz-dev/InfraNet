@@ -421,7 +421,9 @@ function SessionPPPLogTable({ rows }: { rows: LogRow[] }) {
                 <td data-number={Number.isFinite(stampMs) ? stampMs : ''}>
                   {stamp ? formatDate(stamp) : logWhenText(row)}
                 </td>
-                <td title={row.message}>{row.message}</td>
+                <td className="table-text-long" title={row.message}>
+                  {row.message}
+                </td>
               </tr>
             );
           })}

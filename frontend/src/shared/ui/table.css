@@ -178,8 +178,16 @@ button.most-on {
 .ppp-sessions-table td,
 .ai-history-table td,
 .session-ppp-log-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rolavel .table-text-long[title] {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rolavel span.table-text-long[title] {
+  display: block;
 }
 .inventory-standard th,
 .ppp-sessions-table th,
@@ -199,19 +207,19 @@ button.most-on {
   width: 98px;
 }
 .inventory-standard th[data-column='last_online'] {
-  width: 118px;
+  width: 177px;
 }
 .inventory-standard th[data-column='group'] {
-  width: 109px;
+  width: 140px;
 }
 .inventory-standard th[data-column='role'] {
-  width: 111px;
+  width: 130px;
 }
 .inventory-standard th[data-column='model'] {
   width: 99px;
 }
 .inventory-standard th[data-column='address'] {
-  width: 99px;
+  width: 112px;
 }
 .inventory-standard th[data-column='online'],
 .inventory-standard th[data-column='offline'] {
@@ -234,10 +242,10 @@ button.most-on {
   width: 98px;
 }
 .ppp-sessions-table th[data-column='address'] {
-  width: 108px;
+  width: 120px;
 }
 .ppp-sessions-table th[data-column='profile'] {
-  width: 179px;
+  width: 167px;
 }
 .ppp-sessions-table th[data-column='upload'] {
   width: 85px;
@@ -257,13 +265,13 @@ button.most-on {
   width: 85px;
 }
 .ai-history-table th[data-column='column-2'] {
-  width: 62px;
+  width: 85px;
 }
 .ai-history-table th[data-column='column-3'] {
-  width: 121px;
+  width: 145px;
 }
 .ai-history-table th[data-column='column-4'] {
-  width: 349px;
+  width: 302px;
 }
 .ai-history-table th[data-column='column-5'] {
   width: 222px;

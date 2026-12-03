@@ -448,6 +448,11 @@ function renderInventoryRow({
           <td
             key={column.id}
             data-value={inventorySortValue(column.id, context)}
+            className={
+              ['group', 'model'].includes(column.id)
+                ? 'table-text-long'
+                : undefined
+            }
             title={typeof value === 'string' ? value : undefined}
           >
             {value}

@@ -278,12 +278,10 @@ it('updates live metrics and credential faults on the existing poll without a cl
   open();
   await flush();
   fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
-  fireEvent.click(
-    within(screen.getByRole('menu', { name: 'Colunas' })).getByRole(
-      'checkbox',
-      { name: 'Última leitura' },
-    ),
-  );
+  const columns = within(screen.getByRole('menu', { name: 'Colunas' }));
+  for (const name of ['Última leitura', 'CPU']) {
+    fireEvent.click(columns.getByRole('checkbox', { name }));
+  }
   const row = screen.getByText(device.name).closest('tr')!;
   expect(within(row).getByText('1 %')).toBeInTheDocument();
   const live = {

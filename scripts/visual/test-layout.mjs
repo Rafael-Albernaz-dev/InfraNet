@@ -122,7 +122,7 @@ try {
         capture,
         path.join(out, id),
       ];
-      if (scene.clipCard) compare.push(JSON.stringify(scene.clipCard.reference));
+      if (scene.clipCard?.reference) compare.push(JSON.stringify(scene.clipCard.reference));
       const compared = spawnSync('python3', compare, { encoding: 'utf8' });
       const metric = compared.stdout.trim() ? JSON.parse(compared.stdout) : { pass: false, reason: compared.stderr };
       results.push({ id, ...metric, errors, pass: metric.pass && errors.length === 0 });

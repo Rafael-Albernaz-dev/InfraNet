@@ -59,6 +59,11 @@ describe('AIDiagPage without a binding', () => {
       />,
     );
     expect(await screen.findByText(/Nenhuma IA vinculada\./i)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /vê nomes, IPs e logins reais pelo MCP do InfraNet, mas nunca senhas, chaves, secrets do PPPoE nem convites/,
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByLabelText('Pergunta')).toBeNull();
     expect(
       screen.getAllByRole('button', { name: 'Configurar IA' }),

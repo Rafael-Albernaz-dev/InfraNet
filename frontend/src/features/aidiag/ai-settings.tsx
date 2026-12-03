@@ -49,8 +49,8 @@ export function AISettings() {
       <h2>Inteligência artificial (IA)</h2>
       <p className="muted">
         A IA roda neste computador com a assinatura da CLI que você vincular
-        (sem chave de API). Ela só lê, pelo MCP do InfraNet, e recebe códigos no
-        lugar de nomes, IPs, MACs e logins. Nada fica vinculado sem você pedir.
+        (sem chave de API). Ela só lê, pelo MCP do InfraNet, numa pasta isolada,
+        sem senhas nem chaves. Nada fica vinculado sem você pedir.
       </p>
       {error && (
         <p role="status" className="st-off">

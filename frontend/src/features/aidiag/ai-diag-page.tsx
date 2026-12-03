@@ -177,9 +177,9 @@ export function AIDiagPage({
         <Button onClick={onConfigure}>Configurar IA</Button>
       </PageHeader>
       <div className="note">
-        A IA só lê: ela não muda nada nos equipamentos. Ela recebe códigos no
-        lugar de nomes, IPs, MACs e logins (ex.: cliente-0007); a tradução fica
-        só neste computador. Cada pergunta fica registrada com quem fez,
+        A IA só lê: ela não muda nada nos equipamentos. Ela vê nomes, IPs e
+        logins reais pelo MCP do InfraNet, mas nunca senhas, chaves, secrets do
+        PPPoE nem convites. Cada pergunta fica registrada com quem fez,
         inclusive as que falharam.
       </div>
       <DataBlock

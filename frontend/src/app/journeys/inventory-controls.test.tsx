@@ -125,10 +125,10 @@ it('persists a hidden column after remount and closes the menu only on escape or
   await screen.findByRole('checkbox', { name: 'Selecionar Synthetic AP' });
   fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
   const menu = screen.getByRole('menu', { name: 'Colunas' });
-  fireEvent.click(within(menu).getByRole('checkbox', { name: 'CPU' }));
+  fireEvent.click(within(menu).getByRole('checkbox', { name: 'Modelo' }));
   await waitFor(() =>
     expect(
-      screen.queryByRole('columnheader', { name: 'CPU' }),
+      screen.queryByRole('columnheader', { name: 'Modelo' }),
     ).not.toBeInTheDocument(),
   );
   expect(screen.getByRole('menu', { name: 'Colunas' })).toBeVisible();
@@ -145,16 +145,16 @@ it('persists a hidden column after remount and closes the menu only on escape or
   ).not.toBeInTheDocument();
   await waitFor(() => {
     expect(savedColumns().length).toBeGreaterThan(0);
-    expect(savedColumns()).not.toContain('cpu');
+    expect(savedColumns()).not.toContain('model');
   });
   first.unmount();
   render(<Subject profile="X" activation="a" connected />);
   await waitFor(() =>
     expect(
-      screen.queryByRole('columnheader', { name: 'CPU' }),
+      screen.queryByRole('columnheader', { name: 'Modelo' }),
     ).not.toBeInTheDocument(),
   );
-  expect(savedColumns()).not.toContain('cpu');
+  expect(savedColumns()).not.toContain('model');
   expect(tablePreferenceAPI.get).not.toHaveBeenCalled();
   expect(tablePreferenceAPI.set).not.toHaveBeenCalled();
 });
@@ -212,11 +212,15 @@ it('reorders visible columns and restores the default order', async () => {
   expect(headers.indexOf('Papel')).toBeLessThan(headers.indexOf('Estado'));
   fireEvent.click(screen.getByRole('button', { name: 'Restaurar padrão' }));
   await waitFor(() =>
-    expect(savedColumns().slice(0, 4)).toEqual([
+    expect(savedColumns()).toEqual([
       'status',
       'last_online',
       'role',
       'group',
+      'model',
+      'address',
+      'online',
+      'offline',
     ]),
   );
 });

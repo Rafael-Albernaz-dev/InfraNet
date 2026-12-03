@@ -42,6 +42,7 @@ it('orders displayed inventory voltage and uptime by numeric values while preser
   expect(first()).toHaveTextContent('Equipamento 2');
   fireEvent.click(screen.getByRole('button', { name: 'Tensão' }));
   expect(first()).toHaveTextContent('Equipamento 10');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Uptime' }));
   fireEvent.click(screen.getByRole('button', { name: 'Uptime' }));
   expect(first()).toHaveTextContent('Equipamento 2');
   fireEvent.click(screen.getByRole('checkbox', { name: 'Sistema' }));

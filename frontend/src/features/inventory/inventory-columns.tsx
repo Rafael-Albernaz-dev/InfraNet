@@ -124,11 +124,14 @@ function uptimeCell({ device, now }: Context) {
     sample.seconds > 0 && sample.seconds < 1
       ? formatMetric(sample.seconds * 1000, 'ms')
       : formatDuration(sample.seconds);
+  const date = formatDate(sample.at);
   return (
-    <>
-      <span title={sample.exact}>{duration}</span> ·{' '}
-      <time dateTime={sample.at}>{formatDate(sample.at)}</time>
-    </>
+    <span
+      className="table-text-long"
+      title={`${sample.exact || duration} · ${date}`}
+    >
+      {duration} · <time dateTime={sample.at}>{date}</time>
+    </span>
   );
 }
 export const columns: Column[] = [
@@ -280,8 +283,6 @@ export const defaultColumns = [
   'address',
   'online',
   'offline',
-  'uptime',
-  'cpu',
 ];
 export const columnById = (id: string) => columns.find((c) => c.id === id);
 

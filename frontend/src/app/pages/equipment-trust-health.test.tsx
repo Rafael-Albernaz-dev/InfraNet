@@ -235,17 +235,15 @@ it('equipment list projects saved health with role and explicit reading age', as
   render(<Equipment profile="X" activation="a" connected />);
   const row = await screen.findByRole('row', { name: /Router X/ });
   expect(within(row).getByText('Concentrador')).toBeInTheDocument();
-  expect(within(row).getByText('37 %')).toBeInTheDocument();
-  expect(within(row).getByText('2 d')).toHaveAttribute(
-    'title',
-    '172.800–172.801 s (intervalo observado)',
-  );
   fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
-  fireEvent.click(
-    within(screen.getByRole('menu', { name: 'Colunas' })).getByRole(
-      'checkbox',
-      { name: 'Última leitura' },
-    ),
+  const columns = within(screen.getByRole('menu', { name: 'Colunas' }));
+  for (const name of ['CPU', 'Uptime', 'Última leitura']) {
+    fireEvent.click(columns.getByRole('checkbox', { name }));
+  }
+  expect(within(row).getByText('37 %')).toBeInTheDocument();
+  expect(within(row).getByText(/2 d ·/)).toHaveAttribute(
+    'title',
+    expect.stringContaining('172.800–172.801 s (intervalo observado) · '),
   );
   expect(within(row).getByText('há 1 min')).toBeInTheDocument();
 });

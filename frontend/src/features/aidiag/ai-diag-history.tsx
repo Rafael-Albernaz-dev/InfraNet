@@ -55,8 +55,12 @@ export function AIDiagHistory({
                   <td title={row.who}>{row.who}</td>
                   <td title={row.ai}>{row.ai}</td>
                   <td title={row.scope}>{row.scope}</td>
-                  <td title={row.question}>{row.question}</td>
-                  <td title={row.what_read}>{row.what_read}</td>
+                  <td className="table-text-long" title={row.question}>
+                    {row.question}
+                  </td>
+                  <td className="table-text-long" title={row.what_read}>
+                    {row.what_read}
+                  </td>
                   <td
                     title={row.result || row.status}
                     className={

@@ -1,4 +1,9 @@
 import type { LogRow } from '../src/platform/wails/device-log';
+import {
+  RadioCodes,
+  RadioRoles,
+} from '../src/features/equipment/radio-contract';
+import { collectorEvents } from './collector-layout-data';
 import type { Device } from '../src/features/equipment/equipment-api';
 import { sessionAccount } from '../src/shared/testing/session-account-fixture';
 
@@ -8,7 +13,46 @@ type LogRead = (
 ) => Promise<{ data: { rows: LogRow[]; total: number } }>;
 type InventoryRead = (...args: unknown[]) => Promise<InventoryResult>;
 
-function menuInventory(result: InventoryResult, benchmark: boolean) {
+function showSampleDevices(source: Device) {
+  const checkedAt = new Date(Date.now()).toISOString();
+  const extras: [string, Partial<Device>][] = [
+    ['AP-INATIVO', { active: false }],
+    [
+      'AP-MANUTENÇÃO',
+      {
+        active: true,
+        maintenance: {
+          until: new Date(Date.now() + 3600_000).toISOString(),
+          reason: 'Manutenção programada',
+        },
+      },
+    ],
+    [
+      'AP-SEM-ACESSO',
+      {
+        active: true,
+        pulse: {
+          state: 'ONLINE',
+          checked_at: checkedAt,
+          since: checkedAt,
+          last_reply: checkedAt,
+        },
+        access_failure: { code: RadioCodes.REMOTE_AUTH_FAILED },
+      },
+    ],
+  ];
+  return extras.map(([name, flags], i) => ({
+    ...source,
+    id: name,
+    name,
+    role: RadioRoles.ap,
+    address: `192.0.2.${230 + i}`,
+    ...flags,
+  }));
+}
+
+function menuInventory(result: InventoryResult, scenario: string) {
+  const benchmark = scenario === 'ws-group-benchmark';
   const names = benchmark
     ? Array.from({ length: 15 }, (_, i) => `Grupo ${i + 1}`)
     : ['Região Centro', 'Região Norte', 'Região Sul'];
@@ -17,8 +61,12 @@ function menuInventory(result: InventoryResult, benchmark: boolean) {
     parent_id: '',
     name,
   }));
-  const source = result.data.devices;
-  if (!source.length) return result;
+  const listed = result.data.devices;
+  if (!listed.length) return result;
+  const hasShowSamples = /^r1210-(1[4-9]|2[0-2])/.test(scenario);
+  const source = hasShowSamples
+    ? [...listed, ...showSampleDevices(listed[0])]
+    : listed;
   const assigned = (device: Device, i: number) => {
     const group = groups[i % groups.length];
     return { ...device, group_id: group.id, group_path: group.name };
@@ -40,6 +88,13 @@ function menuLogRows(rows: LogRow[]) {
   if (!source) return rows;
   return [
     ...rows,
+    { ...source, severity: 'error', message: 'Falha de leitura da fixture' },
+    {
+      ...source,
+      severity: 'warning',
+      message: 'Aviso de interface da fixture',
+    },
+    { ...source, message: 'Configuração alterada by script da fixture' },
     {
       ...source,
       category: 'access',
@@ -60,6 +115,35 @@ async function readMenuLog(read: LogRead, args: unknown[]) {
   return { ...result, data: { ...result.data, rows, total: rows.length } };
 }
 
+function menuEvents() {
+  const now = Date.now();
+  const data = collectorEvents('collector-events', now);
+  const source = data.rows[0];
+  const additions = [
+    ['OFFLINE', 'Equipamento fora do ar'],
+    ['ANOMALY', 'Leitura fora da faixa'],
+    ['AP_CHANGED', 'Cliente trocou de AP'],
+    ['REBOOT', 'Equipamento reiniciou'],
+  ].map(([kind, after], i) => {
+    const stamp = new Date(now - (i + 1) * 60_000).toISOString();
+    return {
+      ...source,
+      kind,
+      subject: after,
+      after,
+      started_at: stamp,
+      ended_at: stamp,
+    };
+  });
+  const rows = [...data.rows, ...additions];
+  return {
+    code: 'OK',
+    profile_id: 'visual',
+    activation_id: 'fixture',
+    data: { ...data, rows, total: rows.length },
+  };
+}
+
 export function prepareMenuLayout(scene: string, theme: string) {
   const app = (
     window as unknown as {
@@ -74,7 +158,6 @@ export function prepareMenuLayout(scene: string, theme: string) {
     companies: [{ id: 'visual', name: 'Empresa-0001' }],
     theme,
   };
-  const benchmark = scene === 'ws-group-benchmark';
   const log = app.ListDeviceLog as LogRead;
   const list = app.ListEquipment as InventoryRead;
   const filtered = app.ListEquipmentFiltered as InventoryRead;
@@ -82,6 +165,9 @@ export function prepareMenuLayout(scene: string, theme: string) {
     Status: async () => account,
     GetBrand: async () => account,
     SetWorkspaceWindowTitle: async () => 'OK',
+    ...(scene.startsWith('r1210-18') && {
+      ListEvents: async () => menuEvents(),
+    }),
     ...(scene.startsWith('r1210-22') && {
       CollectorStatus: async () => ({
         code: 'OK',
@@ -99,8 +185,8 @@ export function prepareMenuLayout(scene: string, theme: string) {
         }
       : {}),
     ListEquipment: async (...args: unknown[]) =>
-      menuInventory(await list(...args), benchmark),
+      menuInventory(await list(...args), scene),
     ListEquipmentFiltered: async (...args: unknown[]) =>
-      menuInventory(await filtered(...args), benchmark),
+      menuInventory(await filtered(...args), scene),
   });
 }

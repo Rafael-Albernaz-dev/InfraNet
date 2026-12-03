@@ -7,11 +7,12 @@
   {
     "id": "equipamentos",
     "reference": "equipamentos",
-    "route": "equipamentos"
+    "route": "equipamentos",
+    "referenceDir": "frontend/visual/reference/rev1210"
   },
   {
     "id": "ficha-ccr-centro-sesso-es",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "ficha-ccr-centro-sesso-es",
     "route": "ficha",
     "device": "CCR-CENTRO",
@@ -20,14 +21,14 @@
   },
   {
     "id": "ppp-sessoes-rev9a",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
-    "reference": "ppp-sessoes",
+    "referenceDir": "frontend/visual/reference/rev1210",
+    "reference": "ppp-sessoes-rev9a",
     "route": "pppoe"
   },
   {
     "id": "ppp-historico-rev9a",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
-    "reference": "ppp-historico",
+    "referenceDir": "frontend/visual/reference/rev1210",
+    "reference": "ppp-historico-rev9a",
     "route": "pppoe"
   },
   {
@@ -65,11 +66,11 @@
     ]
   },
   {
-    "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "route": "pppoe",
     "device": "PPP · Sessões PPPoE",
     "id": "ficha-ap-norte-cliente-rev11",
-    "reference": "02-cliente-sem-vinculo",
+    "reference": "ficha-ap-norte-cliente-rev11",
     "actions": [
       {
         "role": "button",
@@ -149,7 +150,7 @@
   },
   {
     "id": "ws-lista-menu",
-    "referenceDir": "docs/contracts/wireframe/capturas-ws-ancoras",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "ws-lista-menu",
     "route": "equipamentos"
   },
@@ -167,18 +168,18 @@
   },
   {
     "id": "ws-dlg-manutencao",
-    "referenceDir": "docs/contracts/wireframe/capturas-ws-ancoras",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "ws-dlg-manutencao",
     "route": "equipamentos",
     "fullPage": false
   },
   {
     "id": "collector-settings",
-    "reference": "cfg129-usuarios",
+    "reference": "collector-settings",
     "route": "config",
     "fullPage": true,
     "ready": "Usuários do coletor",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras"
+    "referenceDir": "frontend/visual/reference/rev1210"
   },
   {
     "id": "collector-migrate",
@@ -242,7 +243,7 @@
   },
   {
     "id": "collector-reset",
-    "reference": "cfg129-usuarios-redefinir",
+    "reference": "collector-reset",
     "route": "config",
     "themes": ["claro"],
     "fullPage": false,
@@ -253,7 +254,7 @@
         "name": "Redefinir senha"
       }
     ],
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras"
+    "referenceDir": "frontend/visual/reference/rev1210"
   },
   {
     "id": "collector-technician",
@@ -294,7 +295,8 @@
     "id": "collector-offline",
     "reference": "collector-offline",
     "route": "equipamentos",
-    "fullPage": false
+    "fullPage": false,
+    "referenceDir": "frontend/visual/reference/rev1210"
   },
   {
     "id": "collector-events",
@@ -674,7 +676,7 @@
   },
   {
     "id": "collector-1b-no-network",
-    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "collector-1b-no-network",
     "route": "equipamentos",
     "fullPage": false,
@@ -682,8 +684,8 @@
   },
   {
     "id": "collector-health-card",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
-    "reference": "cfg129-saude",
+    "referenceDir": "frontend/visual/reference/rev1210",
+    "reference": "collector-health-card",
     "route": "config",
     "fullPage": true,
     "now": "2026-11-30T13:12:00-03:00",
@@ -691,8 +693,8 @@
   },
   {
     "id": "collector-health-page",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
-    "reference": "cfg129-saude-tela",
+    "referenceDir": "frontend/visual/reference/rev1210",
+    "reference": "collector-health-page",
     "route": "saude",
     "fullPage": false,
     "now": "2026-11-30T13:12:00-03:00",
@@ -700,8 +702,8 @@
   },
   {
     "id": "collector-health-problem",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
-    "reference": "cfg129-saude-problema",
+    "referenceDir": "frontend/visual/reference/rev1210",
+    "reference": "collector-health-problem",
     "route": "saude",
     "fullPage": false,
     "now": "2026-11-30T13:12:00-03:00",
@@ -710,7 +712,7 @@
   },
   {
     "id": "collector-health-event",
-    "referenceDir": "docs/contracts/wireframe/capturas-saude-ancoras",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "collector-health-event",
     "route": "eventos",
     "fullPage": false,
@@ -720,32 +722,32 @@
   },
   {
     "id": "ia-vazia",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev128",
-    "reference": "ia-01-nenhuma-vinculada",
+    "referenceDir": "frontend/visual/reference/rev1210",
+    "reference": "ia-vazia",
     "route": "ia",
     "fullPage": false,
     "ready": "Nenhuma IA vinculada."
   },
   {
     "id": "ia-andamento",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev128",
-    "reference": "ia-02-andamento",
+    "referenceDir": "frontend/visual/reference/rev1210",
+    "reference": "ia-andamento",
     "route": "ia",
     "fullPage": false,
     "ready": "Pensamento da IA (ao vivo, em códigos)"
   },
   {
     "id": "ia-resposta",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev128",
-    "reference": "ia-06-resposta-pagina",
+    "referenceDir": "frontend/visual/reference/rev1210",
+    "reference": "ia-resposta",
     "route": "ia",
     "fullPage": true,
     "ready": "Eventos citados:"
   },
   {
     "id": "ia-da-ficha",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev128",
-    "reference": "ia-07-da-ficha",
+    "referenceDir": "frontend/visual/reference/rev1210",
+    "reference": "ia-da-ficha",
     "route": "ia",
     "themes": ["claro"],
     "fullPage": false,
@@ -753,8 +755,8 @@
   },
   {
     "id": "ia-de-eventos",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev128",
-    "reference": "ia-08-de-eventos",
+    "referenceDir": "frontend/visual/reference/rev1210",
+    "reference": "ia-de-eventos",
     "route": "ia",
     "themes": ["claro"],
     "fullPage": false,
@@ -762,12 +764,11 @@
   },
   {
     "id": "ia-config",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
-    "reference": "cfg129-ia",
+    "referenceDir": "frontend/visual/reference/rev1210",
+    "reference": "ia-config",
     "route": "config",
     "clipCard": {
-      "selector": "#cfg-ia",
-      "reference": [230, 188, 1190, 801]
+      "selector": "#cfg-ia"
     },
     "ready": "Não vinculada"
   },
@@ -782,7 +783,8 @@
         "name": "O que aconteceu com AP-NORTE nas últimas 24 h?"
       }
     ],
-    "ready": "Passos (3)"
+    "ready": "Passos (3)",
+    "referenceDir": "frontend/visual/reference/rev1210"
   },
   {
     "id": "cfg129-conta",
@@ -897,7 +899,7 @@
   {
     "id": "carga-05-aba-ficha",
     "reference": "carga-05-aba-ficha",
-    "referenceDir": "frontend/visual/reference/rev128",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "workspaceTab": "CCR-CENTRO",
     "elapsedMs": 0,
     "fullPage": false,
@@ -906,7 +908,7 @@
   },
   {
     "id": "r1210-01-nova-aba-em-fundo",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-01-nova-aba-em-fundo",
     "route": "equipamentos",
     "fixtureScene": "equipamentos",
@@ -929,7 +931,7 @@
   },
   {
     "id": "r1210-02-menu-equipamento",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-02-menu-equipamento",
     "route": "equipamentos",
     "fixtureScene": "equipamentos",
@@ -954,7 +956,7 @@
   },
   {
     "id": "r1210-03-menu-sessao",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-03-menu-sessao",
     "route": "pppoe",
     "fixtureScene": "ppp-sessoes-rev9a",
@@ -979,7 +981,7 @@
   },
   {
     "id": "r1210-04-menu-lateral",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-04-menu-lateral",
     "route": "equipamentos",
     "fixtureScene": "equipamentos",
@@ -999,7 +1001,7 @@
   },
   {
     "id": "r1210-05-menu-aba-da-ficha",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-05-menu-aba-da-ficha",
     "route": "ficha",
     "fixtureScene": "equipamentos",
@@ -1019,7 +1021,7 @@
   },
   {
     "id": "r1210-06-menu-sub-aba",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-06-menu-sub-aba",
     "route": "ficha",
     "fixtureScene": "equipamentos",
@@ -1043,7 +1045,7 @@
   },
   {
     "id": "r1210-07-menu-elo-da-cadeia",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-07-menu-elo-da-cadeia",
     "route": "sessao",
     "fixtureScene": "ppp-sessoes-rev9a",
@@ -1065,7 +1067,7 @@
   },
   {
     "id": "r1210-08-monit-conc-sessoes",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-08-monit-conc-sessoes",
     "route": "ficha",
     "fixtureScene": "equipamentos",
@@ -1089,7 +1091,7 @@
   },
   {
     "id": "r1210-09-monit-conc-disponibilidade",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-09-monit-conc-disponibilidade",
     "route": "ficha",
     "fixtureScene": "equipamentos",
@@ -1112,7 +1114,7 @@
   },
   {
     "id": "r1210-10-monit-ap",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-10-monit-ap",
     "route": "ficha",
     "fixtureScene": "ficha-ap-norte-clientes-rev11",
@@ -1136,7 +1138,7 @@
   },
   {
     "id": "r1210-11-aba-de-fundo-aberta",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-11-aba-de-fundo-aberta",
     "route": "ficha",
     "fixtureScene": "equipamentos",
@@ -1163,7 +1165,7 @@
   },
   {
     "id": "r1210-12-perguntar-ia-pelo-menu",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-12-perguntar-ia-pelo-menu",
     "route": "ia",
     "fixtureScene": "equipamentos",
@@ -1182,7 +1184,7 @@
   },
   {
     "id": "r1210-13-cabecalho-fixo",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-13-cabecalho-fixo",
     "route": "pppoe",
     "fixtureScene": "ppp-sessoes-rev9a",
@@ -1201,7 +1203,7 @@
   },
   {
     "id": "r1210-14-equipamentos-por-grupo",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-14-equipamentos-por-grupo",
     "route": "equipamentos",
     "fixtureScene": "equipamentos",
@@ -1213,6 +1215,18 @@
         "name": "Por grupo"
       },
       {
+        "selector": "main .visao-grupo tr[data-inativa]",
+        "action": "ready"
+      },
+      {
+        "selector": "main .visao-grupo tr[data-maintenance=\"true\"]",
+        "action": "ready"
+      },
+      {
+        "selector": "main .visao-grupo tr[data-pulse=\"SEM ACESSO\"]",
+        "action": "ready"
+      },
+      {
         "role": "heading",
         "name": "Região Centro",
         "exact": false,
@@ -1222,7 +1236,7 @@
   },
   {
     "id": "r1210-15-por-grupo-menu-e-nova-aba",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-15-por-grupo-menu-e-nova-aba",
     "route": "equipamentos",
     "fixtureScene": "ppp-sessoes-rev9a",
@@ -1232,6 +1246,18 @@
       {
         "role": "button",
         "name": "Por grupo"
+      },
+      {
+        "selector": "main .visao-grupo tr[data-inativa]",
+        "action": "ready"
+      },
+      {
+        "selector": "main .visao-grupo tr[data-maintenance=\"true\"]",
+        "action": "ready"
+      },
+      {
+        "selector": "main .visao-grupo tr[data-pulse=\"SEM ACESSO\"]",
+        "action": "ready"
       },
       {
         "selector": "main tr[data-device-id=\"AP-NORTE\"] td:nth-child(3)",
@@ -1245,7 +1271,7 @@
   },
   {
     "id": "r1210-16-log-mostrar",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-16-log-mostrar",
     "route": "ficha",
     "fixtureScene": "equipamentos",
@@ -1264,12 +1290,16 @@
         "role": "button",
         "name": "Mostrar",
         "exact": false
+      },
+      {
+        "selector": ".most1210",
+        "action": "counts"
       }
     ]
   },
   {
     "id": "r1210-17-log-entradas-ocultas",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-17-log-entradas-ocultas",
     "route": "ficha",
     "fixtureScene": "equipamentos",
@@ -1290,6 +1320,10 @@
         "exact": false
       },
       {
+        "selector": ".most1210",
+        "action": "counts"
+      },
+      {
         "role": "checkbox",
         "name": "Entradas e saídas de usuários",
         "exact": false
@@ -1302,7 +1336,7 @@
   },
   {
     "id": "r1210-18-eventos-mostrar",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-18-eventos-mostrar",
     "route": "eventos",
     "fixtureScene": "collector-events",
@@ -1316,12 +1350,16 @@
         "role": "button",
         "name": "Mostrar",
         "exact": false
+      },
+      {
+        "selector": ".most1210",
+        "action": "counts"
       }
     ]
   },
   {
     "id": "r1210-19-equipamentos-mostrar",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-19-equipamentos-mostrar",
     "route": "equipamentos",
     "fixtureScene": "equipamentos",
@@ -1332,12 +1370,16 @@
         "role": "button",
         "name": "Mostrar",
         "exact": false
+      },
+      {
+        "selector": ".most1210",
+        "action": "counts"
       }
     ]
   },
   {
     "id": "r1210-20-eventos-logs-mostrar",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-20-eventos-logs-mostrar",
     "route": "eventos",
     "fixtureScene": "equipamentos",
@@ -1354,12 +1396,16 @@
         "role": "button",
         "name": "Mostrar",
         "exact": false
+      },
+      {
+        "selector": ".most1210",
+        "action": "counts"
       }
     ]
   },
   {
     "id": "r1210-21-quedas-mostrar",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-21-quedas-mostrar",
     "route": "eventos",
     "fixtureScene": "ppp-historico-rev9a",
@@ -1376,12 +1422,16 @@
         "role": "button",
         "name": "Mostrar",
         "exact": false
+      },
+      {
+        "selector": ".most1210",
+        "action": "counts"
       }
     ]
   },
   {
     "id": "r1210-22-saude-mostrar",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "referenceDir": "frontend/visual/reference/rev1210",
     "reference": "r1210-22-saude-mostrar",
     "route": "config",
     "fixtureScene": "collector-health-page",
@@ -1400,6 +1450,10 @@
         "role": "button",
         "name": "Mostrar",
         "exact": false
+      },
+      {
+        "selector": ".most1210",
+        "action": "counts"
       }
     ]
   }
