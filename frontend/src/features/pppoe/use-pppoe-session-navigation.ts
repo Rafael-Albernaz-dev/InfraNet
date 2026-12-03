@@ -12,6 +12,7 @@ import type { PPPoEProps } from './pppoe';
 import type { PPPoERefs, usePPPoEState } from './pppoe-state';
 
 import type {
+  EnlaceEntry,
   SessionNavigation,
   SessionRouteTarget,
 } from '../equipment/session-navigation';
@@ -135,7 +136,7 @@ function useSessionSnapshot(
   navigation: SessionNavigation,
   fallback: PPPoEProps['sessionTarget'],
   onConsumed: PPPoEProps['onSessionConsumed'],
-  openSession: (row: PPRow, origin?: string) => void,
+  openSession: (row: PPRow, origin?: string, entry?: EnlaceEntry) => void,
 ) {
   const [snapshot, setSnapshot] = useState<SessionView>();
   const key = sessionViewKey(s.context, navigation.target);
@@ -183,7 +184,7 @@ function useSessionSnapshot(
     }
     s.select(row);
     onConsumed?.();
-    openSession(row, target?.originDevice);
+    openSession(row, target?.originDevice, target?.enlaceEntry);
   });
   const view =
     display ||
@@ -281,7 +282,11 @@ export function usePPPoESessionNavigation(
     refs.searchControlRef,
     active,
   );
-  const openSession = (row: PPRow, originDevice?: string) => {
+  const openSession = (
+    row: PPRow,
+    originDevice?: string,
+    enlaceEntry?: EnlaceEntry,
+  ) => {
     if (!s.current) return;
     navigation?.open({
       device: device.id,
@@ -289,6 +294,7 @@ export function usePPPoESessionNavigation(
       row: row.row_id,
       login: row.login,
       ...(originDevice ? { originDevice } : {}),
+      ...(enlaceEntry ? { enlaceEntry } : {}),
     });
   };
   const session = useSessionSnapshot(

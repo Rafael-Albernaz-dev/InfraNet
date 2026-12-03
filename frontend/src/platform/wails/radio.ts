@@ -17,6 +17,7 @@ import {
   SwitchRadioLogin,
 } from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
 import type * as equipment from '../../../wailsjs/infradesktop/internal/modules/equipment/models';
+import type { EnlaceEntry } from '../../features/equipment/session-navigation';
 import type {
   RadioResult,
   RadioInput,
@@ -55,12 +56,16 @@ export const radioAPI = {
   enlace: (
     p: string,
     a: string,
-    input: Partial<RadioInput>,
+    {
+      enlace_entry,
+      ...input
+    }: Partial<RadioInput> & { enlace_entry?: EnlaceEntry },
   ): Promise<RadioResult> =>
     GetEnlace(
       p,
       a,
       input as equipment.RadioInput,
+      enlace_entry || '',
     ) as unknown as Promise<RadioResult>,
   confirmEnlace: (
     p: string,

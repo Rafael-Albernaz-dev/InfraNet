@@ -5,6 +5,7 @@ import (
 	"net"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -24,9 +25,9 @@ type timedRelayReply struct {
 	elapsed  time.Duration
 }
 
-func delayedRelay(t *testing.T, reply func(Request) (time.Duration, Response)) func() (*relayProcess, error) {
+func delayedRelay(t *testing.T, reply func(Request) (time.Duration, Response)) func(context.Context) (*relayProcess, error) {
 	t.Helper()
-	return func() (*relayProcess, error) {
+	return func(context.Context) (*relayProcess, error) {
 		client, server := net.Pipe()
 		ctx, cancel := context.WithCancel(t.Context())
 		stop := context.AfterFunc(ctx, func() { server.Close(); client.Close() })
@@ -156,7 +157,7 @@ func TestCollectorStatusAndTrafficDoNotQueueBehindSlowReads(t *testing.T) {
 	}
 }
 
-func assertSerialPriorityMiss(t *testing.T, slow <-chan struct{}, connect func() (*relayProcess, error)) {
+func assertSerialPriorityMiss(t *testing.T, slow <-chan struct{}, connect func(context.Context) (*relayProcess, error)) {
 	t.Helper()
 	serial := &collectorClient{}
 	serial.command = serial.addLane(connect, 1)
@@ -294,12 +295,12 @@ func TestCollectorReopensOnlyTheFailedLane(t *testing.T) {
 	c := newCollectorClient(CollectorEndpoint{}, healthy)
 	t.Cleanup(c.close)
 	lane := c.lanes[2]
-	failed, err := first()
+	failed, err := first(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	lane.current = failed
-	priority, err := c.priority.process()
+	priority, err := c.priority.process(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +311,75 @@ func TestCollectorReopensOnlyTheFailedLane(t *testing.T) {
 	if result := <-results; result.err != nil || result.response.Code != foundation.OK {
 		t.Fatalf("the closed lane did not reopen: %v %s", result.err, result.response.Code)
 	}
-	if reopened, _ := c.priority.process(); reopened != priority || lane.current == failed {
+	if reopened, _ := c.priority.process(t.Context()); reopened != priority || lane.current == failed {
 		t.Fatal("recovery replaced an unrelated relay or retained the closed process")
+	}
+}
+
+func TestCollectorRetriesTheReadAlreadyInFlightWhenTheRelayCloses(t *testing.T) {
+	started := make(chan struct{})
+	slow := delayedRelay(t, func(Request) (time.Duration, Response) {
+		close(started)
+		return time.Hour, Response{}
+	})
+	healthy := delayedRelay(t, func(Request) (time.Duration, Response) {
+		return 0, Response{Code: foundation.OK}
+	})
+	var opened atomic.Int32
+	lane := &collectorLane{slots: make(chan struct{}, 1), connect: func(ctx context.Context) (*relayProcess, error) {
+		if opened.Add(1) == 1 {
+			return slow(ctx)
+		}
+		return healthy(ctx)
+	}}
+	t.Cleanup(lane.close)
+	ctx, cancel := context.WithTimeout(t.Context(), Budget)
+	defer cancel()
+	first, err := lane.process(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan timedRelayReply, 1)
+	go func() {
+		response, err := lane.exchange(ctx, Request{Version: 1, RequestID: "read", Op: "inventory.list"})
+		result <- timedRelayReply{response: response, err: err}
+	}()
+	select {
+	case <-started:
+		first.cancel()
+	case <-ctx.Done():
+		t.Fatal("the read did not reach the original relay")
+	}
+	if reply := <-result; reply.err != nil || reply.response.Code != foundation.OK || opened.Load() != 2 {
+		t.Fatalf("the original read did not recover with one new relay: %+v, opened=%d", reply, opened.Load())
+	}
+}
+
+func TestCollectorRequestSkipsInvalidatedRelayBeforeItsProcessExits(t *testing.T) {
+	client, server := net.Pipe()
+	t.Cleanup(func() { client.Close(); server.Close() })
+	go serveDelayedRelay(t.Context(), server, func(Request) (time.Duration, Response) {
+		return 0, Response{Code: foundation.Denied}
+	})
+	// Cancellation and subprocess exit are separate events. Leave the failing
+	// transport writable until the test has sent a request to the lane.
+	failed := newRelayProcess(func() {}, client, client, func() error { return nil })
+	healthy := delayedRelay(t, func(Request) (time.Duration, Response) {
+		return 0, Response{Code: foundation.OK}
+	})
+	lane := &collectorLane{current: failed, slots: make(chan struct{}, 1), connect: healthy}
+	t.Cleanup(func() {
+		client.Close()
+		lane.close()
+	})
+	lane.invalidate(failed)
+	ctx, cancel := context.WithTimeout(t.Context(), Budget)
+	defer cancel()
+	response, err := lane.exchange(ctx, Request{Version: 1, RequestID: "after-cancel", Op: "inventory.list"})
+	if err != nil || response.Code != foundation.OK {
+		t.Fatalf("new request reached the cancelled relay: %s (%v)", response.Code, err)
+	}
+	if failed.ended() {
+		t.Fatal("fixture failed to keep the old process alive during the request")
 	}
 }

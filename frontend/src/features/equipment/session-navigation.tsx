@@ -1,5 +1,7 @@
 import { createContext } from 'react';
 
+export type EnlaceEntry = 'session' | 'client' | 'access-point';
+
 export type SessionRouteTarget = {
   device: string;
   observation: string;
@@ -7,6 +9,7 @@ export type SessionRouteTarget = {
   login: string;
   originDevice?: string;
   originPPP?: boolean;
+  enlaceEntry?: EnlaceEntry;
   inSheet?: boolean;
 };
 export type SessionNavigation = {
@@ -28,4 +31,5 @@ export type LinkedSessionTarget = {
   row: string;
   login?: string;
   originDevice?: string;
+  enlaceEntry?: EnlaceEntry;
 };

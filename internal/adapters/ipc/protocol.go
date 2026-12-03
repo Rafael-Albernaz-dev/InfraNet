@@ -19,6 +19,9 @@ const ProductVersion = "0.7.5"
 const MaxFrame = 65536
 const MaxBrandFrame = 2863104
 
+const CollectorRelayLimit foundation.Code = "COLLECTOR_RELAY_LIMIT"
+const CollectorUnavailable foundation.Code = "COLLECTOR_UNAVAILABLE"
+
 // Budget is the default IPC deadline for requests and initial frames: 3 s.
 // Under the race detector (never shipped) code runs several times slower, so the
 // deadline scales by foundation.RaceScale; timing is proven by the normal `go test`,

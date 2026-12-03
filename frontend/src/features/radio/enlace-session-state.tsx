@@ -2,19 +2,15 @@ import { useEffect, useState } from 'react';
 import { radioAPI } from '../equipment/radio-api';
 import type { EnlaceView } from '../equipment/radio-api';
 import type { RadioLinkPanelProps } from './radio-link-props';
-export function useEnlaceSession(p: RadioLinkPanelProps) {
+function useEnlaceReading(p: RadioLinkPanelProps, key: string) {
   const [result, setResult] = useState<{
     key: string;
     view?: EnlaceView;
     error?: string;
   }>();
-  const [revision, refresh] = useState(0);
-  const { profile, activation, device, observation, row } = p;
+  const { profile, activation, device, observation, row, enlaceEntry } = p;
   const login = p.identity?.login;
   const caller = p.identity?.caller_id;
-  const key = [profile, activation, device.id, observation, row, revision].join(
-    '|',
-  );
   useEffect(() => {
     let alive = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -24,6 +20,7 @@ export function useEnlaceSession(p: RadioLinkPanelProps) {
           device_id: device.id,
           observation_id: observation,
           row_id: row,
+          ...(enlaceEntry ? { enlace_entry: enlaceEntry } : {}),
           session_identity:
             login && caller ? { login, caller_id: caller } : undefined,
         });
@@ -45,7 +42,27 @@ export function useEnlaceSession(p: RadioLinkPanelProps) {
       alive = false;
       clearTimeout(timer);
     };
-  }, [profile, activation, device.id, observation, row, key, login, caller]);
+  }, [
+    profile,
+    activation,
+    device.id,
+    observation,
+    row,
+    key,
+    login,
+    caller,
+    enlaceEntry,
+  ]);
+  return [result, setResult] as const;
+}
+
+export function useEnlaceSession(p: RadioLinkPanelProps) {
+  const [revision, refresh] = useState(0);
+  const { profile, activation, device, observation, row } = p;
+  const key = [profile, activation, device.id, observation, row, revision].join(
+    '|',
+  );
+  const [result, setResult] = useEnlaceReading(p, key);
   async function confirm(ap: string) {
     try {
       const r = await radioAPI.confirmEnlace(profile, activation, {

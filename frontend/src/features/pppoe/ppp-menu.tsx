@@ -6,7 +6,11 @@ import { PPP_SCREENS } from './ppp-columns';
 import { PPPCatalogPanel } from './ppp-catalog-panel';
 import { usePPPCatalogRefresh } from './use-ppp-catalog-refresh';
 import { SessionRoute } from '../equipment/session-navigation';
-import { equipmentAPI, type Device } from '../equipment/equipment-api';
+import {
+  equipmentAPI,
+  equipmentMessage,
+  type Device,
+} from '../equipment/equipment-api';
 import { PPPoE } from './pppoe';
 import { Button } from '../../shared/ui/Button';
 import './ppp-menu.css';
@@ -55,30 +59,75 @@ export function PPPMenu(p: Props) {
         ))}
         {catalog.error && <p role="alert">{catalog.error}</p>}
       </div>
-      {navigation?.active && <PPPMenuSession {...p} />}
+      {navigation?.active && (
+        <PPPMenuSession
+          key={JSON.stringify([
+            p.profile,
+            p.activation,
+            navigation.target?.device,
+          ])}
+          {...p}
+        />
+      )}
     </>
   );
 }
 function PPPMenuSession(p: Props) {
   const navigation = useContext(SessionRoute);
-  const target = navigation?.target;
+  const deviceID = navigation?.target?.device;
   const setTitle = useContext(DetailTitle);
+  const loaded = usePPPMenuDevice(p.profile, p.activation, deviceID);
+  const listed = p.devices.find((device) => device.id === deviceID);
+  const device =
+    loaded?.device && loaded.device.revision >= (listed?.revision ?? 0)
+      ? loaded.device
+      : listed;
+  const name = device?.name;
+  useLayoutEffect(() => {
+    if (name) setTitle(name);
+    return () => setTitle('');
+  }, [setTitle, name]);
+  if (loaded?.error) return <p role="alert">{loaded.error}</p>;
+  if (!device)
+    return (
+      <p role="status" className="spin">
+        Abrindo…
+      </p>
+    );
+  return (
+    <PPPoE
+      profile={p.profile}
+      activation={p.activation}
+      device={device}
+      back={() => navigation?.back()}
+      openEquipment={p.openEquipment}
+    />
+  );
+}
+
+function usePPPMenuDevice(
+  profile: string,
+  activation: string,
+  deviceID?: string,
+) {
   const [loaded, setLoaded] = useState<{ device?: Device; error?: string }>();
   useEffect(() => {
     let alive = true;
-    if (target)
+    if (deviceID)
       void equipmentAPI
-        .get(p.profile, p.activation, target.device)
+        .get(profile, activation, deviceID)
         .then((r) => {
           if (!alive) return;
           if (
             r.code !== 'OK' ||
-            r.profile_id !== p.profile ||
-            r.activation_id !== p.activation ||
-            r.data?.device?.id !== target.device
+            r.profile_id !== profile ||
+            r.activation_id !== activation ||
+            r.data?.device?.id !== deviceID
           )
             setLoaded({
-              error: 'Não foi possível abrir o concentrador da sessão',
+              error: equipmentMessage(
+                r.code === 'OK' ? 'PROFILE_CHANGED' : r.code,
+              ),
             });
           else setLoaded({ device: r.data.device });
         })
@@ -88,27 +137,6 @@ function PPPMenuSession(p: Props) {
     return () => {
       alive = false;
     };
-  }, [p.profile, p.activation, target]);
-  useLayoutEffect(() => {
-    if (loaded?.device) setTitle(loaded.device.name);
-    return () => setTitle('');
-  }, [setTitle, loaded]);
-  if (!loaded?.device)
-    return (
-      <p
-        role={loaded?.error ? 'alert' : 'status'}
-        className={loaded?.error ? undefined : 'spin'}
-      >
-        {loaded?.error || 'Abrindo…'}
-      </p>
-    );
-  return (
-    <PPPoE
-      profile={p.profile}
-      activation={p.activation}
-      device={loaded.device}
-      back={() => navigation?.back()}
-      openEquipment={p.openEquipment}
-    />
-  );
+  }, [profile, activation, deviceID]);
+  return loaded;
 }

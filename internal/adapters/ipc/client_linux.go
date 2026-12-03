@@ -2,6 +2,7 @@ package ipc
 
 import (
 	"context"
+	"errors"
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/cfgbackup"
 	"infradesktop/internal/modules/equipment"
@@ -93,6 +94,13 @@ func (c *Client) exchange(parent context.Context, q Request) Response {
 	}
 	r, err := c.exchangeFrame(ctx, q)
 	if err != nil {
+		var relayError collectorTransportError
+		if errors.As(err, &relayError) {
+			return Response{Version: 1, RequestID: q.RequestID, Code: foundation.Code(relayError)}
+		}
+		if c.relay != nil && ctx.Err() == nil {
+			return Response{Version: 1, RequestID: q.RequestID, Code: CollectorUnavailable}
+		}
 		return failure()
 	}
 	if r.Code == foundation.Code(equipment.ImportSecret) {

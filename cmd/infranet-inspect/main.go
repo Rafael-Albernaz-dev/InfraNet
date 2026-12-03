@@ -34,6 +34,7 @@ type cliOptions struct {
 	golden          bool
 	network         bool
 	smokeOutput     string
+	relayEvidence   string
 	rawAllowed      bool
 	followCollector bool
 	args            []string
@@ -163,6 +164,8 @@ func consumeCLIValueFlag(
 		opts.categoryFilter = v
 	case "--output":
 		opts.smokeOutput = v
+	case "--relay-evidence":
+		opts.relayEvidence = v
 	case "--provider":
 		opts.provider = v
 	case "--model":

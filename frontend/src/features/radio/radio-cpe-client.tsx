@@ -164,7 +164,7 @@ function LinkedSessionValues({
               href="#"
               onClick={(e) => {
                 e.preventDefault();
-                state.openSession?.(target);
+                state.openSession?.({ ...target, enlaceEntry: 'client' });
               }}
             >
               {row.login}

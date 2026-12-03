@@ -22,7 +22,7 @@ func validateRadio(b []byte, q Request, fields map[string]json.RawMessage) (Requ
 		"expected_profile",
 		"expected_activation",
 		"radio"}
-	if len(fields) != len(keys) ||
+	if !validRadioFieldCount(q, fields, len(keys)) ||
 		len(b) > MaxFrame ||
 		q.Radio == nil ||
 		!access.ValidCompanyID(q.ExpectedProfile) ||
@@ -49,6 +49,15 @@ func validateRadio(b []byte, q Request, fields map[string]json.RawMessage) (Requ
 	}
 	q.Radio = &in
 	return q, foundation.OK
+}
+
+func validRadioFieldCount(q Request, fields map[string]json.RawMessage, required int) bool {
+	// ignored: only the presence of the optional field is needed.
+	_, hasLabel := fields["label"]
+	if !hasLabel {
+		return len(fields) == required
+	}
+	return len(fields) == required+1 && q.Op == "radio.enlace" && smokeEnlaceCheck(q.Label) != ""
 }
 
 func validRadioLinkObject(rawRadio json.RawMessage) bool {

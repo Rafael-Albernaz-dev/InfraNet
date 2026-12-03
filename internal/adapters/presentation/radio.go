@@ -12,10 +12,14 @@ type RadioResult struct {
 }
 
 func (a *App) radioCall(op, p, act string, in equipment.RadioInput) RadioResult {
+	return a.radioRequest(ipcRequest{Op: op, ExpectedProfile: p, ExpectedActivation: act, Radio: &in})
+}
+
+func (a *App) radioRequest(q ipcRequest) RadioResult {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	r := a.callClientLocked(ipcRequest{Op: op, ExpectedProfile: p, ExpectedActivation: act, Radio: &in})
-	v := RadioResult{Code: string(r.Code), Profile: p, Activation: act}
+	r := a.callClientLocked(q)
+	v := RadioResult{Code: string(r.Code), Profile: q.ExpectedProfile, Activation: q.ExpectedActivation}
 	if r.Data != nil {
 		v.Data = r.Data.Radio
 	}

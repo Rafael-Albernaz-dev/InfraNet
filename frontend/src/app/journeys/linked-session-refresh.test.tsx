@@ -12,6 +12,7 @@ import { PPPMenu, PPPoE } from '../pages/pppoe-with-link';
 import { SessionRoute } from '../../features/equipment/session-navigation';
 import {
   equipmentAPI,
+  pppCatalogAPI,
   pppoeAPI,
   radioAPI,
   pppoeReadAPI,
@@ -104,6 +105,36 @@ it('uses the same Enlace panel for a session opened by the PPP menu', async () =
   expect(
     await screen.findByRole('region', { name: 'Enlace rádio' }),
   ).toBeVisible();
+});
+
+it('opens the PPP session while equipment details and blocked counts are pending', async () => {
+  vi.mocked(equipmentAPI.get).mockImplementation(
+    () => new Promise(() => undefined),
+  );
+  vi.mocked(pppCatalogAPI.summary).mockImplementation(
+    () => new Promise(() => undefined),
+  );
+
+  render(<OpenSession menu />);
+
+  expect(await waitForSessionReady()).toBeVisible();
+  expect(equipmentAPI.get).toHaveBeenCalledWith(
+    'company',
+    'activation',
+    device.id,
+  );
+  expect(pppoeAPI.current).toHaveBeenCalledWith(
+    'company',
+    'activation',
+    device.id,
+  );
+  expect(pppoeAPI.detail).toHaveBeenCalledWith(
+    'company',
+    'activation',
+    device.id,
+    'obs',
+    row.row_id,
+  );
 });
 
 it('keeps the session on the selected tab when its login reconnects', async () => {

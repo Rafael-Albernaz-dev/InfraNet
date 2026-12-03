@@ -5,6 +5,7 @@ import (
 	"net"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"infradesktop/internal/adapters/security"
 	"infradesktop/internal/adapters/vault"
@@ -60,6 +61,31 @@ func TestCollectorInspectorUsesDesktopGrantAndRejectsOtherMachineAndWrites(t *te
 		Op: "company.create", Name: "must never create", Operation: f.companyID,
 		Session: status.Session, Profile: status.Profile, Activation: status.Activation,
 	}, foundation.Denied)
+	query.Profile = f.companyID
+	verifyCollectorSmokeWindow(t, f.server, admin, other, query, adminID)
+}
+
+func verifyCollectorSmokeWindow(t *testing.T, server *Server, admin, other *net.UnixConn, query Request, machine string) {
+	t.Helper()
+	query.Op = collectorSmokeOp
+	public := query
+	public.Session = ""
+	requireCollectorRelayCode(t, admin, public, foundation.Denied)
+	requireCollectorRelayCode(t, other, query, foundation.Denied)
+	scope := collectorSmokeScope{machine: machine, company: query.Profile}
+	server.collector.smoke.record(scope, SmokeSession, true)
+	started := relayTestCall(t, admin, query).Inspect.CollectorSmoke
+	if started == nil || len(started.Checks) != 0 || started.ExpiresAt.Sub(started.StartedAt) != 10*time.Minute {
+		t.Fatal("smoke exposed activity before the authorized ten-minute window")
+	}
+	server.collector.smoke.record(collectorSmokeScope{machine: machine, company: "other-company"}, SmokeSession, true)
+	server.collector.smoke.record(scope, SmokeSession, true)
+	server.collector.smoke.record(scope, SmokePingAP, false)
+	read := relayTestCall(t, admin, query).Inspect.CollectorSmoke
+	if read == nil || !read.ExpiresAt.Equal(started.ExpiresAt) ||
+		read.Checks[SmokeSession].Passed != 1 || read.Checks[SmokePingAP].Failed != 1 {
+		t.Fatal("smoke lost scope, counts, or its fixed expiry")
+	}
 }
 
 func requireScopedCollectorDiagnostics(t *testing.T, conn *net.UnixConn, status *Data, q Request, device string) {

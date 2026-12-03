@@ -51,6 +51,7 @@ export function EquipmentRadioChain({
         observation,
         row: row.row_id,
         login: row.login,
+        enlaceEntry: 'client',
       });
     } catch {
       state.radio.setError('Não foi possível abrir a sessão vinculada.');

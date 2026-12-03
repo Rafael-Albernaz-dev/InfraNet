@@ -182,6 +182,7 @@ function SessionDetailContent(
   if (p.detailTab === 'link')
     return (
       <SessionLinkPanel
+        enlaceEntry={p.enlaceEntry || 'session'}
         profile={profile}
         activation={activation}
         device={device}

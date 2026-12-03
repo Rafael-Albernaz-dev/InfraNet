@@ -58,6 +58,7 @@ it('selects on single click and opens PPPoE session on login click or row double
     observation: 'obs-1',
     row: 'row-1',
     login: 'cliente-0001',
+    enlaceEntry: 'access-point',
   };
   fireEvent.click(within(table).getByRole('link', { name: /cliente-0001/ }));
   expect(openSession).toHaveBeenCalledWith(expected);

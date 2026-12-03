@@ -92,6 +92,7 @@ function PPPoEContent(p: PPPoEProps & { doc?: Document }) {
         current={view.current}
         reconnectNotice={view.notice}
         embedded={Boolean(navigation?.target?.inSheet)}
+        enlaceEntry={navigation?.target?.enlaceEntry}
         disabled={
           disabled || view.current.observation_id !== s.current?.observation_id
         }

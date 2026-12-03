@@ -1,11 +1,13 @@
 import type { PPRow } from '../../platform/wails/presentation';
 import type { Device } from '../equipment/equipment-api';
 import type { PPObservation } from '../../platform/wails/pppoe-types';
+import type { EnlaceEntry } from '../equipment/session-navigation';
 export type PPPoESessionDetailProps = {
   selected: PPRow;
   current: PPObservation;
   reconnectNotice?: string;
   embedded?: boolean;
+  enlaceEntry?: EnlaceEntry;
   detailHeadingRef: React.RefObject<HTMLHeadingElement | null>;
   detailTab: 'traffic' | 'information' | 'link' | 'history';
   setDetailTab: (t: 'traffic' | 'information' | 'link' | 'history') => void;

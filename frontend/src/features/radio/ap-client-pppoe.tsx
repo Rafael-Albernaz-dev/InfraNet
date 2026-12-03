@@ -38,6 +38,7 @@ export function APClientSession({
       observation: session.observation_id,
       row: session.row_id,
       login: client.login,
+      enlaceEntry: 'client',
     });
 
   return (
