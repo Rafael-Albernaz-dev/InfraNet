@@ -223,12 +223,34 @@ button.most-on {
 .inventory-standard th[data-column='cpu'] {
   width: 51px;
 }
-.ppp-sessions-table th[data-column='profile'] {
-  width: 15%;
+.ppp-sessions-table th[data-column] {
+  width: 105px;
 }
-.ppp-sessions-table th[data-column='state'],
+.ppp-sessions-table th[data-column='name'] {
+  width: 113px;
+}
+.ppp-sessions-table th[data-column='client'],
+.ppp-sessions-table th[data-column='download'] {
+  width: 98px;
+}
+.ppp-sessions-table th[data-column='address'] {
+  width: 108px;
+}
+.ppp-sessions-table th[data-column='profile'] {
+  width: 179px;
+}
+.ppp-sessions-table th[data-column='upload'] {
+  width: 85px;
+}
+.ppp-sessions-table th[data-column='uptime'],
 .ppp-sessions-table th[data-column='concentrator'] {
-  width: 12%;
+  width: 123px;
+}
+.ppp-sessions-table th[data-column='state'] {
+  width: 141px;
+}
+.ppp-sessions-table th[data-column='linked_device'] {
+  width: 99px;
 }
 .ai-history-table th[data-column='column-0'],
 .ai-history-table th[data-column='column-1'] {
