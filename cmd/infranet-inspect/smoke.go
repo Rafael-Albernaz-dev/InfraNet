@@ -27,12 +27,15 @@ type smokeCase struct {
 }
 
 type smokeReport struct {
-	Since           string      `json:"since"`
-	ObservedAt      string      `json:"observed_at"`
-	UIErrors        *int        `json:"ui_errors"`
-	WindowObserved  bool        `json:"window_observed"`
-	JournalReadable bool        `json:"journal_readable"`
-	Cases           []smokeCase `json:"cases"`
+	Since            string      `json:"since"`
+	ObservedAt       string      `json:"observed_at"`
+	EvidenceSource   string      `json:"evidence_source,omitempty"`
+	CaptureStartedAt string      `json:"capture_started_at,omitempty"`
+	CaptureExpiresAt string      `json:"capture_expires_at,omitempty"`
+	UIErrors         *int        `json:"ui_errors"`
+	WindowObserved   bool        `json:"window_observed"`
+	JournalReadable  bool        `json:"journal_readable"`
+	Cases            []smokeCase `json:"cases"`
 }
 
 type smokeEvidence struct {
@@ -51,12 +54,18 @@ func runSmokeCmd(ctx context.Context, client *ipc.InspectClient, args []string, 
 		fmt.Fprintln(opts.stderr, err)
 		return 1
 	}
+	if opts.relayEvidence != "" {
+		if err := applyRelayEvidence(&report, opts.relayEvidence); err != nil {
+			fmt.Fprintln(opts.stderr, err)
+			return 1
+		}
+	}
 	if err = outputSmoke(opts, report); err != nil {
 		fmt.Fprintln(opts.stderr, err)
 		return 1
 	}
 	for _, test := range report.Cases {
-		if test.Status == "FAIL" {
+		if test.Status == "FAIL" || test.Status == "FALHOU" {
 			return 1
 		}
 	}
@@ -68,6 +77,9 @@ func collectSmoke(ctx context.Context, client *ipc.InspectClient, sinceArg strin
 	since, err := smokeSince(ctx, client, now, sinceArg)
 	if err != nil {
 		return smokeReport{}, err
+	}
+	if client.UsesCollector() {
+		return collectCollectorSmoke(ctx, client, since, now)
 	}
 	source, err := openRegression()
 	if err != nil {

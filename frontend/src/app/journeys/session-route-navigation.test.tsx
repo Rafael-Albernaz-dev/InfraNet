@@ -286,9 +286,9 @@ it('clears the visible session and its URL when changing company', async () => {
     await screen.findByRole('heading', { name: 'Empresas' }),
   ).toBeVisible();
   fireEvent.doubleClick(screen.getByText('Empresa dois'));
-  expect(
-    await screen.findByRole('heading', { name: 'Visão geral' }),
-  ).toBeVisible();
+  await waitFor(() => {
+    expect(screen.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
+  });
   expect(
     screen.queryByRole('region', { name: 'Detalhes da sessão' }),
   ).not.toBeInTheDocument();

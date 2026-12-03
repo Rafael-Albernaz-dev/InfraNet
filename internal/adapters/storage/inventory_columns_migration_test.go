@@ -65,7 +65,7 @@ func verifyColumnsMigrationUpgrade(t *testing.T, j *journey) {
 	if err = tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
-	if err = j.st.db.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&version); err != nil || version != 5 {
+	if err = j.st.db.QueryRow("SELECT max(version) FROM schema_migrations").Scan(&version); err != nil || version != 6 {
 		t.Fatal("upgrade failed", version, err)
 	}
 }

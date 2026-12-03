@@ -77,6 +77,8 @@ export type AIAskJob = {
   effort?: AIEffort;
   timeout_sec?: number;
   steps?: AIAskStep[];
+  history_steps?: string[];
+  from_history?: boolean;
   thought?: string;
   answer?: string;
   cited_events?: AICitedEvent[];
@@ -96,10 +98,17 @@ export type AIHistoryItem = {
   when: string;
   who: string;
   ai: string;
+  provider?: string;
+  provider_label?: string;
+  model?: string;
+  effort?: AIEffort;
   scope: string;
   question: string;
+  answer?: string;
+  steps?: string[];
   what_read: string;
   duration: string;
+  elapsed_sec?: number;
   status: string;
   result?: string;
   occurred_at: string;

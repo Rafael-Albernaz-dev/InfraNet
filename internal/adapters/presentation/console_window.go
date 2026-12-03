@@ -33,6 +33,9 @@ func (a *App) OpenConsoleWindow(profile, activation string, target ConsoleWindow
 	if path == "" || profile == "" || activation == "" {
 		return TerminalResult{Code: "INVALID_REQUEST"}
 	}
+	if target.Ping != nil && target.Ping.Row == "" {
+		target.Via = a.devicePingOrigin()
+	}
 	id := uuid.NewString()
 	if !a.terminals.reserveWindow(id, consoleWindowScope{profile, activation}, target) {
 		return TerminalResult{Code: "LIMIT_EXCEEDED"}

@@ -25,6 +25,7 @@ var inspectFields = map[string][]string{
 	"inspect.radio-golden-start":  {"device_id"},
 	"inspect.radio-golden-status": {"job_id"},
 	"inspect.atlas-preview":       {},
+	collectorSmokeOp:              {},
 }
 
 // ignored: only membership in inspectFields is needed.
@@ -108,6 +109,7 @@ type InspectStage struct {
 }
 
 type InspectView struct {
+	CollectorSmoke *CollectorSmokeSnapshot       `json:"collector_smoke,omitempty"`
 	ProbeJobID     string                        `json:"probe_job_id,omitempty"`
 	ProbeResult    *routerssh.ProbeResult        `json:"probe_result,omitempty"`
 	Probes         []string                      `json:"probes,omitempty"`

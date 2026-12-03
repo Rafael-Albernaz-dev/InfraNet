@@ -113,13 +113,13 @@ func TestPseudonymStableAcrossRestartAndIsolatedByCompany(t *testing.T) {
 }
 
 // Aceite 2: Nenhuma resposta das 7 ferramentas do MCP nem o stdin enviado a CLI
-// contem IP, MAC, login, nome de cliente, endereco, comentario ou segredo do corpus
-// golden e da fixture: varredura completa.
-func TestMCPResponsesNeverLeakGoldenCorpusPII(t *testing.T) {
+// contem senha, credencial, chave SSH/privada, secret PPPoE, codigo de recuperacao,
+// convite, token ou material do cofre no corpus golden inteiro; dados reais ficam visiveis
+// e ai_pseudonyms nao recebe escrita nova.
+func TestMCPAndCLIFilterSecretsAcrossFullGoldenCorpus(t *testing.T) {
 	ctx := context.Background()
 	root := repoRootDir(t)
-	stateDir := newTestStateDir(t)
-	store, err := storage.Open(stateDir)
+	store, err := storage.Open(newTestStateDir(t))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
@@ -132,35 +132,33 @@ func TestMCPResponsesNeverLeakGoldenCorpusPII(t *testing.T) {
 		CompanyID: "company-golden", LocalPC: true,
 	}
 	srv := aidiag.NewMCPServer(aidiag.MCPServerConfig{
-		Pseudonyms: diagStore,
-		Audit:      diagStore,
-		Limiter:    diagStore,
-		Reader:     reader,
-		Session:    func(context.Context) domaidiag.SessionContext { return session },
+		Audit: diagStore, Limiter: diagStore, Reader: reader, MaxToolCalls: len(goldenFiles) + 20,
+		Session: func(context.Context) domaidiag.SessionContext { return session },
 		Limits: domaidiag.RateLimitConfig{
-			PerDevicePerMinute:  len(goldenFiles) + 10,
-			PerCompanyPerMinute: len(goldenFiles) + 10,
-			Window:              time.Minute,
+			PerDevicePerMinute: len(goldenFiles) + 10, PerCompanyPerMinute: len(goldenFiles) + 10, Window: time.Minute,
 		},
 	})
 
 	outputs := collectAllSevenMCPToolsOutputs(t, ctx, srv, reader, goldenFiles)
 	cliStdin := captureAskCLIStdin(t, ctx, diagStore, reader, session)
 	outputs = append(outputs, namedPayload{name: "cli:stdin", text: cliStdin})
-	if !strings.Contains(cliStdin, "equip-0001") || !strings.Contains(cliStdin, "cliente-") {
-		t.Fatalf("expected CLI stdin to contain pseudonyms, got %q", cliStdin)
+	if !strings.Contains(cliStdin, "AP-NORTE") || !strings.Contains(cliStdin, "10.99.88.1") || !strings.Contains(cliStdin, "joao.silva") {
+		t.Fatalf("expected CLI stdin to carry real names and IPs, got %q", cliStdin)
 	}
-
-	findings := scanPayloadsForPII(t, outputs, []string{
-		"AP-NORTE", "CCR-BORDA-01", "10.99.88.1", "192.168.55.10",
-		"joao.silva", "maria.souza", "Maria Souza", "Rua das Flores 123",
-		"Avenida Brasil 450", "segredo-super-confidencial", "comentario-interno-cliente",
+	findings := scanPayloadsForSecrets(t, outputs, []string{
+		"segredo-super-confidencial", "senha-evento-123", "REC-9988-ZZ", "fixture-community-canary",
+		"b3BlbnNzaC1rZXktdjE=", "AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyMaterialShouldNeverLeak",
+		"INV-SECRET-1234", "tok-secret-9999", "wrap-secret-000",
+		"secret-bearer-canary", "ppp-chap-canary", "cli-stdin-secret",
 	})
 	if totalLines == 0 || findings != 0 {
-		t.Fatalf("privacy scan failed: lines=%d findings=%d", totalLines, findings)
+		t.Fatalf("secret scan failed: lines=%d findings=%d", totalLines, findings)
 	}
-	t.Logf("privacy_corpus_scan tools=7 files=%d lines=%d payloads=%d findings=0",
-		len(goldenFiles), totalLines, len(outputs))
+	aliases, err := diagStore.ListCompanyAliases(ctx, "company-golden")
+	if err != nil || len(aliases) != 0 {
+		t.Fatalf("expected zero pseudonym writes, got err=%v aliases=%d", err, len(aliases))
+	}
+	t.Logf("secret_corpus_scan tools=7 files=%d lines=%d payloads=%d findings=0", len(goldenFiles), totalLines, len(outputs))
 }
 
 // Aceite 3: Desfazer o pseudonimo so funciona no PC, com a sessao aberta;
@@ -241,9 +239,8 @@ func TestLiveReadRejectsDisallowedCommandsEnforcesRateLimitAndNeverWrites(t *tes
 
 	diagStore := store.AIDiagStore(newTestVault())
 	srv := aidiag.NewMCPServer(aidiag.MCPServerConfig{
-		Pseudonyms: diagStore,
-		Audit:      diagStore,
-		Reader:     aidiag.NewFixtureLiveReader(reg, fix, "company-alpha", "dev-1"),
+		Audit:  diagStore,
+		Reader: aidiag.NewFixtureLiveReader(reg, fix, "company-alpha", "dev-1"),
 		Session: func(context.Context) domaidiag.SessionContext {
 			return domaidiag.SessionContext{
 				Authenticated: true,
@@ -261,7 +258,7 @@ func TestLiveReadRejectsDisallowedCommandsEnforcesRateLimitAndNeverWrites(t *tes
 	})
 
 	// Write command must be blocked and never reach sshfixture.
-	res := srv.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"equip-0001","comando":"/system reboot"}`))
+	res := srv.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"Fixture-Router","comando":"/system reboot"}`))
 	if !res.IsError || !strings.Contains(res.Text(), string(domaidiag.CodeBlocked)) {
 		t.Fatalf("expected BLOCKED for write command, got isError=%v text=%q", res.IsError, res.Text())
 	}
@@ -271,12 +268,12 @@ func TestLiveReadRejectsDisallowedCommandsEnforcesRateLimitAndNeverWrites(t *tes
 
 	// Allowed read-only commands succeed up to limit=2, 3rd hits rate limit.
 	for i := 0; i < 2; i++ {
-		okRes := srv.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"equip-0001","comando":"resource"}`))
+		okRes := srv.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"Fixture-Router","comando":"resource"}`))
 		if okRes.IsError {
 			t.Fatalf("allowed read %d failed: %s", i+1, okRes.Text())
 		}
 	}
-	limRes := srv.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"equip-0001","comando":"resource"}`))
+	limRes := srv.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"Fixture-Router","comando":"resource"}`))
 	if !limRes.IsError || !strings.Contains(limRes.Text(), string(domaidiag.CodeRateLimited)) {
 		t.Fatalf("expected RATE_LIMITED on 3rd read, got isError=%v text=%q", limRes.IsError, limRes.Text())
 	}
@@ -286,8 +283,8 @@ func TestLiveReadRejectsDisallowedCommandsEnforcesRateLimitAndNeverWrites(t *tes
 }
 
 // Aceite 5: Cada consulta gera um registro com usuario, empresa, provedor, ferramentas e
-// alvos pseudonimizados; Tecnico e Administrador passam; usuario sem sessao e recusado.
-func TestQueryAuditRecordsRoleCompanyProviderToolsAndPseudonymizedTargets(t *testing.T) {
+// alvos reais; Tecnico e Administrador passam; usuario sem sessao e recusado.
+func TestQueryAuditRecordsRoleCompanyProviderToolsAndRealTargets(t *testing.T) {
 	ctx := context.Background()
 	stateDir := newTestStateDir(t)
 	store, err := storage.Open(stateDir)
@@ -299,12 +296,11 @@ func TestQueryAuditRecordsRoleCompanyProviderToolsAndPseudonymizedTargets(t *tes
 	diagStore := store.AIDiagStore(newTestVault())
 	currentSession := domaidiag.SessionContext{}
 	srv := aidiag.NewMCPServer(aidiag.MCPServerConfig{
-		Pseudonyms: diagStore,
-		Audit:      diagStore,
-		Provider:   domaidiag.ProviderClaude,
-		Model:      "sonnet",
-		Reader:     aidiag.NewMemoryReader(equipment.Device{ID: "dev-real-1", Name: "RB4011-Centro", Address: "10.99.88.1"}),
-		Session:    func(context.Context) domaidiag.SessionContext { return currentSession },
+		Audit:    diagStore,
+		Provider: domaidiag.ProviderClaude,
+		Model:    "sonnet",
+		Reader:   aidiag.NewMemoryReader(equipment.Device{ID: "dev-real-1", Name: "RB4011-Centro", Address: "10.99.88.1"}),
+		Session:  func(context.Context) domaidiag.SessionContext { return currentSession },
 	})
 
 	// Unauthenticated user is rejected.
@@ -341,8 +337,8 @@ func TestQueryAuditRecordsRoleCompanyProviderToolsAndPseudonymizedTargets(t *tes
 			t.Fatalf("incomplete audit record: %+v", rec)
 		}
 		joined := strings.Join(rec.Targets, ",")
-		if strings.Contains(joined, "RB4011-Centro") || strings.Contains(joined, "10.99.88.1") {
-			t.Fatalf("audit targets leaked real identity: %+v", rec.Targets)
+		if !strings.Contains(joined, "RB4011-Centro") {
+			t.Fatalf("expected real target name in audit targets: %+v", rec.Targets)
 		}
 	}
 }

@@ -2,6 +2,7 @@ import type { SessionIdentity } from '../../shared/session-identity';
 import { createContext, useContext } from 'react';
 import type { ReactNode } from 'react';
 import type { Device } from '../equipment/equipment-api';
+import type { EnlaceEntry } from '../equipment/session-navigation';
 
 // Encaixe da aba Enlace: o PPPoE não conhece o rádio (mesma direção dos módulos Go);
 // quem compõe a página preenche o painel.
@@ -15,6 +16,7 @@ export type SessionLinkPanelProps = {
   pppoeUptime: string;
   blocked: boolean;
   compact?: boolean;
+  enlaceEntry?: EnlaceEntry;
   onOpenEquipment?: (deviceID: string) => void;
 };
 type RenderLink = (props: SessionLinkPanelProps) => ReactNode;

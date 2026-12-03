@@ -48,6 +48,9 @@ export const equipmentMessage = (code: string) =>
       'Operação cancelada. A última leitura válida desta parte foi preservada.',
     BUSY: 'Duas operações já estão em curso. Aguarde ou cancele uma delas.',
     LIMIT_EXCEEDED: 'O limite desta operação foi atingido.',
+    COLLECTOR_UNAVAILABLE: 'Coletor sem resposta.',
+    COLLECTOR_RELAY_LIMIT:
+      'O coletor recusou a conexão porque atingiu o limite.',
     PROFILE_CHANGED: 'A empresa ou a sessão mudou. Abra o cadastro novamente.',
     UNAUTHENTICATED: 'Entre novamente para acessar os dados.',
     INVALID_REQUEST:

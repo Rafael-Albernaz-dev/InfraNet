@@ -16,7 +16,7 @@ import (
 func migrateGlobal(tx *sql.Tx) error {
 	files := [...]string{
 		"001_access.sql", "002_company_units.sql", "003_inventory_columns.sql",
-		"004_collector_access.sql", "005_ai_diag.sql",
+		"004_collector_access.sql", "005_ai_diag.sql", "006_ai_diag_history.sql",
 	}
 	rows, e := tx.Query("SELECT version,checksum FROM schema_migrations ORDER BY version")
 	if e != nil {

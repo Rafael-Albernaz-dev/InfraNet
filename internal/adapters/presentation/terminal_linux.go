@@ -9,7 +9,10 @@ import (
 	"infradesktop/internal/modules/foundation"
 )
 
-type desktopTerminal struct{ wire *ipc.ConsoleClient }
+type desktopTerminal struct {
+	wire          *ipc.ConsoleClient
+	collectorPing bool
+}
 
 func (a *App) TerminalOpen(ctx context.Context, profile, activation, device, user, password string) TerminalResult {
 	if win := consoleCaller(ctx); win == nil || !a.terminals.ownsWindow(win.ID()) {
@@ -35,6 +38,9 @@ func (a *App) TerminalOpen(ctx context.Context, profile, activation, device, use
 func (t *desktopTerminal) next() TerminalEvent {
 	event, err := t.wire.Next()
 	if err != nil {
+		if t.collectorPing {
+			return TerminalEvent{Kind: "ended", Code: string(ipc.CollectorUnavailable)}
+		}
 		return TerminalEvent{Kind: "ended", Code: string(equipment.RadioCodeSSHConnectionLost)}
 	}
 	return TerminalEvent{Kind: event.Kind, Code: string(event.Code), Data: event.Data, Info: (*TerminalInfo)(event.Info)}
@@ -44,6 +50,19 @@ func (t *desktopTerminal) send(input TerminalInput) bool {
 	return t.wire.Send(ipc.ConsoleInput(input)) == nil
 }
 func (t *desktopTerminal) close() { t.wire.Close() }
+
+func (a *App) devicePingOrigin() string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.pingUsesCollectorLocked() {
+		return "Do coletor"
+	}
+	return "Deste computador"
+}
+
+func (a *App) pingUsesCollectorLocked() bool {
+	return a.collector != nil && a.collector.remote != nil && a.client == a.collector.remote
+}
 
 func (a *App) TerminalPing(ctx context.Context, profile, activation string, start TerminalPingStart) TerminalResult {
 	if win := consoleCaller(ctx); win == nil || !a.terminals.ownsWindow(win.ID()) {
@@ -55,13 +74,14 @@ func (a *App) TerminalPing(ctx context.Context, profile, activation string, star
 	if !ok {
 		return TerminalResult{Code: string(foundation.Unavailable)}
 	}
+	usesCollector := a.pingUsesCollectorLocked()
 	stream, code := a.openConsoleLocked(func(ctx context.Context) (*ipc.ConsoleClient, foundation.Code) {
 		return client.OpenPing(ctx, profile, activation, ipc.PingStart(start))
 	})
 	if code != foundation.OK {
 		return TerminalResult{Code: string(code)}
 	}
-	return a.terminalResult(ctx, &desktopTerminal{wire: stream})
+	return a.terminalResult(ctx, &desktopTerminal{wire: stream, collectorPing: usesCollector})
 }
 
 func (a *App) openConsoleLocked(open func(context.Context) (*ipc.ConsoleClient, foundation.Code)) (*ipc.ConsoleClient, foundation.Code) {

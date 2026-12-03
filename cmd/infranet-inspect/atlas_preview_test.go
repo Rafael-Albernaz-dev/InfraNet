@@ -39,7 +39,30 @@ func TestCLIAtlasPreviewSummaryOnlyStdoutAndSecureOutputFile(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &summary); err != nil || summary.Sessions != 1 {
 		t.Fatalf("expected valid summary JSON, got err=%v body=%s", err, out.String())
 	}
-	verifyAtlasOutputFile(t, ctx, uid, root, runtimeDir, sessionDir)
+	verifyAtlasOutputFile(t, ctx, uid, atlasPreviewOutputRoot(t, root), runtimeDir, sessionDir)
+}
+
+func atlasPreviewOutputRoot(t *testing.T, root string) string {
+	t.Helper()
+	inside, err := pathInsideGitRepo(filepath.Join(root, "preview.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !inside {
+		return root
+	}
+	// Go's temporary root may itself sit below a .git marker supplied by
+	// the test runner. Exercise the allowed case on a separate Linux temp root.
+	root, err = os.MkdirTemp("/var/tmp", "infranet-atlas-preview-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(root); err != nil {
+			t.Error(err)
+		}
+	})
+	return root
 }
 
 func verifyAtlasOutputFile(t *testing.T, ctx context.Context, uid uint32, root, runtimeDir, sessionDir string) {

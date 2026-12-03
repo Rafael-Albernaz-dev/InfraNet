@@ -2,11 +2,12 @@ package ipc
 
 import (
 	"context"
+	"errors"
 	"io"
 )
 
 func newRelayProcess(cancel context.CancelFunc, r io.ReadCloser, w io.WriteCloser, wait func() error) *relayProcess {
-	p := &relayProcess{cancel: cancel, reader: r, writer: w, done: make(chan struct{}),
+	p := &relayProcess{collectorStream: collectorStream{cancel: cancel, reader: r, writer: w, wait: wait}, done: make(chan struct{}),
 		write: make(chan struct{}, 1), pending: make(map[string]chan relayReply)}
 	go func() {
 		defer close(p.done)
@@ -15,20 +16,67 @@ func newRelayProcess(cancel context.CancelFunc, r io.ReadCloser, w io.WriteClose
 		// The framed reader detects transport failure and drains any final reply
 		// before Wait closes the subprocess pipes.
 		// ignored: IPC already observes the pipe closure and its response status.
-		_ = wait()
+		_ = p.wait()
 	}()
 	return p
 }
 
-func (l *collectorLane) process() (*relayProcess, error) {
+func (l *collectorLane) process(ctx context.Context) (*relayProcess, error) {
+	l.mu.Lock()
+	if current := l.current; current != nil && !current.ended() {
+		l.mu.Unlock()
+		return current, nil
+	}
+	if l.opening == nil {
+		l.startOpening()
+	}
+	opening := l.opening
+	l.mu.Unlock()
+	select {
+	case <-opening.done:
+		return opening.process, opening.err
+	case <-ctx.Done():
+		return nil, collectorTransportError(CollectorUnavailable)
+	}
+}
+
+// Caller holds l.mu. Establishing SSH has its own deadline and outlives any
+// request that stops waiting for an available relay.
+func (l *collectorLane) startOpening() {
+	ctx, cancel := context.WithCancel(context.Background())
+	opening := &relayOpening{done: make(chan struct{}), cancel: cancel}
+	l.opening = opening
+	go func() {
+		defer close(opening.done)
+		defer cancel()
+		p, err := l.connect(ctx)
+		if err != nil && ctx.Err() == nil && !errors.Is(err, collectorTransportError(CollectorRelayLimit)) {
+			p, err = l.connect(ctx)
+		}
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if l.opening != opening {
+			if p != nil {
+				p.cancel()
+			}
+			opening.err = collectorTransportError(CollectorUnavailable)
+			return
+		}
+		opening.process, opening.err = p, err
+		l.opening, l.current = nil, p
+		if p != nil {
+			go l.reopenOnClose(p)
+		}
+	}()
+}
+
+func (l *collectorLane) reopenOnClose(p *relayProcess) {
+	<-p.done
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if l.current != nil && !l.current.ended() {
-		return l.current, nil
+	if l.current == p && l.opening == nil {
+		l.startOpening()
 	}
-	var err error
-	l.current, err = l.connect()
-	return l.current, err
 }
 
 func (l *collectorLane) exchange(ctx context.Context, q Request) (Response, error) {
@@ -41,12 +89,27 @@ func (l *collectorLane) exchange(ctx context.Context, q Request) (Response, erro
 	if err := ctx.Err(); err != nil {
 		return Response{}, err
 	}
-	p, err := l.process()
+	p, err := l.process(ctx)
 	if err != nil {
 		return Response{}, err
 	}
 	response, err := p.exchange(ctx, q)
+	if err != nil && ctx.Err() == nil {
+		l.invalidate(p)
+		if readAuthorization(q.Op) && errors.Is(err, io.ErrClosedPipe) {
+			return l.retryRead(ctx, q)
+		}
+	}
+	return response, err
+}
+
+func (l *collectorLane) retryRead(ctx context.Context, q Request) (Response, error) {
+	p, err := l.process(ctx)
 	if err != nil {
+		return Response{}, err
+	}
+	response, err := p.exchange(ctx, q)
+	if err != nil && ctx.Err() == nil {
 		l.invalidate(p)
 	}
 	return response, err
@@ -58,16 +121,24 @@ func (l *collectorLane) invalidate(failed *relayProcess) {
 	if l.current == failed {
 		l.current = nil
 		failed.cancel()
+		if l.opening == nil {
+			l.startOpening()
+		}
 	}
 }
 
 func (l *collectorLane) close() {
 	l.mu.Lock()
-	defer l.mu.Unlock()
-	if p := l.current; p != nil {
+	p, opening := l.current, l.opening
+	l.current, l.opening = nil, nil
+	l.mu.Unlock()
+	if p != nil {
 		p.cancel()
 		<-p.done
-		l.current = nil
+	}
+	if opening != nil {
+		opening.cancel()
+		<-opening.done
 	}
 }
 

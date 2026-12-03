@@ -145,6 +145,7 @@ function RadioClientTable({
                       observation: client.session!.observation_id || '',
                       row: client.session!.row_id || '',
                       login: client.login!,
+                      enlaceEntry: 'access-point',
                     })
                 : undefined;
             return cloneElement(

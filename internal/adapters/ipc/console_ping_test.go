@@ -2,6 +2,7 @@ package ipc
 
 import (
 	"context"
+	"net"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +10,38 @@ import (
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
 )
+
+func TestCollectorPingConsoleDeliversAcceptanceAndOutput(t *testing.T) {
+	peer, child := net.Pipe()
+	t.Cleanup(func() { peer.Close() })
+	defer child.Close()
+	go func() {
+		defer peer.Close()
+		if _, err := readFrame(peer); err != nil {
+			return
+		}
+		if writeFrame(peer, ConsoleEvent{Kind: "accepted"}) != nil {
+			return
+		}
+		// ignored: the assertion below detects a missing output frame.
+		_ = writeFrame(peer, ConsoleEvent{Kind: "output", Data: []byte("reply")})
+	}()
+	ctx, cancel := context.WithTimeout(t.Context(), Budget)
+	defer cancel()
+	transport := collectorStream{reader: child, writer: child, cancel: func() { child.Close() }, wait: func() error { return nil }}
+	console, code := openRelayConsole(ctx, consoleHello{Ping: &PingStart{}}, transport)
+	if code != foundation.OK {
+		t.Fatalf("ping console lost the accepted frame on the relay: %s", code)
+	}
+	t.Cleanup(console.Close)
+	if err := console.conn.SetReadDeadline(time.Now().Add(Budget)); err != nil {
+		t.Fatal(err)
+	}
+	event, err := console.Next()
+	if err != nil || event.Kind != "output" || string(event.Data) != "reply" {
+		t.Fatalf("ping console lost the streamed reply: %+v %v", event, err)
+	}
+}
 
 func TestConsoleLocalPingStreamsReplyAndSummaryOnStop(t *testing.T) {
 	f := newInspectFixture(t)

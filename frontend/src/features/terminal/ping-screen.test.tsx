@@ -29,7 +29,7 @@ const target = {
   row: 'subscriber-row',
 };
 
-function renderPing(ap?: string) {
+function renderPing(ap?: string, via?: string) {
   const close = vi.fn();
   const view = render(
     <PingScreen
@@ -37,7 +37,7 @@ function renderPing(ap?: string) {
       close={close}
       ping={{
         address: '192.0.2.10',
-        via: ap ? 'Pelo AP' : 'Pelo concentrador',
+        via: via ?? (ap ? 'Pelo AP' : 'Pelo concentrador'),
         target: { ...target, ap },
       }}
     />,
@@ -49,6 +49,46 @@ beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(consoleAPI.close).mockResolvedValue(undefined);
   vi.mocked(consoleAPI.send).mockResolvedValue(true);
+});
+
+it.each(['Do coletor', 'Deste computador'])(
+  'displays the origin provided for the ping window, %s',
+  async (via) => {
+    vi.mocked(consoleAPI.ping).mockResolvedValue({ id: 'ping', code: 'OK' });
+    vi.mocked(consoleAPI.next).mockResolvedValue({ kind: 'ended', code: 'OK' });
+    renderPing(undefined, via);
+    expect(await screen.findByText(via)).toBeVisible();
+  },
+);
+
+it.each([
+  ['COLLECTOR_UNAVAILABLE', 'Coletor sem resposta.'],
+  [
+    'COLLECTOR_RELAY_LIMIT',
+    'O coletor recusou a conexão porque atingiu o limite.',
+  ],
+  ['DEADLINE_EXCEEDED', 'O prazo para executar o ping se esgotou.'],
+])('explains a failed ping opening with %s', async (code, message) => {
+  vi.mocked(consoleAPI.ping).mockResolvedValue({ code });
+  renderPing();
+  expect(await screen.findByText(message)).toBeVisible();
+});
+
+it('resumes the same ping window when the collector returns', async () => {
+  vi.mocked(consoleAPI.ping)
+    .mockResolvedValueOnce({ code: 'COLLECTOR_UNAVAILABLE' })
+    .mockResolvedValueOnce({ id: 'restored', code: 'OK' });
+  vi.mocked(consoleAPI.next)
+    .mockResolvedValueOnce({ kind: 'output', data: btoa('ping reply') })
+    .mockImplementation(() => new Promise(() => undefined));
+  const { view } = renderPing();
+  expect(await screen.findByText('Coletor sem resposta.')).toBeVisible();
+  await waitFor(() => expect(output).toHaveBeenCalledWith('ping reply'), {
+    timeout: 3500,
+  });
+  expect(screen.queryByText('Coletor sem resposta.')).not.toBeInTheDocument();
+  view.unmount();
+  expect(consoleAPI.close).toHaveBeenCalledWith('restored');
 });
 
 it('shows each streamed line and stops the exact connection', async () => {

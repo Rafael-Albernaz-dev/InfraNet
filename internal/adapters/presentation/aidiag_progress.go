@@ -40,17 +40,25 @@ func (a *App) updateAIProgress(id string, progress aidiag.Progress) {
 	steps := entry.job.Steps
 	for i := len(steps) - 1; i >= 0; i-- {
 		step := &steps[i]
-		if step.Phase != progress.Phase || (progress.Phase == aidiag.PhaseTool && !progress.Done) {
+		if !step.matchesProgress(progress) {
 			continue
 		}
 		if !step.Done && progress.Done {
 			step.Done = true
-			if step.Target == "" {
+			if step.Phase == aidiag.PhaseTool || step.Target == "" {
 				step.Target = progress.Target
+				step.Window = progress.Window
 			}
 			step.ElapsedMS = time.Since(step.started).Milliseconds()
 		}
 		return
 	}
 	entry.job.Steps = append(steps, AIAskStep{Progress: progress, started: time.Now()})
+}
+
+func (s *AIAskStep) matchesProgress(progress aidiag.Progress) bool {
+	if s.Phase != progress.Phase {
+		return false
+	}
+	return s.Phase != aidiag.PhaseTool || (progress.Done && !s.Done && s.Tool == progress.Tool)
 }

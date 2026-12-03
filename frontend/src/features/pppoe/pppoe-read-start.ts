@@ -20,6 +20,7 @@ const rejected = [
   RadioCodes.UNSUPPORTED,
   'DEADLINE_EXCEEDED',
   'SERVICE_UNAVAILABLE',
+  'COLLECTOR_RELAY_LIMIT',
 ];
 export async function startRead(
   c: ReadContext,

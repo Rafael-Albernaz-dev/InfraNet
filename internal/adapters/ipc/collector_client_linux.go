@@ -8,7 +8,17 @@ import (
 	"regexp"
 	"strconv"
 	"sync"
+	"time"
+
+	"infradesktop/internal/modules/foundation"
 )
+
+const relayReadyOp = "relay.ready"
+const collectorConnectBudget = 3 * time.Second
+
+type collectorTransportError foundation.Code
+
+func (e collectorTransportError) Error() string { return string(e) }
 
 var collectorHostName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.:-]{0,252}$`)
 var registeredCollectorID = regexp.MustCompile(`^[a-f0-9]{16}$`)
@@ -26,16 +36,29 @@ type collectorClient struct {
 }
 
 type collectorLane struct {
-	connect func() (*relayProcess, error)
+	connect func(context.Context) (*relayProcess, error)
 	mu      sync.Mutex
 	current *relayProcess
+	opening *relayOpening
 	slots   chan struct{}
 }
 
-type relayProcess struct {
+type relayOpening struct {
+	done    chan struct{}
 	cancel  context.CancelFunc
-	reader  io.ReadCloser
-	writer  io.WriteCloser
+	process *relayProcess
+	err     error
+}
+
+type collectorStream struct {
+	cancel context.CancelFunc
+	reader io.ReadCloser
+	writer io.WriteCloser
+	wait   func() error
+}
+
+type relayProcess struct {
+	collectorStream
 	done    chan struct{}
 	write   chan struct{}
 	mu      sync.Mutex
@@ -56,7 +79,7 @@ func NewCollectorAccountClient(endpoint CollectorEndpoint, dir string, uid uint3
 	return client, nil
 }
 
-func newCollectorClient(endpoint CollectorEndpoint, connect func() (*relayProcess, error)) *collectorClient {
+func newCollectorClient(endpoint CollectorEndpoint, connect func(context.Context) (*relayProcess, error)) *collectorClient {
 	c := &collectorClient{endpoint: endpoint, reads: make(chan *collectorLane, (CollectorRelayLanes-1)*collectorRelayInFlight)}
 	c.command = c.addLane(connect, 1)
 	c.priority = c.addLane(connect, collectorRelayInFlight)
@@ -69,7 +92,7 @@ func newCollectorClient(endpoint CollectorEndpoint, connect func() (*relayProces
 	return c
 }
 
-func (c *collectorClient) addLane(connect func() (*relayProcess, error), limit int) *collectorLane {
+func (c *collectorClient) addLane(connect func(context.Context) (*relayProcess, error), limit int) *collectorLane {
 	lane := &collectorLane{connect: connect, slots: make(chan struct{}, limit)}
 	c.lanes = append(c.lanes, lane)
 	return lane
@@ -101,24 +124,75 @@ func (p *relayProcess) ended() bool {
 	}
 }
 
-func (endpoint CollectorEndpoint) connect() (*relayProcess, error) {
+func (endpoint CollectorEndpoint) connect(ctx context.Context) (*relayProcess, error) {
+	stream, err := endpoint.openStream()
+	if err != nil {
+		return nil, errors.Join(collectorTransportError(CollectorUnavailable), err)
+	}
+	p := newRelayProcess(stream.cancel, stream.reader, stream.writer, stream.wait)
+	if err := p.awaitAdmission(ctx); err != nil {
+		p.cancel()
+		return nil, err
+	}
+	go p.keepRelayAlive(relayIdle / 3)
+	return p, nil
+}
+
+func (p *relayProcess) keepRelayAlive(interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-p.done:
+			return
+		case <-ticker.C:
+			p.mu.Lock()
+			idle := len(p.pending) == 0
+			p.mu.Unlock()
+			if idle && p.awaitAdmission(context.Background()) != nil {
+				p.cancel()
+				return
+			}
+		}
+	}
+}
+
+func (p *relayProcess) awaitAdmission(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, collectorConnectBudget)
+	defer cancel()
+	id, err := RandomID()
+	if err != nil {
+		return err
+	}
+	reply, err := p.exchange(ctx, Request{Version: 1, RequestID: id, Op: relayReadyOp})
+	if err != nil {
+		return collectorTransportError(CollectorUnavailable)
+	}
+	// Previous collectors respond INVALID_REQUEST after admitting the relay.
+	if reply.Code != foundation.OK && reply.Code != foundation.Invalid {
+		return collectorTransportError(reply.Code)
+	}
+	return nil
+}
+
+func (endpoint CollectorEndpoint) openStream() (collectorStream, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cmd := exec.CommandContext(ctx, "/usr/bin/ssh", endpoint.args()...)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		cancel()
-		return nil, err
+		return collectorStream{}, err
 	}
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		cancel()
-		return nil, errors.Join(err, in.Close())
+		return collectorStream{}, errors.Join(err, in.Close())
 	}
 	if err = cmd.Start(); err != nil {
 		cancel()
-		return nil, errors.Join(err, in.Close(), out.Close())
+		return collectorStream{}, errors.Join(err, in.Close(), out.Close())
 	}
-	return newRelayProcess(cancel, out, in, cmd.Wait), nil
+	return collectorStream{cancel: cancel, reader: out, writer: in, wait: cmd.Wait}, nil
 }
 
 func (ep CollectorEndpoint) args() []string {

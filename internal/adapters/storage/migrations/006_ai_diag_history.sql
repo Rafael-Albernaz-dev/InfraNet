@@ -1,0 +1,4 @@
+ALTER TABLE ai_query_audit ADD COLUMN question TEXT NOT NULL DEFAULT '';
+ALTER TABLE ai_query_audit ADD COLUMN answer TEXT NOT NULL DEFAULT '';
+ALTER TABLE ai_query_audit ADD COLUMN effort TEXT NOT NULL DEFAULT '';
+ALTER TABLE ai_query_audit ADD COLUMN steps_json TEXT NOT NULL DEFAULT '[]';

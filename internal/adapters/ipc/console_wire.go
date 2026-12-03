@@ -64,6 +64,7 @@ type consoleWriter struct {
 	conn        *net.UnixConn
 	mu          sync.Mutex
 	scopeEnding atomic.Bool
+	pingReply   bool
 }
 
 func (w *consoleWriter) send(ev ConsoleEvent) error {

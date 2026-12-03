@@ -96,6 +96,7 @@ function PPPoEContent(p: PPPoEProps & { doc?: Document }) {
     );
   }
   if (active && view) {
+    const { inSheet, enlaceEntry } = navigation.target ?? {};
     return (
       <PPPoESessionDetail
         {...s}
@@ -104,7 +105,8 @@ function PPPoEContent(p: PPPoEProps & { doc?: Document }) {
         selected={view.selected}
         current={view.current}
         reconnectNotice={view.notice}
-        embedded={Boolean(navigation?.target?.inSheet)}
+        embedded={Boolean(inSheet)}
+        enlaceEntry={enlaceEntry}
         disabled={
           disabled || view.current.observation_id !== s.current?.observation_id
         }

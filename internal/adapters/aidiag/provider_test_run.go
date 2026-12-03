@@ -85,8 +85,8 @@ func testMCPAndQuestion(
 	ctx context.Context, binding ProviderBinding, binary string, report func(BindingCheck),
 ) (string, error) {
 	report(BindingCheck{Step: 3})
-	server := NewMCPServer(MCPServerConfig{})
-	count, err := probeMCP(ctx, binary, server)
+	cfg := MCPServerConfig{}
+	count, err := probeMCP(ctx, binary, NewMCPServer(cfg))
 	if err != nil {
 		return "", errors.New("MCP do InfraNet não respondeu. Confira a instalação")
 	}
@@ -94,7 +94,7 @@ func testMCPAndQuestion(
 	report(BindingCheck{Step: 4})
 	connector := NewCLIConnector(nil, nil)
 	answer, err := connector.runProvider(ctx, AskRequest{
-		Provider: binding.Provider, Model: binding.Model, Effort: binding.Effort, MCPBinary: binary, MCP: server,
+		Provider: binding.Provider, Model: binding.Model, Effort: binding.Effort, MCPBinary: binary, MCP: &cfg,
 	}, "Responda apenas com a palavra Pronto. Esta é uma pergunta de teste sem dados da rede.")
 	if err != nil {
 		return "", err

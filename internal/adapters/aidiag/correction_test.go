@@ -33,11 +33,13 @@ func buildGoldenFixtureReader(t *testing.T, root string) (*aidiag.MemoryReader, 
 	reader.Events = []domaidiag.StoredEvent{
 		{
 			Kind: "PPPOE_DROP", DeviceID: "dev-ap-norte", At: "2026-12-01T10:00:00Z",
-			Login: "joao.silva", Reason: "queda de Maria Souza na Rua das Flores 123 em AP-NORTE comment=\"comentario-interno-cliente\"",
+			Login:  "joao.silva",
+			Reason: "queda de joao.silva em AP-NORTE password=senha-evento-123 recovery_code=REC-9988-ZZ",
 		},
 		{
 			Kind: "PPPOE_DROP", DeviceID: "dev-ccr-borda", At: "2026-12-01T10:05:00Z",
-			Login: "maria.souza", Reason: "timeout 192.168.55.10 AA:BB:CC:DD:EE:FF secret=segredo-super-confidencial",
+			Login:  "maria.souza",
+			Reason: "timeout 192.168.55.10 AA:BB:CC:DD:EE:FF secret=segredo-super-confidencial",
 		},
 	}
 	reader.Sessions = []domaidiag.StoredPPPoESession{
@@ -45,31 +47,65 @@ func buildGoldenFixtureReader(t *testing.T, root string) (*aidiag.MemoryReader, 
 		{DeviceID: "dev-ccr-borda", Login: "maria.souza", Address: "100.64.10.23", CallerID: "AA:BB:CC:11:22:44", State: "active"},
 	}
 	reader.Health["dev-ap-norte"] = &domaidiag.StoredHealth{
-		DeviceID: "dev-ap-norte", Model: "RB922", Version: "7.15", Uptime: "10d", CPU: &cpu, Counts: map[string]int{"clients": 14},
+		DeviceID: "dev-ap-norte", Model: "RB922", Version: "7.15", Uptime: "10d", CPU: &cpu,
+		Counts: map[string]int{"clients": 14, "secret": 99},
 	}
-	reader.ExtraTerms = []aidiag.KnownTerm{
-		{Value: "Maria Souza", Kind: domaidiag.KindClient},
-		{Value: "Rua das Flores 123", Kind: domaidiag.KindAddress},
-		{Value: "Avenida Brasil 450", Kind: domaidiag.KindAddress},
+	reader.Logs = appendGoldenLogs(t, root, &totalLinesHolder{})
+	return reader, manifestPaths(), countManifestLines(t, root)
+}
+
+type totalLinesHolder struct{}
+
+func manifestPaths() []string {
+	paths := make([]string, 0, len(golden.Manifest))
+	for _, entry := range golden.Manifest {
+		paths = append(paths, entry.Path)
 	}
-	var goldenFiles []string
-	totalLines := 0
+	return paths
+}
+
+func countManifestLines(t *testing.T, root string) int {
+	t.Helper()
+	total := 0
 	for _, entry := range golden.Manifest {
 		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(entry.Path)))
 		if err != nil {
 			t.Fatalf("read golden %s: %v", entry.Path, err)
 		}
-		goldenFiles = append(goldenFiles, entry.Path)
+		total += len(strings.Split(string(raw), "\n"))
+	}
+	return total
+}
+
+func appendGoldenLogs(t *testing.T, root string, _ *totalLinesHolder) []equipment.LogRow {
+	t.Helper()
+	var rows []equipment.LogRow
+	for _, entry := range golden.Manifest {
+		raw, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(entry.Path)))
+		if err != nil {
+			t.Fatalf("read golden %s: %v", entry.Path, err)
+		}
 		for _, line := range strings.Split(string(raw), "\n") {
-			totalLines++
 			if strings.TrimSpace(line) != "" {
-				reader.Logs = append(reader.Logs, equipment.LogRow{
-					At: "10:00:00", Category: "system", Severity: "info", Message: line,
-				})
+				rows = append(rows, equipment.LogRow{At: "10:00:00", Category: "system", Severity: "info", Message: line})
 			}
 		}
 	}
-	return reader, goldenFiles, totalLines
+	rows = append(rows,
+		equipment.LogRow{
+			At: "10:01:00", Category: "system", Severity: "warning",
+			Message: "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjE=\n-----END OPENSSH PRIVATE KEY-----",
+		},
+		equipment.LogRow{
+			At: "10:01:01", Category: "system", Severity: "warning",
+			Message: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeKeyMaterialShouldNeverLeak admin@router",
+		},
+		equipment.LogRow{
+			At: "10:01:02", Category: "system", Severity: "warning",
+			Message: "invite_code=INV-SECRET-1234 token=tok-secret-9999 wrapped_key=wrap-secret-000",
+		},
+	)
+	return rows
 }
 
 func collectAllSevenMCPToolsOutputs(
@@ -83,8 +119,8 @@ func collectAllSevenMCPToolsOutputs(
 	}{
 		{domaidiag.ToolSummary, `{}`},
 		{domaidiag.ToolEvents, `{}`},
-		{domaidiag.ToolLog, `{"equipamento":"equip-0001"}`},
-		{domaidiag.ToolHealth, `{"equipamento":"equip-0001"}`},
+		{domaidiag.ToolLog, `{"equipamento":"AP-NORTE"}`},
+		{domaidiag.ToolHealth, `{"equipamento":"AP-NORTE"}`},
 		{domaidiag.ToolPPPoE, `{}`},
 		{domaidiag.ToolPresence, `{}`},
 	}
@@ -101,8 +137,8 @@ func collectAllSevenMCPToolsOutputs(
 		if err != nil {
 			t.Fatalf("read golden %s: %v", relPath, err)
 		}
-		reader.LiveOut["log"] = string(raw)
-		res := srv.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"equip-0001","comando":"log"}`))
+		reader.LiveOut["log"] = string(raw) + "\nBearer secret-bearer-canary\nchap-secret=ppp-chap-canary\n"
+		res := srv.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"AP-NORTE","comando":"log"}`))
 		if res.IsError {
 			t.Fatalf("ler_agora failed on %s: %s", relPath, res.Text())
 		}
@@ -120,18 +156,18 @@ func captureAskCLIStdin(
 	stdinFile := filepath.Join(dir, "captured-stdin.txt")
 	fakeBin := filepath.Join(dir, "claude")
 	script := "#!/bin/sh\ncat > \"" + stdinFile + "\"\n" +
-		`printf '{"type":"result","subtype":"success","is_error":false,"result":"Equipamento equip-0001 ok."}'` + "\n"
+		`printf '{"type":"result","subtype":"success","is_error":false,"result":"Equipamento AP-NORTE ok."}'` + "\n"
 	if err := os.WriteFile(fakeBin, []byte(script), 0700); err != nil {
 		t.Fatalf("write fake claude: %v", err)
 	}
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 
-	conn := aidiag.NewCLIConnector(aidiag.NewPseudonymizer(diagStore), diagStore)
+	conn := aidiag.NewCLIConnector(nil, diagStore)
 	conn.SetReader(reader)
 	_, err := conn.Ask(ctx, aidiag.AskRequest{
 		Provider:   domaidiag.ProviderClaude,
 		ScopeLabel: "AP-NORTE",
-		Question:   "Por que o cliente joao.silva caiu hoje no AP-NORTE (10.99.88.1)? E a Maria Souza na Rua das Flores 123?",
+		Question:   "Por que joao.silva caiu no AP-NORTE (10.99.88.1)? password=cli-stdin-secret",
 		Session:    session,
 		Reader:     reader,
 	})
@@ -145,24 +181,19 @@ func captureAskCLIStdin(
 	return string(raw)
 }
 
-func scanPayloadsForPII(t *testing.T, payloads []namedPayload, forbidden []string) int {
+func scanPayloadsForSecrets(t *testing.T, payloads []namedPayload, forbidden []string) int {
 	t.Helper()
-	ipRe := regexp.MustCompile(`\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b`)
-	macRe := regexp.MustCompile(`(?i)\b(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}\b`)
+	keyRe := regexp.MustCompile(`(?i)-----BEGIN|ssh-(?:ed25519|rsa|dss)\s+AAAA`)
 	findings := 0
 	for _, p := range payloads {
-		if m := ipRe.FindString(p.text); m != "" {
-			t.Errorf("payload %s leaked IP %q", p.name, m)
-			findings++
-		}
-		if m := macRe.FindString(p.text); m != "" {
-			t.Errorf("payload %s leaked MAC %q", p.name, m)
+		if m := keyRe.FindString(p.text); m != "" {
+			t.Errorf("payload %s leaked key pattern %q", p.name, m)
 			findings++
 		}
 		lower := strings.ToLower(p.text)
-		for _, term := range forbidden {
-			if strings.Contains(lower, strings.ToLower(term)) {
-				t.Errorf("payload %s leaked forbidden term %q", p.name, term)
+		for _, secret := range forbidden {
+			if strings.Contains(lower, strings.ToLower(secret)) {
+				t.Errorf("payload %s leaked secret %q", p.name, secret)
 				findings++
 			}
 		}
@@ -170,11 +201,9 @@ func scanPayloadsForPII(t *testing.T, payloads []namedPayload, forbidden []strin
 	return findings
 }
 
-// Item 3: Limite de ler_agora persiste entre processos distintos (6/min equipamento, 20/min empresa).
 func TestLiveReadRateLimitPersistsAcrossProcesses(t *testing.T) {
 	ctx := context.Background()
-	stateDir := newTestStateDir(t)
-	store, err := storage.Open(stateDir)
+	store, err := storage.Open(newTestStateDir(t))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
@@ -189,12 +218,8 @@ func TestLiveReadRateLimitPersistsAcrossProcesses(t *testing.T) {
 	}
 	newProcServer := func(queryID string) *aidiag.MCPServer {
 		return aidiag.NewMCPServer(aidiag.MCPServerConfig{
-			Pseudonyms: diagStore,
-			Audit:      diagStore,
-			Limiter:    diagStore,
-			Reader:     aidiag.NewMemoryReader(devs...),
-			QueryID:    queryID,
-			Limits:     domaidiag.DefaultRateLimitConfig(),
+			Audit: diagStore, Limiter: diagStore, Reader: aidiag.NewMemoryReader(devs...),
+			QueryID: queryID, Limits: domaidiag.DefaultRateLimitConfig(), MaxToolCalls: 100,
 			Session: func(context.Context) domaidiag.SessionContext {
 				return domaidiag.SessionContext{
 					Authenticated: true, UserName: "carlos.tec", Role: access.RoleTechnician,
@@ -204,50 +229,45 @@ func TestLiveReadRateLimitPersistsAcrossProcesses(t *testing.T) {
 		})
 	}
 
-	// Process 1 performs 4 live reads on equip-0001; Process 2 performs 2 more (6/6), 7th is RATE_LIMITED.
-	proc1 := newProcServer("q-1")
+	proc1, proc2 := newProcServer("q-1"), newProcServer("q-2")
 	for i := 0; i < 4; i++ {
-		if res := proc1.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"equip-0001","comando":"resource"}`)); res.IsError {
+		if res := proc1.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"AP-1","comando":"resource"}`)); res.IsError {
 			t.Fatalf("proc1 read %d failed: %s", i+1, res.Text())
 		}
 	}
-	proc2 := newProcServer("q-2")
 	for i := 0; i < 2; i++ {
-		if res := proc2.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"equip-0001","comando":"resource"}`)); res.IsError {
+		if res := proc2.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"AP-1","comando":"resource"}`)); res.IsError {
 			t.Fatalf("proc2 read %d failed: %s", i+1, res.Text())
 		}
 	}
-	blocked := proc2.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"equip-0001","comando":"resource"}`))
+	blocked := proc2.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"AP-1","comando":"resource"}`))
 	if !blocked.IsError || !strings.Contains(blocked.Text(), string(domaidiag.CodeRateLimited)) {
 		t.Fatalf("expected per-device RATE_LIMITED across processes, got %s", blocked.Text())
 	}
 
-	// Continue across other devices in Process 2 + Process 3 until hitting 20/min company limit.
 	proc3 := newProcServer("q-3")
-	for _, alias := range []string{"equip-0002", "equip-0003"} {
+	for _, devName := range []string{"AP-2", "AP-3"} {
 		for i := 0; i < 6; i++ {
-			if res := proc3.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"`+alias+`","comando":"resource"}`)); res.IsError {
-				t.Fatalf("proc3 %s read %d failed: %s", alias, i+1, res.Text())
+			payload := json.RawMessage(`{"equipamento":"` + devName + `","comando":"resource"}`)
+			if res := proc3.CallTool(ctx, domaidiag.ToolReadNow, payload); res.IsError {
+				t.Fatalf("proc3 %s read %d failed: %s", devName, i+1, res.Text())
 			}
 		}
 	}
-	// Total so far: 6 (dev-1) + 6 (dev-2) + 6 (dev-3) = 18. Next 2 on dev-4 reach 20; 3rd hits company limit.
 	for i := 0; i < 2; i++ {
-		if res := proc3.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"equip-0004","comando":"resource"}`)); res.IsError {
-			t.Fatalf("proc3 dev-4 read %d failed: %s", i+1, res.Text())
+		if res := proc3.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"AP-4","comando":"resource"}`)); res.IsError {
+			t.Fatalf("proc3 AP-4 read %d failed: %s", i+1, res.Text())
 		}
 	}
-	compBlocked := proc3.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"equip-0004","comando":"resource"}`))
+	compBlocked := proc3.CallTool(ctx, domaidiag.ToolReadNow, json.RawMessage(`{"equipamento":"AP-4","comando":"resource"}`))
 	if !compBlocked.IsError || !strings.Contains(compBlocked.Text(), "limite por minuto da empresa") {
 		t.Fatalf("expected per-company RATE_LIMITED at 21st read, got %s", compBlocked.Text())
 	}
 }
 
-// Item 4: MCP recusa se a empresa aberta mudou e liga registros ao query_id da pergunta.
 func TestMCPRejectsCompanyChangeAndLinksToolReadsToQueryID(t *testing.T) {
 	ctx := context.Background()
-	stateDir := newTestStateDir(t)
-	store, err := storage.Open(stateDir)
+	store, err := storage.Open(newTestStateDir(t))
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
@@ -256,9 +276,7 @@ func TestMCPRejectsCompanyChangeAndLinksToolReadsToQueryID(t *testing.T) {
 	diagStore := store.AIDiagStore(newTestVault())
 	activeCompany := "company-alpha"
 	srv := aidiag.NewMCPServer(aidiag.MCPServerConfig{
-		Pseudonyms:        diagStore,
-		Audit:             diagStore,
-		Limiter:           diagStore,
+		Audit: diagStore, Limiter: diagStore,
 		Reader:            aidiag.NewMemoryReader(equipment.Device{ID: "dev-1", Name: "AP-NORTE", Address: "10.0.0.1"}),
 		QueryID:           "query-100",
 		ExpectedCompanyID: "company-alpha",
@@ -273,7 +291,6 @@ func TestMCPRejectsCompanyChangeAndLinksToolReadsToQueryID(t *testing.T) {
 	if res := srv.CallTool(ctx, domaidiag.ToolSummary, json.RawMessage(`{}`)); res.IsError {
 		t.Fatalf("expected OK before company switch, got %s", res.Text())
 	}
-	// Record an unrelated query read so we verify ListQueryReads isolates by query_id.
 	if err := diagStore.RecordQuery(ctx, domaidiag.AuditRecord{
 		QueryID: "query-other", UserName: "ana.admin", UserRole: access.RoleAdmin,
 		CompanyID: "company-alpha", Tools: []string{string(domaidiag.ToolEvents)},
@@ -287,7 +304,6 @@ func TestMCPRejectsCompanyChangeAndLinksToolReadsToQueryID(t *testing.T) {
 		t.Fatalf("expected 1 read linked to query-100 by ana.admin/admin, got err=%v reads=%+v", err, reads)
 	}
 
-	// Switch active company -> MCP must refuse with FORBIDDEN.
 	activeCompany = "company-beta"
 	res := srv.CallTool(ctx, domaidiag.ToolSummary, json.RawMessage(`{}`))
 	if !res.IsError || !strings.Contains(res.Text(), string(domaidiag.CodeForbidden)) {

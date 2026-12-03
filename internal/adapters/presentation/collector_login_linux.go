@@ -183,10 +183,19 @@ func (c *collectorDesktop) companyAccess(id, role string, active bool) CompanyAc
 		out.Status = "connected"
 	case tried && login.view.Authenticated, !tried && c.hasRegisteredGrant(id):
 		out.Status = "remembered"
-	case tried && (login.view.Code == string(foundation.Deadline) || login.view.Code == string(foundation.Unavailable)):
+	case tried && collectorContactFailed(foundation.Code(login.view.Code)):
 		out.Status, out.Since = "unreachable", login.since.Format(time.RFC3339)
 	}
 	return out
+}
+
+func collectorContactFailed(code foundation.Code) bool {
+	switch code {
+	case foundation.Deadline, foundation.Unavailable, ipc.CollectorUnavailable, ipc.CollectorRelayLimit:
+		return true
+	default:
+		return false
+	}
 }
 
 func (c *collectorDesktop) companyList(user string, local []ipcCompany) []ipcCompany {

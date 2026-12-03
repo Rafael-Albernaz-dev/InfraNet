@@ -2,7 +2,9 @@ package ipc
 
 import (
 	"context"
+	"fmt"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,7 +38,23 @@ func (s *consoleServer) startPing(parent context.Context, w *consoleWriter, scop
 		}
 	}()
 	code := s.ping(ctx, w, scope, ping)
+	s.recordCollectorSmokePing(scope, ping, code, w.pingReply)
 	sendConsoleEnd(w, foundation.Code(code))
+}
+
+func (s *consoleServer) recordCollectorSmokePing(scope consoleScope, ping PingStart, code equipment.Code, received bool) {
+	machine, collector := strings.CutPrefix(scope.account.Owner, "collector:")
+	if !collector || s.daemon.collector == nil {
+		return
+	}
+	check := SmokePingConcentrator
+	if ping.Row == "" {
+		check = SmokePingDevice
+	} else if ping.AP != "" {
+		check = SmokePingAP
+	}
+	passed := received && (code == equipment.OK || code == equipment.Cancelled || code == equipment.RadioCodeDeadlineExceeded)
+	s.daemon.collector.smoke.record(collectorSmokeScope{machine, scope.account.Profile}, check, passed)
 }
 
 func (s *consoleServer) ping(ctx context.Context, w *consoleWriter, scope consoleScope, ping PingStart) equipment.Code {
@@ -59,7 +77,8 @@ func (s *consoleServer) ping(ctx context.Context, w *consoleWriter, scope consol
 		return equipment.Invalid
 	}
 	go s.watchPingScope(ctx, w, scope)
-	return icmpprobe.StreamWindow(ctx, addr, w)
+	code, w.pingReply = icmpprobe.StreamWindow(ctx, addr, w)
+	return code
 }
 
 func (s *consoleServer) watchPingScope(ctx context.Context, w *consoleWriter, scope consoleScope) {
@@ -117,6 +136,10 @@ func writeRemotePingUpdates(ctx context.Context, w *consoleWriter, updates equip
 		offset = u.Next
 		if u.Summary != "" {
 			summary = u.Summary
+			var sent, received int
+			if parsed, err := fmt.Sscanf(summary, "sent=%d received=%d", &sent, &received); err == nil && parsed == 2 && received > 0 {
+				w.pingReply = true
+			}
 		}
 		if u.Done {
 			if summary != "" {

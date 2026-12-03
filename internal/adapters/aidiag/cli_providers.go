@@ -15,6 +15,8 @@ import (
 	domaidiag "infradesktop/internal/modules/aidiag"
 )
 
+const claudeDisallowedTools = "Bash,Read,Edit,Write,MultiEdit,Glob,Grep,WebFetch,WebSearch,NotebookEdit,Agent,Task"
+
 type providerInvocation struct {
 	binary string
 	args   []string
@@ -23,7 +25,7 @@ type providerInvocation struct {
 }
 
 func (c *CLIConnector) prepareProvider(
-	ctx context.Context, rootDir, workspace string, req AskRequest, prompt string,
+	ctx context.Context, rootDir, _ string, req AskRequest, prompt string,
 ) (providerInvocation, error) {
 	env := subscriptionEnv(os.Environ())
 	mcpBin := req.MCPBinary
@@ -37,7 +39,7 @@ func (c *CLIConnector) prepareProvider(
 	case domaidiag.ProviderCodex:
 		return c.prepareCodex(rootDir, env, mcpBin, req)
 	case domaidiag.ProviderAgy:
-		return c.prepareAgy(ctx, rootDir, workspace, env, mcpBin, req)
+		return c.prepareAgy(ctx, rootDir, env, mcpBin, req)
 	default:
 		return providerInvocation{}, fmt.Errorf("provedor %q nao suportado", req.Provider)
 	}
@@ -67,6 +69,8 @@ func (c *CLIConnector) prepareClaude(
 		"--tools", "",
 		"--strict-mcp-config", "--mcp-config", mcpCfgPath,
 		"--allowedTools", "mcp__" + productMCPName + "__*",
+		"--disallowedTools", claudeDisallowedTools,
+		"--permission-mode", "dontAsk",
 		"--disable-slash-commands", "--no-session-persistence",
 	}
 	if req.Model != "" {
@@ -109,6 +113,7 @@ func (c *CLIConnector) prepareCodex(
 		"-c", `web_search="disabled"`,
 		"-c", "project_doc_max_bytes=0",
 		"-c", "features.skip_host_skill_discovery=true",
+		"-c", `approval_policy="never"`,
 	}
 	disabled := []string{
 		"shell_tool", "unified_exec", "apps", "hooks", "computer_use", "browser_use",
@@ -140,7 +145,7 @@ func formatCodexMCPConfig(mcpBin string, mcpArgs []string) string {
 }
 
 func (c *CLIConnector) prepareAgy(
-	ctx context.Context, rootDir, workspace string, env []string, mcpBin string, req AskRequest,
+	ctx context.Context, rootDir string, env []string, mcpBin string, req AskRequest,
 ) (providerInvocation, error) {
 	home, err := c.homeDir()
 	if err != nil {
@@ -161,7 +166,7 @@ func (c *CLIConnector) prepareAgy(
 			return providerInvocation{}, err
 		}
 	}
-	if err := writeAgyConfigFiles(configDir, workspace, mcpBin, req.MCPArgs); err != nil {
+	if err := writeAgyConfigFiles(privateHome, configDir, mcpBin, req.MCPArgs); err != nil {
 		return providerInvocation{}, err
 	}
 	env = replaceEnv(env, "HOME", privateHome)
@@ -172,6 +177,7 @@ func (c *CLIConnector) prepareAgy(
 		"--disable-slash-commands",
 		"--agent", "infranet-diag",
 		"--mode", "plan",
+		"--sandbox",
 		"--print-timeout", agyPrintTimeout(ctx),
 	}
 	if req.Model != "" {
@@ -182,9 +188,11 @@ func (c *CLIConnector) prepareAgy(
 	return providerInvocation{binary: "agy", args: addEffort(args, req.Provider, req.Effort), env: env, stdin: string(msg) + "\n"}, nil
 }
 
-func writeAgyConfigFiles(configDir, workspace, mcpBin string, mcpArgs []string) error {
-	settings := `{"toolPermission":"strict","allowNonWorkspaceAccess":false,"useG1Credits":false,` +
-		`"permissions":{"deny":["command(*)","read_file(*)","write_file(*)","read_url(*)","execute_url(*)"]}}`
+func writeAgyConfigFiles(privateHome, configDir, mcpBin string, mcpArgs []string) error {
+	settings := `{"toolPermission":"strict","allowNonWorkspaceAccess":false,"useG1Credits":false,"permissions":{"deny":[` +
+		`"command(*)","run_command(*)","read_file(*)","write_file(*)","edit_file(*)",` +
+		`"search_web(*)","read_url(*)","execute_url(*)","invoke_subagent(*)",` +
+		`"define_subagent(*)","run_workflow(*)","swarm(*)"]}}`
 	if err := os.WriteFile(filepath.Join(configDir, "settings.json"), []byte(settings), 0600); err != nil {
 		return err
 	}
@@ -203,7 +211,7 @@ func writeAgyConfigFiles(configDir, workspace, mcpBin string, mcpArgs []string) 
 	if err := os.WriteFile(filepath.Join(configDir, "mcp_config.json"), mcpRaw, 0600); err != nil {
 		return err
 	}
-	agentDir := filepath.Join(workspace, ".agents", "agents")
+	agentDir := filepath.Join(privateHome, ".gemini", "config", "agents")
 	if err := os.MkdirAll(agentDir, 0700); err != nil {
 		return err
 	}

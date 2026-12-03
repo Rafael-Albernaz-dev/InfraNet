@@ -48,10 +48,6 @@ export function usePPPoEInitialLoad(p: SharedCtx) {
           p.setInitialFailed(true);
           return;
         }
-        const sum = await Promise.resolve()
-          .then(() => pppCatalogAPI.summary(profile, activation, device.id))
-          .catch(() => undefined);
-        if (!owns()) return;
         p.setCurrent((old) =>
           !r.data?.current ||
           old?.observation_id === r.data.current.observation_id
@@ -61,7 +57,8 @@ export function usePPPoEInitialLoad(p: SharedCtx) {
         p.setLastAttempt(r.data.attempt);
         p.setAttempt(formatAttemptStatus(r));
         p.setInitialFailed(false);
-        if (sum?.code === 'OK') p.setBlockedCount(sum.data?.summary?.blocked);
+        p.setLoading(false);
+        await loadBlockedCount(p, owns);
       } catch {
         if (current()) {
           p.setError('Serviço indisponível. Tente abrir novamente.');
@@ -72,4 +69,13 @@ export function usePPPoEInitialLoad(p: SharedCtx) {
       }
     },
   });
+}
+
+async function loadBlockedCount(p: SharedCtx, owns: () => boolean) {
+  try {
+    const r = await pppCatalogAPI.summary(p.profile, p.activation, p.device.id);
+    if (owns() && r.code === 'OK') p.setBlockedCount(r.data?.summary?.blocked);
+  } catch {
+    // The counter will be retried on the next scheduled read.
+  }
 }

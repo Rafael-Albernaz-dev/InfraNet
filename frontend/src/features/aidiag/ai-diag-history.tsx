@@ -2,7 +2,15 @@ import type { AIHistoryItem } from '../../platform/wails/aidiag';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
 
-export function AIDiagHistory({ items }: { items: AIHistoryItem[] }) {
+export function AIDiagHistory({
+  items,
+  selectedId,
+  onSelect,
+}: {
+  items: AIHistoryItem[];
+  selectedId?: string;
+  onSelect?: (item: AIHistoryItem) => void;
+}) {
   return (
     <DataBlock
       title="Perguntas anteriores"
@@ -15,6 +23,10 @@ export function AIDiagHistory({ items }: { items: AIHistoryItem[] }) {
             tableId="iahist"
             aria-label="Perguntas anteriores"
             emptyMessage={() => 'Nenhuma pergunta ainda'}
+            onRowSelect={(id) => {
+              const found = items.find((item) => item.id === id);
+              if (found) onSelect?.(found);
+            }}
           >
             <thead>
               <tr>
@@ -30,7 +42,14 @@ export function AIDiagHistory({ items }: { items: AIHistoryItem[] }) {
             </thead>
             <tbody>
               {items.map((row) => (
-                <tr key={row.id}>
+                <tr
+                  key={row.id}
+                  data-row-id={row.id}
+                  className="click"
+                  tabIndex={0}
+                  aria-selected={row.id === selectedId ? 'true' : undefined}
+                  onClick={() => onSelect?.(row)}
+                >
                   <td>{row.when}</td>
                   <td>{row.who}</td>
                   <td>{row.ai}</td>

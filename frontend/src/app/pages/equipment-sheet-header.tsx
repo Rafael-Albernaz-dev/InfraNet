@@ -146,7 +146,6 @@ function EquipmentConsoleActions({
             console.ping({
               target: { device: device.id },
               address: device.address,
-              via: 'Deste computador',
             })
           }
         >

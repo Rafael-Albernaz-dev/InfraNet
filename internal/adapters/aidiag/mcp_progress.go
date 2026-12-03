@@ -2,43 +2,55 @@ package aidiag
 
 import (
 	"strconv"
-	"strings"
 
 	domaidiag "infradesktop/internal/modules/aidiag"
 )
 
-func (s *MCPServer) beginTool(name domaidiag.ToolName, args toolArgs) func() {
-	if s.cfg.Progress == nil || !knownTool(name) {
-		return func() {}
+func (s *MCPServer) beginTool(name domaidiag.ToolName, args toolArgs) func(domaidiag.Code) {
+	if s.cfg.Progress == nil {
+		return func(domaidiag.Code) {}
 	}
-	progress := Progress{Phase: PhaseTool, Tool: string(name), Target: "Toda a empresa"}
-	if target := strings.TrimSpace(args.Equipamento); target != "" {
-		progress.Target = "Alvo inválido"
-		if strings.HasPrefix(target, "equip-") && aliasTokenRe.FindString(target) == target {
-			progress.Target = target
-		}
+	progress := toolProgress(name)
+	progress.Target = sanitizeProgressText(args.Equipamento)
+	if progress.Target == "" {
+		progress.Target = "Toda a empresa"
 	}
 	if args.DesdeSegundos > 0 {
 		progress.Window = strconv.FormatInt(min(args.DesdeSegundos, 365*86400), 10) + " s"
 	}
 	s.cfg.Progress(progress)
-	return func() {
-		progress.Done = true
-		s.cfg.Progress(progress)
-	}
+	return func(code domaidiag.Code) { s.finishTool(progress, code) }
 }
 
-func knownTool(name domaidiag.ToolName) bool {
-	switch name {
-	case domaidiag.ToolSummary, domaidiag.ToolEvents, domaidiag.ToolLog, domaidiag.ToolHealth,
-		domaidiag.ToolPPPoE, domaidiag.ToolPresence, domaidiag.ToolReadNow:
-		return true
-	default:
-		return false
+func (s *MCPServer) failTool(name domaidiag.ToolName, code domaidiag.Code, reason string) ToolResult {
+	if s.cfg.Progress != nil {
+		s.finishTool(toolProgress(name), code)
 	}
+	return errorToolResult(code, reason)
 }
 
-func vocabularyError() (ToolResult, []string, domaidiag.Code, string) {
-	code := domaidiag.CodeUnavailable
-	return errorToolResult(code, "Vocabulário da empresa indisponível"), nil, code, "preparo indisponível"
+func (s *MCPServer) finishTool(progress Progress, code domaidiag.Code) {
+	progress.Done = true
+	if code != domaidiag.CodeOK {
+		progress.toolFailed = true
+		progress.Target = "erro " + string(code)
+		progress.Window = ""
+	}
+	s.cfg.Progress(progress)
+}
+
+func toolProgress(name domaidiag.ToolName) Progress {
+	label := sanitizeProgressText(string(name))
+	if label == "" {
+		label = "tools/call"
+	}
+	return Progress{Phase: PhaseTool, Tool: label}
+}
+
+func sanitizeProgressText(text string) string {
+	clean := compactDiagnostic(FilterSecrets(text))
+	if runes := []rune(clean); len(runes) > 80 {
+		return string(runes[:80])
+	}
+	return clean
 }

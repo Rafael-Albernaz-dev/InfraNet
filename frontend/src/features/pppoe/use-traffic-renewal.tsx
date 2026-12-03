@@ -39,7 +39,12 @@ export async function trafficFailed(c: ReadContext, code: string) {
   if ((traffic || automaticLive) && replacedObservation.has(code)) {
     l.expiredObservation = l.targetObservation;
   } else if (
-    !['BUSY', 'DEADLINE_EXCEEDED', 'SERVICE_UNAVAILABLE'].includes(code) ||
+    ![
+      'BUSY',
+      'DEADLINE_EXCEEDED',
+      'SERVICE_UNAVAILABLE',
+      'COLLECTOR_UNAVAILABLE',
+    ].includes(code) ||
     l.retries >= delays.length
   )
     l.terminalStopped = true;

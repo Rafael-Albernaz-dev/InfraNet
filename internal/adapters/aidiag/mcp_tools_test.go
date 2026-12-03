@@ -48,11 +48,10 @@ func buildSeededMCPServer(t *testing.T) (*aidiag.MCPServer, *storage.Store, *sto
 	}
 	diagStore := store.AIDiagStore(newTestVault())
 	srv := aidiag.NewMCPServer(aidiag.MCPServerConfig{
-		Pseudonyms: diagStore,
-		Audit:      diagStore,
-		Reader:     reader,
-		Provider:   domaidiag.ProviderClaude,
-		Model:      "sonnet",
+		Audit:    diagStore,
+		Reader:   reader,
+		Provider: domaidiag.ProviderClaude,
+		Model:    "sonnet",
 		Session: func(context.Context) domaidiag.SessionContext {
 			return domaidiag.SessionContext{
 				Authenticated: true, UserName: "tec.silva", Role: access.RoleTechnician, CompanyID: "company-alpha", LocalPC: true,
@@ -62,26 +61,26 @@ func buildSeededMCPServer(t *testing.T) (*aidiag.MCPServer, *storage.Store, *sto
 	return srv, store, diagStore
 }
 
-func TestAllSevenProductMCPToolsAndPromptInjectionFraming(t *testing.T) {
+func TestAllSevenProductMCPToolsReturnRealDataAndPromptInjectionFraming(t *testing.T) {
 	ctx := context.Background()
 	srv, _, _ := buildSeededMCPServer(t)
 
 	summary := srv.CallTool(ctx, domaidiag.ToolSummary, json.RawMessage(`{}`))
-	if summary.IsError || !strings.Contains(summary.Text(), "equip-0001") {
+	if summary.IsError || !strings.Contains(summary.Text(), "CCR-Borda-Real") || !strings.Contains(summary.Text(), "10.50.60.1") {
 		t.Fatalf("resumo_equipamentos failed: %s", summary.Text())
 	}
-	assertNoRealSecrets(t, summary.Text())
 
 	calls := []struct {
 		tool domaidiag.ToolName
 		args string
+		want string
 	}{
-		{domaidiag.ToolEvents, `{"equipamento":"equip-0001"}`},
-		{domaidiag.ToolLog, `{"equipamento":"equip-0001","somente_problemas":true}`},
-		{domaidiag.ToolHealth, `{"equipamento":"equip-0001"}`},
-		{domaidiag.ToolPPPoE, `{"equipamento":"equip-0001"}`},
-		{domaidiag.ToolPresence, `{"equipamento":"equip-0001"}`},
-		{domaidiag.ToolReadNow, `{"equipamento":"equip-0001","comando":"resource"}`},
+		{domaidiag.ToolEvents, `{"equipamento":"CCR-Borda-Real"}`, "maria.cliente"},
+		{domaidiag.ToolLog, `{"equipamento":"10.50.60.1","somente_problemas":true}`, "10.50.60.99"},
+		{domaidiag.ToolHealth, `{"equipamento":"CCR-Borda-Real"}`, "CCR2116"},
+		{domaidiag.ToolPPPoE, `{"equipamento":"CCR-Borda-Real"}`, "AA:BB:CC:DD:EE:01"},
+		{domaidiag.ToolPresence, `{"equipamento":"CCR-Borda-Real"}`, "10.50.60.1"},
+		{domaidiag.ToolReadNow, `{"equipamento":"CCR-Borda-Real","comando":"resource"}`, "cpu-load: 12%"},
 	}
 	for _, tc := range calls {
 		res := srv.CallTool(ctx, tc.tool, json.RawMessage(tc.args))
@@ -91,7 +90,47 @@ func TestAllSevenProductMCPToolsAndPromptInjectionFraming(t *testing.T) {
 		if !strings.Contains(res.Text(), "aviso_dados_nao_confiaveis") {
 			t.Fatalf("tool %s missing untrusted-data framing: %s", tc.tool, res.Text())
 		}
-		assertNoRealSecrets(t, res.Text())
+		if !strings.Contains(res.Text(), tc.want) {
+			t.Fatalf("tool %s missing real value %q in %s", tc.tool, tc.want, res.Text())
+		}
+	}
+}
+
+func TestMCPToolCallLimitCapsAtThirtyAndRejectsDisallowedTool(t *testing.T) {
+	ctx := context.Background()
+	var steps []aidiag.Progress
+	store, err := storage.Open(newTestStateDir(t))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+	diagStore := store.AIDiagStore(newTestVault())
+	srv := aidiag.NewMCPServer(aidiag.MCPServerConfig{
+		Audit:  diagStore,
+		Reader: aidiag.NewMemoryReader(equipment.Device{ID: "dev-1", Name: "AP-NORTE", Address: "10.0.0.1"}),
+		Session: func(context.Context) domaidiag.SessionContext {
+			return domaidiag.SessionContext{
+				Authenticated: true, UserName: "tec.silva", Role: access.RoleTechnician, CompanyID: "company-alpha", LocalPC: true,
+			}
+		},
+		Progress: func(p aidiag.Progress) { steps = append(steps, p) },
+	})
+
+	bad := srv.CallTool(ctx, domaidiag.ToolName("Bash"), json.RawMessage(`{}`))
+	if !bad.IsError || !strings.Contains(bad.Text(), string(domaidiag.CodeInvalid)) {
+		t.Fatalf("expected INVALID_REQUEST for disallowed tool, got %s", bad.Text())
+	}
+	if len(steps) != 2 || !steps[1].Done || steps[1].Tool != "Bash" || steps[1].Target != "erro INVALID_REQUEST" {
+		t.Fatalf("expected error progress step for unknown tool, got %+v", steps)
+	}
+	for i := 2; i <= aidiag.DefaultMaxToolCalls; i++ {
+		if res := srv.CallTool(ctx, domaidiag.ToolSummary, json.RawMessage(`{}`)); res.IsError {
+			t.Fatalf("call %d unexpectedly failed: %s", i, res.Text())
+		}
+	}
+	over := srv.CallTool(ctx, domaidiag.ToolSummary, json.RawMessage(`{}`))
+	if !over.IsError || !strings.Contains(over.Text(), string(domaidiag.CodeRateLimited)) {
+		t.Fatalf("expected RATE_LIMITED after %d calls, got %s", aidiag.DefaultMaxToolCalls, over.Text())
 	}
 }
 
@@ -110,9 +149,9 @@ func TestStdioJSONRPCHandshakeAndToolsList(t *testing.T) {
 	srv, _, _ := buildSeededMCPServer(t)
 
 	input := strings.Join([]string{
-		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18"}}`,
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","_meta":{"progressToken":"init"}}}`,
 		`{"jsonrpc":"2.0","id":2,"method":"ping"}`,
-		`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{"_meta":{"progressToken":3}}}`,
 	}, "\n") + "\n"
 
 	var out bytes.Buffer
@@ -123,16 +162,13 @@ func TestStdioJSONRPCHandshakeAndToolsList(t *testing.T) {
 	if len(lines) != 3 {
 		t.Fatalf("expected 3 JSON-RPC responses, got %d: %s", len(lines), out.String())
 	}
+	if !strings.Contains(lines[0], `"protocolVersion":"2025-11-25"`) {
+		t.Fatalf("initialize failed to negotiate the version with metadata: %s", lines[0])
+	}
 	if !strings.Contains(lines[2], "resumo_equipamentos") || !strings.Contains(lines[2], "ler_agora") {
 		t.Fatalf("tools/list missing expected tools: %s", lines[2])
 	}
-}
-
-func assertNoRealSecrets(t *testing.T, text string) {
-	t.Helper()
-	for _, leak := range []string{"CCR-Borda-Real", "10.50.60.1", "10.50.60.99", "maria.cliente", "AA:BB:CC:DD:EE:01"} {
-		if strings.Contains(text, leak) {
-			t.Fatalf("tool output leaked real value %q in %s", leak, text)
-		}
+	if strings.Contains(lines[2], "pseudonimiz") {
+		t.Fatalf("tools/list still mentions pseudonymization: %s", lines[2])
 	}
 }

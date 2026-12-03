@@ -206,7 +206,6 @@ function deviceConsoleItems(
         console?.ping({
           target: { device: d.id },
           address: d.address,
-          via: 'Deste computador',
         }),
     },
     {

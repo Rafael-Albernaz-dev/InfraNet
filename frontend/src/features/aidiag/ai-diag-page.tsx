@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type {
   AIAskJob,
   AIBindingInput,
+  AIHistoryItem,
   AIProviderStatus,
   AIStatusResult,
 } from '../../platform/wails/aidiag';
@@ -17,6 +18,7 @@ import { AIOptions } from './ai-options-fields';
 import {
   AI_SUGGESTIONS,
   defaultQuestionForScope,
+  historyItemToJob,
   scopeDisplayLabel,
 } from './ai-diag-state';
 import { useAIDiag } from './use-ai-diag';
@@ -153,14 +155,20 @@ export function AIDiagPage({
   onConfigure,
 }: AIDiagPageProps) {
   const { status, history, job, ask, cancel } = useAIDiag(profile, activation);
+  const [selectedHistory, setSelectedHistory] = useState<AIHistoryItem>();
   const selection = useQuestionSelection(status, scope, job);
   const { selected, question } = selection;
   const running = job?.state === 'RUNNING';
   const submit = () => {
     if (selected && question.trim() && !running) {
+      setSelectedHistory(undefined);
       void ask(selected, scopeDisplayLabel(scope), question.trim());
     }
   };
+  const liveAnswer = job?.state === 'SUCCEEDED' ? job : undefined;
+  const activeAnswer = selectedHistory
+    ? historyItemToJob(selectedHistory)
+    : liveAnswer;
 
   return (
     <div className="ai-diag-page">
@@ -188,10 +196,14 @@ export function AIDiagPage({
         })}
       />
       {job && <AIDiagProgress job={job} retry={submit} />}
-      {job?.state === 'SUCCEEDED' && (
-        <AIDiagAnswer job={job} onOpenEvents={onOpenEvents} />
+      {activeAnswer && (
+        <AIDiagAnswer job={activeAnswer} onOpenEvents={onOpenEvents} />
       )}
-      <AIDiagHistory items={history} />
+      <AIDiagHistory
+        items={history}
+        selectedId={selectedHistory?.id}
+        onSelect={setSelectedHistory}
+      />
     </div>
   );
 }

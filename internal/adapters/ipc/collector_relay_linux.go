@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"os"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 
 const relaySocket = "collector.sock"
 const relayIdle = 30 * time.Second
+const collectorRelaysPerMachine = 18
 
 type collectorRelay struct {
 	state     string
@@ -29,6 +31,7 @@ type collectorRelay struct {
 	conns     map[*net.UnixConn]relayConnection
 	active    sync.WaitGroup
 	slots     chan struct{}
+	smoke     collectorSmoke
 }
 
 type relayConnection struct {
@@ -98,6 +101,7 @@ func (r *collectorRelay) run(ctx context.Context, s *Server) {
 			r.active.Add(1)
 			go r.serve(ctx, s, conn)
 		default:
+			log.Print("collector relay refused: global connection capacity reached")
 			conn.Close()
 		}
 	}
@@ -110,7 +114,17 @@ func (r *collectorRelay) serve(ctx context.Context, s *Server, conn *net.UnixCon
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	hello, peer, err := identifyRelay(conn, r.relayUID)
-	if err != nil || !r.admit(ctx, s.account, conn, relayConnection{hello: hello, cancel: cancel}) {
+	if err != nil {
+		return
+	}
+	if !hello.Invite && !hello.Bootstrap {
+		r.smoke.recordRelay(hello.Machine)
+	}
+	code := r.admit(ctx, s.account, conn, relayConnection{hello: hello, cancel: cancel})
+	if code != foundation.OK {
+		if code == CollectorRelayLimit {
+			rejectCollectorRelay(conn, code)
+		}
 		return
 	}
 	defer r.remove(conn)
@@ -146,6 +160,12 @@ func (r *collectorRelay) serveRequests(
 		}
 		q, code := validate(body)
 		clear(body)
+		if relayAdmissionProbe(hello, q) {
+			if !writer.send(q, Response{Version: 1, RequestID: q.RequestID, Code: foundation.OK}) {
+				return
+			}
+			continue
+		}
 		reply := func() { writer.reply(ctx, s, hello, peer, q, code) }
 		if parallelRelayRequest(hello, q, code) {
 			select {
@@ -167,6 +187,10 @@ func (r *collectorRelay) serveRequests(
 	}
 }
 
+func relayAdmissionProbe(hello relayHello, q Request) bool {
+	return !hello.Invite && q.Op == relayReadyOp && q.Version == 1 && validID(q.RequestID)
+}
+
 func parallelRelayRequest(hello relayHello, q Request, code foundation.Code) bool {
 	return code == foundation.OK && !hello.Invite && !hello.Bootstrap && (collectorParallelRead(q.Op) || collectorPriority(q.Op))
 }
@@ -182,13 +206,17 @@ func (w *relayReplyWriter) reply(
 	callCtx, cancel := context.WithTimeout(ctx, RequestBudget(q.Op))
 	defer cancel()
 	res := s.relayResponse(callCtx, hello, peer, q, code)
+	w.send(q, res)
+}
+
+func (w *relayReplyWriter) send(q Request, response Response) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	// ignored: the timeout above always gives this context a deadline.
-	deadline, _ := callCtx.Deadline()
-	if w.conn.SetWriteDeadline(deadline) != nil || writeFrameLimit(w.conn, res, clientFrameLimit(q.Op, true)) != nil {
+	if w.conn.SetWriteDeadline(time.Now().Add(Budget)) != nil || writeFrameLimit(w.conn, response, clientFrameLimit(q.Op, true)) != nil {
 		w.conn.Close()
+		return false
 	}
+	return true
 }
 
 func collectorRelayOwner(machine string) string { return "collector:" + machine }
@@ -230,11 +258,11 @@ func identifyRelay(conn *net.UnixConn, uid uint32) (relayHello, string, error) {
 	return hello, peer, err
 }
 
-func (r *collectorRelay) admit(ctx context.Context, svc *access.Service, conn *net.UnixConn, peer relayConnection) bool {
+func (r *collectorRelay) admit(ctx context.Context, svc *access.Service, conn *net.UnixConn, peer relayConnection) foundation.Code {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if ctx.Err() != nil {
-		return false
+		return foundation.Unavailable
 	}
 	count := 0
 	for _, current := range r.conns {
@@ -242,11 +270,33 @@ func (r *collectorRelay) admit(ctx context.Context, svc *access.Service, conn *n
 			count++
 		}
 	}
-	if count >= 8 || !r.allowedIdentity(ctx, svc, peer.hello) {
-		return false
+	if count >= collectorRelaysPerMachine {
+		log.Printf("collector relay refused: machine connection limit reached (active=%d limit=%d)", count, collectorRelaysPerMachine)
+		return CollectorRelayLimit
+	}
+	if !r.allowedIdentity(ctx, svc, peer.hello) {
+		return foundation.Denied
 	}
 	r.conns[conn] = peer
-	return true
+	return foundation.OK
+}
+
+func rejectCollectorRelay(conn *net.UnixConn, code foundation.Code) {
+	body, err := readFrame(conn)
+	if err != nil {
+		return
+	}
+	defer clear(body)
+	var hello consoleHello
+	if strict(body, &hello) == nil && hello.valid() {
+		sendConsoleEnd(&consoleWriter{conn: conn}, code)
+		return
+	}
+	var request Request
+	if strict(body, &request) == nil && validID(request.RequestID) {
+		writer := relayReplyWriter{conn: conn}
+		writer.send(request, Response{Version: 1, RequestID: request.RequestID, Code: code})
+	}
 }
 
 func (r *collectorRelay) allowedIdentity(ctx context.Context, svc *access.Service, hello relayHello) bool {
@@ -325,6 +375,9 @@ func (s *Server) relayResponse(
 		} else {
 			res = s.dispatchAccess(ctx, s.uid, q, owner)
 		}
+		if s.collector != nil && !hello.Invite && !hello.Bootstrap {
+			s.collector.recordSmokeReply(q, res)
+		}
 	} else if code == foundation.OK {
 		res.Code = foundation.Denied
 	}
@@ -352,7 +405,7 @@ func relayInspectorRead(q Request) bool {
 	switch q.Op {
 	case "radio.start":
 		return q.Radio != nil && q.Radio.Bind == nil
-	case "inspect.status", "inspect.conns", "inspect.events", "inspect.log", "inspect.ssh", "inspect.view",
+	case "inspect.status", "inspect.conns", "inspect.events", "inspect.log", "inspect.ssh", "inspect.view", collectorSmokeOp,
 		"inspect.atlas-preview",
 		"inspect.probe-start", "inspect.probe-status", "inspect.exec-start",
 		"inspect.radio-golden-start", "inspect.radio-golden-status",

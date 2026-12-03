@@ -100,6 +100,36 @@ func relayTestConnection(t *testing.T, runtime, id string) *net.UnixConn {
 	return conn
 }
 
+func TestCollectorRelayReportsMachineCapacityWithoutBlockingAnotherMachine(t *testing.T) {
+	j := newPPJourney(t)
+	collectorClientForPPJourney(t, j)
+	runtime := filepath.Join(j.root, "runtime")
+	admin, other := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	for range collectorRelaysPerMachine - 1 {
+		if got := relayAdmissionCode(t, relayTestConnection(t, runtime, admin)); got != foundation.OK {
+			t.Fatalf("refused connection below the machine limit: %s", got)
+		}
+	}
+	if got := relayAdmissionCode(t, relayTestConnection(t, runtime, admin)); got != CollectorRelayLimit {
+		t.Fatalf("expected explicit capacity rejection, got %s", got)
+	}
+	if got := relayAdmissionCode(t, relayTestConnection(t, runtime, other)); got != foundation.OK {
+		t.Fatalf("one machine consumed another machine's allowance: %s", got)
+	}
+}
+
+func relayAdmissionCode(t *testing.T, conn *net.UnixConn) foundation.Code {
+	t.Helper()
+	if err := conn.SetDeadline(time.Now().Add(Budget)); err != nil {
+		t.Fatal(err)
+	}
+	response, err := requestResponse(conn, conn, Request{Version: 1, RequestID: "ready", Op: relayReadyOp})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return response.Code
+}
+
 func relayTestCall(t *testing.T, conn *net.UnixConn, q Request) *Data {
 	t.Helper()
 	q.Version, q.ContractRevision, q.RequestID = 1, ProductRevision, "fixture"

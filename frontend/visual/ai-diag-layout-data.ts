@@ -31,10 +31,25 @@ export const FIXTURE_HISTORY: AIHistoryItem[] = [
     when: 'hoje 14:20',
     who: 'admin-01',
     ai: 'Claude',
+    provider: 'claude',
+    provider_label: 'Claude Code',
+    model: 'sonnet',
+    effort: 'medium',
     scope: 'AP-NORTE',
     question: 'O que aconteceu com AP-NORTE nas últimas 24 h?',
+    answer:
+      'O que aconteceu: AP-NORTE (192.0.2.10) perdeu 14 de 18 clientes às 13:40, ' +
+      'no mesmo minuto em que ENERGIA-NORTE (192.0.2.30) parou de responder.\n\n' +
+      'Provável causa: falta de energia na Torre Norte, não defeito do AP.\n\n' +
+      'O que fazer: confirmar a alimentação da Torre Norte e acompanhar o cabo do AP.',
+    steps: [
+      'resumo_equipamentos Toda a empresa · 0,3 s',
+      'eventos AP-NORTE · 24 h · 0,5 s',
+      'log_classificado AP-NORTE · 2 h · 0,4 s',
+    ],
     what_read: 'eventos 24 h · log 2 h · leitura agora 1×',
     duration: '14 s',
+    elapsed_sec: 14,
     status: 'OK',
     result: 'Respondida',
     occurred_at: '2026-12-01T14:20:00Z',

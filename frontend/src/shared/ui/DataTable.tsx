@@ -42,6 +42,7 @@ type Props = ComponentProps<'table'> & {
   selection?: { ids: string[]; change: (ids: string[]) => void };
   showConfig?: TableShowConfig;
   externalShow?: TableShowResult;
+  onRowSelect?: (id: string) => void;
 };
 const noFilters: TableFilter[] = [];
 
@@ -195,6 +196,10 @@ type Controller = ReturnType<typeof useTableController>;
 function InteractiveTable(p: Props) {
   const c = useTableController(p);
   const [selectedRowId, setSelectedRowId] = useState('');
+  const selectRow = (id: string) => {
+    setSelectedRowId(id);
+    p.onRowSelect?.(id);
+  };
   const drag = useTableHorizontalDrag();
   const {
     model,
@@ -253,7 +258,7 @@ function InteractiveTable(p: Props) {
                 change,
                 all: model.rows,
                 selectedRowId,
-                onSelectRow: setSelectedRowId,
+                onSelectRow: selectRow,
                 consumeSuppressedClick: drag.consumeSuppressedClick,
               }),
             )}
@@ -467,6 +472,7 @@ const controlProps = new Set([
   'service',
   'preference',
   'selection',
+  'onRowSelect',
   'ready',
   'emptyMessage',
   'showConfig',

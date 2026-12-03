@@ -1,6 +1,7 @@
 package ipc
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"sync/atomic"
@@ -11,7 +12,7 @@ import (
 
 func TestAIDiagnosticScopeUsesOneRelayAcrossReadLanes(t *testing.T) {
 	var connections atomic.Int32
-	relay := newCollectorClient(CollectorEndpoint{}, func() (*relayProcess, error) {
+	relay := newCollectorClient(CollectorEndpoint{}, func(context.Context) (*relayProcess, error) {
 		connections.Add(1)
 		local, peer := net.Pipe()
 		go echoDiagnosticFixture(peer)
