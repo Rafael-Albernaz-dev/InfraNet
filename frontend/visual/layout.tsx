@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from '../src/app/App';
+import { prepareMenuLayout } from './menu-layout-fixture';
 import { prepareWorkspaceLoad } from './workspace-load-fixture';
 import { AccessScreen } from '../src/features/access/access-screen';
 import type { Page } from '../src/app/desktop';
@@ -9,6 +10,7 @@ import { Desktop } from '../src/app/desktop';
 import {
   NavigationControlsContext,
   type EventsSubPage,
+  type SessionDetailTab,
 } from '../src/app/navigation-controls';
 import { Equipment } from '../src/app/pages/equipment';
 import { EventsPage } from '../src/app/pages/events-page';
@@ -27,7 +29,10 @@ const query = new URLSearchParams(location.search),
 installFixture();
 const workspaceLoad =
   scene.startsWith('carga-') || scene === 'ws-load-benchmark';
-if (workspaceLoad) prepareWorkspaceLoad(scene, query.get('theme') || 'light');
+const menuLayout = scene.startsWith('r1210-') || scene === 'ws-group-benchmark';
+const fixtureTheme = query.get('theme') || 'light';
+if (workspaceLoad) prepareWorkspaceLoad(scene, fixtureTheme);
+if (menuLayout) prepareMenuLayout(scene, fixtureTheme);
 const noop = () => {};
 export function Vitrine() {
   const states: [string, DataState][] = [
@@ -292,6 +297,7 @@ function Scene() {
   const [sheetTab, setSheetTab] = useState('');
   const [sheetSubTab, setSheetSubTab] = useState('');
   const [eventsSub, setEventsSub] = useState<EventsSubPage>('general');
+  const [sessionTab, setSessionTab] = useState<SessionDetailTab>('information');
   useEffect(() => {
     if (scene !== 'ppp-historico-rev9a') return;
     const eventos =
@@ -338,8 +344,8 @@ function Scene() {
             setEventsSub,
             pppScreen: 'sessions',
             setPPPScreen: noop,
-            sessionTab: 'information',
-            setSessionTab: noop,
+            sessionTab,
+            setSessionTab,
           }}
         >
           <Desktop
@@ -396,7 +402,7 @@ function Scene() {
   );
 }
 createRoot(document.getElementById('root')!).render(
-  workspaceLoad ? (
+  workspaceLoad || menuLayout ? (
     <div data-layout-ready>
       <App />
     </div>

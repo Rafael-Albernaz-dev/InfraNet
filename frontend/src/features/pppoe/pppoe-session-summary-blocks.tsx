@@ -399,6 +399,7 @@ function SessionPPPLogTable({ rows }: { rows: LogRow[] }) {
     <>
       <DataTable
         tableId="session-ppp-log"
+        className="session-ppp-log-table"
         aria-label="Log PPP deste login"
         emptyMessage={() =>
           'Nenhuma linha de log PPP encontrada para este login.'
@@ -420,7 +421,7 @@ function SessionPPPLogTable({ rows }: { rows: LogRow[] }) {
                 <td data-number={Number.isFinite(stampMs) ? stampMs : ''}>
                   {stamp ? formatDate(stamp) : logWhenText(row)}
                 </td>
-                <td>{row.message}</td>
+                <td title={row.message}>{row.message}</td>
               </tr>
             );
           })}

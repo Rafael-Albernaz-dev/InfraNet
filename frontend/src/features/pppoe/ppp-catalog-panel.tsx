@@ -208,7 +208,13 @@ function renderPPPTableRow({
       }
     >
       {table.columns.map((c, i) => (
-        <td key={c.id} data-value={pppValue(entry, c.id)}>
+        <td
+          key={c.id}
+          data-value={pppValue(entry, c.id)}
+          title={
+            p.screen === 'sessions' ? String(pppValue(entry, c.id)) : undefined
+          }
+        >
           <PPPTableCell
             entry={entry}
             context={p}
@@ -325,6 +331,7 @@ function PPPTable({
       />
       <DataTable
         tableId={'ppp-' + p.screen}
+        className={p.screen === 'sessions' ? 'ppp-sessions-table' : undefined}
         aria-label={PPP_SCREENS.find(([id]) => id === p.screen)?.[1]}
         preference={table.preference}
         service={table.service}

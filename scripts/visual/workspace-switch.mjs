@@ -98,6 +98,40 @@ export async function measureWorkspaceSwitch(browser, baseURL) {
   }
 }
 
+export async function measureGroupedInventory(browser, baseURL) {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const groupedRows = 'main .visao-grupo tbody tr[data-device-id]';
+  const groupedTables = 'main .visao-grupo table';
+  try {
+    await page.goto(baseURL + '/visual/layout.html?scene=ws-group-benchmark');
+    await page.locator('nav.side > a[href="#equipamentos"]').click();
+    const grouped = page.getByRole('button', { name: 'Por grupo', exact: true });
+    const ungrouped = page.getByRole('button', { name: 'Uma tabela', exact: true });
+    const inventory = page.locator(selectors.inventory).first();
+    await inventory.waitFor({ state: 'visible' });
+    const samples = [];
+    for (let i = 0; i < 5; i++) {
+      samples.push(await paintedAfterClick(grouped, groupedRows));
+      const devices = await page.locator(groupedRows).count();
+      const groups = await page.locator(groupedTables).count();
+      if (devices !== 400 || groups !== 15) {
+        throw Error(`A fixture renderizou ${devices} equipamentos em ${groups} grupos`);
+      }
+      await ungrouped.click();
+      await inventory.waitFor({ state: 'visible' });
+    }
+    return {
+      samples,
+      errors,
+      pass: errors.length === 0 && samples.every((ms) => ms !== null && ms <= 300),
+    };
+  } finally {
+    await page.close();
+  }
+}
+
 export async function prepareLoadingScene(page, scene) {
   await page.getByRole('tablist', { name: 'Abas abertas' }).getByTitle(scene.workspaceTab, { exact: true }).click();
   if (scene.sheetTab) {

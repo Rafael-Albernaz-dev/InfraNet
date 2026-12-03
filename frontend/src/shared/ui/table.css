@@ -51,6 +51,9 @@ td.lin-menu {
   margin-left: auto;
 }
 .tb-busca {
+  width: 260px;
+}
+.ppp-menu .tb-busca {
   width: 180px;
 }
 .tb-tools select {
@@ -144,9 +147,7 @@ button.most-on {
 }
 .rolavel thead th {
   background: var(--ge4);
-  box-shadow:
-    inset 0 -1px var(--gaa),
-    0 -12px 0 var(--ge4);
+  box-shadow: inset 0 -1px var(--gaa);
 }
 .rolavel.arrastando12 {
   cursor: grabbing;
@@ -163,45 +164,96 @@ button.most-on {
   font-size: 13px;
   font-weight: 400;
 }
-.visao-grupo table {
+.visao-grupo > section {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 450px;
+}
+.inventory-standard table,
+.ppp-sessions-table,
+.ai-history-table,
+.session-ppp-log-table {
   table-layout: fixed;
 }
-.visao-grupo td,
-.visao-grupo th {
+.inventory-standard td,
+.ppp-sessions-table td,
+.ai-history-table td,
+.session-ppp-log-table td {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.visao-grupo th.inventory-check,
-.visao-grupo td.inventory-check {
+.inventory-standard th,
+.ppp-sessions-table th,
+.ai-history-table th {
+  white-space: normal;
+}
+.inventory-standard th[data-column] {
+  width: 105px;
+}
+.inventory-standard th[data-column='column-0'] {
   width: 34px;
 }
-.visao-grupo th[data-column='equipment'] {
-  width: 175px;
+.inventory-standard th[data-column='equipment'] {
+  width: 134px;
 }
-.visao-grupo th[data-column='status'] {
-  width: 96px;
+.inventory-standard th[data-column='status'] {
+  width: 98px;
 }
-.visao-grupo th[data-column='last_online'] {
-  width: 112px;
+.inventory-standard th[data-column='last_online'] {
+  width: 118px;
 }
-.visao-grupo th[data-column='role'] {
-  width: 116px;
+.inventory-standard th[data-column='group'] {
+  width: 109px;
 }
-.visao-grupo th[data-column='model'] {
-  width: 140px;
+.inventory-standard th[data-column='role'] {
+  width: 111px;
 }
-.visao-grupo th[data-column='address'] {
-  width: 122px;
+.inventory-standard th[data-column='model'] {
+  width: 99px;
 }
-.visao-grupo th[data-column='online'],
-.visao-grupo th[data-column='offline'] {
-  width: 70px;
+.inventory-standard th[data-column='address'] {
+  width: 99px;
 }
-.visao-grupo th[data-column='uptime'] {
-  width: 102px;
+.inventory-standard th[data-column='online'],
+.inventory-standard th[data-column='offline'] {
+  width: 75px;
 }
-.visao-grupo th[data-column='cpu'] {
-  width: 56px;
+.inventory-standard th[data-column='uptime'] {
+  width: 98px;
+}
+.inventory-standard th[data-column='cpu'] {
+  width: 51px;
+}
+.ppp-sessions-table th[data-column='profile'] {
+  width: 15%;
+}
+.ppp-sessions-table th[data-column='state'],
+.ppp-sessions-table th[data-column='concentrator'] {
+  width: 12%;
+}
+.ai-history-table th[data-column='column-0'],
+.ai-history-table th[data-column='column-1'] {
+  width: 85px;
+}
+.ai-history-table th[data-column='column-2'] {
+  width: 62px;
+}
+.ai-history-table th[data-column='column-3'] {
+  width: 121px;
+}
+.ai-history-table th[data-column='column-4'] {
+  width: 349px;
+}
+.ai-history-table th[data-column='column-5'] {
+  width: 222px;
+}
+.ai-history-table th[data-column='column-6'] {
+  width: 166px;
+}
+.ai-history-table th[data-column='column-7'] {
+  width: 75px;
+}
+.session-ppp-log-table th[data-column='when'] {
+  width: 145px;
 }
 tr.sel12 > td {
   background: var(--acento-suave);

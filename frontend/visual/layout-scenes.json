@@ -108,7 +108,8 @@
       },
       {
         "role": "tab",
-        "name": "Enlace"
+        "name": "Enlace",
+        "selected": true
       }
     ],
     "ready": "Vincular a CPE"
@@ -764,7 +765,10 @@
     "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
     "reference": "cfg129-ia",
     "route": "config",
-    "clipCard": { "selector": "#cfg-ia", "reference": [230, 188, 1190, 801] },
+    "clipCard": {
+      "selector": "#cfg-ia",
+      "reference": [230, 188, 1190, 801]
+    },
     "ready": "Não vinculada"
   },
   {
@@ -899,5 +903,504 @@
     "fullPage": false,
     "sheetTab": "PPP",
     "themes": ["claro"]
+  },
+  {
+    "id": "r1210-01-nova-aba-em-fundo",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-01-nova-aba-em-fundo",
+    "route": "equipamentos",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro", "escuro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "ctrl"
+      },
+      {
+        "selector": "main tr[data-device-id=\"AP-NORTE\"] td:nth-child(3)",
+        "action": "ctrl"
+      },
+      {
+        "action": "ready",
+        "selector": ".ws-aba:has(.ws-t:text-is(\"AP-NORTE\"))"
+      }
+    ]
+  },
+  {
+    "id": "r1210-02-menu-equipamento",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-02-menu-equipamento",
+    "route": "equipamentos",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro", "escuro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "context"
+      },
+      {
+        "role": "menuitem",
+        "name": "Abrir na aba",
+        "exact": false
+      },
+      {
+        "role": "menu",
+        "name": "Abrir na aba",
+        "action": "ready"
+      }
+    ]
+  },
+  {
+    "id": "r1210-03-menu-sessao",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-03-menu-sessao",
+    "route": "pppoe",
+    "fixtureScene": "ppp-sessoes-rev9a",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#ppp/sessoes\"]"
+      },
+      {
+        "role": "button",
+        "name": "cliente-0016",
+        "action": "context"
+      },
+      {
+        "role": "menuitem",
+        "name": "Abrir na aba",
+        "action": "ready",
+        "exact": false
+      }
+    ]
+  },
+  {
+    "id": "r1210-04-menu-lateral",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-04-menu-lateral",
+    "route": "equipamentos",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#eventos\"]",
+        "action": "context"
+      },
+      {
+        "role": "menuitem",
+        "name": "Abrir em nova janela",
+        "action": "ready"
+      }
+    ]
+  },
+  {
+    "id": "r1210-05-menu-aba-da-ficha",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-05-menu-aba-da-ficha",
+    "route": "ficha",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      {
+        "role": "tab",
+        "name": "Monitoramento",
+        "action": "context"
+      }
+    ]
+  },
+  {
+    "id": "r1210-06-menu-sub-aba",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-06-menu-sub-aba",
+    "route": "ficha",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro", "escuro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      {
+        "role": "tab",
+        "name": "Sistema"
+      },
+      {
+        "role": "tab",
+        "name": "Saúde",
+        "action": "context"
+      }
+    ]
+  },
+  {
+    "id": "r1210-07-menu-elo-da-cadeia",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-07-menu-elo-da-cadeia",
+    "route": "sessao",
+    "fixtureScene": "ppp-sessoes-rev9a",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#ppp/sessoes\"]"
+      },
+      {
+        "role": "button",
+        "name": "cliente-0016"
+      },
+      {
+        "selector": "main .elo:has-text(\"CCR-CENTRO\")",
+        "action": "context"
+      }
+    ]
+  },
+  {
+    "id": "r1210-08-monit-conc-sessoes",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-08-monit-conc-sessoes",
+    "route": "ficha",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro", "escuro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "tab",
+        "name": "Sessões",
+        "action": "ready"
+      }
+    ]
+  },
+  {
+    "id": "r1210-09-monit-conc-disponibilidade",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-09-monit-conc-disponibilidade",
+    "route": "ficha",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "tab",
+        "name": "Disponibilidade"
+      }
+    ]
+  },
+  {
+    "id": "r1210-10-monit-ap",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-10-monit-ap",
+    "route": "ficha",
+    "fixtureScene": "ficha-ap-norte-clientes-rev11",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"AP-NORTE\"] td:nth-child(3)",
+        "action": "double"
+      },
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "tab",
+        "name": "Clientes conectados",
+        "action": "ready"
+      }
+    ]
+  },
+  {
+    "id": "r1210-11-aba-de-fundo-aberta",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-11-aba-de-fundo-aberta",
+    "route": "ficha",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "tab",
+        "name": "Tráfego",
+        "action": "ctrl"
+      },
+      {
+        "selector": ".ws-aba:has(.ws-t:text-is(\"CCR-CENTRO · Tráfego\"))"
+      }
+    ]
+  },
+  {
+    "id": "r1210-12-perguntar-ia-pelo-menu",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-12-perguntar-ia-pelo-menu",
+    "route": "ia",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"AP-NORTE\"] td:nth-child(3)",
+        "action": "context"
+      },
+      {
+        "role": "menuitem",
+        "name": "Perguntar à IA sobre AP-NORTE"
+      }
+    ]
+  },
+  {
+    "id": "r1210-13-cabecalho-fixo",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-13-cabecalho-fixo",
+    "route": "pppoe",
+    "fixtureScene": "ppp-sessoes-rev9a",
+    "themes": ["claro"],
+    "fullPage": false,
+    "preserveScroll": true,
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#ppp/sessoes\"]"
+      },
+      {
+        "selector": "main .ppp-menu .rolavel:visible",
+        "action": "scroll"
+      }
+    ]
+  },
+  {
+    "id": "r1210-14-equipamentos-por-grupo",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-14-equipamentos-por-grupo",
+    "route": "equipamentos",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro", "escuro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "role": "button",
+        "name": "Por grupo"
+      },
+      {
+        "role": "heading",
+        "name": "Região Centro",
+        "exact": false,
+        "action": "ready"
+      }
+    ]
+  },
+  {
+    "id": "r1210-15-por-grupo-menu-e-nova-aba",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-15-por-grupo-menu-e-nova-aba",
+    "route": "equipamentos",
+    "fixtureScene": "ppp-sessoes-rev9a",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "role": "button",
+        "name": "Por grupo"
+      },
+      {
+        "selector": "main tr[data-device-id=\"AP-NORTE\"] td:nth-child(3)",
+        "action": "ctrl"
+      },
+      {
+        "selector": "main tr[data-device-id=\"CCR-NORTE\"] td:nth-child(2)",
+        "action": "context"
+      }
+    ]
+  },
+  {
+    "id": "r1210-16-log-mostrar",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-16-log-mostrar",
+    "route": "ficha",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro", "escuro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      {
+        "role": "tab",
+        "name": "Log"
+      },
+      {
+        "role": "button",
+        "name": "Mostrar",
+        "exact": false
+      }
+    ]
+  },
+  {
+    "id": "r1210-17-log-entradas-ocultas",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-17-log-entradas-ocultas",
+    "route": "ficha",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      {
+        "role": "tab",
+        "name": "Log"
+      },
+      {
+        "role": "button",
+        "name": "Mostrar",
+        "exact": false
+      },
+      {
+        "role": "checkbox",
+        "name": "Entradas e saídas de usuários",
+        "exact": false
+      },
+      {
+        "role": "heading",
+        "name": "CCR-CENTRO"
+      }
+    ]
+  },
+  {
+    "id": "r1210-18-eventos-mostrar",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-18-eventos-mostrar",
+    "route": "eventos",
+    "fixtureScene": "collector-events",
+    "themes": ["claro", "escuro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#eventos\"]"
+      },
+      {
+        "role": "button",
+        "name": "Mostrar",
+        "exact": false
+      }
+    ]
+  },
+  {
+    "id": "r1210-19-equipamentos-mostrar",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-19-equipamentos-mostrar",
+    "route": "equipamentos",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro", "escuro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "role": "button",
+        "name": "Mostrar",
+        "exact": false
+      }
+    ]
+  },
+  {
+    "id": "r1210-20-eventos-logs-mostrar",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-20-eventos-logs-mostrar",
+    "route": "eventos",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#eventos\"]"
+      },
+      {
+        "selector": "nav a[href=\"#eventos/logs\"]"
+      },
+      {
+        "role": "button",
+        "name": "Mostrar",
+        "exact": false
+      }
+    ]
+  },
+  {
+    "id": "r1210-21-quedas-mostrar",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-21-quedas-mostrar",
+    "route": "eventos",
+    "fixtureScene": "ppp-historico-rev9a",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#eventos\"]"
+      },
+      {
+        "selector": "nav a[href=\"#eventos/quedas\"]"
+      },
+      {
+        "role": "button",
+        "name": "Mostrar",
+        "exact": false
+      }
+    ]
+  },
+  {
+    "id": "r1210-22-saude-mostrar",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1210",
+    "reference": "r1210-22-saude-mostrar",
+    "route": "config",
+    "fixtureScene": "collector-health-page",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "role": "button",
+        "name": "Configurações"
+      },
+      {
+        "role": "tab",
+        "name": "Saúde da coleta"
+      },
+      {
+        "role": "button",
+        "name": "Mostrar",
+        "exact": false
+      }
+    ]
   }
 ]

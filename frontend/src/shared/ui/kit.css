@@ -367,18 +367,6 @@ tr.click.opening td {
   width: 74.921875px;
   min-width: 74.921875px;
 }
-.inventory-standard th[data-column='status'] {
-  width: 76.90625px;
-  min-width: 76.90625px;
-}
-.inventory-standard th[data-column='role'] {
-  width: 147.515625px;
-  min-width: 147.515625px;
-}
-.inventory-standard th[data-column='cpu'] {
-  width: 49.578125px;
-  min-width: 49.578125px;
-}
 .inventory-column-row {
   display: flex;
   align-items: center;

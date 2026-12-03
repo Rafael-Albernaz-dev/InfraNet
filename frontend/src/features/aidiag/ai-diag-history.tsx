@@ -21,6 +21,7 @@ export function AIDiagHistory({
         content: (
           <DataTable
             tableId="iahist"
+            className="ai-history-table"
             aria-label="Perguntas anteriores"
             emptyMessage={() => 'Nenhuma pergunta ainda'}
             onRowSelect={(id) => {
@@ -50,20 +51,21 @@ export function AIDiagHistory({
                   aria-selected={row.id === selectedId ? 'true' : undefined}
                   onClick={() => onSelect?.(row)}
                 >
-                  <td>{row.when}</td>
-                  <td>{row.who}</td>
-                  <td>{row.ai}</td>
-                  <td>{row.scope}</td>
-                  <td>{row.question}</td>
-                  <td>{row.what_read}</td>
+                  <td title={row.when}>{row.when}</td>
+                  <td title={row.who}>{row.who}</td>
+                  <td title={row.ai}>{row.ai}</td>
+                  <td title={row.scope}>{row.scope}</td>
+                  <td title={row.question}>{row.question}</td>
+                  <td title={row.what_read}>{row.what_read}</td>
                   <td
+                    title={row.result || row.status}
                     className={
                       row.status === 'UNAVAILABLE' ? 'st-aviso' : undefined
                     }
                   >
                     {row.result || row.status}
                   </td>
-                  <td>{row.duration}</td>
+                  <td title={row.duration}>{row.duration}</td>
                 </tr>
               ))}
             </tbody>

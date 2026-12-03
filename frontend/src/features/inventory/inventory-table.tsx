@@ -348,7 +348,7 @@ function inventoryRowTarget(d: Device, inMaint: boolean) {
 
 function inventoryNameCell(d: Device, inMaint: boolean, opening: boolean) {
   return (
-    <td>
+    <td title={d.name}>
       {d.name}
       {inMaint && (
         <span
@@ -437,22 +437,23 @@ function renderInventoryRow({
         />
       </td>
       {inventoryNameCell(d, inMaint, opening)}
-      {columns.map((column) => (
-        <td
-          key={column.id}
-          data-value={inventorySortValue(column.id, {
-            device: d,
-            now: p.displayNow,
-            credentials: p.credentials,
-          })}
-        >
-          {column.cell({
-            device: d,
-            now: p.displayNow,
-            credentials: p.credentials,
-          })}
-        </td>
-      ))}
+      {columns.map((column) => {
+        const context = {
+          device: d,
+          now: p.displayNow,
+          credentials: p.credentials,
+        };
+        const value = column.cell(context);
+        return (
+          <td
+            key={column.id}
+            data-value={inventorySortValue(column.id, context)}
+            title={typeof value === 'string' ? value : undefined}
+          >
+            {value}
+          </td>
+        );
+      })}
     </tr>
   );
 }

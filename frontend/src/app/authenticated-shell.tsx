@@ -134,6 +134,56 @@ function currentWorkspaceCacheKey(
   return retainedWorkspaceRoute(ws.currentRoute);
 }
 
+function retainedPanelKey(tabId: string, route: string) {
+  const [path, query] = route.split('?');
+  if (path.startsWith('ficha/')) return JSON.stringify([tabId, path]);
+  if (path.startsWith('sessao/')) {
+    const device = new URLSearchParams(query).get('device');
+    return JSON.stringify([tabId, path, device]);
+  }
+  return route;
+}
+
+function buildWorkspaceCache(
+  props: AuthenticatedShellProps,
+  ws: ReturnType<typeof useShellWorkspace>,
+  inventoryProps: Parameters<typeof renderInventory>[0],
+  openEquipment: (id: string) => void,
+) {
+  const currentRoute = currentWorkspaceCacheKey(props, ws);
+  const tabId = ws.wsTabs.tabs[ws.wsTabs.activeIndex]?.id || '';
+  const current = currentRoute && retainedPanelKey(tabId, currentRoute);
+  const routes = new Map<string, string>();
+  const preloadKeys: string[] = [];
+  for (const tab of ws.wsTabs.tabs) {
+    if (!tab.unread) continue;
+    const route = retainedWorkspaceRoute(tab.route);
+    if (!route) continue;
+    const key = retainedPanelKey(tab.id, route);
+    routes.set(key, route);
+    preloadKeys.push(key);
+  }
+  if (current && currentRoute) routes.set(current, currentRoute);
+  return {
+    current,
+    preloadKeys,
+    render: (key: string, active: boolean) => {
+      const route = routes.get(key);
+      return (
+        route &&
+        renderRetainedWorkspace({
+          key: route,
+          active,
+          inventoryProps,
+          props,
+          ws,
+          openEquipment,
+        })
+      );
+    },
+  };
+}
+
 function buildWorkspacePages(
   props: AuthenticatedShellProps,
   ws: ReturnType<typeof useShellWorkspace>,
@@ -159,22 +209,12 @@ function buildWorkspacePages(
     inventory: renderInventory(inventoryProps),
     events: renderEvents(props, openEquipment, ws.eventsDeviceId),
     ...renderSidePages(props, ws, openEquipment),
-    workspaceCache: {
-      current: currentWorkspaceCacheKey(props, ws),
-      preloadKeys: ws.wsTabs.tabs
-        .filter((t) => t.unread)
-        .map((t) => retainedWorkspaceRoute(t.route))
-        .filter((r): r is string => Boolean(r)),
-      render: (key: string, active: boolean) =>
-        renderRetainedWorkspace({
-          key,
-          active,
-          inventoryProps,
-          props,
-          ws,
-          openEquipment,
-        }),
-    },
+    workspaceCache: buildWorkspaceCache(
+      props,
+      ws,
+      inventoryProps,
+      openEquipment,
+    ),
   };
 }
 

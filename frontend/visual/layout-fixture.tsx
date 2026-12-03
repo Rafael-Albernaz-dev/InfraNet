@@ -35,7 +35,8 @@ import {
   RadioFamilies,
 } from '../src/features/equipment/radio-contract';
 import type { Device } from '../src/features/equipment/equipment-api'; // Fixtures use documentation addresses, not production data.
-const visualScene = new URLSearchParams(location.search).get('scene') || '';
+const params = new URLSearchParams(location.search);
+const visualScene = params.get('fixtureScene') || params.get('scene') || '';
 const apScene = visualScene.startsWith('ficha-ap-norte');
 const stationScene = visualScene === 'ap-modo-estacao';
 const isBase5Scene = base5Scenes.has(visualScene);
