@@ -171,3 +171,83 @@ describe('AIDiagPage ask, cancel, and timeout', () => {
     expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeTruthy();
   });
 });
+
+describe('AIDiagPage history conversation reopening', () => {
+  it('opens original answer, header, question, and steps when clicking a history row', async () => {
+    mocked.status.mockResolvedValue({
+      code: 'OK',
+      clis: CLAUDE_LOGGED,
+      settings: LINKED,
+    });
+    mocked.history.mockResolvedValue({
+      code: 'OK',
+      items: [
+        {
+          id: 'h-real',
+          when: '03/12 14:10',
+          who: 'admin-01',
+          ai: 'Claude',
+          provider: 'claude',
+          provider_label: 'Claude Code',
+          model: 'sonnet',
+          effort: 'medium',
+          scope: 'AP-NORTE',
+          question: 'O que aconteceu com o AP-NORTE nas últimas 24 h?',
+          answer:
+            'O AP-NORTE (192.0.2.10) caiu às 14:10 e voltou às 14:12; 18 clientes reconectaram.',
+          steps: ['eventos AP-NORTE · 0,4 s', 'sessões AP-NORTE · 0,6 s'],
+          what_read: 'eventos · sessoes_pppoe',
+          duration: '21 s',
+          elapsed_sec: 21,
+          status: 'OK',
+          result: 'Respondida',
+          occurred_at: '2026-12-03T14:10:00Z',
+        },
+        {
+          id: 'h-old',
+          when: '02/12 10:00',
+          who: 'admin-01',
+          ai: 'Claude',
+          provider: 'claude',
+          scope: 'AP-NORTE',
+          question: 'O que aconteceu com cliente-0007?',
+          what_read: 'somente leitura via MCP',
+          duration: '9 s',
+          elapsed_sec: 9,
+          status: 'OK',
+          result: 'Respondida',
+          occurred_at: '2026-12-02T10:00:00Z',
+        },
+      ],
+    });
+
+    render(
+      <AIDiagPage
+        profile="company-alpha"
+        activation="act-1"
+        onClearScope={vi.fn()}
+        onOpenEvents={vi.fn()}
+        onConfigure={vi.fn()}
+      />,
+    );
+
+    const answeredCell = await screen.findByText(
+      'O que aconteceu com o AP-NORTE nas últimas 24 h?',
+    );
+    fireEvent.click(answeredCell);
+
+    expect(
+      await screen.findByText(/Claude Code · Sonnet · Médio · 21 s/),
+    ).toBeTruthy();
+    expect(screen.getAllByText('03/12 14:10').length).toBeGreaterThan(0);
+    expect(
+      screen.getByText(/192\.0\.2\.10.*14:10.*18 clientes reconectaram/),
+    ).toBeTruthy();
+    expect(screen.getByText('Passos (2)')).toBeTruthy();
+    expect(screen.getByText('eventos AP-NORTE · 0,4 s')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('O que aconteceu com cliente-0007?'));
+    expect(await screen.findByText('Resposta não guardada')).toBeTruthy();
+    expect(screen.getByText(/Pergunta:/)).toBeTruthy();
+  });
+});

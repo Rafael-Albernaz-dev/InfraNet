@@ -53,8 +53,11 @@ func formatHistoryRow(
 	if scope == "" {
 		scope = "Toda a empresa"
 	}
-	question := rec.QuestionMasked
-	if pseudo != nil {
+	question := rec.Question
+	if question == "" {
+		question = rec.QuestionMasked
+	}
+	if pseudo != nil && rec.Answer == "" && rec.QuestionMasked != "" && question == rec.QuestionMasked {
 		if unmasked, code := pseudo.Unmask(context.Background(), session, scope); code == domaidiag.CodeOK {
 			scope = unmasked
 		}
@@ -62,9 +65,11 @@ func formatHistoryRow(
 			question = unmasked
 		}
 	}
-	dur := fmt.Sprintf("%d s", max(1, rec.DurationMS/1000))
+	elapsedSec := int(max(1, rec.DurationMS/1000))
+	dur := fmt.Sprintf("%d s", elapsedSec)
 	if rec.Status == domaidiag.CodeCancelled {
 		dur = "cancelada"
+		elapsedSec = 0
 	}
 	queryID := rec.QueryID
 	if queryID == "" {
@@ -72,17 +77,24 @@ func formatHistoryRow(
 	}
 	whatRead := summarizeQueryReads(context.Background(), audit, rec.CompanyID, queryID)
 	return AIHistoryItem{
-		ID:         rec.ID,
-		When:       rec.CreatedAt.Local().Format("02/01 15:04"),
-		Who:        rec.UserName,
-		AI:         providerDisplayName(rec.Provider),
-		Scope:      scope,
-		Question:   question,
-		WhatRead:   whatRead,
-		Duration:   dur,
-		Status:     string(rec.Status),
-		Result:     historyOutcome(rec),
-		OccurredAt: rec.CreatedAt.UTC().Format(time.RFC3339),
+		ID:          rec.ID,
+		When:        rec.CreatedAt.Local().Format("02/01 15:04"),
+		Who:         rec.UserName,
+		AI:          providerDisplayName(rec.Provider),
+		Provider:    string(rec.Provider),
+		ProviderLbl: bindingProviderDisplayName(rec.Provider),
+		Model:       rec.Model,
+		Effort:      rec.Effort,
+		Scope:       scope,
+		Question:    question,
+		Answer:      rec.Answer,
+		Steps:       rec.Steps,
+		WhatRead:    whatRead,
+		Duration:    dur,
+		ElapsedSec:  elapsedSec,
+		Status:      string(rec.Status),
+		Result:      historyOutcome(rec),
+		OccurredAt:  rec.CreatedAt.UTC().Format(time.RFC3339),
 	}
 }
 

@@ -768,6 +768,19 @@
     "ready": "Não vinculada"
   },
   {
+    "id": "ia-historico-aberto",
+    "reference": "ia-historico-aberto",
+    "route": "ia",
+    "fullPage": true,
+    "collectorActions": [
+      {
+        "role": "cell",
+        "name": "O que aconteceu com AP-NORTE nas últimas 24 h?"
+      }
+    ],
+    "ready": "Passos (3)"
+  },
+  {
     "id": "cfg129-conta",
     "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
     "reference": "cfg129-conta",

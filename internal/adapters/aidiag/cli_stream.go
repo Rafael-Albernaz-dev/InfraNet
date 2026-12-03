@@ -10,15 +10,16 @@ import (
 )
 
 type providerStream struct {
-	out     io.Writer
-	req     AskRequest
-	pending []byte
-	started bool
-	writing bool
+	out        io.Writer
+	req        AskRequest
+	pending    []byte
+	started    bool
+	writing    bool
+	seenDenied map[string]bool
 }
 
 func newProviderStream(out io.Writer, req AskRequest) io.Writer {
-	return &providerStream{out: out, req: req}
+	return &providerStream{out: out, req: req, seenDenied: map[string]bool{}}
 }
 
 func (s *providerStream) Write(p []byte) (int, error) {
@@ -39,18 +40,31 @@ func (s *providerStream) Write(p []byte) (int, error) {
 }
 
 type streamEvent struct {
-	Type    string `json:"type"`
-	Subtype string `json:"subtype"`
-	Event   string `json:"event"`
-	Item    struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
+	Type     string `json:"type"`
+	Subtype  string `json:"subtype"`
+	Event    string `json:"event"`
+	Tool     string `json:"tool"`
+	ToolName string `json:"tool_name"`
+	Name     string `json:"name"`
+	Status   string `json:"status"`
+	IsError  bool   `json:"is_error"`
+	Item     struct {
+		Type   string `json:"type"`
+		Name   string `json:"name"`
+		Tool   string `json:"tool"`
+		Status string `json:"status"`
+		Text   string `json:"text"`
 	} `json:"item"`
+	PermissionDenials []struct {
+		ToolName string `json:"tool_name"`
+	} `json:"permission_denials"`
 	Message struct {
 		Content []struct {
 			Type     string `json:"type"`
+			Name     string `json:"name"`
 			Text     string `json:"text"`
 			Thinking string `json:"thinking"`
+			IsError  bool   `json:"is_error"`
 		} `json:"content"`
 	} `json:"message"`
 }
@@ -64,19 +78,61 @@ func (s *providerStream) reportLine(line []byte) {
 		s.started = true
 		s.req.report(Progress{Phase: PhaseConnect, Done: true})
 	}
-	for _, content := range ev.Message.Content {
-		if content.Type == "thinking" {
-			s.reportThought(content.Thinking)
-		}
-		if content.Type == "text" && strings.TrimSpace(content.Text) != "" {
-			s.reportWriting()
-		}
-	}
+	s.reportContentBlocks(ev)
+	s.reportDeniedTools(ev)
 	if ev.Item.Type == "reasoning" && ev.Type == "item.completed" {
 		s.reportThought(ev.Item.Text)
 	}
 	if ev.Item.Type == "agent_message" || ev.Type == "result" || ev.Event == "result" {
 		s.reportWriting()
+	}
+}
+
+func (s *providerStream) reportContentBlocks(ev streamEvent) {
+	for _, content := range ev.Message.Content {
+		if content.Type == "thinking" {
+			s.reportThought(content.Thinking)
+		}
+		if content.Type == "tool_use" && isSandboxBlockedTool(content.Name) {
+			s.reportDenied(content.Name)
+		}
+		if content.Type == "text" && strings.TrimSpace(content.Text) != "" {
+			s.reportWriting()
+		}
+	}
+}
+
+func (s *providerStream) reportDeniedTools(ev streamEvent) {
+	for _, denial := range ev.PermissionDenials {
+		if isSandboxBlockedTool(denial.ToolName) {
+			s.reportDenied(denial.ToolName)
+		}
+	}
+	for _, candidate := range []string{ev.Tool, ev.ToolName, ev.Name, ev.Item.Tool, ev.Item.Name, ev.Item.Type} {
+		if isSandboxBlockedTool(candidate) {
+			s.reportDenied(candidate)
+		}
+	}
+}
+
+func (s *providerStream) reportDenied(tool string) {
+	key := strings.ToLower(strings.TrimSpace(tool))
+	if key == "" || s.seenDenied[key] {
+		return
+	}
+	s.seenDenied[key] = true
+	s.req.report(Progress{Phase: PhaseTool, Tool: strings.TrimSpace(tool), Target: "negado", Done: true})
+}
+
+func isSandboxBlockedTool(name string) bool {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "bash", "sh", "shell", "command", "run_command", "command_execution", "execute_command",
+		"read", "read_file", "file_read", "view_file", "write", "write_file", "edit", "edit_file",
+		"multiedit", "glob", "grep",
+		"webfetch", "web_fetch", "websearch", "web_search", "read_url", "execute_url", "search_web", "fetch_url":
+		return true
+	default:
+		return false
 	}
 }
 

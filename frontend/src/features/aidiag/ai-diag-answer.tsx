@@ -26,15 +26,41 @@ function renderAnswerParagraphs(answer: string) {
   });
 }
 
+function HistorySteps({ steps }: { steps: string[] }) {
+  if (steps.length === 0) return null;
+  return (
+    <details open>
+      <summary>Passos ({steps.length})</summary>
+      <ol className="ai-phases">
+        {steps.map((step, idx) => (
+          <li key={idx}>{step}</li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 function buildAnswerState(props: Props): DataState {
   const { job, onOpenEvents } = props;
   const cited = job.cited_events || [];
   const whatRead = job.what_read || 'somente leitura via MCP';
+  const answerText = (job.answer || '').trim();
+  const steps = job.history_steps || [];
   return {
     state: 'ready',
     content: (
       <div className="ai-answer-body">
-        {renderAnswerParagraphs(job.answer || '')}
+        {job.from_history && (
+          <p>
+            <b>Pergunta:</b> {job.question}
+          </p>
+        )}
+        {answerText ? (
+          renderAnswerParagraphs(answerText)
+        ) : (
+          <p className="muted">Resposta não guardada</p>
+        )}
+        {job.from_history && <HistorySteps steps={steps} />}
         {cited.length > 0 && (
           <p>
             <b>Eventos citados:</b>{' '}
@@ -65,11 +91,15 @@ function buildAnswerState(props: Props): DataState {
 
 export function AIDiagAnswer(props: Props) {
   const { job } = props;
+  const elapsed =
+    job.from_history && job.state === 'CANCELLED'
+      ? 'cancelada'
+      : `${job.elapsed_sec} s`;
   const source = [
     job.provider_label,
     modelLabel(job.provider, job.model || ''),
     job.effort && effortLabels[job.effort],
-    `${job.elapsed_sec} s`,
+    elapsed,
   ]
     .filter(Boolean)
     .join(' · ');

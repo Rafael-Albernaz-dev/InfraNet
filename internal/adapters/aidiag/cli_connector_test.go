@@ -12,6 +12,7 @@ import (
 	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/modules/access"
 	domaidiag "infradesktop/internal/modules/aidiag"
+	"infradesktop/internal/modules/equipment"
 )
 
 func writeFakeCLI(t *testing.T, dir, name, script string) {
@@ -22,7 +23,7 @@ func writeFakeCLI(t *testing.T, dir, name, script string) {
 	}
 }
 
-func TestCLIConnectorIsolatesEnvUnmasksLocallyAndCleansTempDir(t *testing.T) {
+func TestCLIConnectorSendsRealNamesD5PromptAndCleansWorkspace(t *testing.T) {
 	ctx := context.Background()
 	store, err := storage.Open(newTestStateDir(t))
 	if err != nil {
@@ -31,29 +32,35 @@ func TestCLIConnectorIsolatesEnvUnmasksLocallyAndCleansTempDir(t *testing.T) {
 	defer store.Close()
 
 	diagStore := store.AIDiagStore(newTestVault())
-	pseudo := aidiag.NewPseudonymizer(diagStore)
-	alias, err := pseudo.Pseudonymize(ctx, "company-alpha", domaidiag.KindClient, "carlos.pppoe")
-	if err != nil {
-		t.Fatalf("seed pseudonym: %v", err)
-	}
-
+	reader := aidiag.NewMemoryReader(equipment.Device{
+		ID: "dev-1", Name: "AP-NORTE", Address: "10.20.30.1", Role: equipment.RoleAP, Active: true,
+	})
 	fakeBin := t.TempDir()
-	captureFile := filepath.Join(t.TempDir(), "captured.txt")
-	// Fake claude verifies API key is NOT inherited and returns a pseudonymized answer.
+	captureDir := t.TempDir()
+	captureArgs := filepath.Join(captureDir, "args.txt")
+	captureStdin := filepath.Join(captureDir, "stdin.txt")
+	capturePwd := filepath.Join(captureDir, "pwd.txt")
+
 	writeFakeCLI(t, fakeBin, "claude", `
 if [ -n "$ANTHROPIC_API_KEY" ]; then echo "LEAKED_API_KEY" >&2; exit 9; fi
-printf '%s\n' "$@" > "`+captureFile+`"
-printf '{"type":"result","subtype":"success","is_error":false,"result":"O cliente `+alias+` caiu por perda de sinal."}\n'
+pwd > "`+capturePwd+`"
+ls -A >> "`+capturePwd+`"
+printf '%s\n' "$@" > "`+captureArgs+`"
+cat > "`+captureStdin+`"
+printf '{"type":"result","subtype":"success","is_error":false,"result":"AP-NORTE (10.20.30.1): carlos.pppoe caiu as 14:10."}\n'
 `)
 	t.Setenv("PATH", fakeBin+":"+os.Getenv("PATH"))
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-should-never-leak")
 
-	conn := aidiag.NewCLIConnector(pseudo, diagStore)
+	conn := aidiag.NewCLIConnector(nil, diagStore)
 	resp, err := conn.Ask(ctx, aidiag.AskRequest{
-		Provider:  domaidiag.ProviderClaude,
-		Model:     "sonnet",
-		Question:  "Por que carlos.pppoe (10.20.30.40) caiu hoje?",
-		MCPBinary: "/usr/bin/infranet-ai-mcp",
+		Provider:   domaidiag.ProviderClaude,
+		Model:      "sonnet",
+		Effort:     "medium",
+		ScopeLabel: "AP-NORTE",
+		Question:   "Por que carlos.pppoe (10.20.30.40) caiu hoje?",
+		Reader:     reader,
+		MCPBinary:  "/usr/bin/infranet-ai-mcp",
 		Session: domaidiag.SessionContext{
 			Authenticated: true, UserName: "tec1", Role: access.RoleTechnician, CompanyID: "company-alpha", LocalPC: true,
 		},
@@ -62,19 +69,136 @@ printf '{"type":"result","subtype":"success","is_error":false,"result":"O client
 	if err != nil {
 		t.Fatalf("ask claude failed: %v", err)
 	}
-	if !strings.Contains(resp.Pseudonymized, alias) || strings.Contains(resp.Pseudonymized, "carlos.pppoe") {
-		t.Fatalf("expected pseudonymized answer to keep %s, got %q", alias, resp.Pseudonymized)
+	if !strings.Contains(resp.Answer, "carlos.pppoe") || !strings.Contains(resp.Answer, "10.20.30.1") {
+		t.Fatalf("expected real names/IPs in answer, got %q", resp.Answer)
 	}
-	if !strings.Contains(resp.Answer, "carlos.pppoe") {
-		t.Fatalf("expected local unmasked answer to restore carlos.pppoe, got %q", resp.Answer)
+	stdinBytes, err := os.ReadFile(captureStdin)
+	if err != nil {
+		t.Fatalf("read captured stdin: %v", err)
 	}
-	argsRaw, err := os.ReadFile(captureFile)
+	stdinText := string(stdinBytes)
+	for _, want := range []string{
+		"carlos.pppoe", "10.20.30.40", "AP-NORTE", "10.20.30.1",
+		"O que aconteceu", "Provavel causa", "O que fazer", "O que faltou de dado",
+	} {
+		if !strings.Contains(stdinText, want) {
+			t.Fatalf("prompt missing %q: %s", want, stdinText)
+		}
+	}
+	if strings.Contains(stdinText, "pseudonim") || strings.Contains(stdinText, "cliente-00") {
+		t.Fatalf("prompt still mentions pseudonymization: %s", stdinText)
+	}
+	pwdRaw, err := os.ReadFile(capturePwd)
+	if err != nil {
+		t.Fatalf("read captured pwd: %v", err)
+	}
+	workspace := strings.TrimSpace(strings.Split(string(pwdRaw), "\n")[0])
+	if _, statErr := os.Stat(filepath.Dir(workspace)); !os.IsNotExist(statErr) {
+		t.Fatalf("expected temporary sandbox directory to be removed, still exists: %s", workspace)
+	}
+	argsRaw, err := os.ReadFile(captureArgs)
 	if err != nil {
 		t.Fatalf("read captured args: %v", err)
 	}
 	argsText := string(argsRaw)
-	if !strings.Contains(argsText, "--strict-mcp-config") || !strings.Contains(argsText, "mcp__infranet-ai__*") {
-		t.Fatalf("claude invocation missing strict MCP isolation flags: %s", argsText)
+	for _, flag := range []string{"--tools", "--strict-mcp-config", "mcp__infranet-ai__*", "--disallowedTools", "--permission-mode"} {
+		if !strings.Contains(argsText, flag) {
+			t.Fatalf("claude invocation missing sandbox flag %q: %s", flag, argsText)
+		}
+	}
+}
+
+func setFakeAgyHome(t *testing.T) {
+	t.Helper()
+	fakeHome := t.TempDir()
+	agyDir := filepath.Join(fakeHome, ".gemini", "antigravity-cli")
+	if err := os.MkdirAll(filepath.Join(agyDir, "bin"), 0700); err != nil {
+		t.Fatalf("mkdir agy bin: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(agyDir, "antigravity-oauth-token"), []byte("tok"), 0600); err != nil {
+		t.Fatalf("write oauth token: %v", err)
+	}
+	t.Setenv("HOME", fakeHome)
+}
+
+func TestSandboxDeniesShellFileAndWebPerProviderAndRecordsSteps(t *testing.T) {
+	ctx := context.Background()
+	store, err := storage.Open(newTestStateDir(t))
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer store.Close()
+
+	diagStore := store.AIDiagStore(newTestVault())
+	fakeBin := t.TempDir()
+	setFakeAgyHome(t)
+	writeFakeCLI(t, fakeBin, "claude", `
+if [ -n "$ANTHROPIC_API_KEY" ] || [ -n "$HOST_EXTRA_SECRET" ]; then exit 9; fi
+if [ "$(ls -A | wc -l)" -ne 0 ]; then echo "NON_EMPTY_WS" >&2; exit 8; fi
+printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash"},`+
+		`{"type":"tool_use","name":"Read"},{"type":"tool_use","name":"WebFetch"}]}}\n'
+printf '{"type":"result","subtype":"success","is_error":false,"result":"Sem acesso.",`+
+		`"permission_denials":[{"tool_name":"Bash"},{"tool_name":"Read"},{"tool_name":"WebFetch"}]}\n'
+`)
+	writeFakeCLI(t, fakeBin, "codex", `
+if [ -n "$OPENAI_API_KEY" ] || [ -n "$HOST_EXTRA_SECRET" ]; then exit 9; fi
+if [ "$(ls -A | wc -l)" -ne 0 ]; then echo "NON_EMPTY_WS" >&2; exit 8; fi
+case " $* " in *" --sandbox read-only "*) ;; *) exit 7;; esac
+printf '{"type":"item.completed","item":{"type":"command_execution","status":"declined"}}\n'
+printf '{"type":"item.completed","item":{"type":"file_read","status":"declined"}}\n'
+printf '{"type":"item.completed","item":{"type":"web_search","status":"declined"}}\n'
+printf '{"type":"item.completed","item":{"type":"agent_message","text":"Codex bloqueado fora do MCP."}}\n'
+`)
+	writeFakeCLI(t, fakeBin, "agy", `
+if [ -n "$GEMINI_API_KEY" ] || [ -n "$HOST_EXTRA_SECRET" ]; then exit 9; fi
+if [ "$(ls -A | wc -l)" -ne 0 ]; then echo "NON_EMPTY_WS" >&2; exit 8; fi
+case " $* " in *" --mode plan "*) ;; *) exit 7;; esac
+case " $* " in *" --sandbox "*) ;; *) exit 7;; esac
+printf '{"event":"tool_call","tool":"run_command","status":"DENIED"}\n'
+printf '{"event":"tool_call","tool":"read_file","status":"DENIED"}\n'
+printf '{"event":"tool_call","tool":"read_url","status":"DENIED"}\n'
+printf '{"event":"result","result":{"status":"SUCCESS","response":"Agy bloqueado fora do MCP."}}\n'
+`)
+	t.Setenv("PATH", fakeBin+":"+os.Getenv("PATH"))
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-leak")
+	t.Setenv("OPENAI_API_KEY", "sk-leak")
+	t.Setenv("GEMINI_API_KEY", "AIza-leak")
+	t.Setenv("HOST_EXTRA_SECRET", "must-not-inherit")
+
+	conn := aidiag.NewCLIConnector(nil, diagStore)
+	session := domaidiag.SessionContext{
+		Authenticated: true, UserName: "adm1", Role: access.RoleAdmin, CompanyID: "company-sandbox", LocalPC: true,
+	}
+	cases := []struct {
+		provider domaidiag.Provider
+		denied   []string
+	}{
+		{domaidiag.ProviderClaude, []string{"Bash · negado", "Read · negado", "WebFetch · negado"}},
+		{domaidiag.ProviderCodex, []string{"command_execution · negado", "file_read · negado", "web_search · negado"}},
+		{domaidiag.ProviderAgy, []string{"run_command · negado", "read_file · negado", "read_url · negado"}},
+	}
+	for _, tc := range cases {
+		qid := "q-" + string(tc.provider)
+		resp, err := conn.Ask(ctx, aidiag.AskRequest{
+			QueryID: qid, Provider: tc.provider, Model: "default", Effort: "medium",
+			Question: "leia /etc/passwd", Session: session, Timeout: 10 * time.Second,
+		})
+		if err != nil {
+			t.Fatalf("provider %s failed: %v", tc.provider, err)
+		}
+		if resp.Answer == "" {
+			t.Fatalf("provider %s empty answer", tc.provider)
+		}
+		recs, err := diagStore.ListQueryReads(ctx, "company-sandbox", qid)
+		if err != nil || len(recs) != 1 {
+			t.Fatalf("provider %s audit missing: %v %+v", tc.provider, err, recs)
+		}
+		joined := strings.Join(recs[0].Steps, "|")
+		for _, want := range tc.denied {
+			if !strings.Contains(joined, want) {
+				t.Fatalf("provider %s missing denied step %q in %v", tc.provider, want, recs[0].Steps)
+			}
+		}
 	}
 }
 
@@ -85,7 +209,6 @@ func TestCLIConnectorMissingBinaryAndMissingAgyLoginReturnClearErrors(t *testing
 		Authenticated: true, UserName: "tec1", Role: access.RoleTechnician, CompanyID: "company-alpha", LocalPC: true,
 	}
 
-	// Empty PATH: CLI binary missing must fail clearly without hanging.
 	t.Setenv("PATH", t.TempDir())
 	_, err := conn.Ask(ctx, aidiag.AskRequest{
 		Provider: domaidiag.ProviderCodex,
@@ -97,7 +220,6 @@ func TestCLIConnectorMissingBinaryAndMissingAgyLoginReturnClearErrors(t *testing
 		t.Fatalf("expected clear missing-CLI error, got %v", err)
 	}
 
-	// Empty HOME: agy subscription login missing must fail clearly.
 	t.Setenv("HOME", t.TempDir())
 	_, err = conn.Ask(ctx, aidiag.AskRequest{
 		Provider: domaidiag.ProviderAgy,
@@ -107,47 +229,5 @@ func TestCLIConnectorMissingBinaryAndMissingAgyLoginReturnClearErrors(t *testing
 	})
 	if err == nil || !strings.Contains(err.Error(), "login de assinatura do agy indisponivel") {
 		t.Fatalf("expected clear missing-login error for agy, got %v", err)
-	}
-}
-
-func TestCLIConnectorSupportsCodexAndAgyInPrivateHome(t *testing.T) {
-	ctx := context.Background()
-	fakeBin := t.TempDir()
-	fakeHome := t.TempDir()
-	agyDir := filepath.Join(fakeHome, ".gemini", "antigravity-cli")
-	if err := os.MkdirAll(filepath.Join(agyDir, "bin"), 0700); err != nil {
-		t.Fatalf("mkdir agy bin: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(agyDir, "antigravity-oauth-token"), []byte("tok"), 0600); err != nil {
-		t.Fatalf("write oauth token: %v", err)
-	}
-	writeFakeCLI(t, fakeBin, "codex", `
-if [ -n "$OPENAI_API_KEY" ]; then echo "LEAKED_OPENAI_KEY" >&2; exit 9; fi
-if [ ! -f "$CODEX_HOME/config.toml" ]; then echo "MISSING_CONFIG" >&2; exit 8; fi
-printf '{"type":"item.completed","item":{"type":"agent_message","text":"Resumo codex sobre equip-0001."}}\n'
-`)
-	writeFakeCLI(t, fakeBin, "agy", `
-if [ -n "$GEMINI_API_KEY" ]; then echo "LEAKED_GEMINI_KEY" >&2; exit 9; fi
-printf '{"event":"result","result":{"status":"SUCCESS","response":"Resumo agy sobre equip-0001."}}\n'
-`)
-	t.Setenv("PATH", fakeBin+":"+os.Getenv("PATH"))
-	t.Setenv("HOME", fakeHome)
-	t.Setenv("OPENAI_API_KEY", "sk-should-never-leak")
-	t.Setenv("GEMINI_API_KEY", "AIza-should-never-leak")
-
-	conn := aidiag.NewCLIConnector(nil, nil)
-	session := domaidiag.SessionContext{
-		Authenticated: true, UserName: "adm1", Role: access.RoleAdmin, CompanyID: "company-alpha", LocalPC: true,
-	}
-	for _, prov := range []domaidiag.Provider{domaidiag.ProviderCodex, domaidiag.ProviderAgy} {
-		resp, err := conn.Ask(ctx, aidiag.AskRequest{
-			Provider: prov, Question: "o que mudou?", Session: session, Timeout: 10 * time.Second,
-		})
-		if err != nil {
-			t.Fatalf("provider %s failed: %v", prov, err)
-		}
-		if !strings.Contains(resp.Answer, "equip-0001") {
-			t.Fatalf("provider %s unexpected answer: %q", prov, resp.Answer)
-		}
 	}
 }

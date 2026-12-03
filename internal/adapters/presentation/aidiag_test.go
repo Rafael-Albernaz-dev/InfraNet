@@ -199,48 +199,92 @@ func TestAIAskCancelTerminatesProcessAndRecordsCancelledAudit(t *testing.T) {
 	waitForCancelledHistory(t, app)
 }
 
-func TestAIHistoryScopesTechnicianToOwnQueriesAndAdminToAll(t *testing.T) {
-	_, diagStore := newTestAIDiagStore(t)
+func TestAIAskProgressShowsEveryFailedCall(t *testing.T) {
+	app := newApp(nil)
+	const jobID = "query-fixture"
+	app.putAIJob(jobID, &aiRunningJob{job: AIAskJob{ID: jobID, State: "RUNNING"}, started: time.Now()})
+	app.updateAIProgress(jobID, aidiag.Progress{
+		Phase: aidiag.PhaseTool, Tool: "eventos", Target: "AP-FIXTURE", Window: "3600 s",
+	})
+	want := []string{"erro UNAVAILABLE", "erro INVALID_REQUEST", "erro RATE_LIMITED"}
+	for _, target := range want {
+		app.updateAIProgress(jobID, aidiag.Progress{Phase: aidiag.PhaseTool, Tool: "eventos", Target: target, Done: true})
+	}
+	steps := app.AIAskStatus(jobID).Job.Steps
+	if len(steps) != len(want) {
+		t.Fatalf("esperava um passo por chamada, recebi %+v", steps)
+	}
+	for i, step := range steps {
+		if !step.Done || step.Target != want[i] || step.Tool != "eventos" || step.Window != "" {
+			t.Fatalf("passo %d: %+v", i, step)
+		}
+	}
+}
+
+func seedHistoryTestQueries(t *testing.T, diagStore *storage.AIDiagStore) {
+	t.Helper()
 	for _, user := range []string{"admin-01", "tecnico-02"} {
 		if err := diagStore.RecordQuery(context.Background(), domaidiag.AuditRecord{
 			ID: "q-" + user, QueryID: "q-" + user,
 			UserName: user, UserRole: access.RoleTechnician, CompanyID: "company-alpha",
-			Provider: domaidiag.ProviderClaude, Tools: []string{"ask"},
-			ScopeLabel: "Toda a empresa", QuestionMasked: "pergunta de " + user,
+			Provider: domaidiag.ProviderClaude, Model: "sonnet", Effort: "medium", Tools: []string{"ask"},
+			ScopeLabel: "AP-NORTE", Question: "pergunta de " + user,
+			Answer: "resposta real para " + user, Steps: []string{"eventos AP-NORTE · 0,4 s"},
 			DurationMS: 5000, Status: domaidiag.CodeOK, CreatedAt: time.Now().UTC(),
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	// Link tool reads to specific queries and verify summarizeQueryReads isolates by query_id.
 	if err := diagStore.RecordQuery(context.Background(), domaidiag.AuditRecord{
-		QueryID: "q-tecnico-02", UserName: "tecnico-02", UserRole: access.RoleTechnician,
-		CompanyID: "company-alpha", Tools: []string{string(domaidiag.ToolEvents)},
-		Status: domaidiag.CodeOK, CreatedAt: time.Now().UTC(),
+		ID: "q-old", QueryID: "q-old",
+		UserName: "admin-01", UserRole: access.RoleAdmin, CompanyID: "company-alpha",
+		Provider: domaidiag.ProviderCodex, Tools: []string{"ask"},
+		ScopeLabel: "cliente-0007", QuestionMasked: "pergunta antiga cliente-0007",
+		DurationMS: 4000, Status: domaidiag.CodeOK, CreatedAt: time.Now().UTC().Add(-time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := diagStore.RecordQuery(context.Background(), domaidiag.AuditRecord{
-		QueryID: "q-admin-01", UserName: "admin-01", UserRole: access.RoleAdmin,
-		CompanyID: "company-alpha", Tools: []string{string(domaidiag.ToolLog)},
-		Status: domaidiag.CodeOK, CreatedAt: time.Now().UTC(),
-	}); err != nil {
-		t.Fatal(err)
+	for _, read := range []domaidiag.AuditRecord{
+		{
+			QueryID: "q-tecnico-02", UserName: "tecnico-02", UserRole: access.RoleTechnician,
+			CompanyID: "company-alpha", Tools: []string{string(domaidiag.ToolEvents)},
+			Status: domaidiag.CodeOK, CreatedAt: time.Now().UTC(),
+		},
+		{
+			QueryID: "q-admin-01", UserName: "admin-01", UserRole: access.RoleAdmin,
+			CompanyID: "company-alpha", Tools: []string{string(domaidiag.ToolLog)},
+			Status: domaidiag.CodeOK, CreatedAt: time.Now().UTC(),
+		},
+	} {
+		if err := diagStore.RecordQuery(context.Background(), read); err != nil {
+			t.Fatal(err)
+		}
 	}
+}
+
+func TestAIHistoryScopesTechnicianToOwnQueriesAndAdminToAll(t *testing.T) {
+	_, diagStore := newTestAIDiagStore(t)
+	seedHistoryTestQueries(t, diagStore)
 
 	techApp := newApp(stubAIIPC{name: "tecnico-02", profile: "company-alpha", role: string(access.RoleTechnician), store: diagStore})
 	techHist := techApp.AIHistory("company-alpha", "act-1")
 	if techHist.Code != "OK" || len(techHist.Items) != 1 || techHist.Items[0].Who != "tecnico-02" {
 		t.Fatalf("technician should see only own history, got %+v", techHist)
 	}
-	if techHist.Items[0].WhatRead != "eventos" {
-		t.Fatalf("expected WhatRead filtered strictly by query_id ('eventos'), got %q", techHist.Items[0].WhatRead)
+	item := techHist.Items[0]
+	if item.WhatRead != "eventos" || item.Answer != "resposta real para tecnico-02" ||
+		item.Model != "sonnet" || item.Effort != "medium" || len(item.Steps) != 1 {
+		t.Fatalf("history item missing full conversation fields: %+v", item)
 	}
 
 	adminApp := newApp(stubAIIPC{name: "admin-01", profile: "company-alpha", role: string(access.RoleAdmin), store: diagStore})
 	adminHist := adminApp.AIHistory("company-alpha", "act-1")
-	if adminHist.Code != "OK" || len(adminHist.Items) != 2 {
-		t.Fatalf("admin should see all company history (2), got %+v", adminHist)
+	if adminHist.Code != "OK" || len(adminHist.Items) != 3 {
+		t.Fatalf("admin should see all company history (3), got %+v", adminHist)
+	}
+	oldRow := adminHist.Items[2]
+	if oldRow.Question != "pergunta antiga cliente-0007" || oldRow.Answer != "" {
+		t.Fatalf("old row must keep question_masked and empty answer, got %+v", oldRow)
 	}
 }
 

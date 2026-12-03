@@ -57,17 +57,24 @@ type AIAskResult struct {
 }
 
 type AIHistoryItem struct {
-	ID         string `json:"id"`
-	When       string `json:"when"`
-	Who        string `json:"who"`
-	AI         string `json:"ai"`
-	Scope      string `json:"scope"`
-	Question   string `json:"question"`
-	WhatRead   string `json:"what_read"`
-	Duration   string `json:"duration"`
-	Status     string `json:"status"`
-	Result     string `json:"result"`
-	OccurredAt string `json:"occurred_at"`
+	ID          string   `json:"id"`
+	When        string   `json:"when"`
+	Who         string   `json:"who"`
+	AI          string   `json:"ai"`
+	Provider    string   `json:"provider,omitempty"`
+	ProviderLbl string   `json:"provider_label,omitempty"`
+	Model       string   `json:"model,omitempty"`
+	Effort      string   `json:"effort,omitempty"`
+	Scope       string   `json:"scope"`
+	Question    string   `json:"question"`
+	Answer      string   `json:"answer,omitempty"`
+	Steps       []string `json:"steps,omitempty"`
+	WhatRead    string   `json:"what_read"`
+	Duration    string   `json:"duration"`
+	ElapsedSec  int      `json:"elapsed_sec,omitempty"`
+	Status      string   `json:"status"`
+	Result      string   `json:"result"`
+	OccurredAt  string   `json:"occurred_at"`
 }
 
 type AIHistoryResult struct {
@@ -261,17 +268,16 @@ func (a *App) runAIJob(ctx context.Context, cancel context.CancelFunc, ec aiExec
 	job := ec.initial
 	provider := domaidiag.Provider(job.Provider)
 	progress := func(p aidiag.Progress) { a.updateAIProgress(job.ID, p) }
-	server := aidiag.NewMCPServer(aidiag.MCPServerConfig{
-		Pseudonyms: diagStore, Audit: diagStore, Limiter: diagStore, Reader: reader,
+	mcp := &aidiag.MCPServerConfig{
+		Audit: diagStore, Limiter: diagStore, Reader: reader,
 		Provider: provider, Model: job.Model, QueryID: job.ID, ExpectedCompanyID: ec.session.CompanyID,
-		Session:     func(context.Context) domaidiag.SessionContext { return ec.session },
-		Preparation: &a.aiDiag.preparation, Progress: progress,
-	})
-	connector := aidiag.NewCLIConnector(aidiag.NewPseudonymizer(diagStore), diagStore)
+		Session: func(context.Context) domaidiag.SessionContext { return ec.session },
+	}
+	connector := aidiag.NewCLIConnector(nil, diagStore)
 	resp, err := connector.Ask(ctx, aidiag.AskRequest{
 		QueryID: job.ID, Provider: provider, Model: job.Model, Effort: job.Effort,
 		ScopeLabel: job.Scope, Question: job.Question, Session: ec.session, Reader: reader,
-		MCPBinary: mcpBin, MCP: server, Progress: progress, Cache: &a.aiDiag.preparation,
+		MCPBinary: mcpBin, MCP: mcp, Progress: progress, Cache: &a.aiDiag.preparation,
 		Timeout: time.Duration(job.TimeoutSec) * time.Second,
 	})
 	elapsed := max(1, int(time.Since(started).Seconds()))

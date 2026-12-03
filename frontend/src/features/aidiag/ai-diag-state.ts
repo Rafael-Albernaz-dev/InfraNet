@@ -1,4 +1,4 @@
-import type { AIAskJob } from '../../platform/wails/aidiag';
+import type { AIAskJob, AIHistoryItem } from '../../platform/wails/aidiag';
 
 export const AI_SUGGESTIONS = [
   'Por que este cliente caiu?',
@@ -19,6 +19,37 @@ export function defaultQuestionForScope(scope: string): string {
     return `O que aconteceu com ${scope} nas últimas 24 h?`;
   }
   return '';
+}
+
+function parseDurationSec(duration: string): number {
+  const match = duration.match(/^(\d+)\s*s$/);
+  return match ? Number(match[1]) : 0;
+}
+
+function historyJobState(status: string): AIAskJob['state'] {
+  if (status === 'CANCELLED') return 'CANCELLED';
+  if (status === 'OK') return 'SUCCEEDED';
+  return 'FAILED';
+}
+
+export function historyItemToJob(item: AIHistoryItem): AIAskJob {
+  const state = historyJobState(item.status);
+  return {
+    id: item.id,
+    state,
+    provider: item.provider || item.ai.toLowerCase(),
+    provider_label: item.provider_label || item.ai,
+    scope: item.scope,
+    question: item.question,
+    model: item.model,
+    effort: item.effort,
+    answer: item.answer || '',
+    history_steps: item.steps || [],
+    what_read: item.what_read,
+    elapsed_sec: item.elapsed_sec ?? parseDurationSec(item.duration),
+    completed_at: item.when,
+    from_history: true,
+  };
 }
 
 const activeJobs = new Map<string, AIAskJob>();

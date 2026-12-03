@@ -55,7 +55,6 @@ func run() error {
 	}
 	diagStore := aidiag.NewIPCDiagStore(newLocalClient)
 	srv := aidiag.NewMCPServer(aidiag.MCPServerConfig{
-		Pseudonyms:        diagStore,
 		Audit:             diagStore,
 		Limiter:           diagStore,
 		Reader:            aidiag.NewScopedIPCReader(client),

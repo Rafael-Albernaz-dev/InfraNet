@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"infradesktop/internal/modules/access"
 	domaidiag "infradesktop/internal/modules/aidiag"
 	"infradesktop/internal/modules/equipment"
 )
@@ -39,7 +40,12 @@ func TestPreparationReadsCompanyInThreeOperationsAndCachesOneMinute(t *testing.T
 	devices := make([]equipment.Device, 150)
 	sessions := make([]domaidiag.StoredPPPoESession, 600)
 	for i := range devices {
-		devices[i] = equipment.Device{ID: fmt.Sprintf("d%03d", i), Name: fmt.Sprintf("Fixture-%03d", i)}
+		devices[i] = equipment.Device{
+			ID:      fmt.Sprintf("d%03d", i),
+			Name:    fmt.Sprintf("Fixture-%03d", i),
+			Address: fmt.Sprintf("192.0.2.%d", (i%250)+1),
+			Role:    equipment.RoleCPE,
+		}
 	}
 	for i := range sessions {
 		sessions[i] = domaidiag.StoredPPPoESession{Login: fmt.Sprintf("subscriber-%04d", i)}
@@ -51,10 +57,25 @@ func TestPreparationReadsCompanyInThreeOperationsAndCachesOneMinute(t *testing.T
 	cache := &PreparationCache{}
 	started := time.Now()
 	snapshot, err := cache.get(t.Context(), reader, "company-synthetic", now)
-	if err != nil || reader.calls != 3 || len(snapshot.sessions) != 600 || time.Since(started) > 2*time.Second {
-		t.Fatalf("preparation: %d calls, %d sessions, %s, %v", reader.calls, len(snapshot.sessions), time.Since(started), err)
+	elapsed := time.Since(started)
+	if err != nil || reader.calls != 3 || len(snapshot.sessions) != 600 || elapsed > time.Second {
+		t.Fatalf("preparation: %d calls, %d sessions, %s, %v", reader.calls, len(snapshot.sessions), elapsed, err)
 	}
-	t.Logf("150 devices and 600 sessions: three reader calls in %s", time.Since(started))
+	conn := NewCLIConnector(nil, nil)
+	conn.now = now
+	conn.SetReader(reader)
+	prepStart := time.Now()
+	prepared, err := conn.prepareQuestion(t.Context(), AskRequest{
+		Question: "Quais APs cairam?",
+		Cache:    cache,
+		Session: domaidiag.SessionContext{
+			Authenticated: true, UserName: "adm1", Role: access.RoleAdmin, CompanyID: "company-synthetic", LocalPC: true,
+		},
+	}, preparedQuestion{})
+	if err != nil || time.Since(prepStart) > time.Second || !strings.Contains(prepared.prompt, "Fixture-149") {
+		t.Fatalf("prepareQuestion failed: %v %s", err, time.Since(prepStart))
+	}
+	t.Logf("150 devices and 600 sessions prepared in %s", elapsed)
 	clock = clock.Add(59 * time.Second)
 	if _, err := cache.get(t.Context(), reader, "company-synthetic", now); err != nil || reader.calls != 3 {
 		t.Fatalf("cache missed before expiry: %d, %v", reader.calls, err)
@@ -65,19 +86,22 @@ func TestPreparationReadsCompanyInThreeOperationsAndCachesOneMinute(t *testing.T
 	}
 }
 
-func TestNetworkContextContainsAllPilotDevicesAndCapsBytes(t *testing.T) {
+func TestNetworkContextContainsAllPilotDevicesWithRealNamesAndCapsBytes(t *testing.T) {
 	var snapshot preparationSnapshot
-	aliases := map[string]string{}
 	for i := range 150 {
-		id := fmt.Sprintf("inventory-%d", i)
 		snapshot.devices = append(snapshot.devices, equipment.Device{
-			ID: id, Name: "Private Device", GroupID: "Private Group", Role: equipment.RoleCPE,
+			ID:      fmt.Sprintf("inventory-%d", i),
+			Name:    fmt.Sprintf("AP-Torre-%03d", i),
+			Address: fmt.Sprintf("192.0.2.%d", (i%250)+1),
+			GroupID: "Torre Norte",
+			Role:    equipment.RoleCPE,
 		})
-		aliases[id] = fmt.Sprintf("equip-%04d", i+1)
 	}
-	rows, events := networkLines(snapshot, aliases, nil)
-	text := fitNetworkContext(rows, events)
-	if len(text) > maxNetworkContextBytes || !strings.Contains(text, "equip-0150 CPE") || strings.Contains(text, "Private") {
-		t.Fatalf("network projection: %d bytes, final row present %t", len(text), strings.Contains(text, "equip-0150 CPE"))
+	text := networkContext(snapshot)
+	if len(text) > maxNetworkContextBytes || !strings.Contains(text, "AP-Torre-149 192.0.2.150 CPE") {
+		t.Fatalf("network projection: %d bytes, final row present %t", len(text), strings.Contains(text, "AP-Torre-149 192.0.2.150 CPE"))
+	}
+	if strings.Contains(text, "equip-0") {
+		t.Fatalf("network projection still contains pseudonymized aliases: %s", text)
 	}
 }

@@ -180,11 +180,7 @@ func (a *AIDiagStore) RecordQuery(ctx context.Context, record aidiag.AuditRecord
 	if createdAt.IsZero() {
 		createdAt = time.Now().UTC()
 	}
-	toolsJSON, err := json.Marshal(nonNilSlice(record.Tools))
-	if err != nil {
-		return err
-	}
-	targetsJSON, err := json.Marshal(nonNilSlice(record.Targets))
+	toolsJSON, targetsJSON, stepsJSON, err := marshalAuditSlices(record)
 	if err != nil {
 		return err
 	}
@@ -193,13 +189,30 @@ func (a *AIDiagStore) RecordQuery(ctx context.Context, record aidiag.AuditRecord
 	// ignored: row count is not needed for audit insert.
 	_, err = a.store.db.ExecContext(ctx,
 		`INSERT INTO ai_query_audit(
-			id,query_id,user_name,user_role,company_id,provider,model,tools_json,targets_json,
-			scope_label,question_masked,duration_ms,status,reason,created_at
-		) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-		id, record.QueryID, record.UserName, string(record.UserRole), record.CompanyID, string(record.Provider), record.Model,
-		string(toolsJSON), string(targetsJSON), record.ScopeLabel, record.QuestionMasked, record.DurationMS,
-		string(record.Status), record.Reason, createdAt.UTC().Format(time.RFC3339Nano))
+			id,query_id,user_name,user_role,company_id,provider,model,effort,tools_json,targets_json,
+			scope_label,question,question_masked,answer,steps_json,duration_ms,status,reason,created_at
+		) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		id, record.QueryID, record.UserName, string(record.UserRole), record.CompanyID, string(record.Provider),
+		record.Model, record.Effort, toolsJSON, targetsJSON, record.ScopeLabel, record.Question, record.QuestionMasked,
+		record.Answer, stepsJSON, record.DurationMS, string(record.Status), record.Reason,
+		createdAt.UTC().Format(time.RFC3339Nano))
 	return err
+}
+
+func marshalAuditSlices(record aidiag.AuditRecord) (string, string, string, error) {
+	toolsJSON, err := json.Marshal(nonNilSlice(record.Tools))
+	if err != nil {
+		return "", "", "", err
+	}
+	targetsJSON, err := json.Marshal(nonNilSlice(record.Targets))
+	if err != nil {
+		return "", "", "", err
+	}
+	stepsJSON, err := json.Marshal(nonNilSlice(record.Steps))
+	if err != nil {
+		return "", "", "", err
+	}
+	return string(toolsJSON), string(targetsJSON), string(stepsJSON), nil
 }
 
 func (a *AIDiagStore) ListQueries(ctx context.Context, companyID string, limit int) ([]aidiag.AuditRecord, error) {
@@ -212,8 +225,8 @@ func (a *AIDiagStore) ListQueries(ctx context.Context, companyID string, limit i
 	a.store.mu.Lock()
 	defer a.store.mu.Unlock()
 	rows, err := a.store.db.QueryContext(ctx,
-		`SELECT id,query_id,user_name,user_role,company_id,provider,model,tools_json,targets_json,
-			scope_label,question_masked,duration_ms,status,reason,created_at
+		`SELECT id,query_id,user_name,user_role,company_id,provider,model,effort,tools_json,targets_json,
+			scope_label,question,question_masked,answer,steps_json,duration_ms,status,reason,created_at
 		 FROM ai_query_audit WHERE company_id=? ORDER BY created_at DESC LIMIT ?`, companyID, limit)
 	if err != nil {
 		return nil, err
@@ -232,8 +245,8 @@ func (a *AIDiagStore) ListQueryReads(ctx context.Context, companyID, queryID str
 	a.store.mu.Lock()
 	defer a.store.mu.Unlock()
 	rows, err := a.store.db.QueryContext(ctx,
-		`SELECT id,query_id,user_name,user_role,company_id,provider,model,tools_json,targets_json,
-			scope_label,question_masked,duration_ms,status,reason,created_at
+		`SELECT id,query_id,user_name,user_role,company_id,provider,model,effort,tools_json,targets_json,
+			scope_label,question,question_masked,answer,steps_json,duration_ms,status,reason,created_at
 		 FROM ai_query_audit WHERE company_id=? AND query_id=? ORDER BY created_at ASC`, companyID, queryID)
 	if err != nil {
 		return nil, err
@@ -312,12 +325,15 @@ func scanAuditRows(rows *sql.Rows) ([]aidiag.AuditRecord, error) {
 	var out []aidiag.AuditRecord
 	for rows.Next() {
 		var rec aidiag.AuditRecord
-		var role, provider, status, toolsJSON, targetsJSON, createdAt string
-		err := rows.Scan(&rec.ID, &rec.QueryID, &rec.UserName, &role, &rec.CompanyID, &provider, &rec.Model,
-			&toolsJSON, &targetsJSON, &rec.ScopeLabel, &rec.QuestionMasked, &rec.DurationMS,
-			&status, &rec.Reason, &createdAt)
+		var role, provider, status, toolsJSON, targetsJSON, stepsJSON, createdAt string
+		err := rows.Scan(&rec.ID, &rec.QueryID, &rec.UserName, &role, &rec.CompanyID, &provider, &rec.Model, &rec.Effort,
+			&toolsJSON, &targetsJSON, &rec.ScopeLabel, &rec.Question, &rec.QuestionMasked, &rec.Answer,
+			&stepsJSON, &rec.DurationMS, &status, &rec.Reason, &createdAt)
 		if err != nil {
 			return nil, err
+		}
+		if rec.Question == "" && rec.QuestionMasked != "" {
+			rec.Question = rec.QuestionMasked
 		}
 		rec.UserRole = access.Role(role)
 		rec.Provider = aidiag.Provider(provider)
@@ -326,6 +342,8 @@ func scanAuditRows(rows *sql.Rows) ([]aidiag.AuditRecord, error) {
 		_ = json.Unmarshal([]byte(toolsJSON), &rec.Tools)
 		// ignored: fallback to empty slices only if historical JSON was malformed.
 		_ = json.Unmarshal([]byte(targetsJSON), &rec.Targets)
+		// ignored: fallback to empty slices only if historical JSON was malformed.
+		_ = json.Unmarshal([]byte(stepsJSON), &rec.Steps)
 		if ts, parseErr := time.Parse(time.RFC3339Nano, createdAt); parseErr == nil {
 			rec.CreatedAt = ts
 		}

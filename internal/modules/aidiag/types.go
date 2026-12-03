@@ -76,10 +76,14 @@ type AuditRecord struct {
 	CompanyID      string
 	Provider       Provider
 	Model          string
+	Effort         string
 	Tools          []string
 	Targets        []string
 	ScopeLabel     string
+	Question       string
 	QuestionMasked string
+	Answer         string
+	Steps          []string
 	DurationMS     int64
 	Status         Code
 	Reason         string

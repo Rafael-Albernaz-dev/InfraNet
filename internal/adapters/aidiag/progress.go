@@ -38,6 +38,8 @@ type Progress struct {
 	Target  string   `json:"target,omitempty"`
 	Window  string   `json:"window,omitempty"`
 	Thought string   `json:"thought,omitempty"`
+
+	toolFailed bool
 }
 
 func (req AskRequest) report(progress Progress) {

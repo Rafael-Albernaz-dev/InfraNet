@@ -14,7 +14,7 @@ import (
 )
 
 const preparationTTL = 60 * time.Second
-const maxNetworkContextBytes = 6 * 1024
+const maxNetworkContextBytes = 16 * 1024
 
 type PreparationCache struct {
 	mu      sync.Mutex
@@ -30,14 +30,12 @@ type preparationSnapshot struct {
 	devices  []equipment.Device
 	events   []domaidiag.StoredEvent
 	sessions []domaidiag.StoredPPPoESession
-	terms    []KnownTerm
 }
 
 type preparedQuestion struct {
 	scope    string
 	question string
 	prompt   string
-	terms    []KnownTerm
 }
 
 func (c *CLIConnector) prepareQuestion(
@@ -62,36 +60,27 @@ func (c *CLIConnector) loadQuestion(
 	if scope == "" {
 		scope = "Toda a empresa"
 	}
-	question := strings.TrimSpace(req.Question)
+	question := FilterSecrets(strings.TrimSpace(req.Question))
+	if question == "" {
+		question = "Pergunta indisponível"
+	}
+	scope = FilterSecrets(scope)
+	prepared.scope = scope
+	prepared.question = question
+
+	reader := req.Reader
+	if reader == nil {
+		reader = c.reader
+	}
 	network := ""
-	if c.pseudo != nil {
-		reader := req.Reader
-		if reader == nil {
-			reader = c.reader
-		}
+	if reader != nil {
 		snapshot, err := req.Cache.get(ctx, reader, req.Session.CompanyID, c.now)
 		if err != nil {
 			return prepared, err
 		}
-		terms := append(append([]KnownTerm(nil), snapshot.terms...), req.ExtraTerms...)
-		company := req.Session.CompanyID
-		prepared.terms = terms
-		prepared.question, err = c.pseudo.ScrubTextWithTerms(ctx, company, question, terms)
-		if err != nil {
-			prepared.question = "Pergunta indisponível"
-			return prepared, err
-		}
-		prepared.scope, err = c.pseudo.ScrubTextWithTerms(ctx, company, scope, terms)
-		if err != nil {
-			return prepared, err
-		}
-		question, scope = prepared.question, prepared.scope
-		network, err = c.pseudo.networkContext(ctx, company, snapshot)
-		if err != nil {
-			return prepared, err
-		}
+		network = networkContext(snapshot)
 	}
-	prepared.prompt = buildDiagnosticPrompt(scope, question) + network
+	prepared.prompt = FilterSecrets(buildDiagnosticPrompt(scope, question) + network)
 	return prepared, nil
 }
 
@@ -141,75 +130,26 @@ func loadPreparation(ctx context.Context, reader domaidiag.NetworkReader, compan
 	if sessionCode != domaidiag.CodeOK {
 		return preparationSnapshot{}, fmt.Errorf("sessões PPP indisponíveis (%s)", sessionCode)
 	}
-	snapshot := preparationSnapshot{devices: devices, events: events, sessions: sessions}
-	snapshot.terms = snapshot.knownTerms()
-	if extra, ok := reader.(KnownTermsProvider); ok {
-		snapshot.terms = append(snapshot.terms, extra.KnownTerms(ctx, company)...)
-	}
-	return snapshot, nil
+	return preparationSnapshot{devices: devices, events: events, sessions: sessions}, nil
 }
 
-func (s preparationSnapshot) knownTerms() []KnownTerm {
-	terms := make([]KnownTerm, 0, 5*len(s.sessions)+len(s.events)+4*len(s.devices))
-	for _, d := range s.devices {
-		for _, label := range []string{d.Name, d.Address, d.Identity} {
-			terms = append(terms, KnownTerm{Value: label, Kind: domaidiag.KindDevice, AliasOf: d.ID})
-		}
-		if d.CPELogin != nil {
-			terms = append(terms, KnownTerm{Value: d.CPELogin.Login, Kind: domaidiag.KindClient})
-		}
-	}
-	for _, ev := range s.events {
-		terms = append(terms, KnownTerm{Value: ev.Login, Kind: domaidiag.KindClient})
-	}
-	for _, row := range s.sessions {
-		terms = append(terms,
-			KnownTerm{Value: row.Login, Kind: domaidiag.KindClient},
-			KnownTerm{Value: row.Client, Kind: domaidiag.KindClient, AliasOf: row.Login},
-			KnownTerm{Value: row.Address, Kind: domaidiag.KindIP},
-			KnownTerm{Value: row.CallerID, Kind: domaidiag.KindMAC},
-		)
-	}
-	return dedupeKnownTerms(terms)
-}
-
-func (p *Pseudonymizer) networkContext(ctx context.Context, company string, snapshot preparationSnapshot) (string, error) {
-	aliases, err := p.deviceAliases(ctx, company, snapshot.devices)
-	if err != nil {
-		return "", err
+func networkContext(snapshot preparationSnapshot) string {
+	names := make(map[string]string, len(snapshot.devices))
+	for _, d := range snapshot.devices {
+		names[d.ID] = deviceLabel(d)
 	}
 	parents := confirmedParents(snapshot)
-	mapLines, summary := networkLines(snapshot, aliases, parents)
-	return fitNetworkContext(mapLines, summary), nil
+	mapLines, summary := networkLines(snapshot, names, parents)
+	return FilterSecrets(fitNetworkContext(mapLines, summary))
 }
 
-func (p *Pseudonymizer) deviceAliases(
-	ctx context.Context, company string, devices []equipment.Device,
-) (map[string]string, error) {
-	out := make(map[string]string, len(devices))
-	if len(devices) == 0 {
-		return out, nil
-	}
-	existing, err := p.store.ListCompanyAliases(ctx, company)
-	if err != nil {
-		return nil, err
-	}
-	for alias, value := range existing {
-		if strings.HasPrefix(alias, "equip-") && aliasTokenRe.FindString(alias) == alias {
-			out[value] = alias
+func deviceLabel(d equipment.Device) string {
+	for _, candidate := range []string{d.Name, d.Address, d.Identity, d.ID} {
+		if trimmed := strings.TrimSpace(candidate); trimmed != "" {
+			return trimmed
 		}
 	}
-	for _, d := range devices {
-		if out[d.ID] != "" {
-			continue
-		}
-		alias, err := p.Pseudonymize(ctx, company, domaidiag.KindDevice, d.ID)
-		if err != nil {
-			return nil, err
-		}
-		out[d.ID] = alias
-	}
-	return out, nil
+	return "equipamento"
 }
 
 func confirmedParents(s preparationSnapshot) map[string]string {
@@ -246,7 +186,7 @@ func addUnique(values map[string]string, key, value string) {
 	values[key] = value
 }
 
-func networkLines(s preparationSnapshot, aliases, parents map[string]string) ([]string, []string) {
+func networkLines(s preparationSnapshot, names, parents map[string]string) ([]string, []string) {
 	groups := map[string]int{}
 	var lines, summary []string
 	for _, device := range s.devices {
@@ -257,16 +197,21 @@ func networkLines(s preparationSnapshot, aliases, parents map[string]string) ([]
 			}
 			group = fmt.Sprintf("G%d", groups[device.GroupID])
 		}
-		parent := aliases[parents[device.ID]]
+		parent := names[parents[device.ID]]
 		if parent == "" {
 			parent = "-"
 		}
-		lines = append(lines, fmt.Sprintf("%s %s %s %s\n", aliases[device.ID], roleCode(device.Role), group, parent))
+		ip := strings.TrimSpace(device.Address)
+		if ip == "" {
+			ip = "-"
+		}
+		label := names[device.ID]
+		lines = append(lines, fmt.Sprintf("%s %s %s %s %s\n", label, ip, roleCode(device.Role), group, parent))
 		if device.Pulse != nil && strings.EqualFold(device.Pulse.State, "offline") {
-			summary = append(summary, aliases[device.ID]+" fora\n")
+			summary = append(summary, fmt.Sprintf("%s (%s) fora\n", label, ip))
 		}
 	}
-	return lines, append(summary, eventSummary(s.events, aliases)...)
+	return lines, append(summary, eventSummary(s.events, names)...)
 }
 
 func roleCode(role equipment.Role) string {
@@ -284,11 +229,11 @@ func roleCode(role equipment.Role) string {
 	}
 }
 
-func eventSummary(events []domaidiag.StoredEvent, aliases map[string]string) []string {
+func eventSummary(events []domaidiag.StoredEvent, names map[string]string) []string {
 	drops := map[string]uint64{}
 	open := map[string]int{}
 	for _, event := range events {
-		target := aliases[event.DeviceID]
+		target := names[event.DeviceID]
 		if target == "" {
 			target = "rede"
 		}
@@ -300,11 +245,11 @@ func eventSummary(events []domaidiag.StoredEvent, aliases map[string]string) []s
 		}
 	}
 	var lines []string
-	for alias, count := range drops {
-		lines = append(lines, fmt.Sprintf("%s quedas=%d\n", alias, count))
+	for name, count := range drops {
+		lines = append(lines, fmt.Sprintf("%s quedas=%d\n", name, count))
 	}
-	for alias, count := range open {
-		lines = append(lines, fmt.Sprintf("%s alertas_abertos=%d\n", alias, count))
+	for name, count := range open {
+		lines = append(lines, fmt.Sprintf("%s alertas_abertos=%d\n", name, count))
 	}
 	sort.Strings(lines)
 	return lines
@@ -321,9 +266,9 @@ func openAlertKind(kind string) bool {
 
 func fitNetworkContext(lines, summary []string) string {
 	var out strings.Builder
-	out.WriteString("\n\nMAPA (equipamento papel grupo pai; PPP=concentrador; -=sem evidência)\n")
+	out.WriteString("\n\nMAPA (equipamento ip papel grupo pai; PPP=concentrador; -=sem evidência)\n")
 	const summaryHeading = "RESUMO DAS ÚLTIMAS 24 h\n"
-	appendContextLines(&out, lines, maxNetworkContextBytes-len(summaryHeading)-768)
+	appendContextLines(&out, lines, maxNetworkContextBytes-len(summaryHeading)-1024)
 	out.WriteString(summaryHeading)
 	appendContextLines(&out, summary, maxNetworkContextBytes)
 	return out.String()

@@ -83,7 +83,7 @@ func executeAskCmd(
 		mcpArgs = append(mcpArgs, "--model", opts.model)
 	}
 	reader := aidiag.NewIPCReader(newDataClient)
-	connector := aidiag.NewCLIConnector(aidiag.NewPseudonymizer(diagStore), diagStore)
+	connector := aidiag.NewCLIConnector(nil, diagStore)
 	connector.SetReader(reader)
 	resp, err := connector.Ask(ctx, aidiag.AskRequest{
 		QueryID:  queryID,
