@@ -159,7 +159,9 @@ export async function prepareCollectorServer(s: InstallState) {
 }
 
 export async function beginCollectorInstall(s: InstallState) {
-  const code = await collectorAPI.beginInstall(s.data);
+  const started = collectorAPI.beginInstall(s.data);
+  s.patch({ ServerPassword: '' });
+  const code = await started;
   if (code !== 'OK') {
     s.error(code);
     return;

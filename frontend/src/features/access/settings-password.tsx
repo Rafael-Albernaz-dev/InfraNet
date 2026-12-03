@@ -76,7 +76,7 @@ export function SettingsPassword({ p }: { p: DesktopProps }) {
         type="submit"
         disabled={p.busy || !p.connected || !p.changePassword}
       >
-        Alterar senha
+        {p.busy ? 'Alterando senha…' : 'Alterar senha'}
       </Button>
     </form>
   );

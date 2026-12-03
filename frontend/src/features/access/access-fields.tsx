@@ -60,7 +60,7 @@ function LoginControls({ s, p }: { s: Fields; p: AccessProps }) {
         type="submit"
         disabled={p.busy || !p.connected}
       >
-        {p.busy ? 'Aguarde…' : 'Entrar'}
+        {p.busy ? 'Entrando…' : 'Entrar'}
       </Button>
       {!journey && !p.collectorHost && (
         <p className="lg-alt">

@@ -143,10 +143,9 @@ func (s *Server) Serve(ctx context.Context) error {
 		go func() {
 			defer s.wg.Done()
 			defer func() { c.Close(); s.mu.Lock(); delete(s.connections, c); s.mu.Unlock(); <-s.slots }()
-			_ = c.SetDeadline(deadline)
-			requestCtx, cancel := context.WithDeadline(ctx, deadline)
-			defer cancel()
-			s.handle(requestCtx, c)
+			if c.SetDeadline(deadline) == nil {
+				s.handle(ctx, c, deadline)
+			}
 		}()
 	}
 }
@@ -174,7 +173,7 @@ func (s *Server) Close() {
 		}
 	})
 }
-func (s *Server) handle(ctx context.Context, c *net.UnixConn) {
+func (s *Server) handle(ctx context.Context, c *net.UnixConn, deadline time.Time) {
 	uid, e := peerUID(c)
 	if e != nil || uid != s.uid {
 		_ = writeFrame(c, Response{Version: 1, Code: foundation.Denied})
@@ -187,6 +186,14 @@ func (s *Server) handle(ctx context.Context, c *net.UnixConn) {
 	}
 	defer clear(b)
 	q, code := validate(b)
+	if budget := RequestBudget(q.Op); code == foundation.OK && budget > Budget && time.Now().Before(deadline) {
+		deadline = deadline.Add(budget - Budget)
+		if c.SetDeadline(deadline) != nil {
+			return
+		}
+	}
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
 	r := Response{Version: 1, RequestID: q.RequestID, Code: code}
 	if !validID(q.RequestID) {
 		r.RequestID = ""

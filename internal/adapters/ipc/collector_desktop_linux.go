@@ -13,6 +13,8 @@ import (
 const CollectorConfigName = "collector.json"
 
 type CollectorConfiguration struct {
+	LocalCompanies  []Company `json:"local_companies,omitempty"`
+	LogoutPending   []string  `json:"logout_pending,omitempty"`
 	Host            string
 	MigratedAt      time.Time
 	OnServer        bool

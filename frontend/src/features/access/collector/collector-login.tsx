@@ -161,7 +161,7 @@ function CollectorPasswordForm(p: {
       {p.note && <p className="lg-sub">{p.note}</p>}
       {error && <p role="alert">{error}</p>}
       <Button className="lg-btn" type="submit" disabled={p.busy}>
-        {p.action}
+        {p.busy ? 'Aguarde…' : p.action}
       </Button>
     </form>
   );

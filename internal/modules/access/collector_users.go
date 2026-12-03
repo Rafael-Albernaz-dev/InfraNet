@@ -12,7 +12,11 @@ const (
 	RoleTechnician Role = "technician"
 )
 
-const inviteTTL = 24 * time.Hour
+const (
+	inviteTTL              = 24 * time.Hour
+	provisionalPasswordTTL = 24 * time.Hour
+	provisionalSessionTTL  = 5 * time.Minute
+)
 
 type User struct {
 	ID, Name           string
@@ -21,6 +25,7 @@ type User struct {
 	Epoch              uint64
 	Disabled           bool
 	MustChangePassword bool
+	ProvisionalUntil   time.Time
 	NeedsMachineInvite bool
 	InviteDigest       []byte
 	InviteKey          string
@@ -43,13 +48,17 @@ func (s *Service) ActiveInvitations(ctx context.Context) ([]Invitation, Code) {
 	if c != OK {
 		return nil, c
 	}
+	return st.activeInvitations(s.now()), OK
+}
+
+func (st State) activeInvitations(now time.Time) []Invitation {
 	var invitations []Invitation
 	for _, u := range st.Users {
-		if !u.Disabled && u.InviteKey != "" && s.now().Before(u.InviteUntil) {
+		if !u.Disabled && u.InviteKey != "" && now.Before(u.InviteUntil) {
 			invitations = append(invitations, Invitation{ID: u.ID, Key: u.InviteKey, Expires: u.InviteUntil})
 		}
 	}
-	return invitations, OK
+	return invitations
 }
 
 type UserSummary struct {
@@ -71,6 +80,10 @@ type MachineSummary struct {
 
 func (u User) active() bool {
 	return u.Epoch != 0 && !u.Disabled
+}
+
+func (u User) acceptsPasswordAt(now time.Time) bool {
+	return !u.MustChangePassword || now.Before(u.ProvisionalUntil)
 }
 
 func (st State) principal(id string) User {
@@ -101,7 +114,12 @@ func (st *State) setPrincipalPassword(u User, pw Verifier) {
 	i := st.userIndex(u.Name)
 	st.Users = append([]User(nil), st.Users...)
 	st.Users[i].Password = pw
-	st.Users[i].MustChangePassword = false
+	if u.MustChangePassword {
+		st.Users[i].MustChangePassword = false
+		st.Users[i].ProvisionalUntil = time.Time{}
+		st.Users[i].Epoch++
+		st.removeGrants(u.ID, "")
+	}
 }
 
 func (st State) loginPrincipal(name string) User {
@@ -139,6 +157,12 @@ func (s *Service) installSession(st State, uid uint32, q Command, user User, id 
 	current := s.sessions[id]
 	current.Owner, current.UID, current.Epoch = q.Owner, uid, user.Epoch
 	current.User, current.Machine = user.ID, q.MachineID
+	if user.MustChangePassword {
+		current.Expires = s.now().Add(provisionalSessionTTL)
+		if user.ProvisionalUntil.Before(current.Expires) {
+			current.Expires = user.ProvisionalUntil
+		}
+	}
 	if current.Machine != "" && current.Activation == "" {
 		current.Profile, current.Activation = st.Account.Profile, id
 	}
@@ -181,13 +205,25 @@ func (s *Service) AuthorizedMachines(ctx context.Context) ([]Machine, Code) {
 	if c != OK {
 		return nil, c
 	}
+	return st.authorizedMachines(), OK
+}
+
+func (st State) authorizedMachines() []Machine {
 	out := make([]Machine, 0, len(st.Machines))
 	for _, machine := range st.Machines {
 		if st.principal(machine.User).active() {
 			out = append(out, machine)
 		}
 	}
-	return out, OK
+	return out
+}
+
+func (s *Service) CollectorSSHIdentities(ctx context.Context) ([]Machine, []Invitation, Code) {
+	st, c := s.store.Read(ctx)
+	if c != OK {
+		return nil, nil, c
+	}
+	return st.authorizedMachines(), st.activeInvitations(s.now()), OK
 }
 
 func (s *Service) CollectorExportAllowed(ctx context.Context, uid uint32, q Command) Code {

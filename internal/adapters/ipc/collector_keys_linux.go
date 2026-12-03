@@ -20,11 +20,7 @@ const collectorKeyFile = "authorized_keys"
 func (r *collectorRelay) syncKeys(ctx context.Context, svc *access.Service) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	machines, code := svc.AuthorizedMachines(ctx)
-	if code != access.OK {
-		return errUnsafe
-	}
-	invitations, code := svc.ActiveInvitations(ctx)
+	machines, invitations, code := svc.CollectorSSHIdentities(ctx)
 	if code != access.OK {
 		return errUnsafe
 	}
@@ -33,13 +29,28 @@ func (r *collectorRelay) syncKeys(ctx context.Context, svc *access.Service) erro
 		return err
 	}
 	if r.bootstrapAllowed(ctx, r.bootstrap.id) {
-		line, err := collectorKeyLine(r.bootstrap.id, r.bootstrap.key, "--bootstrap-machine", "")
+		expires := r.bootstrap.expires.UTC().Format("20060102150405Z")
+		line, err := collectorKeyLine(r.bootstrap.id, r.bootstrap.key, "--bootstrap-machine", expires)
 		if err != nil {
 			return err
 		}
 		content += line
 	}
 	return replaceCollectorKeys(r.state, content)
+}
+
+func (r *collectorRelay) reconcileKeys(ctx context.Context, svc *access.Service) {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			// ignored: retry on the next turn when a write fails.
+			_ = r.syncKeys(ctx, svc)
+		}
+	}
 }
 
 func collectorKeyLines(machines []access.Machine, invites []access.Invitation) (string, error) {
@@ -99,6 +110,12 @@ func collectorPublicKey(publicKey string) (ssh.PublicKey, error) {
 }
 
 func replaceCollectorKeys(state, content string) error {
+	path := filepath.Join(state, collectorKeyFile)
+	if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && info.Mode().Perm() == 0600 {
+		if existing, err := os.ReadFile(path); err == nil && string(existing) == content {
+			return nil
+		}
+	}
 	f, err := os.CreateTemp(state, ".collector-keys-")
 	if err != nil {
 		return err
@@ -111,7 +128,14 @@ func replaceCollectorKeys(state, content string) error {
 	if err = errors.Join(err, f.Close()); err != nil {
 		return err
 	}
-	return os.Rename(f.Name(), filepath.Join(state, collectorKeyFile))
+	if err := os.Rename(f.Name(), path); err != nil {
+		return err
+	}
+	directory, err := os.Open(state)
+	if err != nil {
+		return err
+	}
+	return errors.Join(directory.Sync(), directory.Close())
 }
 
 func allowedInvitation(invites []access.Invitation, id string) bool {
@@ -121,4 +145,20 @@ func allowedInvitation(invites []access.Invitation, id string) bool {
 		}
 	}
 	return false
+}
+
+func (r *collectorRelay) importStaged(ctx context.Context, owner string, q Request) (CollectorResult, foundation.Code) {
+	machine := r.bootstrap.machine()
+	if q.Op != "collector.import-finish" {
+		return r.transfer.importRequest(ctx, owner, q, machine, nil)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.transfer.importRequest(ctx, owner, q, machine, func() error {
+		content, err := collectorKeyLines([]access.Machine{machine}, nil)
+		if err != nil {
+			return err
+		}
+		return replaceCollectorKeys(r.state, content)
+	})
 }

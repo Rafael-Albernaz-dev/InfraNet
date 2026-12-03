@@ -1,7 +1,11 @@
 package collectorssh
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -17,5 +21,21 @@ func TestPackageTransferReportsBytesUntilRemoteConfirmsCompletion(t *testing.T) 
 	}
 	if !slices.Equal(observed, []int{1, 46, 99}) {
 		t.Fatalf("transfer updates: %v", observed)
+	}
+}
+
+func TestStageRejectsBytesThatDoNotMatchBundleManifest(t *testing.T) {
+	const approved = "approved fixture"
+	sum := sha256.Sum256([]byte(approved))
+	expected := hex.EncodeToString(sum[:])
+	upload := func(stream io.Reader) error {
+		_, err := io.Copy(io.Discard, stream)
+		return err
+	}
+	if err := uploadVerifiedBundle(strings.NewReader(approved), expected, upload); err != nil {
+		t.Fatalf("approved bytes rejected: %v", err)
+	}
+	if err := uploadVerifiedBundle(strings.NewReader("different fixture"), expected, upload); err == nil {
+		t.Fatal("staging authorized a stream with a mismatched digest")
 	}
 }

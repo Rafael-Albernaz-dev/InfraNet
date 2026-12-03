@@ -4,6 +4,8 @@ import (
 	"context"
 )
 
+const CollectorForgetMachine = "access.collector-forget-machine"
+
 func isCollectorAccountAction(op string) bool {
 	switch op {
 	case "access.user-invite", "access.invite-cancel", "access.invite-renew", "access.user-reset",
@@ -14,15 +16,37 @@ func isCollectorAccountAction(op string) bool {
 }
 
 func (s *Service) logoutCollectorUser(ctx context.Context, q Command) (View, Code) {
-	user := s.sessions[q.Session].User
+	currentSession := s.sessions[q.Session]
+	return s.clearCollectorMachine(ctx, currentSession)
+}
+
+func (s *Service) forgetCollectorMachine(ctx context.Context, q Command) (View, Code) {
+	if q.MachineID == "" || q.InvitationID != "" {
+		return View{}, Unauthorized
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st, code := s.store.Read(ctx)
+	if code != OK {
+		return View{}, code
+	}
+	for _, machine := range st.Machines {
+		if machine.ID == q.MachineID && st.principal(machine.User).active() {
+			return s.clearCollectorMachine(ctx, session{User: machine.User, Machine: machine.ID})
+		}
+	}
+	return View{}, Unauthorized
+}
+
+func (s *Service) clearCollectorMachine(ctx context.Context, currentSession session) (View, Code) {
 	if c := s.store.Update(ctx, func(st *State) Code {
-		st.removeGrants(user, "")
+		st.removeGrants(currentSession.User, currentSession.Machine)
 		return OK
 	}); c != OK {
 		return View{}, c
 	}
 	for id, current := range s.sessions {
-		if current.User == user {
+		if current.User == currentSession.User && (currentSession.Machine == "" || current.Machine == currentSession.Machine) {
 			delete(s.sessions, id)
 			delete(s.pendingRecovery, id)
 		}
@@ -56,6 +80,9 @@ func (s *Service) setUserEnabled(ctx context.Context, uid uint32, q Command) Cod
 		st.Users = append([]User(nil), st.Users...)
 		u := &st.Users[i]
 		disabled := q.Op == "access.user-disable"
+		if disabled && u.Role == RoleAdmin && u.active() && !st.hasOtherAdministratorMachine(u.ID) {
+			return Invalid
+		}
 		if u.Disabled != disabled {
 			u.Disabled = disabled
 			u.Epoch++
@@ -90,6 +117,7 @@ func (s *Service) provisionalPassword(ctx context.Context, uid uint32, q Command
 		st.Users = append([]User(nil), st.Users...)
 		u := &st.Users[i]
 		u.Password, u.MustChangePassword = pw, true
+		u.ProvisionalUntil = s.now().Add(provisionalPasswordTTL)
 		u.Epoch++
 		st.removeGrants(u.ID, "")
 		return OK
@@ -110,6 +138,9 @@ func (s *Service) revokeMachine(ctx context.Context, uid uint32, q Command) Code
 			return Invalid
 		}
 		m := st.Machines[index]
+		if st.isLastAdministratorMachine(m) {
+			return Invalid
+		}
 		digest := s.crypto.Digest(machineKeyMaterial(m.Key))
 		st.RevokedMachineKeys = append(append([][]byte(nil), st.RevokedMachineKeys...), digest)
 		if i := st.userIndex(st.principal(m.User).Name); i >= 0 {
@@ -130,4 +161,27 @@ func (st *State) removeGrants(user, machine string) {
 		}
 	}
 	st.Grants = remaining
+}
+
+func (st *State) isLastAdministratorMachine(target Machine) bool {
+	admin := st.principal(target.User)
+	if !admin.active() || admin.Role != RoleAdmin {
+		return false
+	}
+	for _, machine := range st.Machines {
+		if machine.User == target.User && machine.ID != target.ID {
+			return false
+		}
+	}
+	return true
+}
+
+func (st *State) hasOtherAdministratorMachine(excluded string) bool {
+	for _, machine := range st.Machines {
+		admin := st.principal(machine.User)
+		if machine.User != excluded && admin.Role == RoleAdmin && admin.active() {
+			return true
+		}
+	}
+	return false
 }

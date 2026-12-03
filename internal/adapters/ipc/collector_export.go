@@ -2,9 +2,6 @@ package ipc
 
 import (
 	"context"
-	"errors"
-	"io"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -15,10 +12,7 @@ import (
 func (t *collectorTransfer) exportRequest(ctx context.Context, owner string, q Request) (CollectorResult, foundation.Code) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.export != nil && !time.Now().Before(t.export.expires) {
-		t.export.snapshot.ClearKeys()
-		t.export = nil
-	}
+	t.expireExport(time.Now())
 	if q.Op == "collector.export-start" {
 		if t.export != nil {
 			return CollectorResult{}, foundation.Busy
@@ -37,8 +31,10 @@ func (t *collectorTransfer) exportRequest(ctx context.Context, owner string, q R
 		return CollectorResult{}, foundation.Denied
 	}
 	if q.Op == "collector.export-finish" {
-		current.snapshot.ClearKeys()
 		t.export = nil
+		if err := current.close(); err != nil {
+			return CollectorResult{}, foundation.Unavailable
+		}
 		return CollectorResult{}, foundation.OK
 	}
 	return current.chunk(q.Collector)
@@ -56,14 +52,25 @@ func (t *collectorTransfer) startExport(ctx context.Context, owner, profile stri
 	defer snapshot.ClearKeys()
 	files, err := collectorFiles(snapshot)
 	if err != nil || !validCollectorFiles(files) {
+		snapshot.Close()
 		return CollectorResult{}, foundation.Invalid
+	}
+	cipher := newCollectorSnapshotCipher()
+	for number, file := range files {
+		if err := cipher.encryptFile(filepath.Join(snapshot.Directory, file.Name), snapshot.Directory, number); err != nil {
+			clear(cipher.key[:])
+			snapshot.Close()
+			return CollectorResult{}, foundation.Unavailable
+		}
 	}
 	keys := make([]storage.CollectorCompanyKey, len(snapshot.Keys))
 	for i, key := range snapshot.Keys {
 		key.Key = append([]byte(nil), key.Key...)
 		keys[i] = key
 	}
-	t.export = &collectorExport{snapshot: snapshot, files: files, owner: owner, id: id, expires: time.Now().Add(collectorTransferTTL)}
+	t.export = &collectorExport{
+		snapshot: snapshot, cipher: cipher, files: files, owner: owner, id: id, expires: time.Now().Add(collectorTransferTTL),
+	}
 	return CollectorResult{ID: id, Files: files, Keys: keys}, foundation.OK
 }
 
@@ -72,18 +79,46 @@ func (ex *collectorExport) chunk(q *CollectorInput) (CollectorResult, foundation
 		return CollectorResult{}, foundation.Invalid
 	}
 	file := ex.files[q.Number]
-	if q.Offset < 0 || q.Offset >= file.Size {
+	if q.Offset < 0 || q.Offset >= file.Size || q.Offset%CollectorChunkBytes != 0 {
 		return CollectorResult{}, foundation.Invalid
 	}
-	f, err := os.Open(filepath.Join(ex.snapshot.Directory, file.Name))
+	size := min(CollectorChunkBytes, file.Size-q.Offset)
+	out, err := ex.cipher.decryptChunk(ex.snapshot.Directory, q.Number, q.Offset, size)
 	if err != nil {
 		return CollectorResult{}, foundation.Unavailable
 	}
-	defer f.Close()
-	out := make([]byte, min(CollectorChunkBytes, file.Size-q.Offset))
-	n, err := f.ReadAt(out, q.Offset)
-	if (err != nil && !errors.Is(err, io.EOF)) || n != len(out) {
-		return CollectorResult{}, foundation.Unavailable
-	}
 	return CollectorResult{Chunk: out}, foundation.OK
+}
+
+func (ex *collectorExport) close() error {
+	clear(ex.cipher.key[:])
+	return ex.snapshot.Close()
+}
+
+func (t *collectorTransfer) expireExport(now time.Time) {
+	if t.export != nil && !now.Before(t.export.expires) {
+		t.export.close()
+		t.export = nil
+	}
+}
+
+func (t *collectorTransfer) expireExports(ctx context.Context) {
+	ticker := time.NewTicker(time.Minute)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			t.mu.Lock()
+			if t.export != nil {
+				t.export.close()
+				t.export = nil
+			}
+			t.mu.Unlock()
+			return
+		case now := <-ticker.C:
+			t.mu.Lock()
+			t.expireExport(now)
+			t.mu.Unlock()
+		}
+	}
 }

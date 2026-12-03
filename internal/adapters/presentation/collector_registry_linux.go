@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -50,6 +51,7 @@ func sameCollectorCompanies(current, next collectorConfiguration) bool {
 
 func (c *collectorDesktop) withSite(id string, server ipc.DesktopCollector, view Result) collectorConfiguration {
 	next := c.config
+	next.LocalCompanies = slices.Clone(c.localCompanies)
 	next.Servers = maps.Clone(c.config.Servers)
 	next.Companies = maps.Clone(c.config.Companies)
 	if next.Servers == nil {
@@ -68,7 +70,8 @@ func (c *collectorDesktop) withSite(id string, server ipc.DesktopCollector, view
 }
 
 func (c *collectorDesktop) pinSite(server ipc.DesktopCollector, key ssh.PublicKey) (string, error) {
-	if ssh.FingerprintSHA256(key) != server.Fingerprint {
+	if !c.acceptsHostFingerprint(collectorssh.Server{Host: server.Host, Port: server.Port}, server.Fingerprint) ||
+		ssh.FingerprintSHA256(key) != server.Fingerprint {
 		return "", errors.New("collector server identity changed")
 	}
 	id := collectorSiteID(server)
@@ -130,4 +133,22 @@ func (c *collectorDesktop) copyLegacyIdentity(keyFile, id string, server ipc.Des
 func (c *collectorDesktop) hasRegisteredGrant(id string) bool {
 	info, err := os.Lstat(filepath.Join(c.dir, id, "remembered"))
 	return err == nil && info.Mode().IsRegular() && info.Mode().Perm() == 0600
+}
+
+func (c *collectorDesktop) pinnedFingerprint(addr collectorssh.Server) string {
+	for _, site := range c.config.Servers {
+		if strings.EqualFold(site.Host, addr.Host) && site.Port == addr.Port {
+			return site.Fingerprint
+		}
+	}
+	return ""
+}
+
+func (c *collectorDesktop) acceptsHostFingerprint(addr collectorssh.Server, fingerprint string) bool {
+	for _, site := range c.config.Servers {
+		if strings.EqualFold(site.Host, addr.Host) && site.Port == addr.Port && site.Fingerprint != fingerprint {
+			return false
+		}
+	}
+	return true
 }

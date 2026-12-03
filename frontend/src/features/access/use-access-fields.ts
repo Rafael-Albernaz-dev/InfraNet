@@ -1,4 +1,4 @@
-import type { FormEvent } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import { useState } from 'react';
 
 export type AccessProps = {
@@ -11,6 +11,8 @@ export type AccessProps = {
   recovery: string;
   resetVerification?: boolean;
   collectorHost?: string;
+  loginChoice?: ReactNode;
+  logoutPending?: number;
   joinCollector?: (host: string, code: string, password: string) => void;
   acknowledge: () => void;
   contextChanged?: () => void;

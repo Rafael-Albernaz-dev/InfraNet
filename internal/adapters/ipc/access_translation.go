@@ -11,7 +11,11 @@ func isAccessOperation(op string) bool {
 }
 
 func accessCommand(q Request, owner string, brand access.Branding) access.Command {
-	return access.Command{Owner: owner, Op: q.Op, Session: q.Session, Grant: q.Grant, Name: q.Name,
+	op := q.Op
+	if op == "access.logout" && q.machineID != "" && q.Session == "" {
+		op = access.CollectorForgetMachine
+	}
+	return access.Command{Owner: owner, Op: op, Session: q.Session, Grant: q.Grant, Name: q.Name,
 		Password: q.Password, CurrentPassword: q.CurrentPassword, Recovery: q.Recovery,
 		ResetNonce: q.ResetNonce, Remember: q.Remember, Profile: q.Profile, Activation: q.Activation,
 		Theme: q.Theme, Columns: &q.Columns, Operation: q.Operation, Replace: q.Replace,

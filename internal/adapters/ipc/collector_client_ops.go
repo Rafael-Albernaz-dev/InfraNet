@@ -99,10 +99,12 @@ func transferCollectorFile(ctx context.Context, local, remote *AccountClient, fi
 		}
 		pos.ID, pos.Chunk = file.Destination, out.Data.Collector.Chunk
 		in := remote.Call(ctx, Request{Op: "collector.import-chunk", Collector: &pos})
+		bytesSent := len(pos.Chunk)
+		clear(pos.Chunk)
 		if in.Code != foundation.OK {
 			return in.Code
 		}
-		offset += int64(len(pos.Chunk))
+		offset += int64(bytesSent)
 	}
 	return foundation.OK
 }

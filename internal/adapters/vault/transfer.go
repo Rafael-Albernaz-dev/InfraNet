@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	"infradesktop/internal/modules/access"
+	"infradesktop/internal/modules/cfgbackup"
+	"infradesktop/internal/modules/equipment"
 )
 
 // ExportCompanyKey is used only by the authenticated computer-to-collector
@@ -31,4 +33,16 @@ func (v *Vault) ImportCompanyKey(installation, company, keyID string, key []byte
 	}
 	defer clear(master)
 	return v.seal(master, key, aad("company-key", installation, company, keyID, 1), keyID)
+}
+
+func (v *Vault) VerifyCredential(installation, company, id string, revision uint64, body, wrapped []byte) bool {
+	plain, code := v.openPurposeBytes(binding{installation, company, id, "read-credential", revision, 1024}, body, wrapped)
+	clear(plain)
+	return code == equipment.OK
+}
+
+func (v *Vault) VerifyConfig(installation, company, id string, body, wrapped []byte) bool {
+	plain, code := v.openPurposeBytes(binding{installation, company, id, "config-backup", 1, cfgbackup.MaxBytes}, body, wrapped)
+	clear(plain)
+	return code == equipment.OK
 }

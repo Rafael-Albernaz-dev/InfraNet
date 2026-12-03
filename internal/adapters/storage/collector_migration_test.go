@@ -28,11 +28,15 @@ func TestCollectorMigrationRequiresKeysAndKeepsSourceReadable(t *testing.T) {
 	if _, err := source.st.unit.Exec("INSERT INTO vault_key(singleton,envelope) VALUES(1,?)", wrapped); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := source.st.unit.Exec("INSERT INTO credentials(id,alias,username,revision,envelope) VALUES(?,?,?,?,?)",
+		credential, "Fixture", "fixture", 1, body); err != nil {
+		t.Fatal(err)
+	}
 	snapshot, err := source.st.CollectorSnapshot(ctx, oldVault)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer snapshot.ClearKeys()
+	defer snapshot.Close()
 	root := privateDir(t)
 	target, err := OpenCollector(root)
 	if err != nil {
@@ -40,12 +44,13 @@ func TestCollectorMigrationRequiresKeysAndKeepsSourceReadable(t *testing.T) {
 	}
 	defer func() { target.Close() }()
 	machine := access.Machine{ID: "fixture", Name: "fixture"}
-	if err := target.PromoteCollector(ctx, stageCollectorTest(t, root, snapshot), newVault, nil, machine); err == nil {
+	if err := target.PromoteCollector(ctx, stageCollectorTest(t, root, snapshot), newVault, nil, machine, nil); err == nil {
 		t.Fatal("committed migrations with a missing key")
 	}
 	if !target.CollectorEmpty(ctx) {
 		t.Fatal("failed migration published state")
 	}
+	rejectInvalidCollectorVault(t, root, snapshot, target, machine, newVault)
 	verifyCollectorMigration(t, root, snapshot, target, machine, newVault)
 	if got, c := oldVault.Open(installation, company, credential, 1, body, wrapped); c != equipment.OK || got != value {
 		t.Fatal("migration changed the original credential")
@@ -62,13 +67,27 @@ func TestCollectorMigrationRequiresKeysAndKeepsSourceReadable(t *testing.T) {
 	}
 }
 
+func rejectInvalidCollectorVault(t *testing.T, root string, snapshot *CollectorSnapshot,
+	target *Store, machine access.Machine, newVault *vault.Vault,
+) {
+	t.Helper()
+	ctx := context.Background()
+	wrong := []CollectorCompanyKey{{Company: snapshot.Keys[0].Company, KeyID: snapshot.Keys[0].KeyID, Key: bytes.Repeat([]byte{0xee}, 32)}}
+	if err := target.PromoteCollector(ctx, stageCollectorTest(t, root, snapshot), newVault, wrong, machine, nil); err == nil {
+		t.Fatal("published a database whose credentials could not be authenticated")
+	}
+	if !target.CollectorEmpty(ctx) {
+		t.Fatal("failed credential validation published state")
+	}
+}
+
 func verifyCollectorMigration(t *testing.T, root string, snapshot *CollectorSnapshot,
 	target *Store, machine access.Machine, newVault *vault.Vault,
 ) {
 	t.Helper()
 	ctx := context.Background()
 	dir := stageCollectorTest(t, root, snapshot)
-	if err := target.PromoteCollector(ctx, dir, newVault, snapshot.Keys, machine); err != nil {
+	if err := target.PromoteCollector(ctx, dir, newVault, snapshot.Keys, machine, nil); err != nil {
 		t.Fatal(err)
 	}
 	st, c := target.Read(ctx)
