@@ -66,7 +66,7 @@ export function CompanyLogin(p: {
             Cancelar
           </Button>
           <Button kind="primary" type="submit" disabled={p.busy}>
-            Entrar
+            {p.busy ? 'Entrando…' : 'Entrar'}
           </Button>
         </div>
       </form>

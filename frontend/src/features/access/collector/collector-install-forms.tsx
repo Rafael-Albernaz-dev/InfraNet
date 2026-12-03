@@ -36,7 +36,7 @@ function InstallForm(p: {
           {p.backLabel || 'Voltar'}
         </Button>
         <Button disabled={p.busy} type="submit" kind="primary">
-          {p.label}
+          {p.busy ? 'Aguarde…' : p.label}
         </Button>
       </div>
     </form>

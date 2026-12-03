@@ -191,7 +191,7 @@ function InvitePassword(p: {
         </p>
       )}
       <Button className="lg-btn" type="submit" disabled={p.busy}>
-        Entrar
+        {p.busy ? 'Entrando…' : 'Entrar'}
       </Button>
     </form>
   );

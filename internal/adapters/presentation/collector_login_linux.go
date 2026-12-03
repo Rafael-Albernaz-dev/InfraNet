@@ -64,8 +64,6 @@ func (c *collectorDesktop) loginChoices(hasLocal bool) []ipcCompany {
 }
 
 func (c *collectorDesktop) authenticateSite(ctx context.Context, id string, q ipcRequest) collectorLoginResult {
-	ctx, cancel := context.WithTimeout(ctx, collectorLoginTimeout)
-	defer cancel()
 	client, err := c.siteClient(id, c.config.Servers[id])
 	if err != nil {
 		return collectorLoginResult{view: Result{Code: string(foundation.Unavailable)}, since: time.Now()}

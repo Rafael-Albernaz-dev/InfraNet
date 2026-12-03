@@ -179,7 +179,7 @@ type relayReplyWriter struct {
 func (w *relayReplyWriter) reply(
 	ctx context.Context, s *Server, hello relayHello, peer string, q Request, code foundation.Code,
 ) {
-	callCtx, cancel := context.WithTimeout(ctx, Budget)
+	callCtx, cancel := context.WithTimeout(ctx, RequestBudget(q.Op))
 	defer cancel()
 	res := s.relayResponse(callCtx, hello, peer, q, code)
 	w.mu.Lock()

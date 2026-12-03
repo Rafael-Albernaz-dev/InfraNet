@@ -44,7 +44,7 @@ func changesAccountScope(op string) bool {
 }
 
 func (c *AccountClient) Call(ctx context.Context, q Request) Response {
-	ctx, cancel := context.WithTimeout(ctx, Budget)
+	ctx, cancel := context.WithTimeout(ctx, RequestBudget(q.Op))
 	defer cancel()
 	if collectorParallelRead(q.Op) || collectorPriority(q.Op) {
 		return c.callConcurrent(ctx, q)

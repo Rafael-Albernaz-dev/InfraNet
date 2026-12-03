@@ -19,11 +19,25 @@ const ProductVersion = "0.7.4"
 const MaxFrame = 65536
 const MaxBrandFrame = 2863104
 
-// Budget is the per-request IPC deadline the product promises: 3 s.
+// Budget is the default IPC deadline for requests and initial frames: 3 s.
 // Under the race detector (never shipped) code runs several times slower, so the
 // deadline scales by foundation.RaceScale; timing is proven by the normal `go test`,
 // and -race only looks for races (see the Makefile check-race target).
 const Budget = 3 * time.Second * foundation.RaceScale
+
+// CredentialBudget allows time for durable reservation and password verification.
+const CredentialBudget = 10 * time.Second * foundation.RaceScale
+
+// RequestBudget selects the deadline after the transport knows the operation.
+func RequestBudget(op string) time.Duration {
+	switch op {
+	case "access.login", "access.register", "access.recover", "access.change-password",
+		"access.finish-provisional", "access.reset-complete", "access.invite-redeem", collectorInitializeOp:
+		return CredentialBudget
+	default:
+		return Budget
+	}
+}
 
 var errProtocol = errors.New("invalid frame")
 

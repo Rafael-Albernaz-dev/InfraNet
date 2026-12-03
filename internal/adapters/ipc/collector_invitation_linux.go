@@ -12,7 +12,7 @@ import (
 func RedeemCollectorInvitation(
 	ctx context.Context, endpoint CollectorEndpoint, signer ssh.Signer, hostKey ssh.PublicKey, q Request,
 ) Response {
-	ctx, cancel := context.WithTimeout(ctx, Budget)
+	ctx, cancel := context.WithTimeout(ctx, RequestBudget(q.Op))
 	defer cancel()
 	if q.Op != "access.invite-redeem" {
 		return Response{Code: foundation.Invalid}
