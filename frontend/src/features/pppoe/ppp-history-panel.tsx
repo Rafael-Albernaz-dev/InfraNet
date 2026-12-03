@@ -1,8 +1,10 @@
 import { cloneElement, useContext, useState } from 'react';
 import type { PPSessionHistory } from '../../platform/wails/presentation';
 import { Button } from '../../shared/ui/Button';
+import { DeviceLink } from '../../shared/ui/ResourceLink';
 import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
+import type { TableShowConfig } from '../../shared/ui/table-model';
 import { useTablePreference } from '../../shared/ui/table-preferences';
 import type { Device } from '../equipment/equipment-api';
 import { readingAge } from '../equipment/equipment-reading-format';
@@ -67,12 +69,11 @@ function renderHistoryCell(p: {
   if (p.colId === 'concentrator' && p.onOpenEquipment && p.row.device_id) {
     return (
       <td key={p.colId} data-value={p.val}>
-        <Button
-          className="link-control"
-          onClick={() => p.onOpenEquipment!(p.row.device_id)}
-        >
-          {p.val}
-        </Button>
+        <DeviceLink
+          id={p.row.device_id}
+          name={p.val}
+          onOpen={p.onOpenEquipment}
+        />
       </td>
     );
   }
@@ -92,6 +93,30 @@ function rowClass(clickable: boolean, opening: boolean) {
   return opening ? 'click opening' : 'click';
 }
 
+const PPP_HISTORY_SHOW_CONFIG: TableShowConfig = {
+  key: 'ppp-quedas',
+  items: [
+    {
+      id: 'pedido_cliente',
+      label: 'Saída pedida pelo cliente',
+      defaultShown: true,
+      matches: (r) => r.props['data-reason-request'] === 'true',
+    },
+    {
+      id: 'quedas_curtas',
+      label: 'Quedas curtas (menos de 1 min)',
+      defaultShown: true,
+      matches: (r) => r.props['data-short-drop'] === 'true',
+    },
+    {
+      id: 'ainda_fora',
+      label: 'Ainda fora',
+      defaultShown: true,
+      matches: (r) => r.props['data-still-out'] === 'true',
+    },
+  ],
+};
+
 function renderHistoryRow({
   row,
   cols,
@@ -109,9 +134,17 @@ function renderHistoryRow({
 }) {
   const login = row.row?.login || row.login;
   const clickable = Boolean(login);
+  const isClientRequest =
+    (row.reason || '').trim().toLowerCase() === 'pedido do cliente';
+  const isShortDrop =
+    row.outage_seconds !== undefined && row.outage_seconds < 60;
+  const isStillOut = Boolean(row.still_out && row.outage_seconds === undefined);
   return (
     <tr
       data-row-id={String(row.id)}
+      data-reason-request={isClientRequest ? 'true' : 'false'}
+      data-short-drop={isShortDrop ? 'true' : 'false'}
+      data-still-out={isStillOut ? 'true' : 'false'}
       className={rowClass(clickable, opening)}
       onClick={
         clickable
@@ -223,6 +256,7 @@ function HistoryContent(p: {
         tableId="ppp-history"
         aria-label="Histórico"
         preference={p.preference}
+        showConfig={PPP_HISTORY_SHOW_CONFIG}
         emptyMessage={() => 'Nenhuma queda no período'}
         filters={historyFilters(p.allRows, p.devices, p.allDevices)}
         service={{

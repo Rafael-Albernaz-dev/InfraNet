@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { Button } from '../shared/ui/Button';
 import { ContextMenu, type ContextMenuEntry } from '../shared/ui/ContextMenu';
+import {
+  contextMenuPoint,
+  isContextMenuKey,
+} from '../shared/ui/context-menu-utils';
 import type { WorkspaceTabItem } from '../shared/workspace-context';
 
 type TabBarProps = {
@@ -66,47 +70,65 @@ export function WorkspaceTabBar(p: TabBarProps) {
   return (
     <>
       <div className="ws-abas" role="tablist" aria-label="Abas abertas">
-        {p.tabs.map((tab, i) => (
-          <span
-            key={tab.id}
-            className={`ws-aba${i === p.activeIndex ? ' on' : ''}`}
-            role="tab"
-            aria-selected={i === p.activeIndex}
-            tabIndex={0}
-            title={tab.label}
-            onClick={() => p.onSelect(i)}
-            onAuxClick={(e) => {
-              if (e.button === 1) {
-                e.preventDefault();
-                p.onClose(i);
+        {p.tabs.map((tab, i) => {
+          const isActive = i === p.activeIndex;
+          const classes = `ws-aba${isActive ? ' on' : ''}${tab.unread ? ' fundo' : ''}`;
+          return (
+            <span
+              key={tab.id}
+              className={classes}
+              role="tab"
+              aria-selected={isActive}
+              tabIndex={0}
+              title={
+                tab.unread
+                  ? `${tab.label} · aberta em segundo plano, já carregada`
+                  : tab.label
               }
-            }}
-            onContextMenu={(e) => {
-              e.preventDefault();
-              setMenu({ index: i, x: e.clientX, y: e.clientY });
-            }}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                p.onSelect(i);
-              }
-            }}
-          >
-            <span className="ws-t">{tab.label}</span>
-            {p.tabs.length > 1 && (
-              <Button
-                className="ws-x"
-                aria-label={`Fechar aba ${tab.label}`}
-                onClick={(e) => {
-                  e.stopPropagation();
+              onClick={() => p.onSelect(i)}
+              onMouseDown={(e) => {
+                if (e.button === 1) e.preventDefault();
+              }}
+              onAuxClick={(e) => {
+                if (e.button === 1) {
+                  e.preventDefault();
                   p.onClose(i);
-                }}
-              >
-                ×
-              </Button>
-            )}
-          </span>
-        ))}
+                }
+              }}
+              onContextMenu={(e) => {
+                e.preventDefault();
+                setMenu({ index: i, x: e.clientX, y: e.clientY });
+              }}
+              onKeyDown={(e) => {
+                if (isContextMenuKey(e)) {
+                  e.preventDefault();
+                  const pt = contextMenuPoint(e.currentTarget);
+                  setMenu({ index: i, x: pt.x, y: pt.y });
+                  return;
+                }
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  p.onSelect(i);
+                }
+              }}
+            >
+              {tab.unread && <span className="ws-novo" aria-hidden="true" />}
+              <span className="ws-t">{tab.label}</span>
+              {p.tabs.length > 1 && (
+                <Button
+                  className="ws-x"
+                  aria-label={`Fechar aba ${tab.label}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    p.onClose(i);
+                  }}
+                >
+                  ×
+                </Button>
+              )}
+            </span>
+          );
+        })}
         <span className="grow" />
         {p.closedCount > 0 && (
           <Button

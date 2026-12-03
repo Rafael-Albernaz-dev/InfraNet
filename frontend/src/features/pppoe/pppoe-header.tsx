@@ -5,6 +5,7 @@ import { HeaderAction } from '../../shared/ui/HeaderAction';
 import type { PPPoETab } from './pppoe-state';
 import { usePPPoEState } from './pppoe-state';
 import { Tabs } from '../../shared/ui/Tabs';
+import { deviceRoute, TabNavContext } from '../../shared/workspace-context';
 
 import { pppoeAPI as api } from '../../platform/wails/presentation';
 type State = ReturnType<typeof usePPPoEState>;
@@ -57,18 +58,27 @@ export function PPPoEHeader({
           </Button>
         </HeaderAction>
       )}
-      <Tabs
-        label={section === 'services' ? 'Serviços' : 'PPP'}
-        sub
-        items={items}
-        value={s.tab}
-        onChange={(id) => {
-          s.setTab(id);
-          s.setCursor('');
-          s.setHistory([]);
-          onTabChange?.(id);
-        }}
-      />
+      <TabNavContext.Provider
+        value={(tabId, tabTitle) => ({
+          title: `${s.device.name} · ${tabTitle}`,
+          route: deviceRoute(s.device.id, 'PPP', tabId),
+          label: `${s.device.name} · ${tabTitle}`,
+          aiScope: s.device.name,
+        })}
+      >
+        <Tabs
+          label={section === 'services' ? 'Serviços' : 'PPP'}
+          sub
+          items={items}
+          value={s.tab}
+          onChange={(id) => {
+            s.setTab(id);
+            s.setCursor('');
+            s.setHistory([]);
+            onTabChange?.(id);
+          }}
+        />
+      </TabNavContext.Provider>
     </>
   );
 }

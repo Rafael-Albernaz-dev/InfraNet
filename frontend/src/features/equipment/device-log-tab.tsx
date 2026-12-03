@@ -6,12 +6,12 @@ import type {
   LogRow,
 } from '../../platform/wails/presentation';
 import { Button } from '../../shared/ui/Button';
-import { Checkbox } from '../../shared/ui/Checkbox';
 import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
 import { Select } from '../../shared/ui/Select';
 import { StateNotice } from '../../shared/ui/StateNotice';
 import type { Device } from './equipment-api';
+import { LOG_SHOW_CONFIG, logShowRowAttrs } from './log-show-config';
 import {
   DEVICE_LOG_FOOTER,
   DEVICE_LOG_PAGE_LIMIT,
@@ -41,7 +41,7 @@ function renderLogRow(row: LogRow, index: number) {
   const stampMs = stamp ? Date.parse(stamp) : NaN;
   const sevLabel = logSeverityLabel(row.severity);
   return (
-    <tr key={key} data-row-id={key}>
+    <tr key={key} data-row-id={key} {...logShowRowAttrs(row)}>
       <td data-number={Number.isFinite(stampMs) ? stampMs : ''}>
         {logWhenText(row)}
       </td>
@@ -111,8 +111,6 @@ function LogWindowBar(p: {
 function LogControls(p: {
   category: string;
   onCategory: (value: string) => void;
-  problems: boolean;
-  onProblems: (checked: boolean) => void;
   period: LogPeriod;
   onPeriod: (value: LogPeriod) => void;
   exporting: boolean;
@@ -138,13 +136,6 @@ function LogControls(p: {
         ))}
       </div>
       <div className="bar">
-        <label>
-          <Checkbox
-            checked={p.problems}
-            onChange={(e) => p.onProblems(e.target.checked)}
-          />{' '}
-          Só erros e avisos
-        </label>
         <label>
           Período{' '}
           <Select
@@ -195,6 +186,7 @@ function LogTableSection(p: {
       <DataTable
         tableId={`log-${p.deviceId}`}
         aria-label="Log do equipamento"
+        showConfig={LOG_SHOW_CONFIG}
         ready={!p.busy}
         emptyMessage={() => 'Nenhuma linha de log encontrada'}
       >
@@ -246,17 +238,11 @@ export function DeviceLogTab({
   connected,
 }: DeviceLogTabProps) {
   const [category, setCategory] = useState('');
-  const [problems, setProblems] = useState(false);
   const [period, setPeriod] = useState<LogPeriod>('1h');
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const filterKey = [
-    profile,
-    activation,
-    device.id,
-    category,
-    problems ? '1' : '0',
-    period,
-  ].join('|');
+  const filterKey = [profile, activation, device.id, category, period].join(
+    '|',
+  );
   const [offsetState, setOffsetState] = useState({ key: filterKey, value: 0 });
   const offset = offsetState.key === filterKey ? offsetState.value : 0;
   const setOffset = (value: number) =>
@@ -277,7 +263,7 @@ export function DeviceLogTab({
     device,
     connected,
     category,
-    problems,
+    problems: false,
     period,
     offset,
     container,
@@ -296,8 +282,6 @@ export function DeviceLogTab({
       <LogControls
         category={category}
         onCategory={setCategory}
-        problems={problems}
-        onProblems={setProblems}
         period={period}
         onPeriod={setPeriod}
         exporting={exporting}

@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useState } from 'react';
-import { useScreenActive } from '../screen-visibility';
+import { useScreenActive, useScreenPreload } from '../screen-visibility';
 import { observeVisibleDocument } from '../observe-visible-document';
 import { useLatestRef } from './use-latest-ref';
 
@@ -76,14 +76,17 @@ export function useScreenRead({
   onFocus = false,
 }: Options): ScreenReadStatus {
   const active = useScreenActive();
+  const preload = useScreenPreload();
   const latest = useLatestRef(read);
   const [attempt, retry] = useReducer((n: number) => n + 1, 0);
   const [progress, setProgress] = useState({ scope, attempt, elapsed: 0 });
+  const run = active || preload;
+  const effectiveCadence = active ? cadence : 0;
   useEffect(() => {
-    if (!doc || !enabled || !active) return;
+    if (!doc || !enabled || !run) return;
     return poll(
       doc,
-      cadence,
+      effectiveCadence,
       (current) => latest.current(current),
       (elapsed) => {
         setProgress((previous) =>
@@ -94,9 +97,19 @@ export function useScreenRead({
             : { scope, attempt, elapsed },
         );
       },
-      onFocus,
+      active && onFocus,
     );
-  }, [doc, enabled, active, scope, cadence, attempt, latest, onFocus]);
+  }, [
+    doc,
+    enabled,
+    run,
+    active,
+    scope,
+    effectiveCadence,
+    attempt,
+    latest,
+    onFocus,
+  ]);
   const elapsed =
     progress.scope === scope && progress.attempt === attempt
       ? progress.elapsed

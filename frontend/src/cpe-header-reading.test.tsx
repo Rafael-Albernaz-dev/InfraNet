@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Equipment } from './app/test-equipment-shell';
 import { openDeviceSheet } from './app/test-navigation';
@@ -43,8 +43,12 @@ it('shows the same age in the CPE sheet header as in the radio cards', async () 
     activation_id: 'a',
   });
   render(<Equipment profile="X" activation="a" connected />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Mostrar' }));
   fireEvent.click(
-    await screen.findByRole('checkbox', { name: 'Ocultar CPEs (1)' }),
+    within(screen.getByRole('menu', { name: 'Mostrar' })).getByRole(
+      'checkbox',
+      { name: /^CPEs/i },
+    ),
   );
   await openDeviceSheet(cpe.name);
   fireEvent.click(screen.getByRole('tab', { name: 'Resumo' }));
@@ -60,6 +64,7 @@ it('shows the same age in the CPE sheet header as in the radio cards', async () 
 
 it('shows an identified CPE family in the inventory without an origin badge', async () => {
   resetEquipmentMocks();
+  localStorage.clear();
   vi.mocked(equipmentAPI.list).mockResolvedValue(
     data([
       {
@@ -76,8 +81,12 @@ it('shows an identified CPE family in the inventory without an origin badge', as
     ]),
   );
   render(<Equipment profile="X" activation="a" connected />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Mostrar' }));
   fireEvent.click(
-    await screen.findByRole('checkbox', { name: 'Ocultar CPEs (1)' }),
+    within(screen.getByRole('menu', { name: 'Mostrar' })).getByRole(
+      'checkbox',
+      { name: /^CPEs/i },
+    ),
   );
   const row = await screen.findByRole('row', { name: /Antena de teste/ });
   expect(row).toHaveTextContent('Intelbras WOM (família)');

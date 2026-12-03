@@ -336,6 +336,10 @@ function Scene() {
             setSheetSubTab,
             eventsSub,
             setEventsSub,
+            pppScreen: 'sessions',
+            setPPPScreen: noop,
+            sessionTab: 'information',
+            setSessionTab: noop,
           }}
         >
           <Desktop

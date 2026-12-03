@@ -8,27 +8,43 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { NavigationGuard } from '../navigation-guard';
-import { ScreenVisibility, useScreenActive } from '../screen-visibility';
+import {
+  ScreenPreload,
+  ScreenVisibility,
+  useScreenActive,
+  useScreenPreload,
+} from '../screen-visibility';
 import { DetailTitle } from './DetailTitle';
 
 const ignoreTitle = () => {};
 
 export function RetainedPanels({
   current,
+  preloadKeys,
   limit,
   render,
 }: {
   current?: string;
+  preloadKeys?: string[];
   limit: number;
   render: (key: string, active: boolean) => ReactNode;
 }) {
   const [keys, setKeys] = useState(current ? [current] : []);
-  if (current && !keys.includes(current))
+  const pending = (preloadKeys || []).filter((k) => !keys.includes(k));
+  if (pending.length > 0) {
+    const merged = [...keys, ...pending];
+    setKeys(merged.slice(-Math.max(limit, merged.length)));
+  } else if (current && !keys.includes(current)) {
     setKeys([...keys, current].slice(-limit));
+  }
   return (
     <>
       {keys.map((key) => (
-        <RetainedPanel key={key} visible={key === current}>
+        <RetainedPanel
+          key={key}
+          visible={key === current}
+          preload={Boolean(preloadKeys?.includes(key))}
+        >
           {render(key, key === current)}
         </RetainedPanel>
       ))}
@@ -38,16 +54,19 @@ export function RetainedPanels({
 
 function RetainedPanel({
   visible,
+  preload,
   children,
 }: {
   visible: boolean;
+  preload: boolean;
   children: ReactNode;
 }) {
   const active = useScreenActive() && visible;
+  const parentPreload = useScreenPreload();
   const guard = useContext(NavigationGuard);
   const title = useContext(DetailTitle);
   const [snapshot, setSnapshot] = useState(children);
-  if (visible && snapshot !== children) setSnapshot(children);
+  if ((visible || preload) && snapshot !== children) setSnapshot(children);
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const attach = useCallback((node: HTMLDivElement | null) => {
@@ -65,13 +84,17 @@ function RetainedPanel({
       <div ref={attach} hidden={!visible} />
       {content &&
         createPortal(
-          <ScreenVisibility.Provider value={active}>
-            <NavigationGuard.Provider value={active ? guard : null}>
-              <DetailTitle.Provider value={active ? title : ignoreTitle}>
-                {visible ? children : snapshot}
-              </DetailTitle.Provider>
-            </NavigationGuard.Provider>
-          </ScreenVisibility.Provider>,
+          <ScreenPreload.Provider
+            value={(preload && !visible) || (visible && parentPreload)}
+          >
+            <ScreenVisibility.Provider value={active}>
+              <NavigationGuard.Provider value={active ? guard : null}>
+                <DetailTitle.Provider value={active ? title : ignoreTitle}>
+                  {visible || preload ? children : snapshot}
+                </DetailTitle.Provider>
+              </NavigationGuard.Provider>
+            </ScreenVisibility.Provider>
+          </ScreenPreload.Provider>,
           content,
         )}
     </>

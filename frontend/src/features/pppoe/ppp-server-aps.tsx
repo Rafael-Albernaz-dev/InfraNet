@@ -1,5 +1,6 @@
 import { InterfaceAPAction } from '../equipment/interface-aps';
 import type { PPPEntry } from '../../platform/wails/ppp-catalog';
+import { DeviceLink } from '../../shared/ui/ResourceLink';
 export function PPPServerAPs(p: {
   entry: PPPEntry;
   context: {
@@ -16,15 +17,7 @@ export function PPPServerAPs(p: {
         ? Object.entries(entry.ap_devices).map(([id, name], i) => (
             <span key={id}>
               {i > 0 ? ', ' : ''}
-              <a
-                href={'#ficha/' + id}
-                onClick={(e) => {
-                  e.preventDefault();
-                  context.openEquipment?.(id);
-                }}
-              >
-                {name}
-              </a>
+              <DeviceLink id={id} name={name} onOpen={context.openEquipment} />
             </span>
           ))
         : entry.aps?.join(', ')}{' '}

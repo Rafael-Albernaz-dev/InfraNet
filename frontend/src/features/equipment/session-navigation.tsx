@@ -8,6 +8,7 @@ export type SessionRouteTarget = {
   originDevice?: string;
   originPPP?: boolean;
   inSheet?: boolean;
+  tab?: 'information' | 'traffic' | 'link' | 'history';
 };
 export type SessionNavigation = {
   active: boolean;

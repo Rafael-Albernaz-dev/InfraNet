@@ -27,6 +27,7 @@ export type LogRow = {
   message: string;
   event: string;
   repeat: number;
+  own?: boolean;
 };
 
 export type DeviceLogView = {

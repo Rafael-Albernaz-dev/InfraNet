@@ -9,6 +9,7 @@ import {
 } from '../../platform/wails/presentation';
 import type { PPObservation } from '../../platform/wails/pppoe-types';
 import { Button } from '../../shared/ui/Button';
+import { DeviceLink } from '../../shared/ui/ResourceLink';
 import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
 import { KeyValues } from '../../shared/ui/KeyValues';
@@ -55,9 +56,21 @@ function concentratorCell(
 ): ReactNode {
   if (!openEquipment) return device.name;
   return (
-    <Button className="link-control" onClick={() => openEquipment(device.id)}>
-      {device.name}
-    </Button>
+    <DeviceLink
+      id={device.id}
+      name={device.name}
+      device={{
+        id: device.id,
+        name: device.name,
+        address: device.address,
+        role: device.role,
+        revision: device.revision,
+        active: device.active,
+        note: device.note,
+        inMaintenance: Boolean(device.maintenance),
+      }}
+      onOpen={openEquipment}
+    />
   );
 }
 

@@ -9,13 +9,14 @@ import {
   type LogRow,
 } from '../../platform/wails/presentation';
 import { Button } from '../../shared/ui/Button';
-import { Checkbox } from '../../shared/ui/Checkbox';
+import { DeviceLink } from '../../shared/ui/ResourceLink';
 import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
 import { PageHeader } from '../../shared/ui/PageHeader';
 import { Select } from '../../shared/ui/Select';
 import { StateNotice } from '../../shared/ui/StateNotice';
 import type { TableFilter } from '../../shared/ui/table-model';
+import { LOG_SHOW_CONFIG, logShowRowAttrs } from '../equipment/log-show-config';
 import {
   DEVICE_LOG_PAGE_LIMIT,
   LOG_CATEGORIES,
@@ -68,20 +69,18 @@ function renderAllLogRow(
       key={key}
       data-row-id={key}
       data-device-id={row.device_id || ''}
-      data-category={row.category || ''}
-      data-severity={row.severity || ''}
+      {...logShowRowAttrs(row)}
     >
       <td data-number={Number.isFinite(stampMs) ? stampMs : ''}>
         {logWhenText(row)}
       </td>
       <td data-value={deviceLabel}>
         {row.device_id ? (
-          <Button
-            className="link-control"
-            onClick={() => openEquipment(row.device_id!)}
-          >
-            {deviceLabel}
-          </Button>
+          <DeviceLink
+            id={row.device_id}
+            name={deviceLabel}
+            onOpen={openEquipment}
+          />
         ) : (
           '—'
         )}
@@ -214,6 +213,7 @@ function AllLogsTable({
       <DataTable
         tableId="events-all-logs"
         aria-label="Logs de todos os equipamentos"
+        showConfig={LOG_SHOW_CONFIG}
         filters={filters}
         ready={!busy}
         emptyMessage={() => 'Nenhuma linha de log encontrada'}
@@ -262,8 +262,6 @@ function allLogsBlockState(p: {
 }
 
 function AllLogsToolbar(p: {
-  problems: boolean;
-  onProblems: (checked: boolean) => void;
   period: LogPeriod;
   onPeriod: (period: LogPeriod) => void;
   exporting: boolean;
@@ -271,13 +269,6 @@ function AllLogsToolbar(p: {
 }) {
   return (
     <div className="bar">
-      <label>
-        <Checkbox
-          checked={p.problems}
-          onChange={(e) => p.onProblems(e.target.checked)}
-        />{' '}
-        Só erros e avisos
-      </label>
       <label>
         Período{' '}
         <Select
@@ -307,7 +298,6 @@ export function AllLogsView({
   openEquipment,
 }: AllLogsViewProps) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const [problems, setProblems] = useState(false);
   const [period, setPeriod] = useState<LogPeriod>('1h');
   const [exporting, setExporting] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; error: boolean }>();
@@ -323,7 +313,7 @@ export function AllLogsView({
     connected,
     profile,
     activation,
-    problems,
+    problems: false,
     period,
     offset: 0,
   });
@@ -339,7 +329,6 @@ export function AllLogsView({
       const code = await deviceLogAPI.export(profile, activation, {
         device_id: '',
         period,
-        ...(problems ? { problems: true } : {}),
       });
       if (!mounted.current || !code || code === 'EXPORT_CANCELLED') return;
       setFeedback(
@@ -364,8 +353,6 @@ export function AllLogsView({
         <StateNotice error={feedback.error}>{feedback.text}</StateNotice>
       )}
       <AllLogsToolbar
-        problems={problems}
-        onProblems={setProblems}
         period={period}
         onPeriod={setPeriod}
         exporting={exporting}

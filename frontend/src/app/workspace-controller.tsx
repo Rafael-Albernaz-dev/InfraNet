@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   DeviceContextTarget,
+  NavContextTarget,
   SessionContextTarget,
 } from '../shared/workspace-context';
 import { equipmentAPI, workspaceAPI } from '../platform/wails/presentation';
@@ -18,7 +19,8 @@ type ControllerInput = {
   authenticated: boolean;
   isSecondaryWindow: boolean;
   openRoute: (route: string) => void;
-  openInNewTab: (route: string, label?: string) => void;
+  openInNewTab: (route: string, label?: string, foreground?: boolean) => void;
+  openAI: (scope?: string) => void;
   onMutated: () => void;
   onEditDevice: (id: string) => void;
   doc?: Document;
@@ -240,6 +242,7 @@ export function useWorkspaceController(p: ControllerInput) {
         openRoute: p.openRoute,
         openInNewTab: p.openInNewTab,
         openInNewWindow: (r) => void openInNewWindow(r),
+        openAI: p.openAI,
         onEditDevice: p.onEditDevice,
         toggleActive: mut.toggleActive,
         endMaintenance: mut.endMaintenance,
@@ -263,6 +266,11 @@ export function useWorkspaceController(p: ControllerInput) {
         y: number,
         onPing?: () => void,
       ) => setMenu({ kind: 'session', target, x, y, onPing }),
+      [],
+    ),
+    openNavContextMenu: useCallback(
+      (target: NavContextTarget, x: number, y: number) =>
+        setMenu({ kind: 'nav', target, x, y }),
       [],
     ),
     trashedCount,

@@ -14,6 +14,26 @@ const PPP_VALID_SUBS: readonly PPPoETab[] = [
   'history',
 ];
 
+function pickSheetTab(
+  override: boolean,
+  retainedTab: string | undefined,
+  navTab: string | undefined,
+  localTab: string,
+): string {
+  if (override) return retainedTab || 'Resumo';
+  return navTab ?? localTab;
+}
+
+function pickSheetSubTab(
+  override: boolean,
+  retainedSubTab: string | undefined,
+  navSubTab: string | undefined,
+  localSubTab: string,
+): string {
+  if (override) return retainedSubTab || '';
+  return navSubTab ?? localSubTab;
+}
+
 export function useSheetTabState(
   p: Props,
   sessionRoute: React.ContextType<typeof SessionRoute>,
@@ -29,10 +49,21 @@ export function useSheetTabState(
     return 'Resumo';
   });
   const [localSubTab, setLocalSubTab] = useState('');
-  const rawTab = nav ? nav.sheetTab : localTab;
+  const useRetainedOverride = p.retainedActive === false;
+  const rawTab = pickSheetTab(
+    useRetainedOverride,
+    p.retainedTab,
+    nav?.sheetTab,
+    localTab,
+  );
   const normalTab = allowed.includes(rawTab) ? rawTab : 'Resumo';
   const tab = linked ? 'PPP' : normalTab;
-  const subTab = nav ? nav.sheetSubTab : localSubTab;
+  const subTab = pickSheetSubTab(
+    useRetainedOverride,
+    p.retainedSubTab,
+    nav?.sheetSubTab,
+    localSubTab,
+  );
   const setTab = useCallback(
     (next: string, nextSub = '') => {
       if (sessionRoute?.active && sessionRoute.target?.inSheet) {

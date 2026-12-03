@@ -277,6 +277,13 @@ it('updates live metrics and credential faults on the existing poll without a cl
   vi.mocked(equipmentAPI.list).mockResolvedValue(saved);
   open();
   await flush();
+  fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+  fireEvent.click(
+    within(screen.getByRole('menu', { name: 'Colunas' })).getByRole(
+      'checkbox',
+      { name: 'Última leitura' },
+    ),
+  );
   const row = screen.getByText(device.name).closest('tr')!;
   expect(within(row).getByText('1 %')).toBeInTheDocument();
   const live = {
@@ -329,7 +336,14 @@ it('shows session-derived CPE presence and last online through renewals and stat
   vi.mocked(equipmentAPI.list).mockResolvedValue(response);
   open();
   await flush();
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Ocultar CPEs (1)' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Mostrar' }));
+  fireEvent.click(
+    within(screen.getByRole('menu', { name: 'Mostrar' })).getByRole(
+      'checkbox',
+      { name: /^CPEs/i },
+    ),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Mostrar' }));
   expect(cpe.pulse).toBeUndefined();
   const row = () => screen.getByText(device.name).closest('tr')!;
   expect(within(row()).getByText('Nunca respondeu')).toBeVisible();

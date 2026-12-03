@@ -35,6 +35,7 @@ import { DeviceMonitoring } from '../../features/pppoe/device-monitoring';
 import { PPPoEReadPanel } from '../../features/pppoe/pppoe-diagnostics';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { Tabs } from '../../shared/ui/Tabs';
+import { deviceRoute, TabNavContext } from '../../shared/workspace-context';
 import type { Props } from './equipment-detail';
 import {
   equipmentReadBlocked,
@@ -164,7 +165,14 @@ export function ConcentratorInterfacesTab({
   const sub = resolveSub(INTERFACE_SUBS, subTab);
   const blocked = equipmentReadBlocked(p) || !p.selected.fingerprint;
   return (
-    <>
+    <TabNavContext.Provider
+      value={(tabId, tabTitle) => ({
+        title: `${p.selected.name} › Interfaces › ${tabTitle}`,
+        route: deviceRoute(p.selected.id, 'Interfaces', tabId),
+        label: `${p.selected.name} · ${tabTitle}`,
+        aiScope: p.selected.name,
+      })}
+    >
       <Tabs
         label="Interfaces"
         sub
@@ -173,7 +181,7 @@ export function ConcentratorInterfacesTab({
         onChange={onSubTab}
       />
       {renderInterfacesSub(sub, p, blocked)}
-    </>
+    </TabNavContext.Provider>
   );
 }
 
@@ -208,7 +216,14 @@ export function ConcentratorIPTab({ p, subTab, onSubTab }: SheetSubProps) {
     : IP_SUBS;
   const sub = resolveSub(subs, subTab);
   return (
-    <>
+    <TabNavContext.Provider
+      value={(tabId, tabTitle) => ({
+        title: `${p.selected.name} › IP › ${tabTitle}`,
+        route: deviceRoute(p.selected.id, 'IP', tabId),
+        label: `${p.selected.name} · ${tabTitle}`,
+        aiScope: p.selected.name,
+      })}
+    >
       <Tabs
         label="IP"
         sub
@@ -217,7 +232,7 @@ export function ConcentratorIPTab({ p, subTab, onSubTab }: SheetSubProps) {
         onChange={onSubTab}
       />
       {renderIPSub(p, sub)}
-    </>
+    </TabNavContext.Provider>
   );
 }
 
@@ -291,7 +306,14 @@ export function ConcentratorFirewallTab({
   const sub = resolveSub(FIREWALL_SUBS, subTab);
   const read = concentratorReader(p);
   return (
-    <>
+    <TabNavContext.Provider
+      value={(tabId, tabTitle) => ({
+        title: `${p.selected.name} › Firewall › ${tabTitle}`,
+        route: deviceRoute(p.selected.id, 'Firewall', tabId),
+        label: `${p.selected.name} · ${tabTitle}`,
+        aiScope: p.selected.name,
+      })}
+    >
       <Tabs
         label="Firewall"
         sub
@@ -304,7 +326,7 @@ export function ConcentratorFirewallTab({
       ) : (
         <FirewallRules read={read} tab={sub} />
       )}
-    </>
+    </TabNavContext.Provider>
   );
 }
 
@@ -318,7 +340,14 @@ export function ConcentratorSistemaTab({
     return <ConcSubRead p={p} title="Saúde" view={concSystemViews.Saúde} />;
   const sub = resolveSub(SYSTEM_SUBS, subTab);
   return (
-    <>
+    <TabNavContext.Provider
+      value={(tabId, tabTitle) => ({
+        title: `${p.selected.name} › Sistema › ${tabTitle}`,
+        route: deviceRoute(p.selected.id, 'Sistema', tabId),
+        label: `${p.selected.name} · ${tabTitle}`,
+        aiScope: p.selected.name,
+      })}
+    >
       <Tabs
         label="Sistema"
         sub
@@ -336,16 +365,26 @@ export function ConcentratorSistemaTab({
           openAccess={openAccess}
         />
       )}
-    </>
+    </TabNavContext.Provider>
   );
 }
 
-export function ConcentratorMonitoringTab({ p }: { p: Props }) {
+export function ConcentratorMonitoringTab({
+  p,
+  subTab,
+  onSubTab,
+}: {
+  p: Props;
+  subTab?: string;
+  onSubTab?: (next: string) => void;
+}) {
   return (
     <DeviceMonitoring
       profile={p.profile}
       activation={p.activation}
       device={p.selected}
+      subTab={subTab}
+      onSubTab={onSubTab}
     />
   );
 }
@@ -361,7 +400,14 @@ export function EquipmentLogSection({
 }) {
   const sub = resolveSub(LOG_SUBS, subTab);
   return (
-    <>
+    <TabNavContext.Provider
+      value={(tabId, tabTitle) => ({
+        title: `${p.selected.name} › Log › ${tabTitle}`,
+        route: deviceRoute(p.selected.id, 'Log', tabId),
+        label: `${p.selected.name} · ${tabTitle}`,
+        aiScope: p.selected.name,
+      })}
+    >
       <Tabs
         label="Log"
         sub
@@ -385,6 +431,6 @@ export function EquipmentLogSection({
           connected={p.connected}
         />
       )}
-    </>
+    </TabNavContext.Provider>
   );
 }

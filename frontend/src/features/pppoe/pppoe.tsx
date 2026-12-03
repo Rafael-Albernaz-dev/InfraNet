@@ -15,6 +15,10 @@ export type PPPoEProps = {
   initialTab?: PPPoETab;
   controlledTab?: PPPoETab;
   onTabChange?: (tab: PPPoETab) => void;
+  controlledDetailTab?: 'traffic' | 'information' | 'link' | 'history';
+  onDetailTabChange?: (
+    tab: 'traffic' | 'information' | 'link' | 'history',
+  ) => void;
   section?: 'sessions' | 'services';
   readBlockReason?: string;
   sessionTarget?: LinkedSessionTarget;
@@ -72,11 +76,18 @@ function PPPoEContent(p: PPPoEProps & { doc?: Document }) {
     rememberFocus,
   } = usePPPoESessionNavigation(s, refs, p);
   const disabled = s.busy || Boolean(s.job);
+  const detailTab = p.controlledDetailTab ?? s.detailTab;
+  const setDetailTab = (
+    next: 'traffic' | 'information' | 'link' | 'history',
+  ) => {
+    s.setDetailTab(next);
+    p.onDetailTabChange?.(next);
+  };
   if (active && !view) {
     return (
       <SessionLoading
-        tab={s.detailTab}
-        onTab={s.setDetailTab}
+        tab={detailTab}
+        onTab={setDetailTab}
         login={navigation?.target?.login}
         device={device.name}
         error={sessionOpeningError(s, waitingForObservation)}
@@ -88,6 +99,8 @@ function PPPoEContent(p: PPPoEProps & { doc?: Document }) {
     return (
       <PPPoESessionDetail
         {...s}
+        detailTab={detailTab}
+        setDetailTab={setDetailTab}
         selected={view.selected}
         current={view.current}
         reconnectNotice={view.notice}

@@ -9,7 +9,13 @@ import { InventoryTable } from './inventory-table';
 import { normalizeInventoryPreference } from './inventory-table-filters';
 import type { InventoryState } from './inventory-selection-state';
 
-export function InventoryAccessTable({ p }: { p: InventoryState }) {
+export function InventoryAccessTable({
+  p,
+  viewMode = 'table',
+}: {
+  p: InventoryState;
+  viewMode?: 'table' | 'group';
+}) {
   const raw = useTablePreference('equipment', {
     columns: defaultColumns.slice(1),
     filters: {},
@@ -40,6 +46,7 @@ export function InventoryAccessTable({ p }: { p: InventoryState }) {
     <InventoryTable
       p={p}
       preference={preference}
+      viewMode={viewMode}
       topNotice={(count) =>
         count > 0 && (
           <StateNotice>

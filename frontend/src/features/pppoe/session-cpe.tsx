@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { radioAPI, equipmentAPI } from '../../platform/wails/presentation';
-import { Button } from '../../shared/ui/Button';
+import { DeviceLink } from '../../shared/ui/ResourceLink';
 export function SessionCPE(p: {
   profile: string;
   activation: string;
@@ -62,15 +62,12 @@ export function SessionCPE(p: {
   if (state?.key !== key) return <span className="muted">Lendo vínculo…</span>;
   if (state.failed) return <span>Não informado nesta leitura</span>;
   return state.id ? (
-    <Button
+    <DeviceLink
       className="row-trigger"
-      onClick={(e) => {
-        e.stopPropagation();
-        p.open?.(state.id!);
-      }}
-    >
-      {state.name}
-    </Button>
+      id={state.id}
+      name={state.name || state.id}
+      onOpen={p.open}
+    />
   ) : (
     <>Sem vínculo</>
   );

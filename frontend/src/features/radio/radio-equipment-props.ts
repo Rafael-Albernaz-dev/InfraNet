@@ -11,4 +11,6 @@ export type RadioEquipmentProps = {
   devices?: Device[];
   openEquipment?: (id: string) => void;
   openSession?: (target: LinkedSessionTarget) => void;
+  subTab?: string;
+  onSubTab?: (next: string) => void;
 };

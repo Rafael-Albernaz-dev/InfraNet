@@ -23,6 +23,7 @@ import { SessionCPE } from './session-cpe';
 import { PPPCSVConfirmDialog } from './ppp-csv-confirm';
 import { SessionStateBadge } from './ppp-wallet-ui';
 import { Button } from '../../shared/ui/Button';
+import { SessionLink } from '../../shared/ui/ResourceLink';
 import {
   sessionRoute,
   useWorkspace,
@@ -145,25 +146,37 @@ type SessionsTableProps = {
 };
 function SessionLoginTrigger({
   row,
+  deviceId,
+  observation,
   opening,
   onOpen,
 }: {
   row: PPRow;
+  deviceId?: string;
+  observation?: string;
   opening?: boolean;
   onOpen: (row: PPRow, trigger: HTMLElement) => void;
 }) {
   return (
     <td>
-      <Button
+      <SessionLink
         className="row-trigger"
-        aria-label={'Detalhar ' + row.login + ' ' + row.remote_id}
-        onClick={(e) => {
-          e.stopPropagation();
-          onOpen(row, e.currentTarget);
+        ariaLabel={'Detalhar ' + row.login + ' ' + row.remote_id}
+        session={{
+          login: row.login,
+          ip: row.address || '',
+          concentratorId: deviceId || '',
+          observationId: observation || '',
+          rowId: row.row_id,
+          cpeId: row.linked_device_name || undefined,
+          online: row.state !== 'OFFLINE',
+        }}
+        onOpen={(trigger) => {
+          if (trigger) onOpen(row, trigger);
         }}
       >
         {row.login || 'Não informado nesta leitura'}
-      </Button>
+      </SessionLink>
       {opening && <span className="state"> Abrindo…</span>}
     </td>
   );
@@ -191,6 +204,7 @@ function renderPPPoESessionRow(
           ws.openInNewTab(
             sessionRoute(row.login, p.deviceId, p.observation),
             row.login,
+            e.shiftKey,
           );
           return;
         }
@@ -214,7 +228,13 @@ function renderPPPoESessionRow(
         );
       }}
     >
-      <SessionLoginTrigger row={row} opening={opening} onOpen={open} />
+      <SessionLoginTrigger
+        row={row}
+        deviceId={p.deviceId}
+        observation={p.observation}
+        opening={opening}
+        onOpen={open}
+      />
       <td>{row.client || '—'}</td>
       <td>{row.address || 'Não informado nesta leitura'}</td>
       {SessionPlanCell({ row, fastTrack: p.fastTrack })}

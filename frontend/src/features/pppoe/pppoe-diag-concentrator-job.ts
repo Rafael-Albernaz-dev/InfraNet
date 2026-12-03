@@ -2,7 +2,10 @@ import {
   screenReadProgress,
   startScreenRead,
 } from '../../shared/read-deadline';
-import { useScreenActive } from '../../shared/screen-visibility';
+import {
+  useScreenActive,
+  useScreenPreload,
+} from '../../shared/screen-visibility';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   pppoeReadAPI as api,
@@ -227,17 +230,20 @@ export function useConcentratorJob(
   once?: boolean,
 ) {
   const active = useScreenActive();
+  const preload = useScreenPreload();
+  const run = active || preload;
+  const runOnce = Boolean(once || (!active && preload));
   const [elapsed, setElapsed] = useState(0);
   const [samples, setSamples] = useState<Samples>({});
   const root = useRef<HTMLDivElement>(null);
   const refreshRef = useRef<() => void>(undefined);
   useEffect(() => {
     const doc = root.current?.ownerDocument;
-    if (!doc || !active) return;
+    if (!doc || !run) return;
     const watcher = watchConcentrator(
       doc,
       { profile, activation, deviceId, revision, scope, addressQuery },
-      { secondary, once, progress: setElapsed },
+      { secondary, once: runOnce, progress: setElapsed },
       (key, reading) =>
         setSamples((current) => {
           const old = current[key];
@@ -248,7 +254,7 @@ export function useConcentratorJob(
     refreshRef.current = watcher.refresh;
     return watcher.stop;
   }, [
-    active,
+    run,
     profile,
     activation,
     deviceId,
@@ -256,7 +262,7 @@ export function useConcentratorJob(
     scope,
     secondary,
     addressQuery,
-    once,
+    runOnce,
   ]);
   const refresh = useCallback(() => refreshRef.current?.(), []);
   return {

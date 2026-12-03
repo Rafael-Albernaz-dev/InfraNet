@@ -97,16 +97,22 @@ function RadioEquipmentMessages({
 function RadioEquipmentReading({
   state,
   tab,
+  subTab,
+  onSubTab,
   start,
 }: {
   state: ReadyEquipment;
   tab: string;
+  subTab?: string;
+  onSubTab?: (next: string) => void;
   start: () => void;
 }) {
   return (
     <RadioEquipmentView
       state={state}
       tab={tab}
+      subTab={subTab}
+      onSubTab={onSubTab}
       retry={start}
       limits={<RadioEquipmentLimits state={state} />}
       interfaces={<RadioEquipmentInterfaces state={state} />}
@@ -117,6 +123,8 @@ type RadioBodyProps = {
   state: RadioEquipmentState;
   start: () => void;
   tab: string;
+  subTab?: string;
+  onSubTab?: (next: string) => void;
 };
 function RadioOperationalFeedback({
   state,
@@ -155,7 +163,13 @@ function RadioOperationalFeedback({
     </>
   );
 }
-function RadioEquipmentBody({ state, start, tab }: RadioBodyProps) {
+function RadioEquipmentBody({
+  state,
+  start,
+  tab,
+  subTab,
+  onSubTab,
+}: RadioBodyProps) {
   const accessState = equipmentDisplayState(state.device);
   if (
     tab === 'Resumo' &&
@@ -165,18 +179,22 @@ function RadioEquipmentBody({ state, start, tab }: RadioBodyProps) {
   )
     return <RadioCPEAccessSummary state={state} />;
   const hidden = tab === 'Acesso' || tab === 'Roteador';
+  const apMonitoring =
+    tab === 'Monitoramento' && state.device.role === RadioRoles.ap;
   return (
     <>
       <RadioOperationalFeedback state={state} hidden={hidden} tab={tab} />
       <div hidden={hidden}>
         {tab === 'Cliente' ? (
           <RadioCPEClient state={state} />
-        ) : state.loading && !state.reading ? (
+        ) : state.loading && !state.reading && !apMonitoring ? (
           <DataBlock title="Rádio" source="SSH" data={{ state: 'loading' }} />
-        ) : state.reading ? (
+        ) : state.reading || apMonitoring ? (
           <RadioEquipmentReading
-            state={{ ...state, reading: state.reading }}
+            state={{ ...state, reading: state.reading! }}
             tab={tab}
+            subTab={subTab}
+            onSubTab={onSubTab}
             start={start}
           />
         ) : (
@@ -319,6 +337,8 @@ export function RadioEquipment(props: RadioEquipmentViewProps) {
         state={state}
         start={start}
         tab={props.tab || 'Rádio'}
+        subTab={props.subTab}
+        onSubTab={props.onSubTab}
         primary={primary}
         actionHost={props.actionHost}
       />
@@ -330,6 +350,8 @@ function RadioTabContent({
   state,
   start,
   tab,
+  subTab,
+  onSubTab,
   primary,
   actionHost,
 }: RadioBodyProps & {
@@ -340,7 +362,13 @@ function RadioTabContent({
   return (
     <>
       {actionHost ? createPortal(primary, actionHost) : primary}
-      <RadioEquipmentBody state={state} start={start} tab={tab} />
+      <RadioEquipmentBody
+        state={state}
+        start={start}
+        tab={tab}
+        subTab={subTab}
+        onSubTab={onSubTab}
+      />
     </>
   );
 }

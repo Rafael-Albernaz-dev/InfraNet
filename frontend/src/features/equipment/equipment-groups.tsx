@@ -214,7 +214,7 @@ function renderGroupDeviceRow(
       tabIndex={0}
       onClick={(e) => {
         if ((e.ctrlKey || e.metaKey) && ws) {
-          ws.openInNewTab(deviceRoute(d.id), d.name);
+          ws.openInNewTab(deviceRoute(d.id), d.name, e.shiftKey);
           return;
         }
         m.s.openDevice(d);
@@ -225,6 +225,7 @@ function renderGroupDeviceRow(
           {
             id: d.id,
             name: d.name,
+            role: d.role,
             address: d.address,
             revision: d.revision,
             active: d.active,

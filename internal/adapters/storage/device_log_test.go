@@ -194,3 +194,46 @@ func TestDeviceLogLoginFilterMatchesExactLoginWithoutPrefixLeak(t *testing.T) {
 		}
 	}
 }
+
+func TestDeviceLogMarksOwnCredentialAccessOnRead(t *testing.T) {
+	j, target := ppStoreSetup(t)
+	var credUser string
+	row := j.st.unit.QueryRow(
+		"SELECT username FROM credentials WHERE id=?",
+		target.Device.CredentialID,
+	)
+	if err := row.Scan(&credUser); err != nil || credUser == "" {
+		t.Fatalf("failed to load credential username: %v (%q)", err, credUser)
+	}
+	t0 := time.Now().UTC().Add(-10 * time.Minute).Truncate(time.Second)
+	aceiteLogSave(t, j, target,
+		equipment.LogLine{ID: 1, At: t0, Topics: "system,info,account",
+			Message: fmt.Sprintf("user %s logged in from 127.0.0.1 via ssh", credUser)},
+		equipment.LogLine{ID: 2, At: t0.Add(time.Second), Topics: "system,info,account",
+			Message: fmt.Sprintf("user %s logged out from 127.0.0.1 via ssh", credUser)},
+		equipment.LogLine{ID: 3, At: t0.Add(2 * time.Second), Topics: "system,info,account",
+			Message: fmt.Sprintf("user %s logged in from 198.51.100.44 via winbox", credUser)},
+		equipment.LogLine{ID: 4, At: t0.Add(3 * time.Second), Topics: "system,info,account",
+			Message: "user outro logged in from 127.0.0.1 via ssh"},
+	)
+	rows, total := aceiteDevLog(t, j, equipment.LogQuery{DeviceID: target.Device.ID})
+	if total != 4 || len(rows) != 4 {
+		t.Fatalf("expected 4 rows, got total=%d len=%d", total, len(rows))
+	}
+	ownByMsg := map[string]bool{}
+	for _, r := range rows {
+		ownByMsg[r.Message] = r.Own
+	}
+	if !ownByMsg[fmt.Sprintf("user %s logged in from 127.0.0.1 via ssh", credUser)] {
+		t.Fatalf("expected own login to be marked own=true: %+v", ownByMsg)
+	}
+	if !ownByMsg[fmt.Sprintf("user %s logged out from 127.0.0.1 via ssh", credUser)] {
+		t.Fatalf("expected own logout to be marked own=true: %+v", ownByMsg)
+	}
+	if ownByMsg[fmt.Sprintf("user %s logged in from 198.51.100.44 via winbox", credUser)] {
+		t.Fatalf("expected different source IP to be marked own=false: %+v", ownByMsg)
+	}
+	if ownByMsg["user outro logged in from 127.0.0.1 via ssh"] {
+		t.Fatalf("expected different user to be marked own=false: %+v", ownByMsg)
+	}
+}

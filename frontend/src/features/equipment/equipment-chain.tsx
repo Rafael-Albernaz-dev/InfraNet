@@ -3,7 +3,105 @@ import type { Device } from './equipment-api';
 import type { RadioLink } from './radio-api';
 import { RadioRoles } from './radio-contract';
 import { equipmentType } from './equipment-layout';
-import { Button } from '../../shared/ui/Button';
+import { DeviceLink, SessionLink } from '../../shared/ui/ResourceLink';
+
+function PeerChainItem({
+  label,
+  id,
+  devices,
+  open,
+}: {
+  label: string;
+  id?: string;
+  devices: Pick<Device, 'id' | 'name'>[];
+  open: (id: string) => void;
+}) {
+  if (!id) return <span className="elo off">{label}: Sem vínculo</span>;
+  const name =
+    devices.find((d) => d.id === id)?.name || 'Equipamento vinculado';
+  return (
+    <DeviceLink as="link" className="elo" id={id} name={name} onOpen={open}>
+      {label}: {name}
+    </DeviceLink>
+  );
+}
+
+function chainItemsForDevice(p: {
+  device: Device;
+  devices: Pick<Device, 'id' | 'name'>[];
+  link?: RadioLink;
+  open: (id: string) => void;
+  login?: { name: string; open?: () => void };
+  onSession?: boolean;
+  apConcentrators: string[];
+}) {
+  const { device, devices, link, open, login, onSession, apConcentrators } = p;
+  const own = (
+    <span className="elo cur" aria-current="page">
+      ● {equipmentType(device.role)}: {device.name}
+    </span>
+  );
+  if (device.role === RadioRoles.cpe) {
+    return [
+      <PeerChainItem
+        key="conc"
+        label="Concentrador"
+        id={link?.concentrator_id}
+        devices={devices}
+        open={open}
+      />,
+      <PeerChainItem
+        key="peer-ap"
+        label="AP"
+        id={link?.ap_id}
+        devices={devices}
+        open={open}
+      />,
+      <LoginChainItem
+        key="login"
+        name={login?.name || link?.login}
+        concentratorId={link?.concentrator_id || ''}
+        ip=""
+        cpeId={device.id}
+        open={login?.open}
+        current={onSession}
+      />,
+      onSession ? (
+        <PeerChainItem
+          key="peer-cpe"
+          label="CPE"
+          id={device.id}
+          devices={devices}
+          open={open}
+        />
+      ) : (
+        own
+      ),
+      <span className="elo off" key="rot">
+        Roteador: Ainda não existe (L-ROT)
+      </span>,
+    ];
+  }
+  if (device.role === RadioRoles.ap) {
+    const apPeer =
+      apConcentrators.length > 1 ? (
+        <span className="elo" key="conc">
+          Concentrador: múltiplos
+        </span>
+      ) : (
+        <PeerChainItem
+          key="conc"
+          label="Concentrador"
+          id={apConcentrators[0] || link?.concentrator_id}
+          devices={devices}
+          open={open}
+        />
+      );
+    return [apPeer, own];
+  }
+  return [own];
+}
+
 export function EquipmentChain({
   device,
   devices,
@@ -21,49 +119,15 @@ export function EquipmentChain({
   onSession?: boolean;
   apConcentrators?: string[];
 }) {
-  const own = (
-    <span className="elo cur" aria-current="page">
-      ● {equipmentType(device.role)}: {device.name}
-    </span>
-  );
-  const peer = (label: string, id?: string) =>
-    id ? (
-      <a
-        className="elo"
-        href={'#ficha/' + encodeURIComponent(id)}
-        onClick={(e) => {
-          e.preventDefault();
-          open(id);
-        }}
-      >
-        {label}:{' '}
-        {devices.find((d) => d.id === id)?.name || 'Equipamento vinculado'}
-      </a>
-    ) : (
-      <span className="elo off">{label}: Sem vínculo</span>
-    );
-  const apPeer =
-    apConcentrators.length > 1 ? (
-      <span className="elo">Concentrador: múltiplos</span>
-    ) : (
-      peer('Concentrador', apConcentrators[0] || link?.concentrator_id)
-    );
-  const items =
-    device.role === RadioRoles.cpe
-      ? [
-          peer('Concentrador', link?.concentrator_id),
-          peer('AP', link?.ap_id),
-          <LoginChainItem
-            name={login?.name || link?.login}
-            open={login?.open}
-            current={onSession}
-          />,
-          onSession ? peer('CPE', device.id) : own,
-          <span className="elo off">Roteador: Ainda não existe (L-ROT)</span>,
-        ]
-      : device.role === RadioRoles.ap
-        ? [apPeer, own]
-        : [own];
+  const items = chainItemsForDevice({
+    device,
+    devices,
+    link,
+    open,
+    login,
+    onSession,
+    apConcentrators,
+  });
   return (
     <>
       <span>Cadeia:</span>
@@ -79,10 +143,16 @@ export function EquipmentChain({
 
 function LoginChainItem({
   name,
+  concentratorId,
+  ip,
+  cpeId,
   open,
   current,
 }: {
   name?: string;
+  concentratorId: string;
+  ip: string;
+  cpeId: string;
   open?: () => void;
   current?: boolean;
 }) {
@@ -94,9 +164,19 @@ function LoginChainItem({
       </span>
     );
   return open ? (
-    <Button className="elo link-control" onClick={open}>
+    <SessionLink
+      className="elo link-control"
+      session={{
+        login: name,
+        ip,
+        concentratorId,
+        cpeId,
+        online: true,
+      }}
+      onOpen={open}
+    >
       Login: {name}
-    </Button>
+    </SessionLink>
   ) : (
     <span className="elo">Login: {name}</span>
   );

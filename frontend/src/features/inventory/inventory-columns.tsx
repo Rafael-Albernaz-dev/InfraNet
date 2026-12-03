@@ -282,7 +282,6 @@ export const defaultColumns = [
   'offline',
   'uptime',
   'cpu',
-  'last_reading',
 ];
 export const columnById = (id: string) => columns.find((c) => c.id === id);
 

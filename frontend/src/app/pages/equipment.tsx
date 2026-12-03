@@ -42,6 +42,9 @@ type EquipmentCapabilityProps = {
   addPage?: boolean;
   reloadTick?: number;
   editRequest?: { id: string; seq: number };
+  retainedTab?: string;
+  retainedSubTab?: string;
+  retainedActive?: boolean;
   onAdd?: () => void;
   onAddBack?: () => void;
   locked: boolean;
@@ -121,6 +124,9 @@ function renderEquipmentContent(
           locked={locked}
           profile={profile}
           activation={activation}
+          retainedTab={p.retainedTab}
+          retainedSubTab={p.retainedSubTab}
+          retainedActive={p.retainedActive}
           onBackReady={p.onBackReady}
           onCloseDetail={p.onCloseDetail}
         />
@@ -210,6 +216,9 @@ export type EquipmentProps = {
   addPage?: boolean;
   reloadTick?: number;
   editRequest?: { id: string; seq: number };
+  retainedTab?: string;
+  retainedSubTab?: string;
+  retainedActive?: boolean;
   onAdd?: () => void;
   onAddBack?: () => void;
   onTotal?: (context: string, total: number) => void;
@@ -293,6 +302,9 @@ function EquipmentContext(props: EquipmentProps) {
       trashPage={props.trashPage}
       pppPage={props.pppPage}
       detailOnly={Boolean(props.workspaceOwned && props.targetID)}
+      retainedTab={props.retainedTab}
+      retainedSubTab={props.retainedSubTab}
+      retainedActive={props.retainedActive}
       addPage={adding}
       onAdd={props.onAdd}
       onAddBack={() => {
@@ -343,7 +355,20 @@ function useEquipmentContextEffects(
     if (s.selected?.id && s.selected.name) {
       ws?.registerDeviceLabel?.(s.selected.id, s.selected.name);
     }
-  }, [s.selected?.id, s.selected?.name, ws]);
+    const targets = [...s.devices, ...(s.selected ? [s.selected] : [])].map(
+      (d) => ({
+        id: d.id,
+        name: d.name,
+        address: d.address,
+        role: d.role,
+        revision: d.revision,
+        active: d.active,
+        note: d.note,
+        inMaintenance: Boolean(d.maintenance),
+      }),
+    );
+    if (targets.length) ws?.registerDeviceTargets?.(targets);
+  }, [s.devices, s.selected, ws]);
   const openEditForId = s.setForm;
   const lastEditSeq = useRef(0);
   useEffect(() => {

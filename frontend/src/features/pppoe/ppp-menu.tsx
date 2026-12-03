@@ -16,6 +16,10 @@ type Props = {
   devices: Device[];
   available: boolean;
   openEquipment: (id: string) => void;
+  sessionTab?: 'traffic' | 'information' | 'link' | 'history';
+  onSessionTabChange?: (
+    tab: 'traffic' | 'information' | 'link' | 'history',
+  ) => void;
 };
 export function PPPMenu(p: Props) {
   const menu = useContext(PPPMenuNavigation);
@@ -59,23 +63,33 @@ export function PPPMenu(p: Props) {
     </>
   );
 }
-function PPPMenuSession(p: Props) {
+export function PPPMenuSession(
+  p: Pick<
+    Props,
+    | 'profile'
+    | 'activation'
+    | 'openEquipment'
+    | 'sessionTab'
+    | 'onSessionTabChange'
+  >,
+) {
   const navigation = useContext(SessionRoute);
   const target = navigation?.target;
   const setTitle = useContext(DetailTitle);
   const [loaded, setLoaded] = useState<{ device?: Device; error?: string }>();
+  const targetDevice = target?.device;
   useEffect(() => {
     let alive = true;
-    if (target)
+    if (targetDevice)
       void equipmentAPI
-        .get(p.profile, p.activation, target.device)
+        .get(p.profile, p.activation, targetDevice)
         .then((r) => {
           if (!alive) return;
           if (
             r.code !== 'OK' ||
             r.profile_id !== p.profile ||
             r.activation_id !== p.activation ||
-            r.data?.device?.id !== target.device
+            r.data?.device?.id !== targetDevice
           )
             setLoaded({
               error: 'Não foi possível abrir o concentrador da sessão',
@@ -88,7 +102,7 @@ function PPPMenuSession(p: Props) {
     return () => {
       alive = false;
     };
-  }, [p.profile, p.activation, target]);
+  }, [p.profile, p.activation, targetDevice]);
   useLayoutEffect(() => {
     if (loaded?.device) setTitle(loaded.device.name);
     return () => setTitle('');
@@ -109,6 +123,8 @@ function PPPMenuSession(p: Props) {
       device={loaded.device}
       back={() => navigation?.back()}
       openEquipment={p.openEquipment}
+      controlledDetailTab={p.sessionTab}
+      onDetailTabChange={p.onSessionTabChange}
     />
   );
 }

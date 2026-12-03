@@ -43,3 +43,42 @@ export const driverOwners: Record<string, string> = {
   'solar-controller': 'L-ENERGIA',
   'battery-monitor': 'L-ENERGIA',
 };
+
+export const DEVICE_TABS: Record<string, string[]> = {
+  concentrator: [
+    'Resumo',
+    'PPP',
+    'Interfaces',
+    'IP',
+    'Firewall',
+    'Sistema',
+    'Monitoramento',
+    'Log',
+    'Configuração',
+    'Acesso',
+  ],
+  [RadioRoles.ap]: [
+    'Resumo',
+    'Clientes',
+    'Rádio',
+    'Interfaces',
+    'IP',
+    'Sistema',
+    'Monitoramento',
+    'Log',
+    'Configuração',
+    'Acesso',
+  ],
+  [RadioRoles.cpe]: [
+    'Resumo',
+    'Enlace',
+    'Cliente',
+    'Roteador',
+    'Log',
+    'Configuração',
+    'Acesso',
+  ],
+  [RadioRoles.ptp]: ['Resumo', 'Enlace', 'Configuração', 'Acesso'],
+  edge: ['Resumo', 'Sistema', 'Acesso'],
+  other: ['Resumo', 'Acesso'],
+};

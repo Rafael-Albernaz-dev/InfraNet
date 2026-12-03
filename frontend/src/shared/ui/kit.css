@@ -1597,6 +1597,16 @@ p.import-status-error {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.ws-aba.fundo .ws-t {
+  color: var(--g44);
+}
+.ws-aba.fundo .ws-novo {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--g22);
+  flex: none;
+}
 .ws-x {
   border: 0;
   background: transparent;
@@ -1610,6 +1620,19 @@ p.import-status-error {
 .ws-x:hover {
   color: var(--g22);
 }
+.toast1210 {
+  position: fixed;
+  right: 16px;
+  bottom: 42px;
+  z-index: 60;
+  padding: 8px 12px;
+  border: 1px solid var(--g22);
+  border-radius: 6px;
+  background: var(--g22);
+  color: var(--gff);
+  font-size: 13px;
+  cursor: pointer;
+}
 .dd.ctx {
   position: fixed;
   overflow-y: auto;
@@ -1617,6 +1640,20 @@ p.import-status-error {
   top: 0;
   min-width: 240px;
   z-index: 40;
+}
+.dd.ctx .ctx-rot {
+  padding: 4px 12px 6px;
+  font-size: 11px;
+  color: var(--g55);
+  border-bottom: 1px solid var(--gdd);
+  margin-bottom: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dd.ctx.ctx-sub {
+  min-width: 170px;
+  z-index: 42;
 }
 .dd.ctx .mi {
   display: flex;
@@ -1626,6 +1663,10 @@ p.import-status-error {
   padding: 7px 12px;
   font-size: 14px;
   text-align: left;
+}
+.dd.ctx .mi .sub-seta {
+  color: var(--g55);
+  font-size: 11px;
 }
 .dd.ctx .mi .grow {
   flex: 1;

@@ -1,6 +1,8 @@
 import { createContext } from 'react';
+import type { PPPScreen } from '../platform/wails/ppp-catalog';
 
 export type EventsSubPage = 'general' | 'drops' | 'logs';
+export type SessionDetailTab = 'information' | 'traffic' | 'link' | 'history';
 
 export type NavigationControls = {
   back: () => void;
@@ -13,6 +15,10 @@ export type NavigationControls = {
   setSheetSubTab: (subTab: string) => void;
   eventsSub: EventsSubPage;
   setEventsSub: (sub: EventsSubPage) => void;
+  pppScreen: Exclude<PPPScreen, 'removed' | 'history'>;
+  setPPPScreen: (screen: Exclude<PPPScreen, 'removed' | 'history'>) => void;
+  sessionTab: SessionDetailTab;
+  setSessionTab: (tab: SessionDetailTab) => void;
 };
 
 export const NavigationControlsContext = createContext<

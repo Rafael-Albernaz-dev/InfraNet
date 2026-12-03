@@ -6,6 +6,8 @@ import (
 	"infradesktop/internal/modules/devicelog"
 	"infradesktop/internal/modules/equipment"
 	"log"
+	"net"
+	"net/netip"
 	"strings"
 	"time"
 )
@@ -240,21 +242,25 @@ func (s *Store) ListDeviceLog(
 	queryArgs := append(append([]any{}, args...), limit, offset)
 	rows, err := s.unit.QueryContext(ctx,
 		"SELECT l.device_id,COALESCE(NULLIF(d.identity,''),NULLIF(d.name,''),d.address,''),"+
-			"l.at,l.last_at,l.category,l.severity,l.message,l.event,l.repeat "+
-			"FROM device_log_lines l LEFT JOIN devices d ON d.id=l.device_id WHERE "+where+
+			"l.at,l.last_at,l.category,l.severity,l.message,l.event,l.repeat,COALESCE(c.username,'') "+
+			"FROM device_log_lines l LEFT JOIN devices d ON d.id=l.device_id "+
+			"LEFT JOIN credentials c ON c.id=d.credential_id WHERE "+where+
 			" ORDER BY l.last_at DESC,l.at DESC,l.message ASC LIMIT ? OFFSET ?",
 		queryArgs...)
 	if err != nil {
 		return nil, 0, equipment.Unavailable
 	}
 	defer rows.Close()
+	ownIPs := localInterfaceIPs()
 	out := []equipment.LogRow{}
 	for rows.Next() {
 		var row equipment.LogRow
+		var credUser string
 		if err = rows.Scan(&row.DeviceID, &row.Device, &row.At, &row.LastAt, &row.Category, &row.Severity,
-			&row.Message, &row.Event, &row.Repeat); err != nil {
+			&row.Message, &row.Event, &row.Repeat, &credUser); err != nil {
 			return nil, 0, equipment.Unavailable
 		}
+		row.Own = devicelog.IsOwnDeviceAccess(row.Message, credUser, ownIPs)
 		out = append(out, row)
 	}
 	if rows.Err() != nil {
@@ -300,4 +306,25 @@ func escapeLike(s string) string {
 func escapeGlob(s string) string {
 	r := strings.NewReplacer("[", "[[]", "*", "[*]", "?", "[?]")
 	return r.Replace(s)
+}
+
+func localInterfaceIPs() map[string]bool {
+	ips := map[string]bool{}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return ips
+	}
+	for _, a := range addrs {
+		var raw net.IP
+		switch v := a.(type) {
+		case *net.IPNet:
+			raw = v.IP
+		case *net.IPAddr:
+			raw = v.IP
+		}
+		if addr, ok := netip.AddrFromSlice(raw); ok {
+			ips[addr.Unmap().String()] = true
+		}
+	}
+	return ips
 }

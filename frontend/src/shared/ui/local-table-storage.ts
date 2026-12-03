@@ -14,3 +14,24 @@ export function readLocalTable(key: string): TablePreference | undefined {
 export function saveLocalTable(key: string, state: TablePreference) {
   localStorage.setItem(key, JSON.stringify(state));
 }
+
+export function localShowKey(user: string, screenKey: string) {
+  return JSON.stringify(['infradesktop.show', user, screenKey]);
+}
+
+export function readLocalShow(
+  key: string,
+): Record<string, boolean> | undefined {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) || 'null') as unknown;
+    return raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, boolean>)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function saveLocalShow(key: string, state: Record<string, boolean>) {
+  localStorage.setItem(key, JSON.stringify(state));
+}

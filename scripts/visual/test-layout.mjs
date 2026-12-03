@@ -71,6 +71,25 @@ try {
       if (!scene.preserveScroll) await page.evaluate(() => window.scrollTo(0, 0));
       await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       await page.addStyleTag({ content: '*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}' });
+      const domAudit = await page.evaluate(() => {
+        const overflowTables = [];
+        for (const wrap of document.querySelectorAll('.rolavel')) {
+          const table = wrap.querySelector('table');
+          const label = wrap.closest('[aria-label]')?.getAttribute('aria-label') || table?.getAttribute('aria-label') || 'table';
+          if (wrap.clientWidth > 0 && wrap.scrollWidth > wrap.clientWidth) {
+            overflowTables.push({ label, scrollWidth: wrap.scrollWidth, clientWidth: wrap.clientWidth });
+          }
+        }
+        const text = document.body.innerText || '';
+        const badTokens = text.match(/\b(undefined|NaN|null)\b|\[object\b/g) || [];
+        return { overflowTables, badTokens };
+      });
+      if (!scene.allowTableOverflow && domAudit.overflowTables.length > 0) {
+        errors.push(`tableOverflow: ${JSON.stringify(domAudit.overflowTables)}`);
+      }
+      if (domAudit.badTokens.length > 0) {
+        errors.push(`badTextTokens: ${domAudit.badTokens.slice(0, 5).join(', ')}`);
+      }
       const capture = path.join(out, id + '.png');
       if (scene.clipCard) await page.locator(scene.clipCard.selector).screenshot({ path: capture });
       else await page.screenshot({ path: capture, fullPage: scene.fullPage ?? true });

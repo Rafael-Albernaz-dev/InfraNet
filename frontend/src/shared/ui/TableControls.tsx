@@ -11,6 +11,7 @@ type Props = {
   state: TablePreference;
   change: (p: TablePreference) => void;
   extra?: React.ReactNode;
+  showControl?: React.ReactNode;
 };
 function ColumnChoice({ p, column }: { p: Props; column: TableColumn }) {
   const ids = p.state.columns;
@@ -155,7 +156,10 @@ export function TableControls(p: Props) {
         <Button onClick={clearFilters}>Limpar filtros</Button>
       )}
       <span className="grow" />
-      <TableColumns {...p} />
+      <div className="tb-tools-end">
+        {p.showControl}
+        <TableColumns {...p} />
+      </div>
     </div>
   );
 }

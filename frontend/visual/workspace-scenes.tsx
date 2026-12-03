@@ -156,6 +156,10 @@ export function WorkspaceScene({
           setSheetSubTab: noop,
           eventsSub: 'general',
           setEventsSub: noop,
+          pppScreen: 'sessions',
+          setPPPScreen: noop,
+          sessionTab: 'information',
+          setSessionTab: noop,
         }}
       >
         <Desktop

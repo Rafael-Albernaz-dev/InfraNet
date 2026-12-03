@@ -24,6 +24,7 @@ import { SessionLinkPanel } from './session-link-slot';
 import { SessionChain } from './session-chain';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { Tabs } from '../../shared/ui/Tabs';
+import { sessionRoute, TabNavContext } from '../../shared/workspace-context';
 
 type SessionInformationTabProps = {
   selected: PPRow;
@@ -106,24 +107,39 @@ function SessionInformationTab(p: SessionInformationTabProps) {
   );
 }
 function SessionDetailNav({
+  login,
+  deviceId,
+  observationId,
   detailTab,
   setDetailTab,
 }: {
+  login: string;
+  deviceId: string;
+  observationId: string;
   detailTab: 'traffic' | 'information' | 'link' | 'history';
   setDetailTab: (t: 'traffic' | 'information' | 'link' | 'history') => void;
 }) {
   return (
-    <Tabs
-      label="Detalhes da sessão"
-      items={[
-        ['information', 'Resumo'],
-        ['traffic', 'Tráfego'],
-        ['link', 'Enlace'],
-        ['history', 'Histórico'],
-      ]}
-      value={detailTab}
-      onChange={setDetailTab}
-    />
+    <TabNavContext.Provider
+      value={(_, tabTitle) => ({
+        title: `${login} › ${tabTitle}`,
+        route: sessionRoute(login, deviceId, observationId, tabTitle),
+        label: `${login} · ${tabTitle}`,
+        aiScope: login,
+      })}
+    >
+      <Tabs
+        label="Detalhes da sessão"
+        items={[
+          ['information', 'Resumo'],
+          ['traffic', 'Tráfego'],
+          ['link', 'Enlace'],
+          ['history', 'Histórico'],
+        ]}
+        value={detailTab}
+        onChange={setDetailTab}
+      />
+    </TabNavContext.Provider>
   );
 }
 function SessionTrafficTab(p: PPPoESessionDetailProps & { live: ReadState }) {
@@ -278,7 +294,13 @@ function SessionDetailLive(p: PPPoESessionDetailProps) {
         caller={selected.caller_id}
         open={openEquipment}
       />
-      <SessionDetailNav detailTab={detailTab} setDetailTab={setDetailTab} />
+      <SessionDetailNav
+        login={selected.login}
+        deviceId={device.id}
+        observationId={current.observation_id}
+        detailTab={detailTab}
+        setDetailTab={setDetailTab}
+      />
       <SessionDetailContent {...p} live={live} />
     </section>
   );

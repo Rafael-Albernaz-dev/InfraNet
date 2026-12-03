@@ -36,6 +36,17 @@ export type TableFilter = {
   hidden?: boolean;
   matches?: (row: TableRow, value: string) => boolean;
 };
+export type TableShowItem = {
+  id: string;
+  label: string;
+  defaultShown: boolean;
+  note?: string;
+  matches: (row: TableRow) => boolean;
+};
+export type TableShowConfig = {
+  key: string;
+  items: TableShowItem[];
+};
 export function elements(
   node: ReactNode,
 ): ReactElement<Record<string, unknown>>[] {
@@ -170,6 +181,23 @@ export function filterTableRows(
   });
 }
 
+export function sortTableRows(
+  allRows: TableRow[],
+  filtered: TableRow[],
+  columns: TableColumn[],
+  p: Pick<TablePreference, 'sort' | 'manual'>,
+) {
+  const column = columns.find((c) => c.id === p.sort?.column);
+  if (!column) return sortManualRows(allRows, filtered, p.manual);
+  return [...filtered].sort((a, b) =>
+    compareTableValues(
+      cellValue(rowCells(a)[column.index]),
+      cellValue(rowCells(b)[column.index]),
+      !!p.sort?.desc,
+    ),
+  );
+}
+
 export function localTableRows(
   rows: TableRow[],
   columns: TableColumn[],
@@ -177,15 +205,7 @@ export function localTableRows(
   filters: TableFilter[],
 ) {
   const filtered = filterTableRows(rows, columns, p, filters);
-  const column = columns.find((c) => c.id === p.sort?.column);
-  if (!column) return sortManualRows(rows, filtered, p.manual);
-  return filtered.sort((a, b) =>
-    compareTableValues(
-      cellValue(rowCells(a)[column.index]),
-      cellValue(rowCells(b)[column.index]),
-      !!p.sort?.desc,
-    ),
-  );
+  return sortTableRows(rows, filtered, columns, p);
 }
 
 function sortManualRows(

@@ -1,18 +1,11 @@
-import { PPPServerAPs } from './ppp-server-aps';
+import { PPPTableCell } from './ppp-catalog-cell';
 import { PPPExportActions } from './ppp-export-actions';
 import { usePPPPageSamples } from './ppp-page-samples';
 import { SessionRates } from './session-rate-store';
 import type { Device } from '../equipment/equipment-api';
 import { PPPServerPolicy } from './ppp-server-policy';
-import {
-  cloneElement,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from 'react';
+import { cloneElement, useContext, useEffect, useState } from 'react';
 import { SessionRoute } from '../equipment/session-navigation';
-import { Button } from '../../shared/ui/Button';
 import {
   useWorkspace,
   type WorkspaceActions,
@@ -24,7 +17,6 @@ import {
 import type { DataState } from '../../shared/ui/DataBlock';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
-import { FieldValue } from '../../shared/format/field-value';
 import type { PPPEntry } from '../../platform/wails/ppp-catalog';
 import {
   PPP_SCREENS,
@@ -39,7 +31,6 @@ import {
 } from './ppp-source-freshness';
 import { PPPReadingAge } from './ppp-reading-age';
 import { PPPSourceNotices } from './ppp-source-notices';
-import { pppSpecialCell } from './ppp-special-cell';
 import { PPPSecretsHeader } from './ppp-wallet-ui';
 import { usePPPTable, type PPPTableInput } from './use-ppp-table';
 type CatalogPanelInput = PPPTableInput & {
@@ -224,6 +215,7 @@ function renderPPPTableRow({
             changed={table.retry}
             column={c.id}
             primary={i === 0}
+            canOpen={clickable}
             opening={opening}
             policy={policy}
             open={triggerOpen}
@@ -427,67 +419,4 @@ function pppFilters(screen: PPPTableInput['screen'], linkageOnly = false) {
   if (screen === 'secrets')
     return ['profile', 'registration', 'state', 'last_disconnect_reason'];
   return [];
-}
-function isNonVlanServer(entry: PPPEntry): boolean {
-  return (
-    entry.kind === 'server' &&
-    entry.vlan == null &&
-    Boolean(entry.interface) &&
-    !/^vlan/i.test(entry.interface || '')
-  );
-}
-
-function PPPTableCell({
-  context,
-  changed,
-  entry,
-  column,
-  primary,
-  opening,
-  policy,
-  open,
-  unavailable,
-}: {
-  context: CatalogPanelInput;
-  changed: () => void;
-  entry: PPPEntry;
-  column: string;
-  primary: boolean;
-  opening?: boolean;
-  policy: { threshold: number; minimum: number };
-  open: (e: PPPEntry) => void;
-  unavailable?: ReactNode;
-}) {
-  if (unavailable) return unavailable;
-  if (primary && canOpenPPPEntry(entry)) {
-    return (
-      <>
-        <Button
-          className="row-trigger"
-          onClick={(ev) => {
-            ev.stopPropagation();
-            open(entry);
-          }}
-        >
-          {entry.name}
-        </Button>
-        {opening && <span className="state"> Abrindo…</span>}
-      </>
-    );
-  }
-  const value = pppValue(entry, column);
-  if (column === 'interface' && context.highlightInterface === entry.interface)
-    return (
-      <>
-        <b>{value}</b> <span className="muted">· interface deste cliente</span>
-      </>
-    );
-  if (column === 'vlan' && isNonVlanServer(entry))
-    return <FieldValue reason="Não se aplica a esta interface" />;
-  if (column === 'aps' && entry.kind === 'server') {
-    if (entry.invalid === true)
-      return <span className="st-off">Servidor inválido</span>;
-    return <PPPServerAPs entry={entry} context={context} changed={changed} />;
-  }
-  return pppSpecialCell(entry, column, value, policy) ?? value;
 }

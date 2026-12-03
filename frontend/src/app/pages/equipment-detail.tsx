@@ -1,7 +1,9 @@
 import { RetainedPanels } from '../../shared/ui/RetainedPanels';
 import {
   useContext,
+  type Dispatch,
   type ReactNode,
+  type SetStateAction,
   useLayoutEffect,
   useRef,
   useState,
@@ -14,7 +16,10 @@ import type { Device } from '../../features/equipment/equipment-api';
 import type { RadioReading } from '../../features/equipment/radio-api';
 import { EquipmentChain } from '../../features/equipment/equipment-chain';
 import { EquipmentQueryFailure } from '../../features/equipment/equipment-reading-status';
-import { driverOwners } from '../../features/equipment/equipment-role-options';
+import {
+  DEVICE_TABS as TABS,
+  driverOwners,
+} from '../../features/equipment/equipment-role-options';
 import { EquipmentAccessNotice } from '../../features/equipment/equipment-access-notice';
 import { EquipmentSheetHeader } from './equipment-sheet-header';
 import type { useEquipmentState } from '../../features/equipment/equipment-state';
@@ -31,6 +36,7 @@ import { DataBlock } from '../../shared/ui/DataBlock';
 import { HeaderActionHost } from '../../shared/ui/HeaderAction';
 import { WorkspaceTitle } from '../../shared/ui/WorkspaceTitle';
 import { Tabs } from '../../shared/ui/Tabs';
+import { deviceRoute, TabNavContext } from '../../shared/workspace-context';
 import type { RefreshOpening } from '../../features/equipment/use-refresh-on-open';
 import type { PPPoETab } from '../../features/pppoe/pppoe-state';
 import { useSheetTabState } from './equipment-sheet-tab-state';
@@ -50,47 +56,11 @@ export type Props = ReturnType<typeof useEquipmentState> & {
   activation: string;
   connected: boolean;
   locked: boolean;
+  retainedTab?: string;
+  retainedSubTab?: string;
+  retainedActive?: boolean;
   onBackReady?: (back?: () => void) => void;
   onCloseDetail?: () => void;
-};
-
-const TABS: Record<string, string[]> = {
-  concentrator: [
-    'Resumo',
-    'PPP',
-    'Interfaces',
-    'IP',
-    'Firewall',
-    'Sistema',
-    'Monitoramento',
-    'Log',
-    'Configuração',
-    'Acesso',
-  ],
-  [RadioRoles.ap]: [
-    'Resumo',
-    'Clientes',
-    'Rádio',
-    'Interfaces',
-    'IP',
-    'Sistema',
-    'Monitoramento',
-    'Log',
-    'Configuração',
-    'Acesso',
-  ],
-  [RadioRoles.cpe]: [
-    'Resumo',
-    'Enlace',
-    'Cliente',
-    'Roteador',
-    'Log',
-    'Configuração',
-    'Acesso',
-  ],
-  [RadioRoles.ptp]: ['Resumo', 'Enlace', 'Configuração', 'Acesso'],
-  edge: ['Resumo', 'Sistema', 'Acesso'],
-  other: ['Resumo', 'Acesso'],
 };
 
 function AccessTab({ p }: { p: Props }) {
@@ -204,7 +174,10 @@ function SheetContent({
         openAccess={() => onTab('Acesso')}
       />
     );
-  if (tab === 'Monitoramento') return <ConcentratorMonitoringTab p={p} />;
+  if (tab === 'Monitoramento')
+    return (
+      <ConcentratorMonitoringTab p={p} subTab={subTab} onSubTab={onSubTab} />
+    );
   if (tab === 'PPP')
     return (
       <PPPSheetTab
@@ -261,6 +234,71 @@ function headerReadingProps(p: Props, read?: RadioReading): Props {
   };
 }
 
+function SheetHeaderBlock({
+  p,
+  headerReading,
+  tab,
+  isRadio,
+  back,
+  setRadioActions,
+  setChainHost,
+  setLinkHost,
+  allowedTabs,
+  setTab,
+}: {
+  p: Props;
+  headerReading?: RadioReading;
+  tab: string;
+  isRadio: boolean;
+  back: () => void;
+  setRadioActions: Dispatch<SetStateAction<HTMLDivElement | null>>;
+  setChainHost: (el: HTMLDivElement | null) => void;
+  setLinkHost: (el: HTMLDivElement | null) => void;
+  allowedTabs: string[];
+  setTab: (next: string) => void;
+}) {
+  const device = p.selected;
+  return (
+    <>
+      <WorkspaceTitle title={device.name} />
+      <EquipmentSheetHeader
+        p={headerReadingProps(p, headerReading)}
+        tab={tab}
+        isRadio={isRadio}
+        back={back}
+        setRadioActions={setRadioActions}
+      />
+      <SheetAccessNotice p={p} openAccess={() => setTab('Acesso')} />
+      <div className="chain" ref={setChainHost}>
+        {!isRadio && (
+          <EquipmentChain
+            device={device}
+            devices={p.devices}
+            open={p.openById}
+          />
+        )}
+      </div>
+      {device.role === RadioRoles.cpe && <div ref={setLinkHost} />}
+      <EquipmentQueryFailure state={p} tab={tab} isRadio={isRadio} />
+      <TabNavContext.Provider
+        value={(_, tabTitle) => ({
+          title: `${device.name} › ${tabTitle}`,
+          route: deviceRoute(device.id, tabTitle),
+          label: `${device.name} · ${tabTitle}`,
+          aiScope: device.name,
+        })}
+      >
+        <Tabs
+          label="Ficha do equipamento"
+          items={allowedTabs.map((t) => [t, t])}
+          value={tab}
+          onChange={setTab}
+        />
+      </TabNavContext.Provider>
+    </>
+  );
+}
+
 export function EquipmentDetailPane(p: Props) {
   const sessionRoute = useContext(SessionRoute);
   const { detailSurfaceRef } = p;
@@ -297,31 +335,17 @@ export function EquipmentDetailPane(p: Props) {
         aria-label="Ficha do equipamento"
       >
         <div hidden={hideHeader}>
-          <WorkspaceTitle title={device.name} />
-          <EquipmentSheetHeader
-            p={headerReadingProps(p, headerReading)}
+          <SheetHeaderBlock
+            p={p}
+            headerReading={headerReading}
             tab={tab}
             isRadio={isRadio}
             back={back}
             setRadioActions={setRadioActions}
-          />
-          <SheetAccessNotice p={p} openAccess={() => setTab('Acesso')} />
-          <div className="chain" ref={setChainHost}>
-            {!isRadio && (
-              <EquipmentChain
-                device={device}
-                devices={p.devices}
-                open={p.openById}
-              />
-            )}
-          </div>
-          {role === RadioRoles.cpe && <div ref={setLinkHost} />}
-          <EquipmentQueryFailure state={p} tab={tab} isRadio={isRadio} />
-          <Tabs
-            label="Ficha do equipamento"
-            items={allowedTabs.map((t) => [t, t])}
-            value={tab}
-            onChange={(next) => setTab(next)}
+            setChainHost={setChainHost}
+            setLinkHost={setLinkHost}
+            allowedTabs={allowedTabs}
+            setTab={(next) => setTab(next)}
           />
         </div>
         <HeaderActionHost value={radioActions}>
@@ -335,6 +359,8 @@ export function EquipmentDetailPane(p: Props) {
               refreshAvailable={p.connected && p.vault && !p.locked}
               refreshDecision={radioRefreshDecision}
               tab={tab}
+              subTab={subTab}
+              onSubTab={setSubTab}
               actionHost={radioActions}
               chainHost={chainHost}
               linkHost={linkHost}

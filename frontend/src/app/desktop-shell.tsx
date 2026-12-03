@@ -10,13 +10,53 @@ import {
   NavigationControlsContext,
   type EventsSubPage,
 } from './navigation-controls';
-import { useWorkspace } from '../shared/workspace-context';
+import {
+  useWorkspace,
+  type NavContextTarget,
+} from '../shared/workspace-context';
 import type { DesktopProps, RouteName } from '../features/access/desktop-model';
 import { DesktopProfileMenu } from './desktop-profile-menu';
 import { Button } from '../shared/ui/Button';
+import {
+  contextMenuPoint,
+  isContextMenuKey,
+} from '../shared/ui/context-menu-utils';
 import { ProductBrand } from '../shared/ui/ProductBrand';
 import type { DetailTrail } from '../shared/ui/DetailTitle';
 import { ShellIcon } from '../shared/ui/ShellIcon';
+
+function navItemHandlers(
+  ws: ReturnType<typeof useWorkspace>,
+  target: NavContextTarget,
+  onOpen: () => void,
+) {
+  return {
+    onClick: (e: React.MouseEvent) => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        ws?.openInNewTab(target.route, target.label, e.shiftKey);
+        return;
+      }
+      onOpen();
+    },
+    onAuxClick: (e: React.MouseEvent) => {
+      if (e.button !== 1) return;
+      e.preventDefault();
+      ws?.openInNewTab(target.route, target.label, e.shiftKey);
+    },
+    onContextMenu: (e: React.MouseEvent) => {
+      if (!ws?.openNavContextMenu) return;
+      e.preventDefault();
+      ws.openNavContextMenu(target, e.clientX, e.clientY);
+    },
+    onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+      if (!ws?.openNavContextMenu || !isContextMenuKey(e)) return;
+      e.preventDefault();
+      const pt = contextMenuPoint(e.currentTarget);
+      ws.openNavContextMenu(target, pt.x, pt.y);
+    },
+  };
+}
 type SidebarProps = {
   p: DesktopProps;
   route: RouteName;
@@ -43,10 +83,8 @@ export function Sidebar({
     (!closedAt ||
       closedAt.request !== expandRequest ||
       closedAt.title !== detailTitle);
-  const navigateTo = (event: React.MouseEvent, next: RouteName) => {
-    event.preventDefault();
-    p.navigate(next);
-  };
+  const ws = useWorkspace();
+  const navigateTo = (next: RouteName) => p.navigate(next);
   const company = p.companies.find((c) => c.id === p.activeProfile);
   return (
     <nav className="side" aria-label="Menu">
@@ -54,7 +92,11 @@ export function Sidebar({
       <a
         href="#empresas"
         className="emp"
-        onClick={(e) => navigateTo(e, 'companies')}
+        {...navItemHandlers(
+          ws,
+          { title: 'Selecionar empresa', route: 'empresas', label: 'Empresas' },
+          () => navigateTo('companies'),
+        )}
       >
         {company?.name || 'Selecionar empresa'} ▾
       </a>
@@ -62,7 +104,11 @@ export function Sidebar({
         href="#visao"
         className={route === 'overview' ? 'on' : ''}
         aria-current={route === 'overview' ? 'page' : undefined}
-        onClick={(e) => navigateTo(e, 'overview')}
+        {...navItemHandlers(
+          ws,
+          { title: 'Visão geral', route: 'visao', label: 'Visão geral' },
+          () => navigateTo('overview'),
+        )}
       >
         Visão geral
       </a>
@@ -70,30 +116,41 @@ export function Sidebar({
         href="#equipamentos"
         className={equipmentGroupClasses(expanded, Boolean(trail))}
         aria-expanded={expanded}
-        onClick={(e) => {
-          e.preventDefault();
-          if (trail) return trail.back();
-          if (!expanded) {
-            setClosedAt(undefined);
-            if (route !== 'equipment' && route !== 'credentials')
-              p.navigate('equipment');
-          } else setClosedAt({ request: expandRequest, title: detailTitle });
-        }}
+        {...navItemHandlers(
+          ws,
+          {
+            title: 'Equipamentos',
+            route: 'equipamentos',
+            label: 'Equipamentos',
+          },
+          () => {
+            if (trail) return trail.back();
+            if (!expanded) {
+              setClosedAt(undefined);
+              if (route !== 'equipment' && route !== 'credentials')
+                p.navigate('equipment');
+            } else setClosedAt({ request: expandRequest, title: detailTitle });
+          },
+        )}
       >
         Equipamentos
       </a>
       {expanded && <EquipmentSubMenu route={route} navigateTo={navigateTo} />}
       <EventsMenuLink route={route} open={() => p.navigate('events')} />
-      <PPPMenuLink
-        route={route}
-        navigate={(e) => navigateTo(e, 'pppoe')}
-        open={() => p.navigate('pppoe')}
-      />
+      <PPPMenuLink route={route} open={() => p.navigate('pppoe')} />
       <a
         href="#ia"
         className={route === 'ai' ? 'on' : ''}
         aria-current={route === 'ai' ? 'page' : undefined}
-        onClick={(e) => navigateTo(e, 'ai')}
+        {...navItemHandlers(
+          ws,
+          {
+            title: 'Perguntar à IA',
+            route: 'ia',
+            label: 'Perguntar à IA',
+          },
+          () => navigateTo('ai'),
+        )}
       >
         Perguntar à IA
       </a>
@@ -105,8 +162,9 @@ function EquipmentSubMenu({
   navigateTo,
 }: {
   route: RouteName;
-  navigateTo: (event: React.MouseEvent, next: RouteName) => void;
+  navigateTo: (next: RouteName) => void;
 }) {
+  const ws = useWorkspace();
   const listOn =
     route === 'equipment' || route === 'adicionar' || route === 'sessao';
   return (
@@ -115,7 +173,15 @@ function EquipmentSubMenu({
         href="#equipamentos"
         className={listOn ? 'on' : ''}
         aria-current={route === 'equipment' ? 'page' : undefined}
-        onClick={(e) => navigateTo(e, 'equipment')}
+        {...navItemHandlers(
+          ws,
+          {
+            title: 'Equipamentos · Lista',
+            route: 'equipamentos',
+            label: 'Equipamentos',
+          },
+          () => navigateTo('equipment'),
+        )}
       >
         Lista
       </a>
@@ -123,7 +189,11 @@ function EquipmentSubMenu({
         href="#grupos"
         className={route === 'grupos' ? 'on' : ''}
         aria-current={route === 'grupos' ? 'page' : undefined}
-        onClick={(e) => navigateTo(e, 'grupos')}
+        {...navItemHandlers(
+          ws,
+          { title: 'Grupos', route: 'grupos', label: 'Grupos' },
+          () => navigateTo('grupos'),
+        )}
       >
         Grupos
       </a>
@@ -131,7 +201,15 @@ function EquipmentSubMenu({
         href="#credenciais"
         className={route === 'credentials' ? 'on' : ''}
         aria-current={route === 'credentials' ? 'page' : undefined}
-        onClick={(e) => navigateTo(e, 'credentials')}
+        {...navItemHandlers(
+          ws,
+          {
+            title: 'Credenciais',
+            route: 'credenciais',
+            label: 'Credenciais',
+          },
+          () => navigateTo('credentials'),
+        )}
       >
         Credenciais
       </a>
@@ -145,7 +223,7 @@ function TrashMenuLink({
   navigateTo,
 }: {
   route: RouteName;
-  navigateTo: (event: React.MouseEvent, next: RouteName) => void;
+  navigateTo: (next: RouteName) => void;
 }) {
   const ws = useWorkspace();
   const count = ws?.trashedCount ?? 0;
@@ -154,7 +232,11 @@ function TrashMenuLink({
       href="#lixeira"
       className={route === 'lixeira' ? 'on' : ''}
       aria-current={route === 'lixeira' ? 'page' : undefined}
-      onClick={(e) => navigateTo(e, 'lixeira')}
+      {...navItemHandlers(
+        ws,
+        { title: 'Lixeira', route: 'lixeira', label: 'Lixeira' },
+        () => navigateTo('lixeira'),
+      )}
     >
       Lixeira
       {count > 0 && <span className="subm-count">{count}</span>}
@@ -309,10 +391,10 @@ function SidebarBrand({ connected }: { connected: boolean }) {
   );
 }
 
-const EVENTS_SUB_ITEMS: readonly [EventsSubPage, string, string][] = [
-  ['general', '#eventos', 'Eventos gerais'],
-  ['drops', '#eventos/quedas', 'Quedas PPP'],
-  ['logs', '#eventos/logs', 'Logs'],
+const EVENTS_SUB_ITEMS: readonly [EventsSubPage, string, string, string][] = [
+  ['general', '#eventos', 'eventos', 'Eventos gerais'],
+  ['drops', '#eventos/quedas', 'eventos/quedas', 'Quedas PPP'],
+  ['logs', '#eventos/logs', 'eventos/logs', 'Logs'],
 ];
 
 function EventsMenuLink({
@@ -322,6 +404,7 @@ function EventsMenuLink({
   route: RouteName;
   open: () => void;
 }) {
+  const ws = useWorkspace();
   const nav = useContext(NavigationControlsContext);
   const expanded = route === 'events';
   const current = nav?.eventsSub || 'general';
@@ -331,27 +414,37 @@ function EventsMenuLink({
         href="#eventos"
         className={'grp ' + (expanded ? 'open' : '')}
         aria-expanded={expanded}
-        onClick={(e) => {
-          e.preventDefault();
-          nav?.setEventsSub('general');
-          open();
-        }}
+        {...navItemHandlers(
+          ws,
+          { title: 'Eventos', route: 'eventos', label: 'Eventos' },
+          () => {
+            nav?.setEventsSub('general');
+            open();
+          },
+        )}
       >
         Eventos
       </a>
       {expanded && (
         <div className="subm">
-          {EVENTS_SUB_ITEMS.map(([sub, href, label]) => (
+          {EVENTS_SUB_ITEMS.map(([sub, href, wsRoute, label]) => (
             <a
               key={sub}
               href={href}
               className={current === sub ? 'on' : ''}
               aria-current={current === sub ? 'page' : undefined}
-              onClick={(e) => {
-                e.preventDefault();
-                nav?.setEventsSub(sub);
-                open();
-              }}
+              {...navItemHandlers(
+                ws,
+                {
+                  title: `Eventos · ${label}`,
+                  route: wsRoute,
+                  label: `Eventos · ${label}`,
+                },
+                () => {
+                  nav?.setEventsSub(sub);
+                  open();
+                },
+              )}
             >
               {label}
             </a>
@@ -362,15 +455,8 @@ function EventsMenuLink({
   );
 }
 
-function PPPMenuLink({
-  route,
-  navigate,
-  open,
-}: {
-  route: RouteName;
-  navigate: (event: React.MouseEvent) => void;
-  open: () => void;
-}) {
+function PPPMenuLink({ route, open }: { route: RouteName; open: () => void }) {
+  const ws = useWorkspace();
   const expanded = route === 'pppoe' || route === 'sessao';
   return (
     <>
@@ -378,7 +464,15 @@ function PPPMenuLink({
         href="#ppp/sessoes"
         className={'grp ' + (expanded ? 'open' : '')}
         aria-expanded={expanded}
-        onClick={navigate}
+        {...navItemHandlers(
+          ws,
+          {
+            title: 'PPP',
+            route: 'ppp/sessoes',
+            label: 'PPP · Sessões PPPoE',
+          },
+          open,
+        )}
       >
         PPP
       </a>

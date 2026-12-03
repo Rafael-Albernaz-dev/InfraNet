@@ -10,6 +10,7 @@ import type { SetStateAction } from 'react';
 import type { TablePreference } from './table-model';
 export type TablePreferencePort = {
   scope: string;
+  account?: string;
   saveImmediately?: boolean;
   load: (id: string) => Promise<TablePreference | undefined>;
   save: (id: string, p: TablePreference) => Promise<void>;

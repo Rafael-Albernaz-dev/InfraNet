@@ -11,11 +11,13 @@ import {
   useWorkspace,
   type WorkspaceActions,
 } from '../../shared/workspace-context';
+import { DeviceLink } from '../../shared/ui/ResourceLink';
 import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
 import { PageHeader } from '../../shared/ui/PageHeader';
 import { Select } from '../../shared/ui/Select';
 import type { TableFilter } from '../../shared/ui/table-model';
+import { eventsShowConfig } from './events-show-config';
 import { useTablePreference } from '../../shared/ui/table-preferences';
 import {
   EVENT_KIND_OPTIONS,
@@ -75,39 +77,35 @@ function renderEventRow(
       data-device-id={row.device_id}
       data-source={row.source}
       tabIndex={row.device_id ? 0 : undefined}
-      onClick={
-        row.device_id
-          ? (e) => {
-              if ((e.ctrlKey || e.metaKey) && ws) {
-                ws.openInNewTab(
-                  deviceRoute(row.device_id),
-                  row.device || row.device_id,
-                );
-                return;
-              }
-              openEquipment(row.device_id);
-            }
-          : undefined
-      }
-      onContextMenu={
-        row.device_id && ws
-          ? (e) => {
-              e.preventDefault();
-              ws.openDeviceContextMenu(
-                {
-                  id: row.device_id,
-                  name: row.device || row.device_id,
-                  address: '',
-                  revision: 0,
-                  active: true,
-                  inMaintenance: false,
-                },
-                e.clientX,
-                e.clientY,
-              );
-            }
-          : undefined
-      }
+      onClick={(e) => {
+        if (!row.device_id) return;
+        if ((e.ctrlKey || e.metaKey) && ws) {
+          ws.openInNewTab(
+            deviceRoute(row.device_id),
+            row.device || row.device_id,
+            e.shiftKey,
+          );
+          return;
+        }
+        openEquipment(row.device_id);
+      }}
+      onContextMenu={(e) => {
+        if (!row.device_id || !ws) return;
+        e.preventDefault();
+        const name = row.device || row.device_id;
+        ws.openDeviceContextMenu(
+          {
+            id: row.device_id,
+            name,
+            address: '',
+            revision: 0,
+            active: true,
+            inMaintenance: false,
+          },
+          e.clientX,
+          e.clientY,
+        );
+      }}
     >
       <td data-number={Number.isFinite(stampMs) ? stampMs : ''}>
         {eventWhenText(row)}
@@ -115,12 +113,11 @@ function renderEventRow(
       {!singleDevice && (
         <td data-value={row.device || row.device_id || ''}>
           {row.device_id ? (
-            <Button
-              className="link-control"
-              onClick={() => openEquipment(row.device_id)}
-            >
-              {row.device || row.device_id}
-            </Button>
+            <DeviceLink
+              id={row.device_id}
+              name={row.device || row.device_id}
+              onOpen={openEquipment}
+            />
           ) : (
             '—'
           )}
@@ -221,6 +218,7 @@ function EventsTableContent({
         tableId={singleDevice ? 'device-events-history' : 'events'}
         aria-label={singleDevice ? 'Histórico do equipamento' : 'Eventos'}
         preference={preference}
+        showConfig={eventsShowConfig(singleDevice ? 'historico' : 'eventos')}
         filters={filters}
         ready={!busy}
         emptyMessage={() => 'Nenhum evento encontrado para os filtros atuais.'}

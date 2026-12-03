@@ -91,6 +91,7 @@ function CompanyShell({ p }: { p: DesktopProps }) {
 }
 type DesktopWorkspaceCache = {
   current?: string;
+  preloadKeys?: string[];
   render: (key: string, active: boolean) => React.ReactNode;
 };
 
@@ -98,6 +99,7 @@ type DesktopWorkspaceProps = DesktopProps & {
   tabBar?: React.ReactNode;
   secondaryWindow?: boolean;
   workspaceNotice?: string;
+  workspaceToast?: string;
   workspaceCache?: DesktopWorkspaceCache;
 };
 
@@ -109,12 +111,13 @@ function DesktopContents({
   route: RouteName;
 }) {
   const cache = desktop.workspaceCache;
-  const current = route === 'sessao' ? undefined : cache?.current;
+  const current = cache?.current;
   return (
     <>
       {cache && (
         <RetainedPanels
           current={current}
+          preloadKeys={cache.preloadKeys}
           limit={8}
           render={(key, active) => (
             <ErrorBoundary screen={key}>
@@ -219,6 +222,8 @@ export function Desktop(
   };
   return (
     <PPPMenuProvider
+      screen={nav?.pppScreen}
+      onScreenChange={nav?.setPPPScreen}
       navigate={() => navigationProps.navigate('pppoe')}
       onHistory={() => {
         nav?.setEventsSub('drops');
@@ -249,6 +254,11 @@ export function Desktop(
               <ErrorBoundary screen={route} resetKey={route}>
                 {p.children}
               </ErrorBoundary>
+              {p.workspaceToast && (
+                <div className="toast1210" role="status">
+                  {p.workspaceToast}
+                </div>
+              )}
             </div>
           </DetailTitle>
         </DialogHost>

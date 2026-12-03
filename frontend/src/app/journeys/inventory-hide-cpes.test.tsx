@@ -20,8 +20,8 @@ import {
 } from '../../features/equipment/radio-contract';
 import type { Device } from '../../features/equipment/equipment-api';
 import {
-  localTableKey,
-  readLocalTable,
+  localShowKey,
+  readLocalShow,
 } from '../../shared/ui/local-table-storage';
 
 vi.mock('../../platform/wails/presentation', async (importOriginal) =>
@@ -163,11 +163,9 @@ async function openEquipmentList() {
   return view;
 }
 
-it('hides CPEs by default, counts with filters, persists across remount and unchecks on Papel: CPE', async () => {
+it('hides CPEs by default via Mostrar, counts with filters, persists across remount and reveals on Papel: CPE', async () => {
   const first = await openEquipmentList();
 
-  const toggle = screen.getByRole('checkbox', { name: 'Ocultar CPEs (3)' });
-  expect(toggle).toBeChecked();
   expect(screen.getByRole('cell', { name: 'CCR-CENTRO' })).toBeVisible();
   expect(screen.getByRole('cell', { name: 'AP-NORTE' })).toBeVisible();
   expect(
@@ -176,10 +174,11 @@ it('hides CPEs by default, counts with filters, persists across remount and unch
   expect(screen.getByText('2 linhas')).toBeVisible();
   expect(screen.queryByText(/equipamento sem acesso/i)).not.toBeInTheDocument();
   expect(
-    screen.getByText(
-      '3 CPEs ocultas desta lista. Elas continuam sendo coletadas e abrem pela ficha do AP › Clientes ou pela sessão PPPoE.',
-    ),
+    screen.getByText(/3 linhas ocultas pelo Mostrar: CPEs \(3\)/),
   ).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Mostrar' })).toHaveTextContent(
+    'Mostrar · 1 oculto ▾',
+  );
   expect(
     screen.queryByRole('button', { name: 'Limpar filtros' }),
   ).not.toBeInTheDocument();
@@ -188,45 +187,44 @@ it('hides CPEs by default, counts with filters, persists across remount and unch
     target: { value: 'g-norte' },
   });
   expect(
-    screen.getByRole('checkbox', { name: 'Ocultar CPEs (2)' }),
-  ).toBeChecked();
+    screen.getByText(/2 linhas ocultas pelo Mostrar: CPEs \(2\)/),
+  ).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
   expect(
-    screen.getByRole('checkbox', { name: 'Ocultar CPEs (3)' }),
-  ).toBeChecked();
+    screen.getByText(/3 linhas ocultas pelo Mostrar: CPEs \(3\)/),
+  ).toBeVisible();
 
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Ocultar CPEs (3)' }));
-  expect(
-    screen.getByRole('checkbox', { name: 'Ocultar CPEs (3)' }),
-  ).not.toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: 'Mostrar' }));
+  const showMenu = screen.getByRole('menu', { name: 'Mostrar' });
+  const cpeCheck = within(showMenu).getByRole('checkbox', { name: /CPEs/i });
+  expect(cpeCheck).not.toBeChecked();
+  fireEvent.click(cpeCheck);
+  expect(cpeCheck).toBeChecked();
   expect(screen.getByRole('cell', { name: 'CPE-0001' })).toBeVisible();
   expect(screen.getByRole('cell', { name: 'CPE-0002' })).toBeVisible();
   expect(screen.getByRole('cell', { name: 'CPE-0003' })).toBeVisible();
   expect(screen.getByText('5 linhas')).toBeVisible();
   expect(screen.getByText(/1 equipamento sem acesso:/)).toBeVisible();
-  expect(screen.queryByText(/ocultas desta lista/)).not.toBeInTheDocument();
-  expect(
-    screen.queryByRole('button', { name: 'Limpar filtros' }),
-  ).not.toBeInTheDocument();
 
   await waitFor(() =>
-    expect(
-      readLocalTable(localTableKey('company', 'equipment'))?.filters.hide_cpes,
-    ).toBe('false'),
+    expect(readLocalShow(localShowKey('user', 'equipamentos'))?.cpes).toBe(
+      true,
+    ),
   );
   expect(tablePreferenceAPI.get).not.toHaveBeenCalled();
   expect(tablePreferenceAPI.set).not.toHaveBeenCalled();
 
   first.unmount();
   await openEquipmentList();
-  await waitFor(() =>
-    expect(
-      screen.getByRole('checkbox', { name: 'Ocultar CPEs (3)' }),
-    ).not.toBeChecked(),
-  );
   expect(screen.getByRole('cell', { name: 'CPE-0001' })).toBeVisible();
 
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Ocultar CPEs (3)' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Mostrar' }));
+  fireEvent.click(
+    within(screen.getByRole('menu', { name: 'Mostrar' })).getByRole(
+      'checkbox',
+      { name: /CPEs/i },
+    ),
+  );
   expect(
     screen.queryByRole('cell', { name: 'CPE-0001' }),
   ).not.toBeInTheDocument();
@@ -234,9 +232,6 @@ it('hides CPEs by default, counts with filters, persists across remount and unch
   fireEvent.change(screen.getByRole('combobox', { name: 'Papel' }), {
     target: { value: RadioRoles.cpe },
   });
-  expect(
-    screen.getByRole('checkbox', { name: 'Ocultar CPEs (3)' }),
-  ).not.toBeChecked();
   expect(screen.getByRole('cell', { name: 'CPE-0001' })).toBeVisible();
   expect(screen.getByRole('cell', { name: 'CPE-0002' })).toBeVisible();
   expect(screen.getByRole('cell', { name: 'CPE-0003' })).toBeVisible();
@@ -251,14 +246,15 @@ it('counts hidden CPEs using the same column search as DataTable and shows singu
     target: { value: 'Credencial Exclusiva Sul' },
   });
   expect(
-    screen.getByRole('checkbox', { name: 'Ocultar CPEs (1)' }),
-  ).toBeChecked();
-  expect(
-    screen.getByText(
-      '1 CPE oculta desta lista. Ela continua sendo coletada e abre pela ficha do AP › Clientes ou pela sessão PPPoE.',
-    ),
+    screen.getByText(/1 linha oculta pelo Mostrar: CPEs \(1\)/),
   ).toBeVisible();
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Ocultar CPEs (1)' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Mostrar' }));
+  fireEvent.click(
+    within(screen.getByRole('menu', { name: 'Mostrar' })).getByRole(
+      'checkbox',
+      { name: /CPEs/i },
+    ),
+  );
   expect(screen.getByRole('cell', { name: 'CPE-0003' })).toBeVisible();
   expect(screen.getByText('1 linha')).toBeVisible();
 });

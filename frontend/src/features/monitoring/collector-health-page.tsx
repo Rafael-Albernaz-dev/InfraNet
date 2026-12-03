@@ -1,11 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type {
   CollectorDeviceReadHealth,
   CollectorReadHealth,
 } from '../../platform/wails/collector';
 import { Button } from '../../shared/ui/Button';
+import { DeviceLink } from '../../shared/ui/ResourceLink';
 import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
+import type { TableShowConfig } from '../../shared/ui/table-model';
 import { formatAge } from '../equipment/network-format';
 import {
   deviceRoleLabel,
@@ -14,9 +16,37 @@ import {
   formatDeviceLastRead,
   formatDeviceSuccess24h,
   formatSecondsBR,
-  isProblemDevice,
 } from './collector-health-format';
 import { useCollectorHealth } from './use-collector-health';
+
+function collectorHealthShowConfig(onlyProblem?: boolean): TableShowConfig {
+  return {
+    key: 'saude',
+    items: [
+      {
+        id: 'em_dia',
+        label: 'Em dia',
+        defaultShown: !onlyProblem,
+        matches: (r) => r.props['data-health-status'] === 'ok',
+      },
+      {
+        id: 'so_ping',
+        label: 'Só ping',
+        defaultShown: !onlyProblem,
+        matches: (r) => r.props['data-health-status'] === 'ping_only',
+      },
+      {
+        id: 'com_problema',
+        label: 'Com problema',
+        defaultShown: true,
+        matches: (r) => {
+          const s = r.props['data-health-status'];
+          return s !== 'ok' && s !== 'ping_only';
+        },
+      },
+    ],
+  };
+}
 
 const DEFAULT_HEALTH_COLUMNS = [
   'type',
@@ -56,12 +86,13 @@ function StatusCell(p: {
     );
   }
   return (
-    <Button
-      className="link-control"
-      onClick={() => p.openEquipment(device.device_id)}
+    <DeviceLink
+      id={device.device_id}
+      name={device.name}
+      onOpen={p.openEquipment}
     >
       <span className="st-aviso">Sem acesso</span>
-    </Button>
+    </DeviceLink>
   );
 }
 
@@ -71,14 +102,17 @@ function renderHealthRow(
   openDeviceEvents: (id: string) => void,
 ) {
   return (
-    <tr key={device.device_id} data-row-id={device.device_id}>
+    <tr
+      key={device.device_id}
+      data-row-id={device.device_id}
+      data-health-status={device.status}
+    >
       <td data-value={device.name}>
-        <Button
-          className="link-control"
-          onClick={() => openEquipment(device.device_id)}
-        >
-          {device.name}
-        </Button>
+        <DeviceLink
+          id={device.device_id}
+          name={device.name}
+          onOpen={openEquipment}
+        />
       </td>
       <td>{deviceRoleLabel(device.role)}</td>
       <td>
@@ -99,30 +133,18 @@ function renderHealthRow(
 
 function HealthTable(p: {
   devices: CollectorDeviceReadHealth[];
-  onlyProblem: boolean;
-  onToggleProblem: (checked: boolean) => void;
+  onlyProblem?: boolean;
   openEquipment: (id: string) => void;
   openDeviceEvents: (id: string) => void;
 }) {
-  const visible = useMemo(
-    () => (p.onlyProblem ? p.devices.filter(isProblemDevice) : p.devices),
-    [p.devices, p.onlyProblem],
-  );
   return (
     <>
       <p className="muted">{DESCRIPTION}</p>
-      <label className="collector-health-filter">
-        <input
-          type="checkbox"
-          checked={p.onlyProblem}
-          onChange={(e) => p.onToggleProblem(e.target.checked)}
-        />{' '}
-        Só com problema
-      </label>
       <DataTable
         tableId="saude"
         aria-label="Saúde da coleta"
         defaultColumns={DEFAULT_HEALTH_COLUMNS}
+        showConfig={collectorHealthShowConfig(p.onlyProblem)}
         emptyMessage={() => 'Nenhum equipamento com problema de leitura'}
       >
         <thead>
@@ -140,7 +162,7 @@ function HealthTable(p: {
           </tr>
         </thead>
         <tbody>
-          {visible.map((device) =>
+          {p.devices.map((device) =>
             renderHealthRow(device, p.openEquipment, p.openDeviceEvents),
           )}
         </tbody>
@@ -153,8 +175,7 @@ function buildHealthBlockState(p: {
   health: CollectorReadHealth | null;
   loading: boolean;
   error: string;
-  onlyProblem: boolean;
-  onToggleProblem: (checked: boolean) => void;
+  onlyProblem?: boolean;
   openEquipment: (id: string) => void;
   openDeviceEvents: (id: string) => void;
   retry: () => void;
@@ -166,7 +187,6 @@ function buildHealthBlockState(p: {
         <HealthTable
           devices={p.health.devices}
           onlyProblem={p.onlyProblem}
-          onToggleProblem={p.onToggleProblem}
           openEquipment={p.openEquipment}
           openDeviceEvents={p.openDeviceEvents}
         />
@@ -190,7 +210,6 @@ export function CollectorHealthPage(p: {
   initialOnlyProblem?: boolean;
   embedded?: boolean;
 }) {
-  const [onlyProblem, setOnlyProblem] = useState(Boolean(p.initialOnlyProblem));
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const { health, loading, error, retry, readStatus } = useCollectorHealth(
     true,
@@ -202,8 +221,7 @@ export function CollectorHealthPage(p: {
     health,
     loading,
     error,
-    onlyProblem,
-    onToggleProblem: setOnlyProblem,
+    onlyProblem: p.initialOnlyProblem,
     openEquipment: p.openEquipment,
     openDeviceEvents: p.openDeviceEvents,
     retry,

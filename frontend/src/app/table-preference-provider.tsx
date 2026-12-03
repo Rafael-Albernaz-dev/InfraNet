@@ -10,6 +10,7 @@ import type { TablePreference } from '../shared/ui/table-model';
 export function TablePreferenceProvider(p: {
   profile: string;
   activation: string;
+  account?: string;
   children: ReactNode;
 }) {
   const port = useMemo(
@@ -17,6 +18,7 @@ export function TablePreferenceProvider(p: {
       p.profile && p.activation
         ? {
             scope: `${p.profile}|${p.activation}`,
+            account: p.account || p.profile,
             saveImmediately: true,
             load: async (id: string) =>
               readLocalTable(localTableKey(p.profile, id)),
@@ -24,7 +26,7 @@ export function TablePreferenceProvider(p: {
               saveLocalTable(localTableKey(p.profile, id), state),
           }
         : undefined,
-    [p.profile, p.activation],
+    [p.profile, p.activation, p.account],
   );
   return (
     <TablePreferences.Provider value={port} key={port?.scope}>

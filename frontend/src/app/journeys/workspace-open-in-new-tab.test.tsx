@@ -248,14 +248,23 @@ it('opens a PPPoE session in a new tab without falling back to Equipamentos', as
     ).getAllByRole('tab');
     expect(wsTabs).toHaveLength(2);
     expect(wsTabs[0]).toHaveTextContent(/PPP/i);
-    expect(wsTabs[0]).toHaveAttribute('aria-selected', 'false');
+    expect(wsTabs[0]).toHaveAttribute('aria-selected', 'true');
     expect(wsTabs[1]).toHaveTextContent('primeiro');
-    expect(wsTabs[1]).toHaveAttribute('aria-selected', 'true');
+    expect(wsTabs[1]).toHaveAttribute('aria-selected', 'false');
+    expect(wsTabs[1]).toHaveClass('fundo');
   });
 
   expect(
-    await screen.findByRole('heading', { name: /primeiro/i }),
+    screen.getByText(/Aberta em nova aba: primeiro\. Você continua aqui\./i),
   ).toBeVisible();
+  fireEvent.click(
+    within(screen.getByRole('tablist', { name: /Abas abertas/i })).getAllByRole(
+      'tab',
+    )[1],
+  );
+  await waitFor(() => {
+    expect(screen.getByRole('heading', { name: /primeiro/i })).toBeVisible();
+  });
   expect(screen.queryByRole('heading', { name: /^Equipamentos$/i })).toBeNull();
 });
 
@@ -287,17 +296,22 @@ it('opens a CPE from AP > Clientes in a new tab preserving the AP tab', async ()
     ).getAllByRole('tab');
     expect(wsTabs).toHaveLength(2);
     expect(wsTabs[0]).toHaveTextContent('AP-Norte');
-    expect(wsTabs[0]).toHaveAttribute('aria-selected', 'false');
+    expect(wsTabs[0]).toHaveAttribute('aria-selected', 'true');
     expect(wsTabs[1]).toHaveTextContent('CPE-Maria');
-    expect(wsTabs[1]).toHaveAttribute('aria-selected', 'true');
+    expect(wsTabs[1]).toHaveAttribute('aria-selected', 'false');
   });
 
+  fireEvent.click(
+    within(screen.getByRole('tablist', { name: /Abas abertas/i })).getAllByRole(
+      'tab',
+    )[1],
+  );
   expect(
     await screen.findByRole('heading', { name: /CPE-Maria/i }),
   ).toBeVisible();
 });
 
-it('opens a device from Equipamentos list in a new tab and supports Ctrl+click', async () => {
+it('opens a device from Equipamentos list in a new tab and supports Ctrl+click and Ctrl+Shift+click', async () => {
   const nav = await openWorkspace();
   fireEvent.click(within(nav).getByRole('link', { name: /^Equipamentos/i }));
   const apRow = (await screen.findByText('AP-Norte')).closest('tr')!;
@@ -314,20 +328,11 @@ it('opens a device from Equipamentos list in a new tab and supports Ctrl+click',
     ).getAllByRole('tab');
     expect(wsTabs).toHaveLength(2);
     expect(wsTabs[0]).toHaveTextContent('Equipamentos');
-    expect(wsTabs[0]).toHaveAttribute('aria-selected', 'false');
+    expect(wsTabs[0]).toHaveAttribute('aria-selected', 'true');
     expect(wsTabs[1]).toHaveTextContent('AP-Norte');
-    expect(wsTabs[1]).toHaveAttribute('aria-selected', 'true');
+    expect(wsTabs[1]).toHaveAttribute('aria-selected', 'false');
   });
 
-  expect(
-    await screen.findByRole('heading', { name: /AP-Norte/i }),
-  ).toBeVisible();
-
-  // Switch back to Equipamentos tab and verify Ctrl+click opens CCR fixture in a 3rd tab
-  const wsTabs = within(
-    screen.getByRole('tablist', { name: /Abas abertas/i }),
-  ).getAllByRole('tab');
-  fireEvent.click(wsTabs[0]);
   const ccrRow = (await screen.findByText(concentrator.name)).closest('tr')!;
   fireEvent.click(ccrRow, { ctrlKey: true });
 
@@ -337,11 +342,22 @@ it('opens a device from Equipamentos list in a new tab and supports Ctrl+click',
     ).getAllByRole('tab');
     expect(updated).toHaveLength(3);
     expect(updated[2]).toHaveTextContent(concentrator.name);
-    expect(updated[2]).toHaveAttribute('aria-selected', 'true');
+    expect(updated[2]).toHaveAttribute('aria-selected', 'false');
+  });
+
+  const apRowAgain = within(screen.getByRole('table'))
+    .getByText('AP-Norte')
+    .closest('tr')!;
+  fireEvent.click(apRowAgain, { ctrlKey: true, shiftKey: true });
+  await waitFor(() => {
+    const updated = within(
+      screen.getByRole('tablist', { name: /Abas abertas/i }),
+    ).getAllByRole('tab');
+    expect(updated).toHaveLength(4);
+    expect(updated[3]).toHaveTextContent('AP-Norte');
+    expect(updated[3]).toHaveAttribute('aria-selected', 'true');
   });
   expect(
-    await screen.findByRole('heading', {
-      name: new RegExp(concentrator.name, 'i'),
-    }),
+    await screen.findByRole('heading', { name: /AP-Norte/i }),
   ).toBeVisible();
 });

@@ -422,8 +422,12 @@ it('returns to Lista after a CPE opens its linked session on the concentrator', 
     render(<App />);
     fireEvent.doubleClick(await screen.findByText('Empresa exemplo'));
     fireEvent.click(await screen.findByRole('link', { name: 'Equipamentos' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Mostrar' }));
     fireEvent.click(
-      await screen.findByRole('checkbox', { name: 'Ocultar CPEs (1)' }),
+      within(screen.getByRole('menu', { name: 'Mostrar' })).getByRole(
+        'checkbox',
+        { name: /^CPEs/i },
+      ),
     );
     fireEvent.doubleClick(
       await screen.findByRole('cell', { name: 'CPE exemplo' }),

@@ -5,6 +5,7 @@ import {
 } from '../../platform/wails/presentation';
 import { Button } from '../../shared/ui/Button';
 import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
+import { DeviceLink } from '../../shared/ui/ResourceLink';
 import { KeyValues } from '../../shared/ui/KeyValues';
 import type { Device } from './equipment-api';
 import { equipmentType } from './equipment-layout';
@@ -215,15 +216,27 @@ function LinkedDevicesList({
         const online = eq.pulse?.state === 'ONLINE';
         const roleLabel = equipmentType(eq.role);
         return (
-          <Button
+          <DeviceLink
             key={eq.id}
             className="lin-btn"
+            id={eq.id}
+            name={eq.name}
+            device={{
+              id: eq.id,
+              name: eq.name,
+              address: eq.address,
+              role: eq.role,
+              revision: eq.revision,
+              active: eq.active,
+              note: eq.note,
+              inMaintenance: Boolean(eq.maintenance),
+            }}
             title={`${roleLabel} · ${online ? 'ONLINE' : eq.pulse?.state || 'Sem estado'}`}
-            onClick={() => openEquipment(eq.id)}
+            onOpen={openEquipment}
           >
             {eq.name} <span className="muted">· {roleLabel}</span>{' '}
             <span className={online ? 'st-on' : 'st-off'}>●</span>
-          </Button>
+          </DeviceLink>
         );
       })}
     </div>

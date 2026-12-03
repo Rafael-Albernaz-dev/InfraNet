@@ -1,6 +1,10 @@
 import { groupTreeOptions, groupContains } from '../equipment/groups';
 import type { InventoryState } from './inventory-selection-state';
-import type { TableFilter, TablePreference } from '../../shared/ui/table-model';
+import type {
+  TableFilter,
+  TablePreference,
+  TableShowConfig,
+} from '../../shared/ui/table-model';
 import {
   noAccessLabel,
   noAccessState,
@@ -11,30 +15,41 @@ import { RadioRoles } from '../equipment/radio-contract';
 export const HIDE_CPES_FILTER = 'hide_cpes';
 export const HIDE_CPES_OFF = 'false';
 
-export function isHideCPEs(filters: Record<string, string>): boolean {
-  return filters[HIDE_CPES_FILTER] !== HIDE_CPES_OFF;
-}
-
-export function withHideCPEs(
-  filters: Record<string, string>,
-  hide: boolean,
-): Record<string, string> {
-  const next = { ...filters };
-  if (hide) delete next[HIDE_CPES_FILTER];
-  else next[HIDE_CPES_FILTER] = HIDE_CPES_OFF;
-  return next;
-}
+export const INVENTORY_SHOW_CONFIG: TableShowConfig = {
+  key: 'equipamentos',
+  items: [
+    {
+      id: 'cpes',
+      label: 'CPEs',
+      defaultShown: false,
+      note: 'continuam coletadas e abrem pela ficha do AP › Clientes ou pela sessão',
+      matches: (r) => r.props['data-role'] === RadioRoles.cpe,
+    },
+    {
+      id: 'inativos',
+      label: 'Inativos',
+      defaultShown: true,
+      matches: (r) => r.props['data-active'] !== true,
+    },
+    {
+      id: 'manutencao',
+      label: 'Em manutenção',
+      defaultShown: true,
+      matches: (r) => r.props['data-maintenance'] === 'true',
+    },
+    {
+      id: 'sem_acesso',
+      label: 'Sem acesso',
+      defaultShown: true,
+      matches: (r) => r.props['data-pulse'] === noAccessState,
+    },
+  ],
+};
 
 export function normalizeInventoryPreference(
-  prev: TablePreference,
+  _prev: TablePreference,
   next: TablePreference,
 ): TablePreference {
-  if (
-    next.filters.role === RadioRoles.cpe &&
-    prev.filters.role !== RadioRoles.cpe
-  ) {
-    return { ...next, filters: withHideCPEs(next.filters, false) };
-  }
   return next;
 }
 
@@ -84,23 +99,6 @@ export function inventoryFilters(
               v,
               String(r.props['data-group'] || ''),
             ),
-    },
-    {
-      id: 'inactive',
-      label: 'Mostrar inativos',
-      checkbox: true,
-      always: true,
-      options: [{ value: 'all', label: 'Mostrar inativos' }],
-      matches: (r, v) => v === 'all' || r.props['data-active'] === true,
-    },
-    {
-      id: HIDE_CPES_FILTER,
-      label: 'Ocultar CPEs',
-      hidden: true,
-      always: true,
-      options: [{ value: HIDE_CPES_OFF, label: 'Mostrar CPEs' }],
-      matches: (r, v) =>
-        v === HIDE_CPES_OFF || r.props['data-role'] !== RadioRoles.cpe,
     },
   ];
 }

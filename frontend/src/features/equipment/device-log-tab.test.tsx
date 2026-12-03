@@ -130,6 +130,7 @@ const SAMPLE_ROWS: LogRow[] = [
 ];
 
 beforeEach(() => {
+  localStorage.clear();
   vi.resetAllMocks();
   vi.mocked(configAPI.list).mockResolvedValue({
     code: 'OK',
@@ -242,7 +243,7 @@ describe('DeviceLogTab rendering, filters and export', () => {
       LOG_CATEGORIES.map((c) => c.label),
     );
     expect(chips[0]).toHaveClass('on');
-    expect(screen.getByLabelText('Só erros e avisos')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Mostrar' })).toBeVisible();
     expect(
       screen.getByRole('combobox', { name: 'Período do log' }),
     ).toHaveValue('1h');
@@ -269,7 +270,7 @@ describe('DeviceLogTab rendering, filters and export', () => {
     expect(screen.getByText(DEVICE_LOG_FOOTER)).toBeVisible();
   });
 
-  it('triggers deviceLogAPI.list on category, problems and period changes and exports active filters', async () => {
+  it('triggers deviceLogAPI.list on category and period changes, filters via Mostrar and exports', async () => {
     vi.mocked(deviceLogAPI.list).mockResolvedValue(okLogs(SAMPLE_ROWS));
     vi.mocked(deviceLogAPI.export).mockResolvedValue('OK');
     render(
@@ -295,16 +296,16 @@ describe('DeviceLogTab rendering, filters and export', () => {
         limit: 500,
       }),
     );
-    fireEvent.click(screen.getByLabelText('Só erros e avisos'));
-    await waitFor(() =>
-      expect(deviceLogAPI.list).toHaveBeenLastCalledWith('company-1', 'act-1', {
-        device_id: 'dev-ccr',
-        category: 'access',
-        problems: true,
-        period: '1h',
-        limit: 500,
-      }),
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar' }));
+    fireEvent.click(
+      within(screen.getByRole('menu', { name: 'Mostrar' })).getByRole(
+        'checkbox',
+        { name: /^Informativos$/i },
+      ),
     );
+    expect(
+      screen.queryByText(/terminating\.\.\. - peer is not responding/),
+    ).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole('combobox', { name: 'Período do log' }), {
       target: { value: '30d' },
     });
@@ -312,7 +313,6 @@ describe('DeviceLogTab rendering, filters and export', () => {
       expect(deviceLogAPI.list).toHaveBeenLastCalledWith('company-1', 'act-1', {
         device_id: 'dev-ccr',
         category: 'access',
-        problems: true,
         period: '30d',
         limit: 500,
       }),
@@ -322,7 +322,6 @@ describe('DeviceLogTab rendering, filters and export', () => {
       expect(deviceLogAPI.export).toHaveBeenCalledWith('company-1', 'act-1', {
         device_id: 'dev-ccr',
         category: 'access',
-        problems: true,
         period: '30d',
       }),
     );

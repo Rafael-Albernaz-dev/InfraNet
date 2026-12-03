@@ -2,6 +2,7 @@ package devicelog
 
 import (
 	"fmt"
+	"net/netip"
 	"strconv"
 	"strings"
 )
@@ -228,14 +229,55 @@ func parseLoginFailure(msg string) (string, bool) {
 	return strings.TrimSpace(user) + " via " + strings.TrimSpace(via), true
 }
 
-func parseDeviceAccess(msg string) (string, bool) {
-	if !strings.HasPrefix(msg, "user ") {
-		return "", false
+// ParseDeviceAccessLine parses RouterOS login/logout lines ("user <u> logged in/out [from <ip>] [via ...]").
+func ParseDeviceAccessLine(msg string) (user, ip string, loggedOut, ok bool) {
+	trimmed := strings.TrimSpace(msg)
+	if !strings.HasPrefix(trimmed, "user ") {
+		return "", "", false, false
 	}
-	// ignored: Only the username before " logged in" is needed for the subject.
-	user, _, ok := strings.Cut(msg[len("user "):], " logged in")
+	rest := trimmed[len("user "):]
+	var tail string
+	if u, afterIn, found := strings.Cut(rest, " logged in"); found {
+		user, tail, ok = u, afterIn, true
+	} else if u, afterOut, found := strings.Cut(rest, " logged out"); found {
+		user, tail, loggedOut, ok = u, afterOut, true, true
+	}
 	user = strings.TrimSpace(user)
-	if !ok || user == "" || strings.ContainsAny(user, " \t") {
+	if !ok || user == "" || strings.ContainsAny(user, " \t") || (tail != "" && !strings.HasPrefix(tail, " ")) {
+		return "", "", false, false
+	}
+	if idx := strings.Index(tail, " from "); idx >= 0 {
+		if fields := strings.Fields(tail[idx+len(" from "):]); len(fields) > 0 {
+			if addr, err := netip.ParseAddr(fields[0]); err == nil {
+				ip = addr.Unmap().String()
+			} else {
+				ip = fields[0]
+			}
+		}
+	}
+	return user, ip, loggedOut, true
+}
+
+// IsOwnDeviceAccess reports whether a RouterOS access line belongs to the app's credential
+// for that equipment (matching the collector or local host IP when the line provides one).
+func IsOwnDeviceAccess(msg, credUser string, ownIPs map[string]bool) bool {
+	if credUser == "" {
+		return false
+	}
+	user, ip, _, ok := ParseDeviceAccessLine(msg) // ignored: own access covers both login and logout lines
+	if !ok || user != credUser {
+		return false
+	}
+	if ip == "" {
+		return true
+	}
+	return ownIPs[ip]
+}
+
+func parseDeviceAccess(msg string) (string, bool) {
+	// ignored: Only login lines become EventDeviceAccess; logouts are parsed for display filtering only.
+	user, _, loggedOut, ok := ParseDeviceAccessLine(msg)
+	if !ok || loggedOut {
 		return "", false
 	}
 	return user, true

@@ -18,7 +18,9 @@ import { useNavigationHistory } from './use-navigation-history';
 import {
   NavigationControlsContext,
   type EventsSubPage,
+  type SessionDetailTab,
 } from './navigation-controls';
+import type { PPPMenuScreen } from './workspace-route';
 import { CollectorInstall } from '../features/access/collector/collector-install';
 import { CollectorInvitation } from '../features/access/collector/collector-invitation';
 import {
@@ -31,6 +33,8 @@ type ScreenSubState = {
   sheetTab: string;
   sheetSubTab: string;
   eventsSub: EventsSubPage;
+  pppScreen: PPPMenuScreen;
+  sessionTab: SessionDetailTab;
 };
 
 function eventsHash(sub: EventsSubPage): string {
@@ -113,6 +117,7 @@ function nextSubAfterRestore(
   step: { route: RouteName; device: string; tab?: string; subTab?: string },
 ): ScreenSubState {
   return {
+    ...prev,
     sheetTab: step.device ? step.tab || 'Resumo' : prev.sheetTab,
     sheetSubTab: step.device ? step.subTab || '' : prev.sheetSubTab,
     eventsSub:
@@ -132,6 +137,26 @@ function isSessionRouteActive(
   return Boolean(selected.inSheet) && route === 'equipment' && detailOpen;
 }
 
+function useSubScreenState() {
+  const [sub, setSub] = useState<ScreenSubState>({
+    sheetTab: 'Resumo',
+    sheetSubTab: '',
+    eventsSub: 'general',
+    pppScreen: 'sessions',
+    sessionTab: 'information',
+  });
+  const setEventsSub = useCallback((eventsSub: EventsSubPage) => {
+    setSub((prev) => ({ ...prev, eventsSub }));
+  }, []);
+  const setPPPScreen = useCallback((pppScreen: PPPMenuScreen) => {
+    setSub((prev) => ({ ...prev, pppScreen }));
+  }, []);
+  const setSessionTab = useCallback((sessionTab: SessionDetailTab) => {
+    setSub((prev) => ({ ...prev, sessionTab }));
+  }, []);
+  return { sub, setSub, setEventsSub, setPPPScreen, setSessionTab };
+}
+
 function useAppNavigation(p: {
   root: HTMLDivElement | null;
   route: RouteName;
@@ -146,11 +171,8 @@ function useAppNavigation(p: {
     target: SessionRouteTarget;
   }>();
   const [returnOrigin, setReturnOrigin] = useState('');
-  const [sub, setSub] = useState<ScreenSubState>({
-    sheetTab: 'Resumo',
-    sheetSubTab: '',
-    eventsSub: 'general',
-  });
+  const { sub, setSub, setEventsSub, setPPPScreen, setSessionTab } =
+    useSubScreenState();
   const selectedSession =
     sessionTarget?.scope === inv.contextPair ? sessionTarget.target : undefined;
   const sessionActive = isSessionRouteActive(
@@ -196,17 +218,20 @@ function useAppNavigation(p: {
       setPage(step.route);
     },
   });
-  const setSheetTab = useCallback((tab: string, nextSub = '') => {
-    setSessionTarget((prev) => (prev?.target.inSheet ? undefined : prev));
-    setSub((prev) => ({ ...prev, sheetTab: tab, sheetSubTab: nextSub }));
-  }, []);
-  const setSheetSubTab = useCallback((sheetSubTab: string) => {
-    setSessionTarget((prev) => (prev?.target.inSheet ? undefined : prev));
-    setSub((prev) => ({ ...prev, sheetSubTab }));
-  }, []);
-  const setEventsSub = useCallback((eventsSub: EventsSubPage) => {
-    setSub((prev) => ({ ...prev, eventsSub }));
-  }, []);
+  const setSheetTab = useCallback(
+    (tab: string, nextSub = '') => {
+      setSessionTarget((prev) => (prev?.target.inSheet ? undefined : prev));
+      setSub((prev) => ({ ...prev, sheetTab: tab, sheetSubTab: nextSub }));
+    },
+    [setSub],
+  );
+  const setSheetSubTab = useCallback(
+    (sheetSubTab: string) => {
+      setSessionTarget((prev) => (prev?.target.inSheet ? undefined : prev));
+      setSub((prev) => ({ ...prev, sheetSubTab }));
+    },
+    [setSub],
+  );
   const openSession = useCallback(
     (target: SessionRouteTarget) => {
       setReturnOrigin('');
@@ -215,8 +240,12 @@ function useAppNavigation(p: {
         route === 'equipment' &&
         inv.inventoryDetail &&
         inv.inventoryTarget.id === target.device;
+      setSub((prev) => ({
+        ...prev,
+        sheetTab: insideConcentrator ? 'PPP' : prev.sheetTab,
+        sessionTab: target.tab || 'information',
+      }));
       if (insideConcentrator) {
-        setSub((prev) => ({ ...prev, sheetTab: 'PPP' }));
         setSessionTarget({
           scope: inv.contextPair,
           target: { ...target, inSheet: true },
@@ -232,6 +261,7 @@ function useAppNavigation(p: {
       inv.inventoryTarget.id,
       inv.contextPair,
       setPage,
+      setSub,
     ],
   );
   const leaveSession = useCallback(() => {
@@ -243,6 +273,8 @@ function useAppNavigation(p: {
     setSheetTab,
     setSheetSubTab,
     setEventsSub,
+    setPPPScreen,
+    setSessionTab,
     selectedSession,
     sessionActive,
     returnOrigin,
@@ -355,6 +387,10 @@ function AppSurface({
         setSheetSubTab: nav.setSheetSubTab,
         eventsSub: nav.sub.eventsSub,
         setEventsSub: nav.setEventsSub,
+        pppScreen: nav.sub.pppScreen,
+        setPPPScreen: nav.setPPPScreen,
+        sessionTab: nav.sub.sessionTab,
+        setSessionTab: nav.setSessionTab,
       }}
     >
       <SessionRoute.Provider

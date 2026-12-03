@@ -84,6 +84,7 @@ type LogRow struct {
 	Message  string `json:"message"`
 	Event    string `json:"event"`
 	Repeat   int    `json:"repeat"`
+	Own      bool   `json:"own,omitempty"`
 }
 
 type LogQuery struct {

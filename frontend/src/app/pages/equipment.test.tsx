@@ -1,7 +1,13 @@
 import { device, data } from '../../shared/testing/equipment-test-fixture';
 
 import { openDeviceSheet } from '../test-navigation';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { Equipment } from '../test-equipment-shell';
 
@@ -55,8 +61,12 @@ it.each(['cpe', 'ap', 'concentrator'])(
     });
     render(<Equipment profile="X" activation="a" connected />);
     if (role === RadioRoles.cpe) {
+      fireEvent.click(await screen.findByRole('button', { name: 'Mostrar' }));
       fireEvent.click(
-        await screen.findByRole('checkbox', { name: 'Ocultar CPEs (1)' }),
+        within(screen.getByRole('menu', { name: 'Mostrar' })).getByRole(
+          'checkbox',
+          { name: /^CPEs/i },
+        ),
       );
     }
     await openDeviceSheet('Router X');

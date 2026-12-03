@@ -169,7 +169,8 @@ describe('Saúde da coleta', () => {
     expect(spy).toHaveBeenCalledTimes(2);
   });
 
-  it('filtra Só com problema e navega ao clicar em Falha repetida e Sem acesso', () => {
+  it('filtra pelo Mostrar e navega ao clicar em Falha repetida e Sem acesso', () => {
+    localStorage.clear();
     const openEquipment = vi.fn();
     const openDeviceEvents = vi.fn();
     render(
@@ -189,7 +190,9 @@ describe('Saúde da coleta', () => {
       screen.getByText('Atualiza sozinha a cada 10 s'),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByLabelText('Só com problema'));
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar' }));
+    fireEvent.click(screen.getByLabelText(/Em dia/i));
+    fireEvent.click(screen.getByLabelText(/Só ping/i));
     expect(screen.queryByText('CCR-CENTRO')).toBeNull();
     expect(screen.queryByText('ENERGIA-NORTE')).toBeNull();
     expect(screen.getByText('AP-NORTE')).toBeInTheDocument();

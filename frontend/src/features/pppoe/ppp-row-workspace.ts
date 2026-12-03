@@ -16,6 +16,7 @@ export function handlePPPRowClick(
     ws.openInNewTab(
       sessionRoute(entry.session.login, entry.device_id, entry.observation_id),
       entry.session.login,
+      ev.shiftKey,
     );
     return;
   }

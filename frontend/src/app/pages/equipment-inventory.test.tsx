@@ -30,7 +30,10 @@ vi.mock('../../platform/wails/presentation', async () =>
     },
   }),
 );
-beforeEach(resetEquipmentMocks);
+beforeEach(() => {
+  localStorage.clear();
+  resetEquipmentMocks();
+});
 import { resetEquipmentMocks } from '../../shared/testing/equipment-setup';
 for (const failure of ['SERVICE_UNAVAILABLE', 'reject']) {
   it(`retries an initial inventory ${failure} locally without claiming empty`, async () => {
@@ -57,7 +60,14 @@ it('inactive filtering stays explicit; no remote work happens while listing or e
   expect(api.start).not.toHaveBeenCalled();
   expect(api.inspect).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Mostrar inativos' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Mostrar' }));
+  fireEvent.click(
+    within(screen.getByRole('menu', { name: 'Mostrar' })).getByRole(
+      'checkbox',
+      { name: /^Inativos/i },
+    ),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Mostrar' }));
   await waitFor(() =>
     expect(api.list).toHaveBeenLastCalledWith('X', 'a', '', 0, false, {
       all: true,
@@ -224,7 +234,9 @@ it('inactive filtering and an empty search recover through the frozen list and e
     data: { ...data([{ ...device, active: false }]).data!, total_devices: 1 },
   });
   render(<Equipment profile="inactive-only" activation="a" connected />);
-  await screen.findByText('Nenhum equipamento ativo');
+  await openDeviceSheet('Router X');
+  expect(screen.getByRole('button', { name: 'Reativar' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
   expect(screen.getByLabelText('Estado')).toBeEnabled();
   const options = within(screen.getByLabelText('Estado')).getAllByRole(
     'option',
@@ -238,10 +250,14 @@ it('inactive filtering and an empty search recover through the frozen list and e
   ]);
   expect(screen.getByRole('table')).toBeVisible();
   expect(screen.getAllByRole('button', { name: /Adicionar/ })).toHaveLength(1);
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Mostrar inativos' }));
-  await openDeviceSheet('Router X');
-  expect(screen.getByRole('button', { name: 'Reativar' })).toBeEnabled();
-  fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Mostrar' }));
+  fireEvent.click(
+    within(screen.getByRole('menu', { name: 'Mostrar' })).getByRole(
+      'checkbox',
+      { name: /^Inativos/i },
+    ),
+  );
+  await screen.findByText('Nenhum equipamento ativo');
   fireEvent.change(screen.getByLabelText('Buscar em todas as colunas'), {
     target: { value: 'absent' },
   });
@@ -251,10 +267,12 @@ it('inactive filtering and an empty search recover through the frozen list and e
   fireEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
   await screen.findByText('Nenhum equipamento ativo');
   expect(screen.getByLabelText('Buscar em todas as colunas')).toHaveValue('');
-  expect(
-    screen.getByRole('checkbox', { name: 'Mostrar inativos' }),
-  ).not.toBeChecked();
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Mostrar inativos' }));
+  fireEvent.click(
+    within(screen.getByRole('menu', { name: 'Mostrar' })).getByRole(
+      'checkbox',
+      { name: /^Inativos/i },
+    ),
+  );
   await openDeviceSheet('Router X');
   expect(screen.getByRole('button', { name: 'Reativar' })).toBeEnabled();
 });

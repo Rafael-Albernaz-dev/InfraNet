@@ -240,5 +240,12 @@ it('equipment list projects saved health with role and explicit reading age', as
     'title',
     '172.800–172.801 s (intervalo observado)',
   );
+  fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+  fireEvent.click(
+    within(screen.getByRole('menu', { name: 'Colunas' })).getByRole(
+      'checkbox',
+      { name: 'Última leitura' },
+    ),
+  );
   expect(within(row).getByText('há 1 min')).toBeInTheDocument();
 });

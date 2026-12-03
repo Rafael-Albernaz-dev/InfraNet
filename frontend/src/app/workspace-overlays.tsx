@@ -1,10 +1,12 @@
 import { useContext } from 'react';
 import { ConsoleWorkspaceContext } from '../features/terminal/console-context';
 import { ContextMenu, type ContextMenuEntry } from '../shared/ui/ContextMenu';
+import { DEVICE_TABS } from '../features/equipment/equipment-role-options';
 import {
   deviceRoute,
   sessionRoute,
   type DeviceContextTarget,
+  type NavContextTarget,
   type SessionContextTarget,
 } from '../shared/workspace-context';
 import { workspaceAPI } from '../platform/wails/presentation';
@@ -23,7 +25,8 @@ export type WorkspaceMenuState =
       x: number;
       y: number;
       onPing?: () => void;
-    };
+    }
+  | { kind: 'nav'; target: NavContextTarget; x: number; y: number };
 
 export type WorkspaceDialogState =
   | { kind: 'window-limit' }
@@ -33,8 +36,9 @@ export type WorkspaceDialogState =
 
 type MenuHandlers = {
   openRoute: (r: string) => void;
-  openInNewTab: (r: string, l?: string) => void;
+  openInNewTab: (r: string, l?: string, foreground?: boolean) => void;
   openInNewWindow: (r: string) => void;
+  openAI: (scope?: string) => void;
   onEditDevice: (id: string) => void;
   toggleActive: (d: DeviceContextTarget) => void;
   endMaintenance: (d: DeviceContextTarget) => void;
@@ -42,33 +46,30 @@ type MenuHandlers = {
   setNotice: (msg: string) => void;
 };
 
-function buildDeviceMenu(
+function buildTabSubmenu(
+  tabs: string[],
+  makeRoute: (tab: string) => string,
+  baseLabel: string,
+  h: MenuHandlers,
+): ContextMenuEntry[] {
+  return tabs.map((tab) => ({
+    kind: 'item',
+    id: `tab-${tab}`,
+    label: tab,
+    onSelect: (sel) => {
+      const route = makeRoute(tab);
+      if (sel?.ctrlKey)
+        h.openInNewTab(route, `${baseLabel} · ${tab}`, sel.shiftKey);
+      else h.openRoute(route);
+    },
+  }));
+}
+
+function buildDeviceEditItems(
   d: DeviceContextTarget,
   h: MenuHandlers,
-  console: React.ContextType<typeof ConsoleWorkspaceContext>,
 ): ContextMenuEntry[] {
-  const dest = deviceRoute(d.id);
   return [
-    {
-      kind: 'item',
-      id: 'open',
-      label: 'Abrir',
-      shortcut: 'Enter',
-      onSelect: () => h.openRoute(dest),
-    },
-    {
-      kind: 'item',
-      id: 'open-tab',
-      label: 'Abrir em nova aba',
-      shortcut: 'Ctrl+clique',
-      onSelect: () => h.openInNewTab(dest, d.name),
-    },
-    {
-      kind: 'item',
-      id: 'open-window',
-      label: 'Abrir em nova janela',
-      onSelect: () => h.openInNewWindow(dest),
-    },
     { kind: 'separator' },
     {
       kind: 'item',
@@ -97,6 +98,85 @@ function buildDeviceMenu(
       label: 'Observação',
       onSelect: () => h.setDialog({ kind: 'note', device: d }),
     },
+    { kind: 'separator' },
+    {
+      kind: 'item',
+      id: 'copy-ip',
+      label: 'Copiar IP',
+      disabled: !d.address,
+      onSelect: () => {
+        void workspaceAPI.copyText(d.address);
+        h.setNotice(`IP ${d.address} copiado.`);
+      },
+    },
+    {
+      kind: 'item',
+      id: 'copy-name',
+      label: 'Copiar nome',
+      disabled: !d.name,
+      onSelect: () => {
+        void workspaceAPI.copyText(d.name);
+        h.setNotice(`Nome ${d.name} copiado.`);
+      },
+    },
+    { kind: 'separator' },
+    {
+      kind: 'item',
+      id: 'trash',
+      label: 'Excluir',
+      onSelect: () => h.setDialog({ kind: 'trash', device: d }),
+    },
+  ];
+}
+
+function buildDeviceMenu(
+  d: DeviceContextTarget,
+  h: MenuHandlers,
+  console: React.ContextType<typeof ConsoleWorkspaceContext>,
+): ContextMenuEntry[] {
+  const dest = deviceRoute(d.id);
+  const deviceTabs = DEVICE_TABS[d.role || 'other'] ?? DEVICE_TABS.other;
+  return [
+    {
+      kind: 'item',
+      id: 'open',
+      label: 'Abrir',
+      shortcut: 'Enter',
+      onSelect: () => h.openRoute(dest),
+    },
+    {
+      kind: 'item',
+      id: 'open-tab',
+      label: 'Abrir em nova aba',
+      shortcut: 'Ctrl+clique',
+      onSelect: (sel) => h.openInNewTab(dest, d.name, sel?.shiftKey),
+    },
+    {
+      kind: 'item',
+      id: 'open-window',
+      label: 'Abrir em nova janela',
+      onSelect: () => h.openInNewWindow(dest),
+    },
+    {
+      kind: 'item',
+      id: 'open-in-tab',
+      label: 'Abrir na aba',
+      submenu: buildTabSubmenu(
+        deviceTabs,
+        (tab) => deviceRoute(d.id, tab),
+        d.name,
+        h,
+      ),
+      submenuNote: 'Ctrl+clique: em nova aba',
+      onSelect: () => {},
+    },
+    { kind: 'separator' },
+    {
+      kind: 'item',
+      id: 'ask-ai',
+      label: `Perguntar à IA sobre ${d.name}`,
+      onSelect: () => h.openAI(d.name),
+    },
     ...deviceConsoleItems(d, console),
     {
       kind: 'item',
@@ -108,23 +188,7 @@ function buildDeviceMenu(
         h.setNotice(`Abrindo http://${d.address} no navegador…`);
       },
     },
-    {
-      kind: 'item',
-      id: 'copy-ip',
-      label: 'Copiar IP',
-      disabled: !d.address,
-      onSelect: () => {
-        void workspaceAPI.copyText(d.address);
-        h.setNotice(`IP ${d.address} copiado.`);
-      },
-    },
-    { kind: 'separator' },
-    {
-      kind: 'item',
-      id: 'trash',
-      label: 'Excluir',
-      onSelect: () => h.setDialog({ kind: 'trash', device: d }),
-    },
+    ...buildDeviceEditItems(d, h),
   ];
 }
 
@@ -145,7 +209,6 @@ function deviceConsoleItems(
           via: 'Deste computador',
         }),
     },
-    { kind: 'separator' },
     {
       kind: 'item',
       id: 'terminal',
@@ -155,6 +218,8 @@ function deviceConsoleItems(
     },
   ];
 }
+
+const SESSION_MENU_TABS = ['Resumo', 'Tráfego', 'Enlace', 'Histórico'];
 
 function buildSessionMenu(
   s: SessionContextTarget,
@@ -175,7 +240,7 @@ function buildSessionMenu(
       id: 'open-tab',
       label: 'Abrir em nova aba',
       shortcut: 'Ctrl+clique',
-      onSelect: () => h.openInNewTab(dest, s.login),
+      onSelect: (sel) => h.openInNewTab(dest, s.login, sel?.shiftKey),
     },
     {
       kind: 'item',
@@ -183,7 +248,26 @@ function buildSessionMenu(
       label: 'Abrir em nova janela',
       onSelect: () => h.openInNewWindow(dest),
     },
+    {
+      kind: 'item',
+      id: 'open-in-tab',
+      label: 'Abrir na aba',
+      submenu: buildTabSubmenu(
+        SESSION_MENU_TABS,
+        (tab) => sessionRoute(s.login, s.concentratorId, s.observationId, tab),
+        s.login,
+        h,
+      ),
+      submenuNote: 'Ctrl+clique: em nova aba',
+      onSelect: () => {},
+    },
     { kind: 'separator' },
+    {
+      kind: 'item',
+      id: 'ask-ai',
+      label: 'Perguntar à IA sobre este login',
+      onSelect: () => h.openAI(s.login),
+    },
     {
       kind: 'item',
       id: 'ping',
@@ -191,6 +275,7 @@ function buildSessionMenu(
       disabled: s.online === false,
       onSelect: () => (onPing ? onPing() : h.openRoute(dest)),
     },
+    { kind: 'separator' },
     {
       kind: 'item',
       id: 'open-cpe',
@@ -233,6 +318,120 @@ function buildSessionMenu(
   ];
 }
 
+function buildNavMenu(
+  nav: NavContextTarget,
+  h: MenuHandlers,
+): ContextMenuEntry[] {
+  const items: ContextMenuEntry[] = [
+    {
+      kind: 'item',
+      id: 'open',
+      label: 'Abrir',
+      shortcut: 'Enter',
+      onSelect: () => h.openRoute(nav.route),
+    },
+    {
+      kind: 'item',
+      id: 'open-tab',
+      label: 'Abrir em nova aba',
+      shortcut: 'Ctrl+clique',
+      onSelect: (sel) => h.openInNewTab(nav.route, nav.label, sel?.shiftKey),
+    },
+    {
+      kind: 'item',
+      id: 'open-window',
+      label: 'Abrir em nova janela',
+      onSelect: () => h.openInNewWindow(nav.route),
+    },
+  ];
+  if (nav.aiScope) {
+    items.push(
+      { kind: 'separator' },
+      {
+        kind: 'item',
+        id: 'ask-ai',
+        label: `Perguntar à IA sobre ${nav.aiScope}`,
+        onSelect: () => h.openAI(nav.aiScope),
+      },
+    );
+  }
+  return items;
+}
+
+function resolveMenuConfig(
+  menu: WorkspaceMenuState | null,
+  handlers: MenuHandlers,
+  console: React.ContextType<typeof ConsoleWorkspaceContext>,
+): { items: ContextMenuEntry[]; label: string; header?: string } | null {
+  if (!menu) return null;
+  if (menu.kind === 'device') {
+    return {
+      items: buildDeviceMenu(menu.target, handlers, console),
+      label: `Ações de ${menu.target.name}`,
+    };
+  }
+  if (menu.kind === 'session') {
+    return {
+      items: buildSessionMenu(menu.target, menu.onPing, handlers),
+      label: `Ações de ${menu.target.login}`,
+    };
+  }
+  return {
+    items: buildNavMenu(menu.target, handlers),
+    label: `Ações de ${menu.target.title}`,
+    header: menu.target.title,
+  };
+}
+
+function WorkspaceDialogs(p: {
+  dialog: WorkspaceDialogState | null;
+  busy: boolean;
+  closeDialog: () => void;
+  saveNote: (d: DeviceContextTarget, note: string) => Promise<string | null>;
+  startMaint: (
+    d: DeviceContextTarget,
+    until: string,
+    reason: string,
+  ) => Promise<string | null>;
+  confirmTrash: (d: DeviceContextTarget) => Promise<string | null>;
+}) {
+  if (!p.dialog) return null;
+  if (p.dialog.kind === 'window-limit') {
+    return <WindowLimitDialog onClose={p.closeDialog} />;
+  }
+  if (p.dialog.kind === 'note') {
+    const dev = p.dialog.device;
+    return (
+      <DeviceNoteDialog
+        device={dev}
+        busy={p.busy}
+        onClose={p.closeDialog}
+        onSave={(n) => p.saveNote(dev, n)}
+      />
+    );
+  }
+  if (p.dialog.kind === 'maintenance') {
+    const dev = p.dialog.device;
+    return (
+      <DeviceMaintenanceDialog
+        device={dev}
+        busy={p.busy}
+        onClose={p.closeDialog}
+        onStart={(u, r) => p.startMaint(dev, u, r)}
+      />
+    );
+  }
+  const dev = p.dialog.device;
+  return (
+    <DeviceTrashDialog
+      device={dev}
+      busy={p.busy}
+      onClose={p.closeDialog}
+      onConfirm={() => p.confirmTrash(dev)}
+    />
+  );
+}
+
 export function WorkspaceOverlays(p: {
   menu: WorkspaceMenuState | null;
   dialog: WorkspaceDialogState | null;
@@ -249,74 +448,27 @@ export function WorkspaceOverlays(p: {
   confirmTrash: (d: DeviceContextTarget) => Promise<string | null>;
 }) {
   const console = useContext(ConsoleWorkspaceContext);
-  let items: ContextMenuEntry[] | null = null;
-  let label = '';
-  if (p.menu?.kind === 'device') {
-    items = buildDeviceMenu(p.menu.target, p.handlers, console);
-    label = `Ações de ${p.menu.target.name}`;
-  } else if (p.menu?.kind === 'session') {
-    items = buildSessionMenu(p.menu.target, p.menu.onPing, p.handlers);
-    label = `Ações de ${p.menu.target.login}`;
-  }
+  const activeMenu = resolveMenuConfig(p.menu, p.handlers, console);
   return (
     <>
-      {p.menu && items && (
+      {p.menu && activeMenu && (
         <ContextMenu
-          label={label}
+          label={activeMenu.label}
+          header={activeMenu.header}
           x={p.menu.x}
           y={p.menu.y}
-          items={items}
+          items={activeMenu.items}
           onClose={p.closeMenu}
         />
       )}
-      {p.dialog?.kind === 'window-limit' && (
-        <WindowLimitDialog onClose={p.closeDialog} />
-      )}
-      {p.dialog?.kind === 'note' && (
-        <DeviceNoteDialog
-          device={p.dialog.device}
-          busy={p.busy}
-          onClose={p.closeDialog}
-          onSave={(n) =>
-            p.saveNote(
-              p.dialog!.kind === 'note'
-                ? p.dialog!.device
-                : (p.dialog as never),
-              n,
-            )
-          }
-        />
-      )}
-      {p.dialog?.kind === 'maintenance' && (
-        <DeviceMaintenanceDialog
-          device={p.dialog.device}
-          busy={p.busy}
-          onClose={p.closeDialog}
-          onStart={(u, r) =>
-            p.startMaint(
-              p.dialog!.kind === 'maintenance'
-                ? p.dialog!.device
-                : (p.dialog as never),
-              u,
-              r,
-            )
-          }
-        />
-      )}
-      {p.dialog?.kind === 'trash' && (
-        <DeviceTrashDialog
-          device={p.dialog.device}
-          busy={p.busy}
-          onClose={p.closeDialog}
-          onConfirm={() =>
-            p.confirmTrash(
-              p.dialog!.kind === 'trash'
-                ? p.dialog!.device
-                : (p.dialog as never),
-            )
-          }
-        />
-      )}
+      <WorkspaceDialogs
+        dialog={p.dialog}
+        busy={p.busy}
+        closeDialog={p.closeDialog}
+        saveNote={p.saveNote}
+        startMaint={p.startMaint}
+        confirmTrash={p.confirmTrash}
+      />
     </>
   );
 }

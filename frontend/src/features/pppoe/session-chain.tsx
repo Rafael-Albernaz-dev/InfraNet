@@ -4,6 +4,7 @@ import type { Device } from '../equipment/equipment-api';
 import type { EnlaceView, RadioLink } from '../equipment/radio-api';
 import type { SessionIdentity } from '../../shared/session-identity';
 import { EquipmentChain } from '../equipment/equipment-chain';
+import { DeviceLink } from '../../shared/ui/ResourceLink';
 
 export function SessionChain(p: {
   profile: string;
@@ -155,30 +156,46 @@ function DirectSessionChain({
   return (
     <div className="chain">
       <span>Cadeia:</span>{' '}
-      <a
+      <DeviceLink
         className="elo"
-        href={'#ficha/' + encodeURIComponent(device.id)}
-        onClick={(event) => {
-          event.preventDefault();
-          open?.(device.id);
+        id={device.id}
+        name={device.name}
+        device={{
+          id: device.id,
+          name: device.name,
+          address: device.address,
+          role: device.role,
+          revision: device.revision,
+          active: device.active,
+          note: device.note,
+          inMaintenance: Boolean(device.maintenance),
         }}
+        onOpen={open}
       >
         Concentrador: {device.name}
-      </a>
+      </DeviceLink>
       {ap && (
         <>
           {' '}
           {' › '}{' '}
-          <a
+          <DeviceLink
             className="elo"
-            href={'#ficha/' + encodeURIComponent(ap.id)}
-            onClick={(event) => {
-              event.preventDefault();
-              open?.(ap.id);
+            id={ap.id}
+            name={ap.name}
+            device={{
+              id: ap.id,
+              name: ap.name,
+              address: ap.address,
+              role: ap.role,
+              revision: ap.revision,
+              active: ap.active,
+              note: ap.note,
+              inMaintenance: Boolean(ap.maintenance),
             }}
+            onOpen={open}
           >
             AP: {ap.name}
-          </a>
+          </DeviceLink>
         </>
       )}
       {' › '}

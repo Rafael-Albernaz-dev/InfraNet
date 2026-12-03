@@ -4,10 +4,16 @@ import { Button } from './Button';
 
 export function Popover({
   label,
+  triggerLabel,
+  buttonClassName,
+  menuClassName,
   children,
 }: {
   label: string;
-  children: ReactNode;
+  triggerLabel?: string;
+  buttonClassName?: string;
+  menuClassName?: string;
+  children: ReactNode | ((close: () => void) => ReactNode);
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -34,15 +40,27 @@ export function Popover({
   return (
     <div className="inventory-popover" ref={root}>
       <Button
+        className={buttonClassName}
         aria-haspopup="true"
         aria-expanded={open}
+        aria-label={label}
         onClick={() => setOpen(!open)}
       >
-        {label}
+        {triggerLabel || label}
       </Button>
       {open && (
-        <div className="dd inventory-menu" role="menu" aria-label={label}>
-          {children}
+        <div
+          className={
+            menuClassName
+              ? `dd inventory-menu ${menuClassName}`
+              : 'dd inventory-menu'
+          }
+          role="menu"
+          aria-label={label}
+        >
+          {typeof children === 'function'
+            ? children(() => setOpen(false))
+            : children}
         </div>
       )}
     </div>

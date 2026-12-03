@@ -161,6 +161,7 @@ it('stored series preserves unknowns and package divergence across pages', async
   expect(
     screen.getByText('Pontos da curva').closest('details'),
   ).not.toHaveAttribute('open');
+  fireEvent.click(screen.getByRole('tab', { name: 'Clientes que mais caem' }));
   await screen.findByText(/Divergência de pacotes nos conjuntos completos/);
   expect(monitoringAPI.current).toHaveBeenCalledWith(
     'company',

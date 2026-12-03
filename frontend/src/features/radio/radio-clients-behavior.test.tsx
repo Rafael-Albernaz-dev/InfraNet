@@ -155,7 +155,7 @@ it('shows Criando a CPE stage in place and transitions to CPE link without leavi
   expect(await screen.findByRole('link', { name: 'CPE-0015' })).toBeVisible();
 });
 
-it('keeps the AP monitoring placeholder in the radio view', async () => {
+it('renders the 5 AP monitoring sub-tabs with stored radio data', async () => {
   vi.mocked(radioAPI.current).mockResolvedValue(response({ reading }));
   render(
     <RadioEquipment
@@ -167,7 +167,14 @@ it('keeps the AP monitoring placeholder in the radio view', async () => {
       openEquipment={vi.fn()}
     />,
   );
-  expect(
-    await screen.findByText(/Ainda não existe \(L-CONC-B2\)/),
-  ).toBeVisible();
+  for (const label of [
+    'Clientes conectados',
+    'Sinal e ruído',
+    'Tráfego',
+    'Disponibilidade',
+    'Clientes com pior enlace',
+  ]) {
+    expect(await screen.findByRole('tab', { name: label })).toBeVisible();
+  }
+  expect(screen.getByText('Clientes agora')).toBeVisible();
 });

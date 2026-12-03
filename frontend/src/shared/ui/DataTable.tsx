@@ -3,11 +3,19 @@ import type { ComponentProps, ReactNode, SetStateAction } from 'react';
 import {
   tableModel,
   tableBodyRows,
-  localTableRows,
+  filterTableRows,
+  sortTableRows,
   rowCells,
   rowID,
 } from './table-model';
-import type { TablePreference, TableFilter, TableRow } from './table-model';
+import type {
+  TablePreference,
+  TableFilter,
+  TableRow,
+  TableShowConfig,
+} from './table-model';
+import { TableShowControl, TableShowFooter } from './table-show';
+import { type TableShowResult, useTableShow } from './use-table-show';
 import { useTablePreference } from './table-preferences';
 import { TableControls, TablePager } from './TableControls';
 import { Button } from './Button';
@@ -32,6 +40,8 @@ type Props = ComponentProps<'table'> & {
   service?: TableService;
   preference?: ReturnType<typeof useTablePreference>;
   selection?: { ids: string[]; change: (ids: string[]) => void };
+  showConfig?: TableShowConfig;
+  externalShow?: TableShowResult;
 };
 const noFilters: TableFilter[] = [];
 
@@ -69,13 +79,32 @@ function useTableController(p: Props) {
   const [page, setPage] = useState(1);
   const filters = p.filters || noFilters;
   const serverPaged = Boolean(p.service);
-  const rows = useMemo(
+  const baseRows = useMemo(
     () =>
       serverPaged
         ? model.rows
-        : localTableRows(model.rows, model.columns, state, filters),
+        : filterTableRows(model.rows, model.columns, state, filters),
     [filters, model, serverPaged, state],
   );
+  const internalShow = useTableShow(
+    p.externalShow ? undefined : p.showConfig,
+    baseRows,
+  );
+  const show = p.externalShow ?? internalShow;
+  const rows = useMemo(() => {
+    const shown = p.externalShow || p.showConfig ? show.visibleRows : baseRows;
+    return serverPaged
+      ? shown
+      : sortTableRows(model.rows, shown, model.columns, state);
+  }, [
+    p.externalShow,
+    p.showConfig,
+    baseRows,
+    show.visibleRows,
+    serverPaged,
+    model,
+    state,
+  ]);
   useEffect(() => {
     const selected = p.selection;
     if (!selected || p.ready === false) return;
@@ -113,6 +142,7 @@ function useTableController(p: Props) {
     change,
     error,
     rows,
+    show,
     total,
     pages,
     current,
@@ -179,6 +209,7 @@ function InteractiveTable(p: Props) {
     columns,
     update,
     setPage,
+    show,
   } = c;
   const display = nativeTableProps(p);
   return (
@@ -196,6 +227,11 @@ function InteractiveTable(p: Props) {
         state={state}
         change={update}
         extra={p.extra}
+        showControl={
+          p.showConfig ? (
+            <TableShowControl config={p.showConfig} show={show} />
+          ) : undefined
+        }
       />
       <TableOrder p={p} c={c} />
       {error && <p role="status">{error}</p>}
@@ -225,6 +261,7 @@ function InteractiveTable(p: Props) {
           </tbody>
         </table>
       </div>
+      {(p.showConfig || p.externalShow) && <TableShowFooter show={show} />}
       <TablePager
         page={current}
         pages={pages}
@@ -432,6 +469,8 @@ const controlProps = new Set([
   'selection',
   'ready',
   'emptyMessage',
+  'showConfig',
+  'externalShow',
 ]);
 function nativeTableProps(p: Props): ComponentProps<'table'> {
   return Object.fromEntries(

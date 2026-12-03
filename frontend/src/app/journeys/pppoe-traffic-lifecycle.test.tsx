@@ -291,6 +291,7 @@ it('cross concentrator data stays local and distant readings stay non comparable
   render(
     <DeviceMonitoring profile="company" activation="active" device={device} />,
   );
+  fireEvent.click(screen.getByRole('tab', { name: 'Clientes que mais caem' }));
   await screen.findByText('Entre concentradores');
   expect(
     await screen.findByText(/X-peer: não comparável \(leituras distantes\)/),

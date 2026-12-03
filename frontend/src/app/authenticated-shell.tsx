@@ -1,5 +1,4 @@
-import type { Device } from '../features/equipment/equipment-api';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback } from 'react';
 import { TablePreferenceProvider } from './table-preference-provider';
 import { NetworkPulseProvider } from '../features/equipment/network-pulse';
 import type { PerformFn } from '../features/access/access-session';
@@ -15,41 +14,30 @@ import {
   normalizeRoute,
   type RouteName,
 } from '../features/access/desktop-model';
-import type { SettingsTab } from '../features/access/settings-tabs';
 import {
   renderEvents,
   renderInventory,
   renderRetainedWorkspace,
-  retainedWorkspaceRoute,
 } from './shell-workspace-pages';
-import {
-  renderSidePages,
-  useDeviceEventsLink,
-  useSettingsTabState,
-} from './shell-side-pages';
+import { renderSidePages } from './shell-side-pages';
 import type { EventsSubPage } from './navigation-controls';
 import type { useInventoryNavigation } from '../features/inventory/inventory-navigation';
 import type { NavigationAttempt } from '../shared/navigation-guard';
 import { NavigationGuard } from '../shared/navigation-guard';
-import { access, workspaceAPI } from '../platform/wails/presentation';
+import { access } from '../platform/wails/presentation';
 import { WorkspaceContext } from '../shared/workspace-context';
 import {
   detectSecondaryWindow,
   formatWorkspaceRoute,
-  parseWorkspaceRoute,
-  workspaceRouteLabel,
+  retainedWorkspaceRoute,
 } from './workspace-route';
-import { useWorkspaceTabs } from './use-workspace-tabs';
 import { WorkspaceTabBar } from './workspace-tabs';
-import { useWorkspaceController } from './workspace-controller';
-import type {
-  LinkedSessionTarget,
-  SessionRouteTarget,
-} from '../features/equipment/session-navigation';
+import type { SessionRouteTarget } from '../features/equipment/session-navigation';
 import { ConsoleWorkspace } from './console-workspace';
 import { NativeConsole } from './native-console';
 import { CollectorProvider } from '../features/access/collector/collector-provider';
 import { collectorAPI } from '../platform/wails/collector';
+import { useShellWorkspace } from './use-shell-workspace';
 
 function createDesktopNavigator(
   props: AuthenticatedShellProps,
@@ -69,6 +57,7 @@ function createDesktopNavigator(
     props.attemptNavigation(navigate);
   };
 }
+
 export type AuthenticatedShellProps = {
   theme: string;
   route: RouteName;
@@ -87,9 +76,10 @@ export type AuthenticatedShellProps = {
   root: HTMLDivElement | null;
   setRoot: (root: HTMLDivElement | null) => void;
 };
+
 export function AuthenticatedShell(props: AuthenticatedShellProps) {
   const { view, connected } = props.session;
-  const [secondary] = useState(detectSecondaryWindow);
+  const [secondary] = useStateSecondary();
   if (/^(terminal|ping)\//.test(secondary.initialRoute)) {
     return (
       <NativeConsole
@@ -111,185 +101,37 @@ export function AuthenticatedShell(props: AuthenticatedShellProps) {
       <TablePreferenceProvider
         profile={view.profile_id}
         activation={view.activation_id}
+        account={view.name}
       >
         <AuthenticatedContent {...props} />
       </TablePreferenceProvider>
     </NetworkPulseProvider>
   );
 }
-function createWorkspaceRouteNavigator(
+
+function useStateSecondary() {
+  const initial = detectSecondaryWindow();
+  return [initial] as const;
+}
+
+function currentWorkspaceCacheKey(
   props: AuthenticatedShellProps,
-  setSettingsTab: (tab: SettingsTab) => void,
+  ws: ReturnType<typeof useShellWorkspace>,
 ) {
-  const { inv, setPage, openSession, leaveSession, setEventsSub } = props;
-  return (rawRoute: string) => {
-    const parsed = parseWorkspaceRoute(rawRoute);
-    if (parsed.session) {
-      openSession({
-        device: parsed.session.device || '',
-        observation: parsed.session.observation || '',
-        row: '',
-        login: parsed.session.login,
-        originPPP: true,
-      });
-      return;
-    }
-    leaveSession();
-    if (parsed.eventsSub) setEventsSub(parsed.eventsSub);
-    if (parsed.settingsTab) setSettingsTab(parsed.settingsTab);
-    if (parsed.deviceId) {
-      inv.selectInventory(parsed.deviceId);
-      setPage('equipment');
-      return;
-    }
-    inv.selectInventory('');
-    setPage(parsed.page);
-  };
-}
-
-function useWorkspaceDeviceOpening(
-  inv: AuthenticatedShellProps['inv'],
-  setPage: AuthenticatedShellProps['setPage'],
-) {
-  const [linked, setLinked] = useState<{
-    scope: string;
-    target?: LinkedSessionTarget;
-    device?: Device;
-  }>();
-  const selectInventory = inv.selectInventory;
-  const contextPair = inv.contextPair;
-  const navigateDevice = useCallback(
-    (id: string, target?: LinkedSessionTarget, device?: Device) => {
-      selectInventory(id);
-      setLinked(id ? { scope: contextPair, target, device } : undefined);
-      setPage('equipment');
-    },
-    [contextPair, selectInventory, setPage],
-  );
-  return {
-    navigateDevice,
-    linkedTarget: linked?.scope === contextPair ? linked.target : undefined,
-    initialDevice: linked?.scope === contextPair ? linked.device : undefined,
-  };
-}
-
-function useSecondaryWindowSync(
-  secondary: { isSecondary: boolean; initialRoute: string },
-  view: { authenticated: boolean; profile_id: string },
-  currentLabel: string,
-  navigateWorkspaceRoute: (rawRoute: string) => void,
-) {
-  const applied = useRef(false);
-  useEffect(() => {
-    if (
-      !secondary.isSecondary ||
-      applied.current ||
-      !view.authenticated ||
-      !view.profile_id
-    )
-      return;
-    applied.current = true;
-    navigateWorkspaceRoute(secondary.initialRoute);
-  }, [
-    secondary.isSecondary,
-    secondary.initialRoute,
-    view.authenticated,
-    view.profile_id,
-    navigateWorkspaceRoute,
-  ]);
-  useEffect(() => {
-    if (secondary.isSecondary && view.authenticated) {
-      void workspaceAPI.setWindowTitle(`${currentLabel} — InfraNet`);
-    }
-  }, [secondary.isSecondary, view.authenticated, currentLabel]);
-}
-
-function useShellWorkspace(props: AuthenticatedShellProps) {
-  const { route, setPage, session, inv } = props;
-  const { view, connected } = session;
-  const [secondary] = useState(() => detectSecondaryWindow());
-  const [reloadTick, setReloadTick] = useState(0);
-  const [editRequest, setEditRequest] = useState<{ id: string; seq: number }>();
-  const [aiScope, setAIScope] = useState('');
-  const settings = useSettingsTabState(route, setPage);
-  const opening = useWorkspaceDeviceOpening(inv, setPage);
-  const [deviceLabels, setDeviceLabels] = useState<Record<string, string>>({});
-  const { eventsDeviceId, openDeviceEvents } = useDeviceEventsLink(props);
-  const registerDeviceLabel = useCallback((id: string, name: string) => {
-    if (id && name)
-      setDeviceLabels((prev) =>
-        prev[id] === name ? prev : { ...prev, [id]: name },
-      );
-  }, []);
-  const navigateWorkspaceRoute = useCallback(
-    (rawRoute: string) =>
-      createWorkspaceRouteNavigator(props, settings.setSettingsTab)(rawRoute),
-    [props, settings.setSettingsTab],
-  );
-
-  const activeDeviceId =
-    route === 'equipment' &&
-    inv.inventoryTarget.key === inv.contextPair &&
-    (inv.inventoryDetail || Boolean(inv.inventoryTarget.id))
-      ? inv.inventoryTarget.id
-      : '';
-  const currentRoute = formatWorkspaceRoute({
-    route,
-    deviceId: activeDeviceId,
-    eventsSub: props.eventsSub,
-    settingsTab: settings.settingsTab,
-    sessionLogin: props.selectedSession?.login,
-    sessionDevice: props.selectedSession?.device,
-    sessionObservation: props.selectedSession?.observation,
-  });
-  const currentLabel = workspaceRouteLabel(currentRoute, deviceLabels);
-  useSecondaryWindowSync(secondary, view, currentLabel, navigateWorkspaceRoute);
-
-  const doc = props.root?.ownerDocument;
-  const wsTabs = useWorkspaceTabs({
-    profileId: view.profile_id,
-    currentRoute,
-    currentLabel,
-    isSecondary: secondary.isSecondary,
-    authenticated: view.authenticated && route !== 'companies',
-    navigateRoute: navigateWorkspaceRoute,
-    doc,
-  });
-
-  const controller = useWorkspaceController({
-    profile: view.profile_id,
-    activation: view.activation_id,
-    connected,
-    authenticated: view.authenticated,
-    isSecondaryWindow: secondary.isSecondary,
-    openRoute: navigateWorkspaceRoute,
-    openInNewTab: wsTabs.openTab,
-    onMutated: () => setReloadTick((n) => n + 1),
-    onEditDevice: (id) => {
-      inv.selectInventory(id);
-      setPage('equipment');
-      setEditRequest((prev) => ({ id, seq: (prev?.seq ?? 0) + 1 }));
-    },
-    doc,
-  });
-
-  return {
-    secondary,
-    currentRoute,
-    deviceId: activeDeviceId,
-    ...opening,
-    reloadTick,
-    editRequest,
-    eventsDeviceId,
-    openDeviceEvents,
-    registerDeviceLabel,
-    wsTabs,
-    controller,
-    aiScope,
-    setAIScope,
-    settingsTab: settings.settingsTab,
-    openSettingsTab: settings.openSettingsTab,
-  };
+  if (props.selectedSession?.inSheet) {
+    return retainedWorkspaceRoute(
+      formatWorkspaceRoute({
+        route: props.route,
+        deviceId: ws.deviceId,
+        sheetTab: 'PPP',
+        eventsSub: props.eventsSub,
+      }),
+    );
+  }
+  if (props.selectedSession && !props.selectedSession.originPPP) {
+    return undefined;
+  }
+  return retainedWorkspaceRoute(ws.currentRoute);
 }
 
 function buildWorkspacePages(
@@ -318,15 +160,11 @@ function buildWorkspacePages(
     events: renderEvents(props, openEquipment, ws.eventsDeviceId),
     ...renderSidePages(props, ws, openEquipment),
     workspaceCache: {
-      current: retainedWorkspaceRoute(
-        props.selectedSession?.inSheet
-          ? formatWorkspaceRoute({
-              route,
-              deviceId: ws.deviceId,
-              eventsSub: props.eventsSub,
-            })
-          : ws.currentRoute,
-      ),
+      current: currentWorkspaceCacheKey(props, ws),
+      preloadKeys: ws.wsTabs.tabs
+        .filter((t) => t.unread)
+        .map((t) => retainedWorkspaceRoute(t.route))
+        .filter((r): r is string => Boolean(r)),
       render: (key: string, active: boolean) =>
         renderRetainedWorkspace({
           key,
@@ -416,6 +254,42 @@ function buildDesktopProps(
   };
 }
 
+function workspaceProviderValue(ws: ReturnType<typeof useShellWorkspace>) {
+  return {
+    isSecondaryWindow: ws.secondary.isSecondary,
+    openInNewTab: ws.wsTabs.openTab,
+    openInNewWindow: (r: string) => void ws.controller.openInNewWindow(r),
+    openRoute: ws.navigateWorkspaceRoute,
+    openDeviceContextMenu: (
+      target: Parameters<typeof ws.controller.openDeviceContextMenu>[0],
+      x: number,
+      y: number,
+    ) => {
+      const resolved = ws.resolveDeviceTarget(target.id);
+      ws.controller.openDeviceContextMenu(
+        resolved
+          ? {
+              ...resolved,
+              ...target,
+              role: target.role || resolved.role,
+              address: target.address || resolved.address,
+            }
+          : target,
+        x,
+        y,
+      );
+    },
+    openSessionContextMenu: ws.controller.openSessionContextMenu,
+    openNavContextMenu: ws.controller.openNavContextMenu,
+    registerDeviceLabel: ws.registerDeviceLabel,
+    registerDeviceTargets: ws.registerDeviceTargets,
+    resolveDeviceTarget: ws.resolveDeviceTarget,
+    openAI: ws.openAI,
+    trashedCount: ws.controller.trashedCount,
+    setTrashedCount: ws.controller.setTrashedCount,
+  };
+}
+
 function AuthenticatedContent(props: AuthenticatedShellProps) {
   const { setPage, session, inv, perform } = props;
   const ws = useShellWorkspace(props);
@@ -453,22 +327,7 @@ function AuthenticatedContent(props: AuthenticatedShellProps) {
   );
 
   return (
-    <WorkspaceContext.Provider
-      value={{
-        isSecondaryWindow: ws.secondary.isSecondary,
-        openInNewTab: ws.wsTabs.openTab,
-        openInNewWindow: (r) => void ws.controller.openInNewWindow(r),
-        openDeviceContextMenu: ws.controller.openDeviceContextMenu,
-        openSessionContextMenu: ws.controller.openSessionContextMenu,
-        registerDeviceLabel: ws.registerDeviceLabel,
-        openAI: (scope = '') => {
-          ws.setAIScope(scope);
-          setPage('ai');
-        },
-        trashedCount: ws.controller.trashedCount,
-        setTrashedCount: ws.controller.setTrashedCount,
-      }}
-    >
+    <WorkspaceContext.Provider value={workspaceProviderValue(ws)}>
       <NavigationGuard.Provider value={props.registerNavigationGuard}>
         <ConsoleWorkspace
           key={inv.contextPair}
@@ -486,7 +345,11 @@ function AuthenticatedContent(props: AuthenticatedShellProps) {
             settings={props.route === 'settings'}
             onContact={session.acceptCollectorPulse}
           >
-            <Desktop {...desktopProps} tabBar={tabBar}>
+            <Desktop
+              {...desktopProps}
+              tabBar={tabBar}
+              workspaceToast={ws.wsTabs.toast}
+            >
               <AuthenticatedOverlays
                 session={session}
                 perform={perform}

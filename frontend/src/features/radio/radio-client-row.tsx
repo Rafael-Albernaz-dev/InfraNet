@@ -1,4 +1,5 @@
 import type { Device } from '../equipment/equipment-api';
+import { RadioRoles } from '../equipment/radio-contract';
 import type { RadioClient } from '../equipment/radio-api';
 import type { MouseEvent, ReactNode } from 'react';
 import { formatMetric, formatVolume } from '../equipment/network-format';
@@ -11,6 +12,10 @@ import {
   useWorkspace,
   type WorkspaceActions,
 } from '../../shared/workspace-context';
+import {
+  contextMenuPoint,
+  isContextMenuKey,
+} from '../../shared/ui/context-menu-utils';
 
 function clientLinkState(client: RadioClient): string {
   if (client.cpe_id) return 'linked';
@@ -49,15 +54,7 @@ function openCPEMenu(
   e.preventDefault();
   e.stopPropagation();
   ws.openDeviceContextMenu(
-    {
-      id: client.cpe_id,
-      name: cpe?.name || cpeName || client.cpe_id,
-      address: cpe?.address || client.last_ip || '',
-      revision: cpe?.revision ?? 0,
-      active: cpe?.active ?? true,
-      note: cpe?.note,
-      inMaintenance: false,
-    },
+    cpeContextTarget(client, cpe, cpeName),
     e.clientX,
     e.clientY,
   );
@@ -137,7 +134,7 @@ export function RadioClientRow({
             : 'Nome observado; sem vínculo confirmado'
         }
       >
-        {renderClientRowName({ client, name, openRow })}
+        {renderClientRowName({ client, name, openRow, ws })}
       </td>
       <td data-value={cpeName}>
         <CPECell
@@ -187,28 +184,87 @@ function clientBytesPair(client: RadioClient): string {
   return `${formatVolume(tx.value)} / ${formatVolume(rx.value)}`;
 }
 
+function sessionTargetFromClient(client: RadioClient) {
+  return {
+    login: client.login!,
+    ip: client.last_ip || client.session?.address || '',
+    concentratorId: client.session?.concentrator_id || '',
+    observationId: client.session?.observation_id || '',
+    cpeId: client.cpe_id || undefined,
+    online: Boolean(client.session),
+  };
+}
+
+function clientTabRoute(client: RadioClient): string {
+  if (client.login) {
+    return sessionRoute(
+      client.login,
+      client.session?.concentrator_id,
+      client.session?.observation_id,
+    );
+  }
+  return client.cpe_id ? deviceRoute(client.cpe_id) : '';
+}
+
 function renderClientRowName({
   client,
   name,
   openRow,
+  ws,
 }: {
   client: RadioClient;
   name: string;
   openRow: () => void;
+  ws?: WorkspaceActions;
 }) {
   const href = client.login
     ? '#sessao/' + encodeURIComponent(client.login)
     : '#cliente-ap/' + encodeURIComponent(client.mac);
+  const newTabRoute = clientTabRoute(client);
   return (
     <>
       <a
         href={href}
         aria-label={name}
         className={client.login ? 'link-control' : 'link-control muted'}
+        onMouseDown={(event) => {
+          if (event.button === 1 && newTabRoute && ws) event.preventDefault();
+        }}
+        onAuxClick={(event) => {
+          if (event.button !== 1 || !newTabRoute || !ws) return;
+          event.preventDefault();
+          event.stopPropagation();
+          ws.openInNewTab(newTabRoute, client.login || name, false);
+        }}
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
+          if ((event.ctrlKey || event.metaKey) && newTabRoute && ws) {
+            ws.openInNewTab(newTabRoute, client.login || name, event.shiftKey);
+            return;
+          }
           openRow();
+        }}
+        onContextMenu={(event) => {
+          if (!ws || !client.login) return;
+          event.preventDefault();
+          event.stopPropagation();
+          ws.openSessionContextMenu(
+            sessionTargetFromClient(client),
+            event.clientX,
+            event.clientY,
+          );
+        }}
+        onKeyDown={(event) => {
+          if (!ws || !client.login || !isContextMenuKey(event)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const pt = contextMenuPoint(event.currentTarget);
+          ws.openSessionContextMenu(
+            sessionTargetFromClient(client),
+            pt.x,
+            pt.y,
+          );
         }}
       >
         {client.login || <span className="muted">{name}</span>}
@@ -218,6 +274,23 @@ function renderClientRowName({
       )}
     </>
   );
+}
+
+function cpeContextTarget(
+  client: RadioClient,
+  cpe: Device | undefined,
+  name: string | undefined,
+) {
+  return {
+    id: client.cpe_id!,
+    name: cpe?.name || name || client.cpe_id!,
+    address: cpe?.address || client.last_ip || '',
+    role: cpe?.role || RadioRoles.cpe,
+    revision: cpe?.revision ?? 0,
+    active: cpe?.active ?? true,
+    note: cpe?.note,
+    inMaintenance: Boolean(cpe?.maintenance),
+  };
 }
 
 function CPECell({
@@ -247,22 +320,44 @@ function CPECell({
     }
     return <span className="muted">Sem vínculo</span>;
   }
+  const cpeId = client.cpe_id || '';
+  const cpeLabel = name || cpeId;
   return (
     <a
-      href={'#ficha/' + encodeURIComponent(client.cpe_id || '')}
+      href={'#ficha/' + encodeURIComponent(cpeId)}
       className="link-control"
+      onMouseDown={(event) => {
+        if (event.button === 1 && ws && cpeId) event.preventDefault();
+      }}
+      onAuxClick={(event) => {
+        if (event.button !== 1 || !ws || !cpeId) return;
+        event.preventDefault();
+        event.stopPropagation();
+        ws.openInNewTab(deviceRoute(cpeId), cpeLabel, false);
+      }}
       onClick={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if ((event.ctrlKey || event.metaKey) && ws && client.cpe_id) {
-          ws.openInNewTab(deviceRoute(client.cpe_id), name || client.cpe_id);
+        if ((event.ctrlKey || event.metaKey) && ws && cpeId) {
+          ws.openInNewTab(deviceRoute(cpeId), cpeLabel, event.shiftKey);
           return;
         }
         openCPE();
       }}
       onContextMenu={(event) => openCPEMenu(event, client, cpe, name, ws)}
+      onKeyDown={(event) => {
+        if (!ws || !client.cpe_id || !isContextMenuKey(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const pt = contextMenuPoint(event.currentTarget);
+        ws.openDeviceContextMenu(
+          cpeContextTarget(client, cpe, name),
+          pt.x,
+          pt.y,
+        );
+      }}
     >
-      {name || client.cpe_id || 'Abrir CPE'}
+      {name || cpeId || 'Abrir CPE'}
     </a>
   );
 }

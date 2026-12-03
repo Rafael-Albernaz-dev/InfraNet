@@ -22,28 +22,31 @@ import {
   type WorkspaceActions,
 } from '../../shared/workspace-context';
 import {
-  HIDE_CPES_FILTER,
+  INVENTORY_SHOW_CONFIG,
   inventoryFilters,
-  isHideCPEs,
   normalizeInventoryPreference,
-  withHideCPEs,
 } from './inventory-table-filters';
+import { GroupedInventoryView } from './inventory-grouped';
 import { Checkbox } from '../../shared/ui/Checkbox';
+import {
+  contextMenuPoint,
+  isContextMenuKey,
+} from '../../shared/ui/context-menu-utils';
 import { DataTable } from '../../shared/ui/DataTable';
 import {
   filterTableRows,
+  sortTableRows,
   type TableColumn,
+  type TableRow,
   type TablePreference,
 } from '../../shared/ui/table-model';
+import { useTableShow } from '../../shared/ui/use-table-show';
 import {
   equipmentDisplayState,
   noAccessState,
 } from '../equipment/equipment-access-state';
 import { RadioRoles } from '../equipment/radio-contract';
 import { useTablePreference } from '../../shared/ui/table-preferences';
-
-const HIDE_CPE_TOOLTIP =
-  'As CPEs continuam cadastradas, coletadas e acessíveis pela ficha do AP › Clientes e pela sessão PPPoE';
 
 const inventoryTableColumns: TableColumn[] = [
   { id: 'column-0', label: '', index: 0, fixed: true },
@@ -83,61 +86,6 @@ function useInventoryPreference(
   return useMemo(() => ({ ...basePref, change }), [basePref, change]);
 }
 
-function HideCPEsControl({
-  checked,
-  count,
-  onToggle,
-}: {
-  checked: boolean;
-  count: number;
-  onToggle: (next: boolean) => void;
-}) {
-  return (
-    <label title={HIDE_CPE_TOOLTIP}>
-      <Checkbox
-        checked={checked}
-        onChange={(e) => onToggle(e.target.checked)}
-      />
-      {`Ocultar CPEs (${count})`}
-    </label>
-  );
-}
-
-function HiddenCPEsNotice({ count }: { count: number }) {
-  return (
-    <p className="muted">
-      {count === 1
-        ? '1 CPE oculta desta lista. Ela continua sendo coletada e abre pela ficha do AP › Clientes ou pela sessão PPPoE.'
-        : `${count} CPEs ocultas desta lista. Elas continuam sendo coletadas e abrem pela ficha do AP › Clientes ou pela sessão PPPoE.`}
-    </p>
-  );
-}
-
-function inventoryRowCounts(
-  rows: ReturnType<typeof renderInventoryRow>[],
-  state: TablePreference,
-  filters: ReturnType<typeof inventoryFilters>,
-) {
-  const otherFilters = filters.filter((f) => f.id !== HIDE_CPES_FILTER);
-  const matchedBase = filterTableRows(
-    rows,
-    inventoryTableColumns,
-    state,
-    otherFilters,
-  );
-  const hideCPEs = isHideCPEs(state.filters);
-  const cpeCount = matchedBase.filter(
-    (r) => r.props['data-role'] === RadioRoles.cpe,
-  ).length;
-  const visibleRows = hideCPEs
-    ? matchedBase.filter((r) => r.props['data-role'] !== RadioRoles.cpe)
-    : matchedBase;
-  const noAccessCount = visibleRows.filter(
-    (r) => r.props['data-pulse'] === noAccessState,
-  ).length;
-  return { hideCPEs, cpeCount, noAccessCount };
-}
-
 function useVisibleOpening() {
   const [openingId, setOpeningId] = useState('');
   const active = useScreenActive();
@@ -167,10 +115,10 @@ function useInventoryRows(p: InventoryState) {
     [latest, setOpeningId],
   );
   const openTab = useCallback(
-    (id: string, name: string) => {
+    (id: string, name: string, foreground = false) => {
       const workspace = latest.current.ws;
       if (!workspace) return false;
-      workspace.openInNewTab(deviceRoute(id), name);
+      workspace.openInNewTab(deviceRoute(id), name, foreground);
       return true;
     },
     [latest],
@@ -219,64 +167,140 @@ function useInventoryRows(p: InventoryState) {
   );
 }
 
+function useSyncedInventoryControls(
+  preference: ReturnType<typeof useTablePreference> | undefined,
+  rows: TableRow[],
+  p: InventoryState,
+  filters: ReturnType<typeof inventoryFilters>,
+) {
+  const activePref = useInventoryPreference(preference);
+  const preferenceState = activePref.state;
+  const baseMatched = useMemo(
+    () =>
+      filterTableRows(rows, inventoryTableColumns, preferenceState, filters),
+    [rows, preferenceState, filters],
+  );
+  const show = useTableShow(INVENTORY_SHOW_CONFIG, baseMatched);
+  const sortedVisible = useMemo(
+    () =>
+      sortTableRows(
+        rows,
+        show.visibleRows,
+        inventoryTableColumns,
+        preferenceState,
+      ),
+    [rows, show.visibleRows, preferenceState],
+  );
+  const prefChange = activePref.change;
+  const changeWithRoleSync = useCallback(
+    (updater: SetStateAction<TablePreference>) => {
+      const next =
+        typeof updater === 'function' ? updater(preferenceState) : updater;
+      if (
+        next.filters.role === RadioRoles.cpe &&
+        preferenceState.filters.role !== RadioRoles.cpe
+      ) {
+        show.setItemShown('cpes', true);
+      }
+      prefChange(updater);
+    },
+    [prefChange, preferenceState, show],
+  );
+  const prefForControls = useMemo(
+    () => ({ ...activePref, change: changeWithRoleSync }),
+    [activePref, changeWithRoleSync],
+  );
+  return {
+    baseMatched,
+    show,
+    sortedVisible,
+    preferenceState,
+    changeWithRoleSync,
+    prefForControls,
+    tableContent: useInventoryTableContent(
+      rows,
+      p.ready && !p.listError && p.devices.length === 0,
+    ),
+  };
+}
+
 export function InventoryTable({
   p,
   preference,
+  viewMode = 'table',
   topNotice,
 }: {
   p: InventoryState;
   preference?: ReturnType<typeof useTablePreference>;
+  viewMode?: 'table' | 'group';
   topNotice?: (noAccessCount: number) => ReactNode;
 }) {
-  const activePref = useInventoryPreference(preference);
   const rows = useInventoryRows(p);
-  const tableContent = useInventoryTableContent(
-    rows,
-    p.ready && !p.listError && p.devices.length === 0,
-  );
   const { models, groups } = p;
   const filters = useMemo(
     () => inventoryFilters({ models, groups }),
     [models, groups],
   );
-  const preferenceState = activePref.state;
-  const { hideCPEs, cpeCount, noAccessCount } = useMemo(
-    () => inventoryRowCounts(rows, preferenceState, filters),
-    [rows, preferenceState, filters],
+  const {
+    baseMatched,
+    show,
+    sortedVisible,
+    preferenceState,
+    changeWithRoleSync,
+    prefForControls,
+    tableContent,
+  } = useSyncedInventoryControls(preference, rows, p, filters);
+  const cpeCount = useMemo(
+    () =>
+      baseMatched.filter((r) => r.props['data-role'] === RadioRoles.cpe).length,
+    [baseMatched],
+  );
+  const noAccessCount = useMemo(
+    () =>
+      show.visibleRows.filter((r) => r.props['data-pulse'] === noAccessState)
+        .length,
+    [show.visibleRows],
   );
   return (
     <>
       {topNotice?.(noAccessCount)}
       <div className="inventory-standard">
         {p.total >= 5000 && <p role="status">Limite de 5.000 equipamentos</p>}
-        <DataTable
-          tableId="equipment"
-          preference={activePref}
-          emptyMessage={(state, hasRows) =>
-            emptyInventoryMessage(state, hasRows, cpeCount)
-          }
-          manual
-          ready={p.ready}
-          defaultColumns={defaultColumns.slice(1)}
-          filters={filters}
-          extra={
-            <HideCPEsControl
-              checked={hideCPEs}
-              count={cpeCount}
-              onToggle={(checked) =>
-                activePref.change((old) => ({
-                  ...old,
-                  filters: withHideCPEs(old.filters, checked),
-                }))
-              }
-            />
-          }
-          selection={inventorySelection(p)}
-          aria-label="Lista de equipamentos"
-        >
-          {tableContent}
-        </DataTable>
-        {hideCPEs && cpeCount > 0 && <HiddenCPEsNotice count={cpeCount} />}
+        {viewMode === 'group' ? (
+          <GroupedInventoryView
+            p={p}
+            allColumns={inventoryTableColumns}
+            defaults={defaultColumns.slice(1)}
+            filters={filters}
+            state={preferenceState}
+            change={changeWithRoleSync}
+            show={show}
+            visibleRows={sortedVisible}
+          />
+        ) : (
+          <DataTable
+            tableId="equipment"
+            preference={prefForControls}
+            showConfig={INVENTORY_SHOW_CONFIG}
+            externalShow={show}
+            emptyMessage={(state, hasRows) =>
+              emptyInventoryMessage(
+                state,
+                hasRows,
+                cpeCount,
+                show.shownMap.cpes === false,
+              )
+            }
+            manual
+            ready={p.ready}
+            defaultColumns={defaultColumns.slice(1)}
+            filters={filters}
+            selection={inventorySelection(p)}
+            aria-label="Lista de equipamentos"
+          >
+            {tableContent}
+          </DataTable>
+        )}
       </div>
     </>
   );
@@ -309,6 +333,37 @@ function useInventoryTableContent(rows: ReactNode[], empty: boolean) {
   );
 }
 
+function inventoryRowTarget(d: Device, inMaint: boolean) {
+  return {
+    id: d.id,
+    name: d.name,
+    role: d.role,
+    address: d.address,
+    revision: d.revision,
+    active: d.active,
+    note: d.note,
+    inMaintenance: inMaint,
+  };
+}
+
+function inventoryNameCell(d: Device, inMaint: boolean, opening: boolean) {
+  return (
+    <td>
+      {d.name}
+      {inMaint && (
+        <span
+          className="tag-manut"
+          title={d.maintenance?.reason || 'Em manutenção'}
+        >
+          Manutenção
+        </span>
+      )}
+      {!d.active && <span className="muted"> (inativo)</span>}
+      {opening && <span className="state"> · Abrindo…</span>}
+    </td>
+  );
+}
+
 function renderInventoryRow({
   d,
   p,
@@ -320,13 +375,14 @@ function renderInventoryRow({
 }: {
   d: Device;
   p: Pick<InventoryState, 'displayNow' | 'credentials' | 'selectedRows'>;
-  openTab: (id: string, name: string) => boolean;
+  openTab: (id: string, name: string, foreground?: boolean) => boolean;
   openMenu: WorkspaceActions['openDeviceContextMenu'];
   opening: boolean;
   openDevice: (d: Device) => void;
   setOne: (d: Device, checked: boolean) => void;
 }) {
   const inMaint = isDeviceInMaintenance(d, p.displayNow);
+  const ctx = inventoryRowTarget(d, inMaint);
   return (
     <tr
       key={d.id}
@@ -334,6 +390,7 @@ function renderInventoryRow({
       data-row-id={d.id}
       data-active={d.active}
       data-inativa={!d.active ? '' : undefined}
+      data-maintenance={inMaint ? 'true' : 'false'}
       data-pulse={equipmentDisplayState(d, p.displayNow) || '—'}
       data-role={d.role}
       data-group={d.group_id || ''}
@@ -341,27 +398,31 @@ function renderInventoryRow({
       className={opening ? 'click opening' : 'click'}
       tabIndex={0}
       onClick={(e) => {
-        if ((e.ctrlKey || e.metaKey) && openTab(d.id, d.name)) return;
+        if ((e.ctrlKey || e.metaKey) && openTab(d.id, d.name, e.shiftKey))
+          return;
         openDevice(d);
+      }}
+      onAuxClick={(e) => {
+        if (
+          e.button !== 1 ||
+          (e.target as HTMLElement).closest('button, a, input, select')
+        )
+          return;
+        e.preventDefault();
+        openTab(d.id, d.name, e.shiftKey);
       }}
       onContextMenu={(e) => {
         e.preventDefault();
-        openMenu(
-          {
-            id: d.id,
-            name: d.name,
-            address: d.address,
-            revision: d.revision,
-            active: d.active,
-            note: d.note,
-            inMaintenance: inMaint,
-          },
-          e.clientX,
-          e.clientY,
-        );
+        openMenu(ctx, e.clientX, e.clientY);
       }}
       onKeyDown={(e) => {
         if (e.target !== e.currentTarget) return;
+        if (isContextMenuKey(e)) {
+          e.preventDefault();
+          const pt = contextMenuPoint(e.currentTarget);
+          openMenu(ctx, pt.x, pt.y);
+          return;
+        }
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           openDevice(d);
@@ -375,19 +436,7 @@ function renderInventoryRow({
           onChange={(e) => setOne(d, e.target.checked)}
         />
       </td>
-      <td>
-        {d.name}
-        {inMaint && (
-          <span
-            className="tag-manut"
-            title={d.maintenance?.reason || 'Em manutenção'}
-          >
-            Manutenção
-          </span>
-        )}
-        {!d.active && <span className="muted"> (inativo)</span>}
-        {opening && <span className="state"> · Abrindo…</span>}
-      </td>
+      {inventoryNameCell(d, inMaint, opening)}
       {columns.map((column) => (
         <td
           key={column.id}
@@ -412,13 +461,12 @@ function emptyInventoryMessage(
   state: TablePreference,
   hasRows: boolean,
   hiddenCPEs: number,
+  hidingCPEs: boolean,
 ) {
-  const hasVisibleFilter = Object.entries(state.filters).some(
-    ([id, value]) => id !== HIDE_CPES_FILTER && Boolean(value),
-  );
+  const hasVisibleFilter = Object.values(state.filters).some(Boolean);
   if (state.search || hasVisibleFilter) return 'Nenhum equipamento encontrado';
   if (!hasRows) return 'Nenhum equipamento cadastrado';
-  return isHideCPEs(state.filters) && hiddenCPEs > 0
+  return hidingCPEs && hiddenCPEs > 0
     ? 'Nenhum equipamento encontrado'
     : 'Nenhum equipamento ativo';
 }

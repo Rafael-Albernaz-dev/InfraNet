@@ -83,3 +83,35 @@ func TestMaskHidesPasswordsInCommandEcho(t *testing.T) {
 		t.Fatalf("mask = %q, want %q", got, want)
 	}
 }
+
+func TestOwnDeviceAccessMatchesCredentialUserAndHostIP(t *testing.T) {
+	ownIPs := map[string]bool{"192.0.2.5": true, "127.0.0.1": true}
+	cases := []struct {
+		name     string
+		msg      string
+		credUser string
+		want     bool
+	}{
+		{"own login with host ip", "user infranet logged in from 192.0.2.5 via ssh", "infranet", true},
+		{"own logout with host ip", "user infranet logged out from 192.0.2.5 via ssh", "infranet", true},
+		{"own login without ip", "user infranet logged in via ssh", "infranet", true},
+		{"own logout without ip", "user infranet logged out via ssh", "infranet", true},
+		{"same user from another ip", "user infranet logged in from 192.0.2.99 via winbox", "infranet", false},
+		{"other user from host ip", "user tecnico logged in from 192.0.2.5 via ssh", "infranet", false},
+		{"empty credential", "user infranet logged in from 192.0.2.5 via ssh", "", false},
+		{"non access line", "ether1 link down", "infranet", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := IsOwnDeviceAccess(tc.msg, tc.credUser, ownIPs); got != tc.want {
+				t.Fatalf("IsOwnDeviceAccess(%q, %q) = %v, want %v", tc.msg, tc.credUser, got, tc.want)
+			}
+		})
+	}
+	if c := Classify("system,info,account", "user infranet logged out from 192.0.2.5 via ssh"); c.Event != "" {
+		t.Fatalf("logout must not emit event, got %q", c.Event)
+	}
+	if c := Classify("system,info,account", "user infranet logged in from 192.0.2.5 via ssh"); c.Event != EventDeviceAccess {
+		t.Fatalf("login must keep DEVICE_ACCESS event, got %q", c.Event)
+	}
+}

@@ -1,3 +1,4 @@
+import { useScreenActive } from '../../shared/screen-visibility';
 import { retryReadStatus } from './pppoe-read-status-retry';
 import { cancelRead, pageRead } from './pppoe-read-cancel';
 import { useReadLifetime } from './pppoe-read-lifetime';
@@ -75,13 +76,14 @@ async function switchLiveRows(c: ReadContext, rowsKey: string) {
   void c.start(RadioModes.live, true);
 }
 function useAutomaticTraffic(c: ReadContext, p: PPReadPanelProps) {
+  const active = useScreenActive();
   const { traffic, automaticLive, blocked, rows, observation } = p;
   const liveObservation = traffic || automaticLive ? observation : undefined;
   const rowsKey = onlineRowsKey(rows);
-  useEffect(
-    () => automaticTraffic(c, rowsKey),
-    [c, traffic, automaticLive, blocked, rowsKey, liveObservation],
-  );
+  useEffect(() => {
+    if (!active) return;
+    automaticTraffic(c, rowsKey);
+  }, [active, c, traffic, automaticLive, blocked, rowsKey, liveObservation]);
 }
 export function usePPPoEReadJob(p: PPReadPanelProps) {
   const [state, dispatch] = useReducer(readReducer, initialReadState);

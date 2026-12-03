@@ -44,13 +44,51 @@ td.lin-menu {
 .tb-tools .grow {
   flex: 1;
 }
+.tb-tools-end {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  margin-left: auto;
+}
 .tb-busca {
-  width: 260px;
+  width: 180px;
+}
+.tb-tools select {
+  max-width: 165px;
 }
 .inventory-standard .tb-busca {
-  flex: 100 1 140px;
+  flex: 0 1 180px;
   min-width: 140px;
-  max-width: 260px;
+  max-width: 200px;
+}
+button.most-on {
+  border-color: var(--acento);
+  color: var(--acento);
+  font-weight: 600;
+}
+.most1210 {
+  min-width: 320px;
+}
+.most1210 .col-item {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 8px;
+  padding: 5px 10px;
+}
+.most1210 .most-nota {
+  width: 100%;
+  padding-left: 24px;
+  font-size: 12px;
+  color: var(--g55);
+}
+.most-actions {
+  display: flex;
+  gap: 8px;
+  padding: 6px 10px;
+}
+.most-rod {
+  margin: 6px 0 0;
 }
 .ord-linha {
   display: flex;
@@ -97,10 +135,73 @@ td.lin-menu {
 .rolavel {
   overflow: auto;
   max-width: 100%;
+  max-height: calc(100vh - 150px);
+}
+.rolavel thead {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+}
+.rolavel thead th {
+  background: var(--ge4);
+  box-shadow:
+    inset 0 -1px var(--gaa),
+    0 -12px 0 var(--ge4);
 }
 .rolavel.arrastando12 {
   cursor: grabbing;
   user-select: none;
+}
+.grp-tit {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  margin: 22px 0 8px;
+  font-size: 16px;
+}
+.grp-tit small {
+  font-size: 13px;
+  font-weight: 400;
+}
+.visao-grupo table {
+  table-layout: fixed;
+}
+.visao-grupo td,
+.visao-grupo th {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.visao-grupo th.inventory-check,
+.visao-grupo td.inventory-check {
+  width: 34px;
+}
+.visao-grupo th[data-column='equipment'] {
+  width: 175px;
+}
+.visao-grupo th[data-column='status'] {
+  width: 96px;
+}
+.visao-grupo th[data-column='last_online'] {
+  width: 112px;
+}
+.visao-grupo th[data-column='role'] {
+  width: 116px;
+}
+.visao-grupo th[data-column='model'] {
+  width: 140px;
+}
+.visao-grupo th[data-column='address'] {
+  width: 122px;
+}
+.visao-grupo th[data-column='online'],
+.visao-grupo th[data-column='offline'] {
+  width: 70px;
+}
+.visao-grupo th[data-column='uptime'] {
+  width: 102px;
+}
+.visao-grupo th[data-column='cpu'] {
+  width: 56px;
 }
 tr.sel12 > td {
   background: var(--acento-suave);

@@ -105,6 +105,7 @@ it('higiene sem observação é Sem leitura e uma leitura sem linhas é Vazio', 
   render(
     <DeviceMonitoring profile="company" activation="active" device={device} />,
   );
+  fireEvent.click(screen.getByRole('tab', { name: 'Clientes que mais caem' }));
   const card = screen.getByText('Higiene de secrets').closest('[data-state]')!;
   await waitFor(() => expect(card).toHaveAttribute('data-state', 'unread'));
   const update = within(card as HTMLElement).getByRole('button', {

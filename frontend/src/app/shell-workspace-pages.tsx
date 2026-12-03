@@ -3,10 +3,13 @@ import type { AuthenticatedShellProps } from './authenticated-shell';
 import type { Page, RouteName } from '../features/access/desktop-model';
 import type { useInventoryNavigation } from '../features/inventory/inventory-navigation';
 import type { LinkedSessionTarget } from '../features/equipment/session-navigation';
+import type { PPPMenuScreen } from './workspace-route';
 import { Equipment } from './pages/equipment';
 import { EventsPage } from './pages/events-page';
+import { RetainedSessionPanel } from './retained-session-panel';
 import { renderSidePages } from './shell-side-pages';
 import { parseWorkspaceRoute } from './workspace-route';
+import { PPPMenuNavigation } from '../features/pppoe/ppp-menu-navigation';
 
 export function renderInventory(p: {
   brandKey: string;
@@ -18,7 +21,12 @@ export function renderInventory(p: {
   inv: ReturnType<typeof useInventoryNavigation>;
   reloadTick: number;
   editRequest?: { id: string; seq: number };
-  retained?: { active: boolean; deviceId?: string };
+  retained?: {
+    active: boolean;
+    deviceId?: string;
+    sheetTab?: string;
+    sheetSubTab?: string;
+  };
   linkedTarget?: LinkedSessionTarget;
   navigateDevice?: (
     id: string,
@@ -55,6 +63,9 @@ export function renderInventory(p: {
       editRequest={p.retained?.active === false ? undefined : editRequest}
       onAdd={() => setPage('adicionar')}
       onAddBack={() => setPage('equipment')}
+      retainedTab={p.retained?.sheetTab}
+      retainedSubTab={p.retained?.sheetSubTab}
+      retainedActive={p.retained?.active}
       {...authority}
       onTotal={inv.reportInventory}
     />
@@ -102,18 +113,6 @@ export function renderEvents(
     />
   );
 }
-export function retainedWorkspaceRoute(route: string) {
-  if (route.startsWith('sessao/')) return undefined;
-  const { page } = parseWorkspaceRoute(route);
-  if (
-    page === 'equipment' ||
-    page === 'pppoe' ||
-    page === 'events' ||
-    page === 'saude'
-  )
-    return route;
-}
-
 export function renderRetainedWorkspace(p: {
   key: string;
   active: boolean;
@@ -122,7 +121,25 @@ export function renderRetainedWorkspace(p: {
   ws: Parameters<typeof renderSidePages>[1] & { eventsDeviceId: string };
   openEquipment: (id: string) => void;
 }) {
-  const { page, deviceId, eventsSub } = parseWorkspaceRoute(p.key);
+  const {
+    page,
+    deviceId,
+    sheetTab,
+    sheetSubTab,
+    eventsSub,
+    pppScreen,
+    session,
+  } = parseWorkspaceRoute(p.key);
+  if (page === 'sessao' && session?.device) {
+    return (
+      <RetainedSessionPanel
+        props={p.props}
+        session={session}
+        openEquipment={p.openEquipment}
+        active={p.active}
+      />
+    );
+  }
   const props = { ...p.props, route: page };
   if (page === 'saude')
     return renderSidePages(props, p.ws, p.openEquipment).collectorHealth;
@@ -132,9 +149,19 @@ export function renderRetainedWorkspace(p: {
       p.openEquipment,
       p.ws.eventsDeviceId,
     );
-  return renderInventory({
+  const inv = renderInventory({
     ...p.inventoryProps,
     route: page,
-    retained: { active: p.active, deviceId },
+    retained: { active: p.active, deviceId, sheetTab, sheetSubTab },
   });
+  if (page === 'pppoe' && pppScreen && !p.active) {
+    return (
+      <PPPMenuNavigation.Provider
+        value={{ screen: pppScreen as PPPMenuScreen, setScreen: () => {} }}
+      >
+        {inv}
+      </PPPMenuNavigation.Provider>
+    );
+  }
+  return inv;
 }

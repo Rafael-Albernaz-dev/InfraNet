@@ -12,6 +12,8 @@ import {
 import type { RadioReading } from '../equipment/radio-api';
 import { RadioFamilies, RadioRoles } from '../equipment/radio-contract';
 import { RadioUnsupportedNotice } from './radio-equipment-parts';
+import { DeviceLink } from '../../shared/ui/ResourceLink';
+import { APMonitoringTab } from './ap-monitoring-tab';
 import type { RadioEquipmentState } from './radio-equipment-state';
 import { createEquipmentPage } from './radio-equipment-state';
 import {
@@ -35,6 +37,8 @@ type Ready = RadioEquipmentState & { reading: RadioReading };
 type ViewProps = {
   state: Ready;
   tab: string;
+  subTab?: string;
+  onSubTab?: (next: string) => void;
   retry: () => void;
   limits: React.ReactNode;
   interfaces: React.ReactNode;
@@ -109,12 +113,21 @@ function RadioMetricsBody({ state, tab }: { state: Ready; tab: string }) {
     rows.push([
       'AP de origem',
       ap ? (
-        <Button
-          className="link-control"
-          onClick={() => state.openEquipment?.(ap.id)}
-        >
-          {ap.name}
-        </Button>
+        <DeviceLink
+          id={ap.id}
+          name={ap.name}
+          device={{
+            id: ap.id,
+            name: ap.name,
+            address: ap.address,
+            role: ap.role,
+            revision: ap.revision,
+            active: ap.active,
+            note: ap.note,
+            inMaintenance: Boolean(ap.maintenance),
+          }}
+          onOpen={state.openEquipment}
+        />
       ) : (
         'Não informado nesta leitura'
       ),
@@ -215,22 +228,25 @@ function readingBlockState(
 export function RadioEquipmentView({
   state,
   tab,
+  subTab,
+  onSubTab,
   retry,
   limits,
   interfaces,
   pagination,
 }: ViewProps) {
   const now = useDisplayNow();
-  if (tab === 'Resumo') return <APAwareSummary state={state} />;
   if (state.device.role === RadioRoles.ap && tab === 'Monitoramento') {
     return (
-      <DataBlock
-        title={tab}
-        source="cadastro local"
-        data={{ state: 'unbuilt', slice: 'L-CONC-B2' }}
+      <APMonitoringTab
+        state={state}
+        interfaces={interfaces}
+        subTab={subTab}
+        onSubTab={onSubTab}
       />
     );
   }
+  if (tab === 'Resumo') return <APAwareSummary state={state} />;
   const header = radioBlockHeader(state, tab, now);
   const content = (
     <RadioEquipmentBody

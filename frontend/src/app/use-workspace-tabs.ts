@@ -94,12 +94,83 @@ function resolveTabLabel(
   if (
     active &&
     active.route === currentRoute &&
-    active.route.startsWith('ficha/') &&
-    currentLabel === decodeURIComponent(active.route.slice('ficha/'.length))
+    currentRoute.startsWith('ficha/') &&
+    currentLabel === workspaceRouteLabel(currentRoute, {})
   ) {
     return active.label;
   }
   return currentLabel;
+}
+
+function useWorkspaceTabEffects(p: {
+  state: TabsState;
+  stateRef: React.RefObject<TabsState>;
+  isSecondary: boolean;
+  authenticated: boolean;
+  toast: string;
+  setToast: (msg: string) => void;
+  reopenClosedTab: () => void;
+  doc?: Document;
+}) {
+  const {
+    state,
+    stateRef,
+    isSecondary,
+    authenticated,
+    toast,
+    setToast,
+    reopenClosedTab,
+    doc,
+  } = p;
+  useEffect(() => {
+    stateRef.current = state;
+    if (!isSecondary && authenticated && state.profile) {
+      writeStoredTabs(state.profile, {
+        tabs: state.tabs,
+        activeIndex: state.activeIndex,
+      });
+    }
+  }, [stateRef, isSecondary, authenticated, state]);
+
+  useEffect(() => {
+    if (!toast || !doc) return;
+    const dismiss = () => setToast('');
+    doc.addEventListener('click', dismiss);
+    return () => doc.removeEventListener('click', dismiss);
+  }, [toast, doc, setToast]);
+
+  useEffect(() => {
+    const target = doc?.defaultView;
+    if (isSecondary || !authenticated || !target) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.shiftKey && (e.key === 'T' || e.key === 't')) {
+        e.preventDefault();
+        reopenClosedTab();
+      }
+    };
+    target.addEventListener('keydown', onKeyDown);
+    return () => target.removeEventListener('keydown', onKeyDown);
+  }, [isSecondary, authenticated, reopenClosedTab, doc]);
+}
+
+function syncTabsOnRouteChange(
+  state: TabsState,
+  currentRoute: string,
+  currentLabel: string,
+): TabsState | null {
+  const active = state.tabs[state.activeIndex];
+  const nextLabel = resolveTabLabel(active, currentRoute, currentLabel);
+  if (active && active.route === currentRoute && active.label === nextLabel) {
+    return null;
+  }
+  return {
+    ...state,
+    tabs: state.tabs.map((t, i) =>
+      i === state.activeIndex
+        ? { ...t, route: currentRoute, label: nextLabel }
+        : t,
+    ),
+  };
 }
 
 export function useWorkspaceTabs(p: {
@@ -151,84 +222,100 @@ export function useWorkspaceTabs(p: {
     (prevNav.route !== currentRoute || prevNav.label !== currentLabel)
   ) {
     setPrevNav({ route: currentRoute, label: currentLabel });
-    const active = state.tabs[state.activeIndex];
-    const nextLabel = resolveTabLabel(active, currentRoute, currentLabel);
-    if (
-      !active ||
-      active.route !== currentRoute ||
-      active.label !== nextLabel
-    ) {
-      const nextTabs = state.tabs.map((t, i) =>
-        i === state.activeIndex
-          ? { ...t, route: currentRoute, label: nextLabel }
-          : t,
-      );
-      setState((cur) => ({ ...cur, tabs: nextTabs }));
-    }
+    const synced = syncTabsOnRouteChange(state, currentRoute, currentLabel);
+    if (synced) setState(synced);
   }
 
   const stateRef = useRef(state);
-  useEffect(() => {
-    stateRef.current = state;
-    if (!isSecondary && authenticated && state.profile) {
-      writeStoredTabs(state.profile, {
-        tabs: state.tabs,
-        activeIndex: state.activeIndex,
-      });
-    }
-  }, [isSecondary, authenticated, state]);
-
-  const actions = useWorkspaceTabActions(stateRef, setState, navigateRoute);
-
-  useEffect(() => {
-    const target = doc?.defaultView;
-    if (isSecondary || !authenticated || !target) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.shiftKey && (e.key === 'T' || e.key === 't')) {
-        e.preventDefault();
-        actions.reopenClosedTab();
-      }
-    };
-    target.addEventListener('keydown', onKeyDown);
-    return () => target.removeEventListener('keydown', onKeyDown);
-  }, [isSecondary, authenticated, actions, doc]);
+  const [toast, setToast] = useState('');
+  const actions = useWorkspaceTabActions(
+    stateRef,
+    setState,
+    navigateRoute,
+    setToast,
+  );
+  useWorkspaceTabEffects({
+    state,
+    stateRef,
+    isSecondary,
+    authenticated,
+    toast,
+    setToast,
+    reopenClosedTab: actions.reopenClosedTab,
+    doc,
+  });
 
   return {
     tabs: state.tabs,
     activeIndex: state.activeIndex,
     closedCount: state.closed.length,
+    toast,
+    dismissToast: () => setToast(''),
     ...actions,
   };
 }
 
-function useWorkspaceTabActions(
+function useTabNavigationActions(
   stateRef: React.RefObject<TabsState>,
   setState: React.Dispatch<React.SetStateAction<TabsState>>,
   navigateRoute: (route: string) => void,
+  setToast: (msg: string) => void,
 ) {
   const openTab = useCallback(
-    (route: string, label?: string) => {
+    (route: string, label?: string, foreground = false) => {
       const nextLabel = label || workspaceRouteLabel(route, {});
       setState((prev) => {
         const nextTabs = [
           ...prev.tabs.slice(0, MAX_TABS - 1),
-          { id: nextTabId(), route, label: nextLabel },
+          { id: nextTabId(), route, label: nextLabel, unread: !foreground },
         ];
-        return { ...prev, tabs: nextTabs, activeIndex: nextTabs.length - 1 };
+        return {
+          ...prev,
+          tabs: nextTabs,
+          activeIndex: foreground ? nextTabs.length - 1 : prev.activeIndex,
+        };
       });
-      navigateRoute(route);
+      if (foreground) {
+        setToast('');
+        navigateRoute(route);
+      } else {
+        setToast(`Aberta em nova aba: ${nextLabel}. Você continua aqui.`);
+      }
     },
-    [setState, navigateRoute],
+    [setState, navigateRoute, setToast],
   );
 
   const selectTab = useCallback(
     (index: number) => {
       const target = stateRef.current.tabs[index];
       if (!target) return;
-      setState((prev) => ({ ...prev, activeIndex: index }));
+      setToast('');
+      setState((prev) => ({
+        ...prev,
+        activeIndex: index,
+        tabs: prev.tabs.map((t, i) =>
+          i === index && t.unread ? { ...t, unread: false } : t,
+        ),
+      }));
       navigateRoute(target.route);
     },
-    [stateRef, setState, navigateRoute],
+    [stateRef, setState, navigateRoute, setToast],
+  );
+
+  return { openTab, selectTab };
+}
+
+function useWorkspaceTabActions(
+  stateRef: React.RefObject<TabsState>,
+  setState: React.Dispatch<React.SetStateAction<TabsState>>,
+  navigateRoute: (route: string) => void,
+  setToast: (msg: string) => void,
+) {
+  const { openTab, selectTab } = useTabNavigationActions(
+    stateRef,
+    setState,
+    navigateRoute,
+    setToast,
   );
 
   const closeTab = useCallback(
@@ -242,11 +329,18 @@ function useWorkspaceTabActions(
       if (nextActive >= nextTabs.length) nextActive = nextTabs.length - 1;
       setState({
         ...cur,
-        tabs: nextTabs,
+        tabs: nextTabs.map((t, i) =>
+          i === nextActive && t.unread ? { ...t, unread: false } : t,
+        ),
         activeIndex: nextActive,
-        closed: [...cur.closed.slice(-(MAX_CLOSED - 1)), removed],
+        closed: [
+          ...cur.closed.slice(-(MAX_CLOSED - 1)),
+          { ...removed, unread: false },
+        ],
       });
-      if (nextTabs[nextActive]) navigateRoute(nextTabs[nextActive].route);
+      if (index === cur.activeIndex && nextTabs[nextActive]) {
+        navigateRoute(nextTabs[nextActive].route);
+      }
     },
     [stateRef, setState, navigateRoute],
   );
@@ -259,7 +353,7 @@ function useWorkspaceTabActions(
       const others = cur.tabs.filter((_, i) => i !== index);
       setState({
         ...cur,
-        tabs: [kept],
+        tabs: [{ ...kept, unread: false }],
         activeIndex: 0,
         closed: [...cur.closed, ...others].slice(-MAX_CLOSED),
       });
@@ -271,8 +365,9 @@ function useWorkspaceTabActions(
   const reopenClosedTab = useCallback(() => {
     const cur = stateRef.current;
     if (cur.closed.length === 0) return;
-    const restored = cur.closed[cur.closed.length - 1];
+    const restored = { ...cur.closed[cur.closed.length - 1], unread: false };
     const nextTabs = [...cur.tabs.slice(0, MAX_TABS - 1), restored];
+    setToast('');
     setState({
       ...cur,
       tabs: nextTabs,
@@ -280,7 +375,7 @@ function useWorkspaceTabActions(
       closed: cur.closed.slice(0, -1),
     });
     navigateRoute(restored.route);
-  }, [stateRef, setState, navigateRoute]);
+  }, [stateRef, setState, navigateRoute, setToast]);
 
   return { openTab, selectTab, closeTab, closeOtherTabs, reopenClosedTab };
 }
