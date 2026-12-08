@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { pppoeAPI } from '../../platform/wails/presentation';
 import type { MutableRefObject } from 'react';
 import type { Device } from './equipment-api';
 import { equipmentAPI, equipmentMessage } from './equipment-api';
@@ -21,6 +22,13 @@ export function useEquipmentNavigator(p: {
         mountedRef.current &&
         scopeRef.current === `${profile}|${activation}` &&
         surfaceRef.current === intent;
+      // The summary needs the current observation. Start it while the concentrator sheet resolves.
+      const linked = target && {
+        ...target,
+        initialCurrent: pppoeAPI
+          .current(profile, activation, id)
+          .catch(() => undefined),
+      };
       void equipmentAPI
         .get(profile, activation, id)
         .then((result) => {
@@ -31,7 +39,7 @@ export function useEquipmentNavigator(p: {
           )
             return;
           if (result.code === 'OK' && result.data?.device?.id === id)
-            open(result.data.device, target);
+            open(result.data.device, linked);
           else
             error(
               equipmentMessage(

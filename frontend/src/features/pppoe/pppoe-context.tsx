@@ -47,6 +47,39 @@ export function OfflineEvidence({ row }: { row: PPRow }) {
     </dl>
   );
 }
+const TUNNEL_REASONS: Record<string, string> = {
+  identity_missing:
+    'A sessão não informou login, caller-id e endereço completos.',
+  tuple_missing:
+    'Nenhum túnel informou o mesmo login, caller-id e endereço da sessão.',
+  uptime_unconfirmed:
+    'Os tempos de atividade não confirmaram a continuidade da sessão.',
+  ambiguous: 'A leitura retornou mais de uma associação possível.',
+};
+
+function UnassociatedTunnel({
+  row,
+  omitted,
+}: {
+  row: PPRow;
+  omitted?: boolean;
+}) {
+  const reason = omitted
+    ? 'A leitura atingiu o limite de contexto.'
+    : TUNNEL_REASONS[row.tunnel_reason || ''] ||
+      'A leitura não informou o contexto do túnel.';
+  return (
+    <>
+      <p>Túnel: {reason}</p>
+      {row.catalog_profile && (
+        <dl className="pppoe-diagnostic-values pppoe-context-values">
+          <dt>Plano (cadastro PPP)</dt>
+          <dd>{row.catalog_profile}</dd>
+        </dl>
+      )}
+    </>
+  );
+}
 export function SessionContext({
   row,
   omitted,
@@ -57,17 +90,8 @@ export function SessionContext({
   fastTrack?: number;
 }) {
   const c = row.context;
-  if (!c && omitted)
-    return (
-      <p>
-        Contexto não incluído por limite. VLAN, IPv6 e plano indisponíveis nesta
-        leitura.
-      </p>
-    );
   if (!c || c.association !== 'associated')
-    return (
-      <p>Túnel: não associado. Dados de VLAN, IPv6 e plano indisponíveis.</p>
-    );
+    return <UnassociatedTunnel row={row} omitted={!c && omitted} />;
   const planTitle = `${exactRate(c.download_limit)} download / ${exactRate(c.upload_limit)} upload`;
   const planText =
     c.upload_limit !== undefined && c.download_limit !== undefined
@@ -102,7 +126,7 @@ export function SessionContext({
           'Não lido ou falha na leitura do secret local'}
       </dd>
       <dt>Plano (cadastro do SGP)</dt>
-      <dd>{sessionPlan(c)}</dd>
+      <dd>{sessionPlan(c, row.catalog_profile)}</dd>
       <dt>Velocidade aplicada agora</dt>
       <dd title={planTitle}>
         {planText}

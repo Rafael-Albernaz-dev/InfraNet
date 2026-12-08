@@ -126,21 +126,19 @@ function useDeviceTargetRegistry() {
   }, []);
   const registerDeviceTargets = useCallback(
     (targets: DeviceContextTarget[]) => {
-      if (!targets.length) return;
-      const next = { ...deviceTargetsRef.current };
       let labelUpdates: Record<string, string> | undefined;
-      for (const t of targets) {
-        next[t.id] = t;
-        if (t.name && deviceLabels[t.id] !== t.name) {
-          labelUpdates = labelUpdates || {};
-          labelUpdates[t.id] = t.name;
+      for (const target of targets) {
+        const previous = deviceTargetsRef.current[target.id];
+        deviceTargetsRef.current[target.id] = target;
+        if (target.name && previous?.name !== target.name) {
+          labelUpdates ??= {};
+          labelUpdates[target.id] = target.name;
         }
       }
-      deviceTargetsRef.current = next;
       if (labelUpdates)
-        setDeviceLabels((prev) => ({ ...prev, ...labelUpdates }));
+        setDeviceLabels((previous) => ({ ...previous, ...labelUpdates }));
     },
-    [deviceLabels],
+    [],
   );
   const resolveDeviceTarget = useCallback(
     (id: string) => deviceTargetsRef.current[id],

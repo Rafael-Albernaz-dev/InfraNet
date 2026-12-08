@@ -13,8 +13,8 @@ import {
   SessionCoreBlock,
   SessionPlanBlock,
   SessionPPPLogBlock,
-  SessionQualityBlock,
 } from './pppoe-session-summary-blocks';
+import { SessionQualityBlock } from './pppoe-session-quality';
 import type { PPPoESessionDetailProps } from './pppoe-session-props';
 import type {
   PPObservation,

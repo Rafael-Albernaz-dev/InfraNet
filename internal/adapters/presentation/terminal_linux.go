@@ -12,10 +12,12 @@ import (
 type desktopTerminal struct {
 	wire          *ipc.ConsoleClient
 	collectorPing bool
+	measurement   *consolePingMeasurement
 }
 
 func (a *App) TerminalOpen(ctx context.Context, profile, activation, device, user, password string) TerminalResult {
-	if win := consoleCaller(ctx); win == nil || !a.terminals.ownsWindow(win.ID()) {
+	win := consoleCaller(ctx)
+	if win == nil || !a.terminals.ownsWindow(win.ID()) {
 		return TerminalResult{Code: "CANCELLED"}
 	}
 	a.mu.Lock()
@@ -38,10 +40,17 @@ func (a *App) TerminalOpen(ctx context.Context, profile, activation, device, use
 func (t *desktopTerminal) next() TerminalEvent {
 	event, err := t.wire.Next()
 	if err != nil {
+		code := string(equipment.RadioCodeSSHConnectionLost)
 		if t.collectorPing {
-			return TerminalEvent{Kind: "ended", Code: string(ipc.CollectorUnavailable)}
+			code = string(ipc.CollectorUnavailable)
 		}
-		return TerminalEvent{Kind: "ended", Code: string(equipment.RadioCodeSSHConnectionLost)}
+		t.measurement.finish(code)
+		return TerminalEvent{Kind: "ended", Code: code}
+	}
+	if event.Kind == "output" {
+		t.measurement.publish(event.Data)
+	} else if event.Kind == "ended" {
+		t.measurement.finish(string(event.Code))
 	}
 	return TerminalEvent{Kind: event.Kind, Code: string(event.Code), Data: event.Data, Info: (*TerminalInfo)(event.Info)}
 }
@@ -65,13 +74,16 @@ func (a *App) pingUsesCollectorLocked() bool {
 }
 
 func (a *App) TerminalPing(ctx context.Context, profile, activation string, start TerminalPingStart) TerminalResult {
-	if win := consoleCaller(ctx); win == nil || !a.terminals.ownsWindow(win.ID()) {
+	win := consoleCaller(ctx)
+	if win == nil || !a.terminals.ownsWindow(win.ID()) {
 		return TerminalResult{Code: "CANCELLED"}
 	}
+	measurement := a.terminals.pingMeasurement(win.ID(), start)
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	client, ok := a.client.(*ipc.AccountClient)
 	if !ok {
+		measurement.finish(string(foundation.Unavailable))
 		return TerminalResult{Code: string(foundation.Unavailable)}
 	}
 	usesCollector := a.pingUsesCollectorLocked()
@@ -79,9 +91,13 @@ func (a *App) TerminalPing(ctx context.Context, profile, activation string, star
 		return client.OpenPing(ctx, profile, activation, ipc.PingStart(start))
 	})
 	if code != foundation.OK {
+		measurement.finish(string(code))
 		return TerminalResult{Code: string(code)}
 	}
-	return a.terminalResult(ctx, &desktopTerminal{wire: stream, collectorPing: usesCollector})
+	return a.terminalResult(ctx, &desktopTerminal{
+		wire: stream, collectorPing: usesCollector,
+		measurement: measurement,
+	})
 }
 
 func (a *App) openConsoleLocked(open func(context.Context) (*ipc.ConsoleClient, foundation.Code)) (*ipc.ConsoleClient, foundation.Code) {

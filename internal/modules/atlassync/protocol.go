@@ -9,6 +9,13 @@ import (
 	"time"
 )
 
+const (
+	EnrollCollectorActive equipment.Code = "COLLECTOR_ACTIVE"
+	EnrollRateLimited     equipment.Code = "ENROLL_RATE_LIMITED"
+	EnrollUnreachable     equipment.Code = "ENROLL_UNREACHABLE"
+	EnrollHTTPBudget                     = 15 * time.Second
+)
+
 type ReactionKind string
 
 const (

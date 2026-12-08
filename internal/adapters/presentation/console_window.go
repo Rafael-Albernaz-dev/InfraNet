@@ -22,10 +22,11 @@ type ConsoleWindowTarget struct {
 type consoleWindowScope struct{ profile, activation string }
 
 type consoleWindowLease struct {
-	scope  consoleWindowScope
-	target ConsoleWindowTarget
-	owner  uint
-	done   chan struct{}
+	scope       consoleWindowScope
+	target      ConsoleWindowTarget
+	owner       uint
+	done        chan struct{}
+	measurement *pingMeasurementFeed
 }
 
 func (a *App) OpenConsoleWindow(profile, activation string, target ConsoleWindowTarget) TerminalResult {
@@ -77,7 +78,11 @@ func (t *terminalStreams) reserveWindow(id string, scope consoleWindowScope, tar
 	if t.windows == nil {
 		t.windows = make(map[string]consoleWindowLease)
 	}
-	t.windows[id] = consoleWindowLease{scope: scope, target: target, done: make(chan struct{})}
+	entry := consoleWindowLease{scope: scope, target: target, done: make(chan struct{})}
+	if target.Ping != nil && target.Ping.Row != "" && target.Ping.AP == "" {
+		entry.measurement = &pingMeasurementFeed{changed: make(chan struct{})}
+	}
+	t.windows[id] = entry
 	return true
 }
 

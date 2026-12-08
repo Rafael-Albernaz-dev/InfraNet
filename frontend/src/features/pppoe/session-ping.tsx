@@ -1,3 +1,4 @@
+import type { PingMeasurement } from '../../platform/wails/console';
 import type { SessionIdentity } from '../../shared/session-identity';
 import { StoredSessionPing } from './stored-session-ping';
 import { useContext } from 'react';
@@ -17,7 +18,9 @@ type SessionPingProps = {
   pingAP?: Device;
   identity?: SessionIdentity;
   beforeOpen?: () => Promise<void>;
+  onStart?: () => void;
   afterClose?: () => void;
+  onMeasurement?: (sample: PingMeasurement) => void;
 };
 import { Button } from '../../shared/ui/Button';
 
@@ -25,6 +28,7 @@ export function SessionPing(p: SessionPingProps) {
   const console = useContext(ConsoleWorkspaceContext);
   if (p.offline) return null;
   const open = async () => {
+    p.onStart?.();
     await p.beforeOpen?.();
     console?.ping(
       {
@@ -42,6 +46,7 @@ export function SessionPing(p: SessionPingProps) {
         },
       },
       p.afterClose,
+      p.onMeasurement,
     );
   };
   return <PingTrigger p={p} open={open} />;

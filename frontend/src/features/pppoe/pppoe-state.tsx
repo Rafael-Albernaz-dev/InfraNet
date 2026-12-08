@@ -306,7 +306,11 @@ export function usePPPoEState(
   activation: string,
   device: Device,
   refs: PPPoERefs,
-  options: { initialTab: PPPoETab; doc?: Document },
+  options: {
+    initialTab: PPPoETab;
+    doc?: Document;
+    initialCurrent?: Promise<PPResult | undefined>;
+  },
 ) {
   const s = usePPPoEViewState(profile, activation, options.initialTab);
   const context = [profile, activation, device.id].join('|');
@@ -337,7 +341,7 @@ export function usePPPoEState(
   const fastTrack = operationalSnapshot?.rows.find((r) => r.kind === 'resource')
     ?.health?.fasttrack_rules;
   usePPPoEFocusAndSurface(ctx);
-  const initialRead = usePPPoEInitialLoad(ctx);
+  const initialRead = usePPPoEInitialLoad(ctx, options.initialCurrent);
   const pageRead = usePPPoEPageLoad(ctx);
   useSavedSessions(ctx);
   usePPPoEJobPoll(ctx);

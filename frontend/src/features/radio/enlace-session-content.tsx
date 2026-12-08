@@ -3,10 +3,10 @@ import { Button } from '../../shared/ui/Button';
 import { equipmentMessage } from '../equipment/equipment-api';
 import type { EnlaceView } from '../equipment/radio-api';
 import type { RadioLinkPanelProps } from './radio-link-props';
-import type { useEnlaceSession } from './enlace-session-state';
+import type { EnlaceSessionState } from './enlace-session-state';
 import { StoredRadioLinkPanel } from './stored-radio-link-panel';
 export function EnlaceSessionContent(p: {
-  state: ReturnType<typeof useEnlaceSession>;
+  state: EnlaceSessionState;
   view: EnlaceView;
   panel: RadioLinkPanelProps;
   link: () => void;

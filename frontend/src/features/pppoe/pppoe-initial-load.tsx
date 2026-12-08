@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useScreenRead } from '../../shared/hooks/use-screen-read';
 import { equipmentMessage } from '../equipment/equipment-api';
 import { pppoeErrorMessage } from './pppoe-context-actions';
@@ -26,7 +27,11 @@ function formatAttemptStatus(r: PPResult): string {
     : 'Nenhuma leitura boa disponível.';
   return `Tentativa ${kind}: ${eligible}${equipmentMessage(a.code || 'SERVICE_UNAVAILABLE')} ${suffix}`;
 }
-export function usePPPoEInitialLoad(p: SharedCtx) {
+export function usePPPoEInitialLoad(
+  p: SharedCtx,
+  initialCurrent?: Promise<PPResult | undefined>,
+) {
+  const usedCurrent = useRef<typeof initialCurrent>(undefined);
   const { context, refresh, profile, activation, device, valid, lifeRef } = p;
   return useScreenRead({
     doc: p.doc,
@@ -37,7 +42,15 @@ export function usePPPoEInitialLoad(p: SharedCtx) {
       const generation = lifeRef.current.generation;
       const owns = () => current() && generation === lifeRef.current.generation;
       try {
-        const r = await api.current(profile, activation, device.id);
+        const pending =
+          usedCurrent.current !== initialCurrent ? initialCurrent : undefined;
+        usedCurrent.current = initialCurrent;
+        const first = await pending;
+        if (!owns()) return;
+        const r =
+          first?.code === 'OK' && valid(generation, first)
+            ? first
+            : await api.current(profile, activation, device.id);
         if (!owns()) return;
         if (!valid(generation, r) || r.code !== 'OK' || !r.data) {
           p.setError(

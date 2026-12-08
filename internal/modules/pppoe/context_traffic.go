@@ -18,14 +18,12 @@ type PPTrafficAccumulator struct {
 	peakDown, peakUp *PPRate
 }
 
-func PPTunnelMatches(row PPRow, t PPTunnel, age PPInterval) bool {
-	if row.State == "OFFLINE" || row.Login == "" || row.Caller == "" || row.Address == "" {
-		return false
-	}
-	if row.Login != t.Login || !strings.EqualFold(row.Caller, t.Caller) || row.Address != t.Address {
-		return false
-	}
-	return intervalAdvance(row.Uptime, t.Uptime, age)
+func ppTunnelIdentity(row PPRow, t PPTunnel) bool {
+	return row.Login == t.Login && strings.EqualFold(row.Caller, t.Caller) && row.Address == t.Address
+}
+
+func hasPPTunnelIdentity(row PPRow) bool {
+	return row.State != "OFFLINE" && row.Login != "" && row.Caller != "" && row.Address != ""
 }
 
 // AssociatePPTunnels enforces a one-to-one relation in both directions.
@@ -33,27 +31,47 @@ func AssociatePPTunnels(rows []PPRow, tunnels []PPTunnel, age PPInterval) []int 
 	matches := make([]int, len(rows))
 	uses := make([]int, len(tunnels))
 	for i, row := range rows {
-		matches[i] = -1
-		count := 0
-		for n, tunnel := range tunnels {
-			if PPTunnelMatches(row, tunnel, age) {
-				count++
-				matches[i] = n
-				uses[n]++
-			}
-		}
-		if count != 1 {
-			matches[i] = -1
-		}
+		matches[i], rows[i].TunnelReason = identifyPPTunnel(row, tunnels, uses, age)
 	}
 	applyUniqueTunnelContexts(rows, tunnels, matches, uses)
 	return matches
 }
 
+func identifyPPTunnel(row PPRow, tunnels []PPTunnel, uses []int, age PPInterval) (int, equipment.PPTunnelReason) {
+	if !hasPPTunnelIdentity(row) {
+		return -1, equipment.PPTunnelIdentityMissing
+	}
+	match, count, identityMatches := -1, 0, 0
+	for n, tunnel := range tunnels {
+		if !ppTunnelIdentity(row, tunnel) {
+			continue
+		}
+		identityMatches++
+		if intervalAdvance(row.Uptime, tunnel.Uptime, age) {
+			match, count = n, count+1
+			uses[n]++
+		}
+	}
+	switch {
+	case identityMatches == 0:
+		return -1, equipment.PPTunnelTupleMissing
+	case count == 0:
+		return -1, equipment.PPTunnelUptimeUnconfirmed
+	case count != 1:
+		return -1, equipment.PPTunnelAmbiguous
+	default:
+		return match, ""
+	}
+}
+
 func applyUniqueTunnelContexts(rows []PPRow, tunnels []PPTunnel, matches, uses []int) {
 	for i, n := range matches {
 		rows[i].Context = nil
-		if n < 0 || uses[n] != 1 {
+		if n < 0 {
+			continue
+		}
+		if uses[n] != 1 {
+			rows[i].TunnelReason = equipment.PPTunnelAmbiguous
 			matches[i] = -1
 			continue
 		}

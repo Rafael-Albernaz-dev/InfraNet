@@ -1,6 +1,10 @@
-import { useContext, useMemo } from 'react';
-import { SessionRoute } from '../features/equipment/session-navigation';
+import { useContext, useMemo, useState } from 'react';
+import {
+  SessionRoute,
+  type SessionRouteTarget,
+} from '../features/equipment/session-navigation';
 import type { AuthenticatedShellProps } from './authenticated-shell';
+import { useScreenActive } from '../shared/screen-visibility';
 import { NavigationControlsContext } from './navigation-controls';
 import { PPPMenuSession } from './pages/pppoe-with-link';
 import type { parseWorkspaceRoute } from './workspace-route';
@@ -25,8 +29,11 @@ export function RetainedSessionPanel(p: {
     }),
     [p.session.device, p.session.observation, p.session.login, p.session.tab],
   );
-  const target =
-    p.active && parentSession?.target ? parentSession.target : fallbackTarget;
+  const active = useScreenActive() && p.active;
+  const target = useOwnedSessionTarget(
+    fallbackTarget,
+    active ? parentSession?.target : undefined,
+  );
   const sessionValue = useMemo(
     () => ({
       active: true,
@@ -44,9 +51,26 @@ export function RetainedSessionPanel(p: {
         profile={view.profile_id}
         activation={view.activation_id}
         openEquipment={p.openEquipment}
-        sessionTab={p.active ? nav?.sessionTab : p.session.tab}
-        onSessionTabChange={p.active ? nav?.setSessionTab : undefined}
+        sessionTab={active ? nav?.sessionTab : p.session.tab}
+        onSessionTabChange={active ? nav?.setSessionTab : undefined}
       />
     </SessionRoute.Provider>
   );
+}
+
+function useOwnedSessionTarget(
+  fallback: SessionRouteTarget,
+  selected?: SessionRouteTarget,
+) {
+  const [owned, setOwned] = useState<SessionRouteTarget>();
+  const matches =
+    selected?.device === fallback.device &&
+    selected.login === fallback.login &&
+    selected.observation === fallback.observation;
+  if (matches && selected.row) {
+    if (owned !== selected) setOwned(selected);
+    return selected;
+  }
+  if (owned?.observation === fallback.observation) return owned;
+  return matches ? selected : fallback;
 }

@@ -7,6 +7,7 @@ import {
 } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import App from '../App';
+import { waitForSessionReady } from '../../shared/testing/session-ready';
 import {
   access,
   equipmentAPI,
@@ -359,5 +360,84 @@ it('opens a device from Equipamentos list in a new tab and supports Ctrl+click a
   });
   expect(
     await screen.findByRole('heading', { name: /AP-Norte/i }),
+  ).toBeVisible();
+});
+
+it('keeps an already opened session visible when its workspace route is restored', async () => {
+  const nav = await openWorkspace();
+  fireEvent.click(within(nav).getByRole('link', { name: /^PPP/i }));
+  const entries = Array.from({ length: 6 }, (_, index) => {
+    const login = 'Sessão ' + index;
+    const session = { ...rows[0], login, row_id: 'row-' + index };
+    return {
+      id: login,
+      kind: 'session',
+      name: login,
+      device_id: concentrator.id,
+      concentrator: concentrator.name,
+      observation_id: 'obs',
+      state: 'ONLINE',
+      session,
+    };
+  });
+  vi.mocked(pppCatalogAPI.list).mockResolvedValue({
+    code: 'OK',
+    profile_id: 'company',
+    activation_id: 'activation',
+    data: { entries, total: entries.length },
+  } as never);
+  vi.mocked(pppoeAPI.list).mockImplementation(async (_p, _a, _d, _o, query) =>
+    pp({
+      rows: entries
+        .filter((e) => e.name === query?.search)
+        .map((e) => e.session),
+      total: 1,
+    }),
+  );
+  for (const entry of entries.slice(0, 5)) {
+    const row = (await screen.findByText(entry.name)).closest('tr')!;
+    fireEvent.click(row, { ctrlKey: true });
+  }
+  const tabs = within(screen.getByRole('tablist', { name: 'Abas abertas' }));
+  const open = (login: string) =>
+    fireEvent.click(tabs.getByRole('tab', { name: new RegExp(login) }));
+
+  for (const entry of entries.slice(0, 5)) {
+    open(entry.name);
+    expect(
+      within(await waitForSessionReady()).getByRole('heading', {
+        name: entry.name,
+      }),
+    ).toBeVisible();
+  }
+
+  open('Sessões PPPoE');
+  const next = (await screen.findByText(entries[5].name)).closest('tr')!;
+  const lookup = vi.mocked(pppoeAPI.list);
+  lookup.mockClear();
+  fireEvent.click(next, { ctrlKey: true, shiftKey: true });
+  expect(
+    within(await waitForSessionReady()).getByRole('heading', {
+      name: entries[5].name,
+    }),
+  ).toBeVisible();
+  expect(
+    lookup.mock.calls.filter((call) => call[4]?.search === entries[5].name),
+  ).toHaveLength(1);
+
+  const fetchBeforeReturn = lookup.getMockImplementation()!;
+  // Retained sessions must be visible before the next read completes.
+  vi.mocked(pppoeAPI.list).mockImplementation(() => new Promise(() => {}));
+  open(entries[0].name);
+  expect(screen.getByRole('heading', { name: entries[0].name })).toBeVisible();
+  lookup.mockImplementation(fetchBeforeReturn);
+  const closing = entries[0].name;
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Fechar aba ' + closing }),
+  );
+  expect(tabs.queryByRole('tab', { name: new RegExp(closing) })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Reabrir aba fechada' }));
+  expect(
+    within(await waitForSessionReady()).getByRole('heading', { name: closing }),
   ).toBeVisible();
 });

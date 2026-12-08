@@ -65,6 +65,8 @@ export type PPTraffic = {
   peak_upload?: PPRate;
 };
 export type PPRow = {
+  catalog_profile?: string;
+  tunnel_reason?: string;
   linked_ap_name?: string;
   client?: string;
   mtu?: number;

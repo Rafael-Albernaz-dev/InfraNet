@@ -2,6 +2,7 @@ import {
   OpenConsoleWindow,
   ConsoleWindowData,
   WaitConsoleWindow,
+  WaitPingMeasurement,
   CloseConsoleWindow,
   TerminalClose,
   TerminalNext,
@@ -45,6 +46,13 @@ export type ConsoleWindowTarget = {
   ping?: PingTarget;
 };
 
+export type PingMeasurement = {
+  code?: string;
+  version: number;
+  average_ns?: number;
+  loss_percent: number;
+};
+
 type OpenResult = { code: string; id?: string };
 
 type ConsoleInput =
@@ -53,6 +61,10 @@ type ConsoleInput =
   | { kind: 'continue' | 'stop' };
 
 export const consoleAPI = {
+  waitPingMeasurement: (
+    ticket: string,
+    after: number,
+  ): Promise<PingMeasurement | null> => WaitPingMeasurement(ticket, after),
   openWindow: (
     profile: string,
     activation: string,

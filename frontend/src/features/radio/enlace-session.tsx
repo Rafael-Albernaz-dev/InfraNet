@@ -7,18 +7,28 @@ import { InterfaceAPDialog } from '../equipment/interface-aps';
 import { equipmentMessage } from '../equipment/equipment-api';
 import { PPPCatalogPanel } from '../pppoe/ppp-catalog-panel';
 import type { RadioLinkPanelProps } from './radio-link-props';
-import { useEnlaceSession } from './enlace-session-state';
+import {
+  useEnlaceSession,
+  type EnlaceSessionState,
+} from './enlace-session-state';
 import { StoredRadioLinkPanel } from './stored-radio-link-panel';
 import { EnlaceSessionContent } from './enlace-session-content';
 import { BindCPE } from './cpe-bind-dialog';
 import { EnlaceObservedStation } from './enlace-observed-station';
 import type { EnlaceView } from '../equipment/radio-api';
 export function SessionEnlace(p: RadioLinkPanelProps) {
-  const state = useEnlaceSession(p);
+  const { mount, ...state } = useEnlaceSession(p);
   const [modal, setModal] = useState(false);
   const [manual, setManual] = useState(false);
   const v = state.view;
-  if (p.compact) return <SessionEnlaceSummary panel={p} state={state} />;
+  if (p.compact) {
+    return (
+      <>
+        <span ref={mount} hidden />
+        <SessionEnlaceSummary panel={p} state={state} />
+      </>
+    );
+  }
   const shown = v && (v.link || observedSingleAP(v));
   const content = (
     <EnlaceSessionBody
@@ -27,9 +37,9 @@ export function SessionEnlace(p: RadioLinkPanelProps) {
       openInterface={() => setModal(true)}
     />
   );
-  const local = v?.state === 'unlinked' || v?.state === 'offline';
+  const local = ['unlinked', 'offline'].includes(v?.state || '');
   return (
-    <section aria-label="Enlace rádio">
+    <section aria-label="Enlace rádio" ref={mount}>
       {shown ? (
         <EnlaceObservedStation panel={p} view={v} refresh={state.refresh}>
           {v.state === 'mounting' ? (
@@ -43,6 +53,9 @@ export function SessionEnlace(p: RadioLinkPanelProps) {
           title="Enlace"
           source={local ? 'local' : 'SSH'}
           data={enlaceData(state, content)}
+          readStatus={
+            !state.view && !state.error ? state.readStatus : undefined
+          }
         />
       )}
       <div className="sp10" />
@@ -93,7 +106,7 @@ function EnlaceSessionBody({
   openInterface,
 }: {
   panel: RadioLinkPanelProps;
-  state: ReturnType<typeof useEnlaceSession>;
+  state: EnlaceSessionState;
   openInterface: () => void;
 }) {
   const view = state.view;
@@ -174,7 +187,7 @@ function SessionEnlaceSummary({
   state,
 }: {
   panel: RadioLinkPanelProps;
-  state: ReturnType<typeof useEnlaceSession>;
+  state: EnlaceSessionState;
 }) {
   const view = state.view;
   const [modal, setModal] = useState(false);
@@ -252,10 +265,7 @@ function SessionBindCPE({
     />
   );
 }
-function enlaceData(
-  state: ReturnType<typeof useEnlaceSession>,
-  content: ReactNode,
-): DataState {
+function enlaceData(state: EnlaceSessionState, content: ReactNode): DataState {
   if (state.error)
     return {
       state: 'failed',

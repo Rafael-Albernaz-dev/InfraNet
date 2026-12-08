@@ -1,4 +1,4 @@
-import { pppoeAPI, type PPRow } from '../../platform/wails/presentation';
+import { type PPRow } from '../../platform/wails/presentation';
 import type { PPObservation } from '../../platform/wails/pppoe-types';
 import {
   useContext,
@@ -206,52 +206,6 @@ function sessionViewKey(context: string, target?: SessionRouteTarget) {
     : '';
 }
 
-function useOpenSessionRefresh(
-  s: State,
-  active: boolean,
-  heading: PPPoERefs['detailHeadingRef'],
-) {
-  const { profile, activation, device, setCurrent } = s;
-  useEffect(() => {
-    if (!active) return;
-    let alive = true;
-    let pending = false;
-    const timer = setInterval(() => {
-      if (
-        pending ||
-        heading.current?.ownerDocument.visibilityState === 'hidden'
-      )
-        return;
-      pending = true;
-      void pppoeAPI
-        .current(profile, activation, device.id)
-        .then((result) => {
-          if (
-            !alive ||
-            result.code !== 'OK' ||
-            result.profile_id !== profile ||
-            result.activation_id !== activation
-          )
-            return;
-          const next = result.data?.current;
-          if (next)
-            setCurrent((old) =>
-              old?.observation_id === next.observation_id ? old : next,
-            );
-        })
-        .catch(() => {
-          // Keep displaying the last accepted session during a local service interruption.
-        })
-        .finally(() => {
-          pending = false;
-        });
-    }, 5000);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, [profile, activation, device.id, setCurrent, active, heading]);
-}
 function useSessionNavigation(): SessionNavigation {
   const external = useContext(SessionRoute);
   const [target, setTarget] = useState<SessionRouteTarget>();
@@ -304,6 +258,5 @@ export function usePPPoESessionNavigation(
     onSessionConsumed,
     openSession,
   );
-  useOpenSessionRefresh(s, active, refs.detailHeadingRef);
   return { navigation, active, ...session, openSession, rememberFocus };
 }

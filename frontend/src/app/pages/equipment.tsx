@@ -351,9 +351,11 @@ function useEquipmentContextEffects(
   useEffect(() => {
     if (props.reloadTick) reload((n) => n + 1);
   }, [props.reloadTick, reload]);
+  const registerDeviceLabel = ws?.registerDeviceLabel;
+  const registerDeviceTargets = ws?.registerDeviceTargets;
   useEffect(() => {
     if (s.selected?.id && s.selected.name) {
-      ws?.registerDeviceLabel?.(s.selected.id, s.selected.name);
+      registerDeviceLabel?.(s.selected.id, s.selected.name);
     }
     const targets = [...s.devices, ...(s.selected ? [s.selected] : [])].map(
       (d) => ({
@@ -367,8 +369,8 @@ function useEquipmentContextEffects(
         inMaintenance: Boolean(d.maintenance),
       }),
     );
-    if (targets.length) ws?.registerDeviceTargets?.(targets);
-  }, [s.devices, s.selected, ws]);
+    if (targets.length) registerDeviceTargets?.(targets);
+  }, [s.devices, s.selected, registerDeviceLabel, registerDeviceTargets]);
   const openEditForId = s.setForm;
   const lastEditSeq = useRef(0);
   useEffect(() => {

@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"infradesktop/internal/modules/atlassync"
 	"infradesktop/internal/modules/cfgbackup"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
@@ -34,6 +35,8 @@ const CredentialBudget = 10 * time.Second * foundation.RaceScale
 // RequestBudget selects the deadline after the transport knows the operation.
 func RequestBudget(op string) time.Duration {
 	switch op {
+	case "atlas.link":
+		return atlassync.EnrollHTTPBudget + Budget
 	case "access.login", "access.register", "access.recover", "access.change-password",
 		"access.finish-provisional", "access.reset-complete", "access.invite-redeem", collectorInitializeOp:
 		return CredentialBudget

@@ -145,7 +145,7 @@ func (s *Service) dispatchStorePPOp(
 		var c Code
 		*v, c = store.PPSession(ctx, q.Scope.Profile, in)
 		if c == OK {
-			s.markDeviceRowsBlocked(ctx, q.Scope.Profile, in.DeviceID, v.Rows)
+			s.enrichDeviceRowsFromCatalog(ctx, q.Scope.Profile, in.DeviceID, v.Rows)
 		}
 		return c
 	default:
@@ -225,7 +225,7 @@ func (s *Service) sessionPage(ctx context.Context, store PPStore, company string
 	}
 	v, c := store.PPPage(ctx, company, in)
 	if c == OK {
-		s.markDeviceRowsBlocked(ctx, company, in.DeviceID, v.Rows)
+		s.enrichDeviceRowsFromCatalog(ctx, company, in.DeviceID, v.Rows)
 	}
 	return v, c
 }
@@ -236,7 +236,7 @@ func (s *Service) blockedSessionPage(ctx context.Context, store PPStore, company
 	if pageSize == 0 {
 		pageSize = PageSize
 	}
-	catalog := s.readDeviceCatalog(ctx, company, in.DeviceID)
+	catalog, _ := s.readDeviceCatalog(ctx, company, in.DeviceID) // ignored: blocking also uses partial catalog entries
 	scanQ := *in.Query
 	scanQ.State = ""
 	scanQ.PageSize = 200
@@ -285,28 +285,31 @@ func (s *Service) blockedSessionPage(ctx context.Context, store PPStore, company
 	return base, OK
 }
 
-func (s *Service) readDeviceCatalog(ctx context.Context, company, deviceID string) []equipment.PPPEntry {
+func (s *Service) readDeviceCatalog(ctx context.Context, company, deviceID string) ([]equipment.PPPEntry, bool) {
 	if deviceID == "" {
-		return nil
+		return nil, false
 	}
 	catStore, ok := s.inv.Store.(equipment.PPPCatalogStore)
 	if !ok {
-		return nil
+		return nil, false
 	}
-	// ignored: Catalog dates and limited flag are not needed to mark blocked rows.
-	entries, _, _, code := catStore.ReadPPPCatalog(ctx, company, deviceID)
+	// ignored: The catalog timestamp is not needed to join by login.
+	entries, _, limited, code := catStore.ReadPPPCatalog(ctx, company, deviceID)
 	if code != OK {
-		return nil
+		return nil, false
 	}
-	return entries
+	return entries, !limited
 }
 
-func (s *Service) markDeviceRowsBlocked(ctx context.Context, company, deviceID string, rows []PPRow) {
+func (s *Service) enrichDeviceRowsFromCatalog(ctx context.Context, company, deviceID string, rows []PPRow) {
 	if len(rows) == 0 || deviceID == "" {
 		return
 	}
-	if entries := s.readDeviceCatalog(ctx, company, deviceID); len(entries) > 0 {
+	if entries, complete := s.readDeviceCatalog(ctx, company, deviceID); len(entries) > 0 {
 		MarkBlocked(rows, entries)
+		if complete {
+			applyCatalogProfiles(rows, entries)
+		}
 	}
 }
 

@@ -4,7 +4,12 @@ import {
   type NetworkPulseInput,
   type NetworkPulseReading,
 } from './network-pulse-context';
-import { useContext, useEffect } from 'react';
+import {
+  useContext,
+  useEffect,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import type { Device } from './equipment-api';
 import { equipmentAPI as api, equipmentMessage } from './equipment-api';
 import { useScreenActive } from '../../shared/screen-visibility';
@@ -20,15 +25,15 @@ type UseDeviceListEffectProps = {
   blockFilter: string;
   modelFilter: string;
   stateFilter: string;
-  setPulseReading: (v: NetworkPulseReading) => void;
-  setBlocks: (v: string[]) => void;
-  setGroups: (v: Group[]) => void;
-  setModels: (v: string[]) => void;
+  setPulseReading: Dispatch<SetStateAction<NetworkPulseReading>>;
+  setBlocks: Dispatch<SetStateAction<string[]>>;
+  setGroups: Dispatch<SetStateAction<Group[]>>;
+  setModels: Dispatch<SetStateAction<string[]>>;
   connected: boolean;
   refresh: number;
   onTotal?: (context: string, total: number) => void;
   setListError: (v: string) => void;
-  setDevices: (v: Device[]) => void;
+  setDevices: Dispatch<SetStateAction<Device[]>>;
   setSelected: React.Dispatch<React.SetStateAction<Device | undefined>>;
   setTotal: (v: number) => void;
   setNext: (v: number) => void;
@@ -48,6 +53,17 @@ function pulseFromListData(
   };
 }
 
+function sameList<T>(previous: T[], next: T[]) {
+  return (
+    previous.length === next.length &&
+    JSON.stringify(previous) === JSON.stringify(next)
+  );
+}
+
+function applyInventoryList<T>(set: Dispatch<SetStateAction<T[]>>, list: T[]) {
+  set((previous) => (sameList(previous, list) ? previous : list));
+}
+
 function applyListData(
   p: UseDeviceListEffectProps,
   data: NonNullable<Awaited<ReturnType<typeof api.list>>['data']>,
@@ -55,14 +71,16 @@ function applyListData(
 ) {
   p.setListError('');
   const list = data.devices || [];
-  p.setDevices(list);
+  applyInventoryList(p.setDevices, list);
   p.setSelected((previous) => selectedInventoryLabels(previous, list));
   const reading = pulseFromListData(data);
-  p.setPulseReading(reading);
+  p.setPulseReading((previous) =>
+    JSON.stringify(previous) === JSON.stringify(reading) ? previous : reading,
+  );
   publish(reading);
-  p.setBlocks(data.blocks || []);
-  p.setGroups(data.groups || []);
-  p.setModels(data.models || []);
+  applyInventoryList(p.setBlocks, data.blocks || []);
+  applyInventoryList(p.setGroups, data.groups || []);
+  applyInventoryList(p.setModels, data.models || []);
   const total = data.total_devices ?? list.length;
   p.setTotal(total);
   p.onTotal?.([p.profile, p.activation].join('|'), total);
@@ -104,6 +122,7 @@ export function useDeviceListEffect(p: UseDeviceListEffectProps) {
     enabled: Boolean(p.profile && p.connected),
     scope: JSON.stringify([p.profile, p.activation, p.refresh]),
     cadence: 5000,
+    keepFreshOnResume: true,
     read: (current) => readList(p, current, publish),
   });
 }

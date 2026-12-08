@@ -70,6 +70,18 @@ export function validateNetworkServiceEndpoint(raw: string): {
 }
 
 export function mapNetworkServiceError(code: string): string {
+  if (code === 'COLLECTOR_ACTIVE') {
+    return (
+      'Esta conta já tem um coletor ativo no Serviço de Rede. ' +
+      'Revogue o coletor antigo na plataforma e tente de novo com o mesmo convite.'
+    );
+  }
+  if (code === 'ENROLL_RATE_LIMITED') {
+    return 'Muitas tentativas de vínculo. Aguarde um minuto e tente de novo.';
+  }
+  if (code === 'ENROLL_UNREACHABLE') {
+    return 'O coletor não alcançou este endereço. Confira o endereço e, no ambiente de desenvolvimento, o túnel.';
+  }
   if (code === 'UNAUTHENTICATED' || code === 'DENIED') {
     return UNIFIED_INVITE_ERROR;
   }

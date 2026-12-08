@@ -1,4 +1,4 @@
-import { consoleAPI } from '../../platform/wails/console';
+import { consoleAPI, type PingMeasurement } from '../../platform/wails/console';
 import {
   sessionAccount as account,
   sessionEnlace,
@@ -13,6 +13,7 @@ import {
 } from '../../shared/testing/session-ready';
 import { waitForSessionReady } from '../../shared/testing/session-ready';
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -35,7 +36,11 @@ import { RadioRoles } from '../../features/equipment/radio-contract';
 import { link as syntheticLink } from '../../shared/testing/radio-test-fixtures';
 
 vi.mock('../../platform/wails/console', () => ({
-  consoleAPI: { openWindow: vi.fn(), waitWindow: vi.fn() },
+  consoleAPI: {
+    openWindow: vi.fn(),
+    waitWindow: vi.fn(),
+    waitPingMeasurement: vi.fn(),
+  },
 }));
 vi.mock('../../features/terminal/console-emulator', () => ({
   createEmulator: () => ({
@@ -472,6 +477,54 @@ it('runs ping only for the selected session from the information tab', async () 
   await waitFor(() =>
     expect(consoleAPI.waitWindow).toHaveBeenCalledWith('ping-window'),
   );
+});
+
+it('shows the selected concentrator ping replies and loss in the summary', async () => {
+  let receive: (value: PingMeasurement | null) => void = () => {};
+  vi.mocked(consoleAPI.waitPingMeasurement).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        receive = resolve;
+      }),
+  );
+  vi.mocked(consoleAPI.openWindow).mockResolvedValue({
+    code: 'OK',
+    id: 'summary-ping',
+  });
+  vi.mocked(consoleAPI.waitWindow).mockResolvedValue(undefined);
+  const session = await openFirstSession();
+  fireEvent.click(within(session).getByRole('tab', { name: 'Resumo' }));
+  const ping = await screen.findByRole('button', {
+    name: 'Ping pelo concentrador',
+  });
+  await waitFor(() => expect(ping).toBeEnabled());
+  fireEvent.click(ping);
+  await waitFor(() =>
+    expect(consoleAPI.waitPingMeasurement).toHaveBeenCalledWith(
+      'summary-ping',
+      0,
+    ),
+  );
+  expect(screen.getByText('Aguardando resposta do ping…')).toBeVisible();
+  await act(async () =>
+    receive({ version: 1, code: 'COLLECTOR_UNAVAILABLE', loss_percent: 0 }),
+  );
+  expect(screen.getByText('Coletor sem resposta.')).toBeVisible();
+  await act(async () =>
+    receive({ version: 2, average_ns: 7e6, loss_percent: 0 }),
+  );
+  expect(screen.getByText('7 ms · 0 %')).toBeVisible();
+  expect(consoleAPI.waitPingMeasurement).toHaveBeenLastCalledWith(
+    'summary-ping',
+    2,
+  );
+  await act(async () =>
+    receive({ version: 3, average_ns: 8e6, loss_percent: 25 }),
+  );
+  expect(screen.getByText('8 ms · 25 %')).toBeVisible();
+  await act(async () => receive(null));
+  expect(consoleAPI.waitWindow).toHaveBeenCalledWith('summary-ping');
+  expect(screen.getByText('8 ms · 25 %')).toBeVisible();
 });
 
 it('opens the loading session immediately from the list and reads the detail only once', async () => {

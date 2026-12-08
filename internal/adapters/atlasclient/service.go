@@ -84,7 +84,7 @@ func (s *Service) LinkAs(
 	defer clear(priv)
 
 	// Decouple enroll from the 3 s IPC deadline so a one-time invite is never burned.
-	enrollCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	enrollCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), atlassync.EnrollHTTPBudget)
 	defer cancel()
 
 	pubB64 := base64.StdEncoding.EncodeToString(pub)
@@ -101,11 +101,14 @@ func (s *Service) LinkAs(
 	resp, status, errCode, err := s.client().Enroll(enrollCtx, base, invite, req)
 	if err != nil {
 		log.Printf("atlas event=enroll_error company=%s status=%d", company, status)
+		if status == 0 {
+			return atlassync.LinkStatus{}, atlassync.EnrollUnreachable
+		}
 		return atlassync.LinkStatus{}, equipment.Unavailable
 	}
 	if status != http.StatusCreated {
 		log.Printf("atlas event=enroll_rejected company=%s status=%d code=%s", company, status, errCode)
-		return atlassync.LinkStatus{}, mapEnrollErrorCode(status)
+		return atlassync.LinkStatus{}, mapEnrollErrorCode(status, errCode)
 	}
 	// After 201 Created, persistence must never be cancelled by IPC or HTTP deadlines.
 	persistCtx := context.WithoutCancel(ctx)
@@ -175,8 +178,15 @@ func (s *Service) Status(ctx context.Context, company string) (atlassync.LinkSta
 	return st, equipment.OK
 }
 
-func mapEnrollErrorCode(status int) equipment.Code {
+func mapEnrollErrorCode(status int, code string) equipment.Code {
 	switch status {
+	case http.StatusConflict:
+		if code == string(atlassync.EnrollCollectorActive) {
+			return atlassync.EnrollCollectorActive
+		}
+		return access.Unavailable
+	case http.StatusTooManyRequests:
+		return atlassync.EnrollRateLimited
 	case http.StatusUnauthorized:
 		return access.Unauthorized
 	case http.StatusForbidden:

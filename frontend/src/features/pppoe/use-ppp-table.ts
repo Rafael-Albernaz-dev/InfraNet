@@ -126,6 +126,7 @@ function usePPPPage(
     enabled: active,
     scope: JSON.stringify([queryKey, refresh]),
     cadence: screen === 'sessions' ? 5000 : 10_000,
+    keepFreshOnResume: true,
     onFocus: true,
     read: async (current) => {
       if (cursorsRef.current.context !== cursorContext) {

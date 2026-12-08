@@ -1,4 +1,4 @@
-import { cloneElement, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ComponentProps, ReactNode, SetStateAction } from 'react';
 import {
   tableModel,
@@ -19,7 +19,8 @@ import { type TableShowResult, useTableShow } from './use-table-show';
 import { useTablePreference } from './table-preferences';
 import { TableControls, TablePager } from './TableControls';
 import { Button } from './Button';
-import { buildRowInteractions, useTableHorizontalDrag } from './use-table-pan';
+import { useTableHorizontalDrag } from './use-table-pan';
+import { renderTableRow } from './table-render-row';
 import './table.css';
 export type TableService = {
   total: number;
@@ -116,18 +117,12 @@ function useTableController(p: Props) {
   const total = p.service?.total ?? rows.length;
   const pages = Math.max(1, Math.ceil(total / state.page_size));
   const current = Math.min(p.service?.page || page, pages);
-  const visible = p.service
-    ? rows
-    : rows.slice((current - 1) * state.page_size, current * state.page_size);
-  const columns = model.columns
-    .filter((c) => (c.fixed && c.label !== '') || (c.fixed && c.index === 0))
-    .concat(
-      state.columns
-        .map((id) => model.columns.find((c) => c.id === id && !c.fixed))
-        .filter((c) => c !== undefined),
-    );
-  columns.push(
-    ...model.columns.filter((c) => c.fixed && c.label === '' && c.index > 0),
+  const { visible, columns } = useTableViewport(
+    rows,
+    state,
+    model.columns,
+    current,
+    serverPaged,
   );
   const update = (next: TablePreference) => {
     setPage(1);
@@ -154,6 +149,50 @@ function useTableController(p: Props) {
     setPage,
   };
 }
+function useTableViewport(
+  rows: TableRow[],
+  state: TablePreference,
+  catalog: ReturnType<typeof tableModel>['columns'],
+  current: number,
+  serverPaged: boolean,
+) {
+  const visible = useMemo(
+    () =>
+      serverPaged
+        ? rows
+        : rows.slice(
+            (current - 1) * state.page_size,
+            current * state.page_size,
+          ),
+    [serverPaged, rows, current, state.page_size],
+  );
+  const columns = useMemo(
+    () => visibleTableColumns(catalog, state.columns),
+    [catalog, state.columns],
+  );
+  return { visible, columns };
+}
+
+function visibleTableColumns(
+  columns: ReturnType<typeof tableModel>['columns'],
+  visible: string[],
+) {
+  return columns
+    .filter(
+      (column) => column.fixed && (column.label !== '' || column.index === 0),
+    )
+    .concat(
+      visible
+        .map((id) =>
+          columns.find((column) => column.id === id && !column.fixed),
+        )
+        .filter((column) => column !== undefined),
+      columns.filter(
+        (column) => column.fixed && column.label === '' && column.index > 0,
+      ),
+    );
+}
+
 function useManualOrder(
   p: Props,
   rows: TableRow[],
@@ -196,26 +235,34 @@ type Controller = ReturnType<typeof useTableController>;
 function InteractiveTable(p: Props) {
   const c = useTableController(p);
   const [selectedRowId, setSelectedRowId] = useState('');
-  const selectRow = (id: string) => {
-    setSelectedRowId(id);
-    p.onRowSelect?.(id);
-  };
+  const { onRowSelect, manual } = p;
+  const selectRow = useCallback(
+    (id: string) => {
+      setSelectedRowId(id);
+      onRowSelect?.(id);
+    },
+    [onRowSelect],
+  );
   const drag = useTableHorizontalDrag();
   const {
     model,
     defaults,
     state,
-    change,
     error,
     total,
     pages,
     current,
-    visible,
-    columns,
     update,
     setPage,
     show,
   } = c;
+  const renderedRows = useRenderedRows(
+    c,
+    manual,
+    selectedRowId,
+    selectRow,
+    drag.consumeSuppressedClick,
+  );
   const display = nativeTableProps(p);
   return (
     <div
@@ -248,20 +295,7 @@ function InteractiveTable(p: Props) {
         <table {...display}>
           <TableHead p={p} c={c} />
           <tbody>
-            {visible.map((r, i) =>
-              renderRow({
-                p,
-                row: r,
-                index: i,
-                columns,
-                state,
-                change,
-                all: model.rows,
-                selectedRowId,
-                onSelectRow: selectRow,
-                consumeSuppressedClick: drag.consumeSuppressedClick,
-              }),
-            )}
+            {renderedRows}
             <EmptyTableRows p={p} c={c} />
           </tbody>
         </table>
@@ -279,6 +313,50 @@ function InteractiveTable(p: Props) {
     </div>
   );
 }
+function useRenderedRows(
+  c: Controller,
+  manual: Props['manual'],
+  selectedRowId: string,
+  selectRow: (id: string) => void,
+  consumeSuppressedClick: () => boolean,
+) {
+  const {
+    visible,
+    columns,
+    state,
+    change,
+    model: { rows: all },
+  } = c;
+  return useMemo(
+    () =>
+      visible.map((row, index) =>
+        renderTableRow({
+          manual,
+          row,
+          index,
+          columns,
+          state,
+          change,
+          all,
+          selectedRowId,
+          onSelectRow: selectRow,
+          consumeSuppressedClick,
+        }),
+      ),
+    [
+      manual,
+      visible,
+      columns,
+      state,
+      change,
+      all,
+      selectedRowId,
+      selectRow,
+      consumeSuppressedClick,
+    ],
+  );
+}
+
 function selectionHeader(p: Props, rows: TableRow[], index: number) {
   if (!p.selection || index !== 0) return null;
   const ids = rows.map(rowID);
@@ -293,116 +371,6 @@ function selectionHeader(p: Props, rows: TableRow[], index: number) {
     />
   );
 }
-type RowProps = {
-  p: Props;
-  row: TableRow;
-  index: number;
-  columns: ReturnType<typeof tableModel>['columns'];
-  state: TablePreference;
-  change: (p: TablePreference) => void;
-  all: TableRow[];
-  selectedRowId: string;
-  onSelectRow: (id: string) => void;
-  consumeSuppressedClick: () => boolean;
-};
-function renderRow({
-  p,
-  row,
-  index,
-  columns,
-  state,
-  change,
-  all,
-  selectedRowId,
-  onSelectRow,
-  consumeSuppressedClick,
-}: RowProps) {
-  const id = rowID(row, index),
-    cells = rowCells(row);
-  const manual = p.manual && !state.sort;
-  const move = (target: string) => {
-    const ids = all.map(rowID);
-    const order = state.manual
-      .filter((i) => ids.includes(i))
-      .concat(ids.filter((i) => !state.manual.includes(i)))
-      .filter((i) => i !== id);
-    const at = target === 'top' ? 0 : order.length;
-    order.splice(at, 0, id);
-    change({ ...state, manual: order });
-  };
-  const interactions = buildRowInteractions({
-    id,
-    selected: selectedRowId === id,
-    className: row.props.className,
-    onOpen: row.props.onClick,
-    onDoubleClick: row.props.onDoubleClick,
-    onKeyDown: row.props.onKeyDown,
-    onContextMenu: row.props.onContextMenu,
-    onSelect: onSelectRow,
-    consumeSuppressedClick,
-  });
-  return cloneElement(
-    row,
-    {
-      key: id,
-      ...interactions,
-      draggable: manual,
-      onDragStart: manual
-        ? (e) => {
-            e.dataTransfer.setData('text/plain', id);
-          }
-        : undefined,
-      onDragOver: manual ? (e) => e.preventDefault() : undefined,
-      onDrop: manual
-        ? (e) => {
-            e.preventDefault();
-            const source = e.dataTransfer.getData('text/plain');
-            const ids = all.map(rowID);
-            if (!ids.includes(source) || source === id) return;
-            const order = state.manual
-              .filter((i) => ids.includes(i))
-              .concat(ids.filter((i) => !state.manual.includes(i)))
-              .filter((i) => i !== source);
-            order.splice(order.indexOf(id), 0, source);
-            change({ ...state, manual: order });
-          }
-        : undefined,
-    },
-    <>
-      {manual && (
-        <td className="drag" title="Arrastar para reordenar">
-          ⠿
-        </td>
-      )}
-      {columns.map((c) =>
-        cells[c.index] ? (
-          cloneElement(cells[c.index], { key: c.id })
-        ) : (
-          <td key={c.id} />
-        ),
-      )}
-      {manual && (
-        <td className="lin-menu" onClick={(e) => e.stopPropagation()}>
-          <Button
-            className="lin-btn"
-            aria-label="Mover para o topo"
-            onClick={() => move('top')}
-          >
-            ⤒
-          </Button>
-          <Button
-            className="lin-btn"
-            aria-label="Mover para o fim"
-            onClick={() => move('end')}
-          >
-            ⤓
-          </Button>
-        </td>
-      )}
-    </>,
-  );
-}
-
 function TableOrder({ p, c }: { p: Props; c: Controller }) {
   const { state, model, update } = c;
   if (!state.sort && !p.manual) return null;

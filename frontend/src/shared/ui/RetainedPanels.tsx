@@ -22,20 +22,24 @@ export function RetainedPanels({
   current,
   preloadKeys,
   limit,
+  retain,
   render,
 }: {
   current?: string;
   preloadKeys?: string[];
   limit: number;
+  retain?: (key: string) => boolean;
   render: (key: string, active: boolean) => ReactNode;
 }) {
   const [keys, setKeys] = useState(current ? [current] : []);
-  const pending = (preloadKeys || []).filter((k) => !keys.includes(k));
+  const kept = retain ? keys.filter(retain) : keys;
+  const pending = (preloadKeys || []).filter((key) => !kept.includes(key));
   if (pending.length > 0) {
-    const merged = [...keys, ...pending];
-    setKeys(merged.slice(-Math.max(limit, merged.length)));
-  } else if (current && !keys.includes(current)) {
-    setKeys([...keys, current].slice(-limit));
+    setKeys([...kept, ...pending]);
+  } else if (current && !kept.includes(current)) {
+    setKeys([...kept, current].slice(-limit));
+  } else if (kept.length !== keys.length) {
+    setKeys(kept);
   }
   return (
     <>
@@ -45,7 +49,9 @@ export function RetainedPanels({
           visible={key === current}
           preload={Boolean(preloadKeys?.includes(key))}
         >
-          {render(key, key === current)}
+          {key === current || preloadKeys?.includes(key)
+            ? render(key, key === current)
+            : null}
         </RetainedPanel>
       ))}
     </>
@@ -67,6 +73,7 @@ function RetainedPanel({
   const title = useContext(DetailTitle);
   const [snapshot, setSnapshot] = useState(children);
   if ((visible || preload) && snapshot !== children) setSnapshot(children);
+  const displayed = visible || preload ? children : snapshot;
   const [content, setContent] = useState<HTMLDivElement | null>(null);
   const host = useRef<HTMLDivElement>(null);
   const attach = useCallback((node: HTMLDivElement | null) => {
@@ -90,7 +97,7 @@ function RetainedPanel({
             <ScreenVisibility.Provider value={active}>
               <NavigationGuard.Provider value={active ? guard : null}>
                 <DetailTitle.Provider value={active ? title : ignoreTitle}>
-                  {visible || preload ? children : snapshot}
+                  {displayed}
                 </DetailTitle.Provider>
               </NavigationGuard.Provider>
             </ScreenVisibility.Provider>

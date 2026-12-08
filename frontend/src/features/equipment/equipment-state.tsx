@@ -218,6 +218,7 @@ export type UseEquipmentStateProps = {
   targetID?: string;
   workspaceOwned?: boolean;
   initialDevice?: Device;
+  linkedTarget?: LinkedSessionTarget;
   onSelect?: (
     id: string,
     target?: LinkedSessionTarget,
@@ -229,7 +230,12 @@ export function useEquipmentState(props: UseEquipmentStateProps) {
   const { profile, activation, connected, onTotal, targetID, onSelect } = props;
   const refs = useEquipmentRefs(profile, activation);
   const { defaultContextRef, surfaceRef, mountedRef, detailReadRef } = refs;
-  const s = useEquipmentStore(profile, activation, props.initialDevice);
+  const s = useEquipmentStore(
+    profile,
+    activation,
+    props.initialDevice,
+    props.linkedTarget,
+  );
   useEquipmentSurfaceEffects(refs, s, props);
   const shownForm = s.form;
   const closeForm = () => {

@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import App from '../App';
 import {
@@ -224,6 +230,34 @@ it('opens PPPoE session inside concentrator PPP tab with loaded summary on login
   const table = await openAPClients();
   fireEvent.click(within(table).getByRole('link', { name: /cliente-ap-01/ }));
   await expectSessionOpenInConcentrator();
+});
+
+it('requests the current PPP observation while the AP journey waits for the concentrator sheet', async () => {
+  const table = await openAPClients();
+  const get = vi.mocked(equipmentAPI.get);
+  const original = get.getMockImplementation()!;
+  let release = () => {};
+  get.mockImplementation((...args) => {
+    if (args[2] !== concentrator.id) return original(...args);
+    return new Promise((resolve) => {
+      release = () => void original(...args).then(resolve);
+    });
+  });
+  fireEvent.click(within(table).getByRole('link', { name: /cliente-ap-01/ }));
+  await waitFor(() =>
+    expect(pppoeAPI.current).toHaveBeenCalledWith(
+      'company',
+      'activation',
+      concentrator.id,
+    ),
+  );
+  expect(
+    screen.queryByRole('region', { name: 'Detalhes da sessão' }),
+  ).toBeNull();
+  get.mockImplementation(original);
+  release();
+  await expectSessionOpenInConcentrator();
+  expect(pppoeAPI.current).toHaveBeenCalledTimes(1);
 });
 
 it('opens PPPoE session inside concentrator PPP tab with loaded summary on row double click from AP Clients', async () => {

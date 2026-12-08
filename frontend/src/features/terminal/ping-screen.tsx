@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../shared/ui/Button';
 import { consoleAPI, type PingTarget } from '../../platform/wails/console';
+import { pingError } from './ping-errors';
 import { createEmulator, fromBase64 } from './console-emulator';
 
 export type PingScreenTarget = {
@@ -201,23 +202,4 @@ async function readPing(stream: PingStream, consume: (data: string) => void) {
     }
   }
   return { retry: false };
-}
-
-function pingError(code: string) {
-  switch (code) {
-    case 'COLLECTOR_UNAVAILABLE':
-      return 'Coletor sem resposta.';
-    case 'COLLECTOR_RELAY_LIMIT':
-      return 'O coletor recusou a conexão porque atingiu o limite.';
-    case 'DEADLINE_EXCEEDED':
-      return 'O prazo para executar o ping se esgotou.';
-    case 'BUSY':
-      return 'Já há um ping em andamento.';
-    case 'PING_CONTEXT_UNAVAILABLE':
-      return 'O concentrador não informou o contexto necessário para o ping.';
-    case 'PING_SESSION_CHANGED':
-      return 'A sessão mudou. Abra a ficha novamente antes de repetir o ping.';
-    default:
-      return 'Não foi possível executar o ping.';
-  }
 }

@@ -1,4 +1,5 @@
 import { createContext } from 'react';
+import type { PPResult } from '../../platform/wails/presentation';
 
 export type EnlaceEntry = 'session' | 'client' | 'access-point';
 
@@ -27,6 +28,7 @@ export const SessionRoute = createContext<SessionNavigation | undefined>(
 );
 
 export type LinkedSessionTarget = {
+  initialCurrent?: Promise<PPResult | undefined>;
   deviceID: string;
   observation: string;
   row: string;

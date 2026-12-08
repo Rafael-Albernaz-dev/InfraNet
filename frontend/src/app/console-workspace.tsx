@@ -9,6 +9,7 @@ import type { PingScreenTarget } from '../features/terminal/ping-screen';
 import {
   consoleAPI,
   type ConsoleWindowTarget,
+  type PingMeasurement,
 } from '../platform/wails/console';
 import '../features/terminal/console.css';
 
@@ -27,6 +28,54 @@ async function launchConsole(
     return await consoleAPI.openWindow(scope.profile, scope.activation, target);
   } catch {
     return { code: 'SERVICE_UNAVAILABLE', id: undefined };
+  }
+}
+
+async function readPingMeasurements(
+  ticket: string,
+  receive: (sample: PingMeasurement) => void,
+) {
+  let version = 0;
+  if (!consoleAPI.waitPingMeasurement) return;
+  for (;;) {
+    const sample = await consoleAPI.waitPingMeasurement(ticket, version);
+    if (!sample || sample.version <= version) return;
+    version = sample.version;
+    receive(sample);
+  }
+}
+
+async function launchPing(
+  scope: Props['scope'],
+  view: PingScreenTarget,
+  finish: (() => void) | undefined,
+  report: (message: string) => void,
+  onMeasurement?: (sample: PingMeasurement) => void,
+) {
+  try {
+    const result = await launchConsole(scope, {
+      device: view.target.device,
+      name: '',
+      address: view.address,
+      via: view.via,
+      ping: view.target,
+    });
+    if (!result.id) {
+      report(equipmentMessage(result.code));
+      onMeasurement?.({ version: 0, code: result.code, loss_percent: 0 });
+      return;
+    }
+    if (onMeasurement) await readPingMeasurements(result.id, onMeasurement);
+    if (finish) await consoleAPI.waitWindow(result.id);
+  } catch {
+    report(equipmentMessage('SERVICE_UNAVAILABLE'));
+    onMeasurement?.({
+      version: 0,
+      code: 'SERVICE_UNAVAILABLE',
+      loss_percent: 0,
+    });
+  } finally {
+    finish?.();
   }
 }
 
@@ -57,21 +106,6 @@ export function ConsoleWorkspace({ scope, theme, selected, children }: Props) {
     );
     setPicker(false);
   };
-  const ping = async (view: PingScreenTarget, afterClose?: () => void) => {
-    const result = await launchConsole(scope, {
-      device: view.target.device,
-      name: '',
-      address: view.address,
-      via: view.via,
-      ping: view.target,
-    });
-    try {
-      if (result.id && afterClose) await consoleAPI.waitWindow(result.id);
-      if (!result.id) setNotice(equipmentMessage(result.code));
-    } finally {
-      afterClose?.();
-    }
-  };
   return (
     <ConsoleWorkspaceContext.Provider
       value={{
@@ -80,7 +114,8 @@ export function ConsoleWorkspace({ scope, theme, selected, children }: Props) {
           setPicker(true);
         },
         terminal,
-        ping,
+        ping: (target, afterClose, measurement) =>
+          void launchPing(scope, target, afterClose, setNotice, measurement),
       }}
     >
       {children}

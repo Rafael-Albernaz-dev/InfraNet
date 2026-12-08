@@ -1,4 +1,11 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { SessionEnlace } from './enlace-session';
 import { radioAPI, pppCatalogAPI } from '../../platform/wails/presentation';
@@ -168,4 +175,43 @@ it('shows how to link the VLAN in the session summary when the daemon returns nu
   expect(
     screen.queryByRole('button', { name: 'Vincular a CPE' }),
   ).not.toBeInTheDocument();
+});
+
+it('keeps the first Enlace read loading through contention and shows a real failure', async () => {
+  vi.useFakeTimers({
+    toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'],
+  });
+  try {
+    vi.spyOn(pppCatalogAPI, 'list').mockResolvedValue({
+      ...scope,
+      code: 'OK',
+      data: { entries: [], total: 0 },
+    });
+    const enlace = vi
+      .spyOn(radioAPI, 'enlace')
+      .mockResolvedValueOnce({ ...scope, code: 'BUSY' })
+      .mockResolvedValue({ ...scope, code: 'DEADLINE_EXCEEDED' });
+    render(
+      <SessionEnlace
+        profile="synthetic"
+        activation="active"
+        device={{ id: 'concentrator', name: 'Concentrador' } as Device}
+        observation="observation"
+        row="row"
+        pppoeUptime="1 h"
+        blocked={false}
+      />,
+    );
+    const region = within(screen.getByRole('region', { name: 'Enlace rádio' }));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(enlace).toHaveBeenCalledTimes(1);
+    expect(region.getAllByRole('status').length).toBeGreaterThan(0);
+    expect(region.queryByText('Motivo: BUSY')).toBeNull();
+    expect(region.queryByRole('alert')).toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(region.getByText('Motivo: DEADLINE_EXCEEDED')).toBeInTheDocument();
+    expect(region.getByRole('alert')).toBeVisible();
+  } finally {
+    vi.useRealTimers();
+  }
 });

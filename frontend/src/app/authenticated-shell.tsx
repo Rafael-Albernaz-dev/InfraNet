@@ -155,6 +155,9 @@ function buildWorkspaceCache(
   const current = currentRoute && retainedPanelKey(tabId, currentRoute);
   const routes = new Map<string, string>();
   const preloadKeys: string[] = [];
+  const tabPrefixes = ws.wsTabs.tabs.map(
+    (tab) => `[${JSON.stringify(tab.id)},`,
+  );
   for (const tab of ws.wsTabs.tabs) {
     if (!tab.unread) continue;
     const route = retainedWorkspaceRoute(tab.route);
@@ -167,6 +170,9 @@ function buildWorkspaceCache(
   return {
     current,
     preloadKeys,
+    retain: (key: string) =>
+      !key.startsWith('[') ||
+      tabPrefixes.some((prefix) => key.startsWith(prefix)),
     render: (key: string, active: boolean) => {
       const route = routes.get(key);
       return (

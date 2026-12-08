@@ -26,7 +26,7 @@ func (a *App) NetworkServiceUnlink() NetworkServiceView {
 }
 
 func (a *App) networkServiceExchange(op string, in ipc.AtlasInput) NetworkServiceView {
-	ctx, cancel := context.WithTimeout(context.Background(), ipc.Budget)
+	ctx, cancel := context.WithTimeout(context.Background(), ipc.RequestBudget(op))
 	defer cancel()
 	if !a.mu.LockContext(ctx) {
 		return NetworkServiceView{Code: string(foundation.Deadline)}

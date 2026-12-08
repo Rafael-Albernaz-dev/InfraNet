@@ -1,11 +1,17 @@
 import { formatRate } from '../equipment/network-format';
 import type { PPContext } from '../../platform/wails/pppoe-types';
 
-export function sessionPlan(context?: PPContext): string {
-  return context?.secret_state === 'active' ||
-    context?.secret_state === 'disabled'
-    ? context.profile || 'Não informado nesta leitura'
-    : 'Não informado nesta leitura';
+export function sessionPlan(
+  context?: PPContext,
+  catalogProfile?: string,
+): string {
+  const profile =
+    context?.secret_state === 'active' || context?.secret_state === 'disabled'
+      ? context.profile
+      : undefined;
+  if (profile) return profile;
+  if (catalogProfile) return catalogProfile + ' · cadastro PPP';
+  return 'Não informado nesta leitura';
 }
 
 export function planDiffers(context?: PPContext): boolean {

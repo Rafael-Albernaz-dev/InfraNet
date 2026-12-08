@@ -1,6 +1,7 @@
 package pppoe
 
 import (
+	"infradesktop/internal/modules/equipment"
 	"strings"
 	"time"
 	"unicode"
@@ -90,4 +91,24 @@ func CarryObservationContext(previous, current *PPObservation) {
 		return
 	}
 	CarryContext(previous.Rows, current.Rows)
+}
+
+// A PPP profile belongs to the concentrator login even without any tunnel or CPE association.
+func applyCatalogProfiles(rows []PPRow, catalog []equipment.PPPEntry) {
+	profiles := make(map[string]string)
+	for _, entry := range catalog {
+		if entry.Kind != "secret" || (entry.Service != "any" && entry.Service != "pppoe") {
+			continue
+		}
+		// ignored: only existence matters for duplicate logins.
+		_, duplicate := profiles[entry.Name]
+		if duplicate || entry.Disabled == nil || *entry.Disabled {
+			profiles[entry.Name] = ""
+		} else {
+			profiles[entry.Name] = entry.Profile
+		}
+	}
+	for i := range rows {
+		rows[i].CatalogProfile = profiles[rows[i].Login]
+	}
 }

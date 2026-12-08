@@ -365,7 +365,11 @@ function useWorkspaceTabActions(
   const reopenClosedTab = useCallback(() => {
     const cur = stateRef.current;
     if (cur.closed.length === 0) return;
-    const restored = { ...cur.closed[cur.closed.length - 1], unread: false };
+    const restored = {
+      ...cur.closed[cur.closed.length - 1],
+      id: nextTabId(),
+      unread: false,
+    };
     const nextTabs = [...cur.tabs.slice(0, MAX_TABS - 1), restored];
     setToast('');
     setState({

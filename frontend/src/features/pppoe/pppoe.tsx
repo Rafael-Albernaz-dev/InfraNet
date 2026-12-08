@@ -61,6 +61,7 @@ function PPPoEContent(p: PPPoEProps & { doc?: Document }) {
   const s = usePPPoEState(profile, activation, device, refs, {
     initialTab: initialPPPoETab(p, section),
     doc: p.doc,
+    initialCurrent: p.sessionTarget?.initialCurrent,
   });
   useEffect(() => {
     if (p.controlledTab && p.controlledTab !== s.tab) {

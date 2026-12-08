@@ -37,7 +37,7 @@ func (c *AccountClient) collectorLaneReader(lifetime context.Context, op string)
 }
 
 func (c *AccountClient) AtlasExchange(ctx context.Context, query CollectorHealthQuery, op string, in AtlasInput) Response {
-	ctx, cancel := context.WithTimeout(ctx, Budget)
+	ctx, cancel := context.WithTimeout(ctx, RequestBudget(op))
 	defer cancel()
 	return c.exchange(ctx, Request{
 		Op: op, Atlas: &in,

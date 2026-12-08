@@ -92,6 +92,7 @@ function CompanyShell({ p }: { p: DesktopProps }) {
 type DesktopWorkspaceCache = {
   current?: string;
   preloadKeys?: string[];
+  retain?: (key: string) => boolean;
   render: (key: string, active: boolean) => React.ReactNode;
 };
 
@@ -118,6 +119,7 @@ function DesktopContents({
         <RetainedPanels
           current={current}
           preloadKeys={cache.preloadKeys}
+          retain={cache.retain}
           limit={8}
           render={(key, active) => (
             <ErrorBoundary screen={key}>

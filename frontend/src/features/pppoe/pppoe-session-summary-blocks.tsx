@@ -1,11 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   deviceLogAPI,
-  pppoeAPI,
   type LogRow,
   type PPReadRow,
   type PPRow,
-  type PPSessionHistory,
 } from '../../platform/wails/presentation';
 import type { PPObservation } from '../../platform/wails/pppoe-types';
 import { Button } from '../../shared/ui/Button';
@@ -31,7 +29,6 @@ import { formatInstantRate } from './live-rate-cache';
 import { OfflineEvidence } from './pppoe-context';
 import { appliedSpeed, planDiffers, sessionPlan } from './pppoe-plan';
 import { SessionStateBadge } from './ppp-wallet-ui';
-import { SessionPing } from './session-ping';
 
 const UNKNOWN = 'Não informado nesta leitura';
 const NOT_COLLECTED = 'O app ainda não coleta este dado';
@@ -173,12 +170,13 @@ export function SessionPlanBlock(p: {
 }) {
   const { selected, current, fastTrack } = p;
   const c = selected.context;
-  const associated = c?.association === 'associated';
   const verifiedProfile =
-    associated && c?.secret_state === 'active' ? c.profile || UNKNOWN : UNKNOWN;
+    c?.secret_state === 'active' && c.profile
+      ? c.profile
+      : selected.catalog_profile || UNKNOWN;
   const rows: InfoRows = [
     ['Cliente', selected.client || UNKNOWN],
-    ['Plano (ERP)', associated ? sessionPlan(c) : UNKNOWN],
+    ['Plano (ERP)', sessionPlan(c, selected.catalog_profile)],
     ['Limite aplicado agora', planLimitCell(selected, fastTrack)],
     ['Perfil PPP', verifiedProfile],
     ['Pool', <FieldValue key="pool" reason={NOT_COLLECTED} />],
@@ -203,8 +201,9 @@ export function SessionPlanBlock(p: {
             <KeyValues rows={rows} />
             {!c && current.context_omitted && (
               <p className="muted">
-                Contexto não incluído por limite. VLAN, IPv6 e plano
-                indisponíveis nesta leitura.
+                {selected.catalog_profile
+                  ? 'Contexto do túnel não incluído por limite nesta leitura.'
+                  : 'Contexto não incluído por limite. VLAN, IPv6 e plano indisponíveis nesta leitura.'}
               </p>
             )}
           </>
@@ -247,146 +246,6 @@ export function SessionConsumptionBlock(p: {
                 Ver gráfico
               </Button>
             </div>
-          </>
-        ),
-      }}
-    />
-  );
-}
-
-function summarizeDrops(rows: PPSessionHistory[]) {
-  const now = Date.now();
-  const dayMs = 24 * 60 * 60 * 1000;
-  const drops = rows.filter(
-    (r) => r.kind !== 'gap' && Boolean(r.disconnected_at),
-  );
-  const drops24h = drops.filter((r) => {
-    const t = Date.parse(r.disconnected_at);
-    return Number.isFinite(t) && now - t <= dayMs;
-  }).length;
-  return { drops24h, drops7d: drops.length, latest: drops[0] };
-}
-
-function latestDropCell(
-  loaded: PPSessionHistory[] | undefined,
-  latest: PPSessionHistory | undefined,
-): ReactNode {
-  if (!loaded) return 'Carregando…';
-  if (!latest) return <FieldValue reason="Nenhuma queda nos últimos 7 dias" />;
-  return `${formatDate(latest.disconnected_at)} · ${latest.reason || UNKNOWN}`;
-}
-
-function useSessionDropHistory(
-  profile: string,
-  activation: string,
-  deviceId: string,
-  login: string,
-): { rows?: PPSessionHistory[]; at?: string } | undefined {
-  const [historyState, setHistoryState] = useState<{
-    key: string;
-    rows?: PPSessionHistory[];
-    at?: string;
-  }>();
-  const key = `${profile}|${activation}|${deviceId}|${login}`;
-  useEffect(() => {
-    let alive = true;
-    void Promise.resolve()
-      .then(() =>
-        pppoeAPI.history(profile, activation, deviceId, login, '', 7, ''),
-      )
-      .then((res) => {
-        if (!alive || !res) return;
-        if (
-          res.code === 'OK' &&
-          res.profile_id === profile &&
-          res.activation_id === activation
-        ) {
-          const data = res.data as
-            (NonNullable<typeof res.data> & { at?: string }) | undefined;
-          setHistoryState({
-            key,
-            rows: data?.history || [],
-            at: typeof data?.at === 'string' ? data.at : undefined,
-          });
-        }
-      })
-      .catch(() => {
-        // Keep quality block usable even if history fetch fails.
-      });
-    return () => {
-      alive = false;
-    };
-  }, [profile, activation, deviceId, login, key]);
-  return historyState?.key === key ? historyState : undefined;
-}
-
-export function SessionQualityBlock(p: {
-  profile: string;
-  activation: string;
-  device: Device;
-  observation: string;
-  selected: PPRow;
-  disabled: boolean;
-  onHistory: () => void;
-  beforePing?: () => Promise<void>;
-  afterPing?: () => void;
-}) {
-  const { profile, activation, device, selected } = p;
-  const history = useSessionDropHistory(
-    profile,
-    activation,
-    device.id,
-    selected.login,
-  );
-  const loaded = history?.rows;
-  const summary = loaded ? summarizeDrops(loaded) : undefined;
-  const isOffline = selected.state === 'OFFLINE';
-  const rows: InfoRows = [
-    [
-      'Latência / perda (ping pelo concentrador)',
-      <FieldValue key="lat" reason={NOT_COLLECTED} />,
-    ],
-    [
-      'Quedas 24 h · 7 dias',
-      summary ? `${summary.drops24h} · ${summary.drops7d}` : 'Carregando…',
-    ],
-    ['Última queda', latestDropCell(loaded, summary?.latest)],
-    [
-      'Disponibilidade 7 dias',
-      <FieldValue key="avail" reason={NOT_COLLECTED} />,
-    ],
-  ];
-  return (
-    <DataBlock
-      title="Qualidade"
-      source="coleta local"
-      age={readingAge(history?.at)}
-      data={{
-        state: 'ready',
-        content: (
-          <>
-            <KeyValues rows={rows} />
-            <div className="actions">
-              <Button className="link-control" onClick={p.onHistory}>
-                Ver histórico
-              </Button>
-              <SessionPing
-                key={p.observation + '|' + selected.row_id}
-                profile={profile}
-                activation={activation}
-                device={device}
-                address={selected.address}
-                beforeOpen={p.beforePing}
-                afterClose={p.afterPing}
-                observation={p.observation}
-                row={selected.row_id}
-                blocked={p.disabled || isOffline}
-                offline={isOffline}
-                compact
-                triggerLabel="Ping pelo concentrador"
-              />
-            </div>
-            {isOffline && <p className="muted">Sem leitura: sessão OFFLINE</p>}
           </>
         ),
       }}

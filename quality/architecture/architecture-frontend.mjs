@@ -400,7 +400,7 @@ function inspect(name, code) {
         ]);
         if (filename === terminalBridge) {
           for (const binding of ["TerminalOpen", "TerminalPing", "TerminalNext", "TerminalSend", "TerminalClose",
-            "OpenConsoleWindow", "ConsoleWindowData", "WaitConsoleWindow", "CloseConsoleWindow"])
+            "OpenConsoleWindow", "ConsoleWindowData", "WaitConsoleWindow", "WaitPingMeasurement", "CloseConsoleWindow"])
             approved.add(binding);
         }
         if (filename === collectorBridge) {

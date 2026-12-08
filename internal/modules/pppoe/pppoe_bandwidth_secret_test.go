@@ -3,6 +3,7 @@ package pppoe
 import (
 	"context"
 	"fmt"
+	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/inventory"
 	"testing"
 	"time"
@@ -243,5 +244,28 @@ func TestPPPoETopConsumptionOrdersKnownLowerBounds(t *testing.T) {
 	if rows[0].Login != "larger" || rows[1].Login != "smaller" ||
 		rows[2].Login != "zero" || rows[3].Login != "unknown" {
 		t.Fatal("unknown was ordered as zero or wrong lower bound", rows)
+	}
+}
+
+func TestPPPProfileRemainsAvailableWhenTunnelUptimeIsUnconfirmed(t *testing.T) {
+	row := PPRow{
+		Login: "fixture", Caller: "02:00:00:00:00:01", Address: "198.51.100.7",
+		Uptime: PPInterval{Known: true, Min: int64(time.Hour), Max: int64(time.Hour + time.Second)},
+	}
+	tunnel := PPTunnel{Login: row.Login, Caller: row.Caller, Address: row.Address}
+	rows := []PPRow{row}
+	AssociatePPTunnels(rows, []PPTunnel{tunnel}, PPInterval{Known: true, Max: int64(time.Second)})
+	if rows[0].Context != nil || rows[0].TunnelReason != equipment.PPTunnelUptimeUnconfirmed {
+		t.Fatalf("unconfirmed tunnel was projected or lost its reason: %+v", rows[0])
+	}
+	disabled := false
+	entry := equipment.PPPEntry{Kind: "secret", Service: "pppoe", Name: row.Login, Profile: "fixture-plan", Disabled: &disabled}
+	applyCatalogProfiles(rows, []equipment.PPPEntry{entry})
+	if rows[0].CatalogProfile != entry.Profile || rows[0].Context != nil {
+		t.Fatalf("the catalog profile depends on the tunnel: %+v", rows[0])
+	}
+	applyCatalogProfiles(rows, []equipment.PPPEntry{entry, entry})
+	if rows[0].CatalogProfile != "" {
+		t.Fatal("an ambiguous catalog secret supplied a profile")
 	}
 }

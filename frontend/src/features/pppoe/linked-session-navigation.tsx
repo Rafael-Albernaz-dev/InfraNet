@@ -1,4 +1,8 @@
 import type { PPRow } from '../../platform/wails/presentation';
+import {
+  useScreenActive,
+  useScreenPreload,
+} from '../../shared/screen-visibility';
 import { useEffect, useEffectEvent, useRef } from 'react';
 import type { usePPPoEState } from './pppoe-state';
 import { pppoeAPI, type PPResult } from '../../platform/wails/presentation';
@@ -11,6 +15,8 @@ export function useOpenLinkedSession(
   target: LinkedSessionTarget | undefined,
   onOpen: (row: PPRow, refreshed: boolean) => void,
 ) {
+  const active = useScreenActive();
+  const preload = useScreenPreload();
   const consumed = useRef('');
   const open = useEffectEvent(() => {
     const observation = s.current?.observation_id;
@@ -43,15 +49,23 @@ export function useOpenLinkedSession(
         target.deviceID,
         target.observation,
         target.row,
+        target.login,
         current?.observation_id,
       ].join('|')
     : '';
   useEffect(() => {
     if (!key) consumed.current = '';
-    if (!key || !current || loading || consumed.current === key) return;
+    if (
+      (!active && !preload) ||
+      !key ||
+      !current ||
+      loading ||
+      consumed.current === key
+    )
+      return;
     consumed.current = key;
     open();
-  }, [key, current, loading]);
+  }, [active, preload, key, current, loading]);
 }
 
 async function refreshLinkedSession(
