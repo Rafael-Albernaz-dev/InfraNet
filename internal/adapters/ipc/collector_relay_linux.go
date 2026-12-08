@@ -411,7 +411,8 @@ func relayInspectorRead(q Request) bool {
 		"inspect.radio-golden-start", "inspect.radio-golden-status",
 		"inventory.list", "inventory.get", "config.list",
 		"pppoe.collect-start", "pppoe.collect-status", "pppoe.current", "pppoe.summary",
-		"pppoe.ppp-list", "pppoe.read-start", "pppoe.read-status", "radio.status", "radio.current":
+		"pppoe.ppp-list", "pppoe.read-start", "pppoe.read-status", "radio.status", "radio.current",
+		"monitoring.series":
 		return true
 	default:
 		return false

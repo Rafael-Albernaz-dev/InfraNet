@@ -79,3 +79,14 @@ func TestInspectTunnelCountsExplainEverySessionWithoutIdentity(t *testing.T) {
 		t.Fatalf("counts must not carry identity: %v %v", report.Counts, report.Items)
 	}
 }
+
+func TestInspectorRelayAllowsOnlyTheStoredSeriesRead(t *testing.T) {
+	if !relayInspectorRead(Request{Op: "monitoring.series"}) {
+		t.Fatal("the inspector monitoring read is refused by the collector relay")
+	}
+	for _, op := range []string{"monitoring.log-analysis", "monitoring.ap-capacity", "inventory.update"} {
+		if relayInspectorRead(Request{Op: op}) {
+			t.Fatalf("%s widened the inspector relay surface", op)
+		}
+	}
+}
