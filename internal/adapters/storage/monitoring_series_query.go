@@ -59,7 +59,7 @@ func (s *Store) MonitoringSeries(
 	}
 	var pts []monitoring.BucketPoint
 	if isInterfaceKind(in.Kind) {
-		window := interfaceSeriesWindow{step: step, fromUnix: fromUnix, toUnix: toUnix}
+		window := interfaceSeriesWindow{kind: in.Kind, step: step, fromUnix: fromUnix, toUnix: toUnix}
 		pts, out.Interface, out.LinkSpeedMbps, err = s.queryInterfaceSeries(ctx, in.DeviceID, in.Interface, window)
 	} else {
 		pts, err = s.queryDeviceSeries(ctx, in.DeviceID, in.Kind, step, fromUnix, toUnix)
@@ -256,6 +256,7 @@ func interfaceResolutionClause(step int) string {
 }
 
 type interfaceSeriesWindow struct {
+	kind             string
 	step             int
 	fromUnix, toUnix int64
 }
@@ -277,12 +278,14 @@ func (s *Store) resolveSeriesInterface(
 		return iface, err
 	}
 	query := fmt.Sprintf(`SELECT i.id, i.name, i.speed_bps FROM monitoring_interfaces i
-        WHERE i.device_id=?
+        WHERE i.device_id=? AND (?<>? OR lower(i.kind)=? OR lower(i.name) LIKE ?)
         ORDER BY (SELECT 1.0 * sum(m.rx_sum_kbps+m.tx_sum_kbps) / NULLIF(sum(m.samples),0)
             FROM monitoring_interface_buckets m
             WHERE m.iface_id=i.id AND m.bucket>=? AND m.bucket<=? AND (%s)) DESC,
         i.name ASC LIMIT 1`, interfaceResolutionClause(window.step))
-	err := s.unit.QueryRowContext(ctx, query, deviceID, window.fromUnix, window.toUnix).
+	wireless := monitoring.RouterOSWirelessInterfaceKind
+	err := s.unit.QueryRowContext(ctx, query, deviceID, window.kind, monitoring.KindAPTraffic,
+		wireless, wireless+"%", window.fromUnix, window.toUnix).
 		Scan(&iface.id, &iface.name, &iface.speedBPS)
 	return iface, err
 }

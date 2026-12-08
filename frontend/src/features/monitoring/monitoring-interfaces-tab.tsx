@@ -19,6 +19,7 @@ type Props = {
   profile: string;
   activation: string;
   deviceId: string;
+  deviceRevision: number;
   onActiveRange?: (range: ActiveChartRange) => void;
   onOpenLog?: () => void;
 };
@@ -148,6 +149,7 @@ export function MonitoringInterfacesTab({
   profile,
   activation,
   deviceId,
+  deviceRevision,
   onActiveRange,
   onOpenLog,
 }: Props) {
@@ -191,6 +193,7 @@ export function MonitoringInterfacesTab({
         profile={profile}
         activation={activation}
         deviceId={deviceId}
+        deviceRevision={deviceRevision}
         kind="interface"
         iface={selected}
         onData={(data) => setDefaultIface(data.interface || '')}

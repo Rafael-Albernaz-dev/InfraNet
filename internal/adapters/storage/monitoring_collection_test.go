@@ -22,8 +22,8 @@ func TestMonitoringDefaultsToTrafficInTheRequestedWindow(t *testing.T) {
 		for i := range 2 {
 			at := start.Add(time.Duration(i) * time.Minute)
 			reading := pulse.Reading{At: at, Interfaces: []pulse.InterfaceCounter{
-				counters("ether-a", "ether", 115_000_000_000_000+uint64(i)*22_500),
-				counters("ether-b", "ether", 1+uint64(i)*450_000_000),
+				counters("wlan-a", "wlan", 115_000_000_000_000+uint64(i)*22_500),
+				counters("wlan-b", "wlan", 1+uint64(i)*450_000_000),
 			}}
 			if err := persistReadingMonitoringSeries(ctx, tx, target.Device, reading); err != nil {
 				t.Fatal(err)
@@ -39,7 +39,7 @@ func TestMonitoringDefaultsToTrafficInTheRequestedWindow(t *testing.T) {
 			DeviceID: target.Device.ID, Kind: kind, Window: monitoring.Window24h,
 			FromUnix: start.Unix(), ToUnix: start.Add(2 * time.Minute).Unix(),
 		})
-		if code != equipment.OK || series.Interface != "ether-b" || series.Stats.Now == nil || *series.Stats.Now != 60 {
+		if code != equipment.OK || series.Interface != "wlan-b" || series.Stats.Now == nil || *series.Stats.Now != 60 {
 			t.Fatalf("%s: code=%s interface=%s now=%v", kind, code, series.Interface, series.Stats.Now)
 		}
 	}
@@ -84,6 +84,38 @@ func TestMonitoringCapacityUsesWirelessTrafficAndRequiresModulation(t *testing.T
 	series, code = j.st.MonitoringSeries(ctx, companyX, input)
 	if code != equipment.OK || series.Supported || len(series.Points) != 0 {
 		t.Fatalf("window without modulation: code=%s supported=%t points=%d", code, series.Supported, len(series.Points))
+	}
+}
+
+func TestMonitoringAPTrafficDefaultsToWirelessInterface(t *testing.T) {
+	j, target := ppStoreSetup(t)
+	ctx := context.Background()
+	at := time.Now().UTC().Truncate(time.Minute).Add(-time.Minute)
+	if code := j.st.ppWrite(ctx, companyX, func(tx *sql.Tx) equipment.Code {
+		for _, row := range []struct {
+			sample monitoring.InterfaceSample
+			kbps   int64
+		}{
+			{monitoring.InterfaceSample{Name: "sector", Kind: "wlan"}, 20_000},
+			{monitoring.InterfaceSample{Name: "ether-uplink", Kind: "ether"}, 60_000},
+		} {
+			id, err := insertMonitoringInterface(ctx, tx, target.Device.ID, row.sample, at.Unix(), 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := upsertInterfaceBucket(ctx, tx, id, at.Unix(), ifaceDeltaResult{rxKbps: row.kbps}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return equipment.OK
+	}); code != equipment.OK {
+		t.Fatalf("persist interfaces: %s", code)
+	}
+	series, code := j.st.MonitoringSeries(ctx, companyX, monitoring.SeriesInput{
+		DeviceID: target.Device.ID, Kind: monitoring.KindAPTraffic, Window: monitoring.Window24h,
+	})
+	if code != equipment.OK || series.Interface != "sector" {
+		t.Fatalf("default radio interface: code=%s interface=%s", code, series.Interface)
 	}
 }
 

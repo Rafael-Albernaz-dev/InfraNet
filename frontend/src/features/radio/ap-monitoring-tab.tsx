@@ -246,7 +246,6 @@ function APMonitoringBody({
           deviceId={state.device.id}
           deviceRevision={state.device.revision}
           kind="ap_traffic"
-          iface={wlanName}
           title={`Tráfego da ${wlanName}`}
           onActiveRange={onActiveRange}
         />

@@ -360,8 +360,11 @@ func isPhysicalInterface(name, kind string) bool {
 		strings.HasPrefix(n, "sfp") || strings.HasPrefix(n, "ether")
 }
 
+const RouterOSWirelessInterfaceKind = "wlan"
+
 func IsWirelessInterface(name, kind string) bool {
-	return strings.EqualFold(kind, "wlan") || strings.HasPrefix(strings.ToLower(name), "wlan")
+	return strings.EqualFold(kind, RouterOSWirelessInterfaceKind) ||
+		strings.HasPrefix(strings.ToLower(name), RouterOSWirelessInterfaceKind)
 }
 
 func ifaceTrafficSum(r InterfaceSample) uint64 {
