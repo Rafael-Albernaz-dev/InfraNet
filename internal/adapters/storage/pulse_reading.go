@@ -5,53 +5,70 @@ import (
 	"database/sql"
 	"encoding/json"
 	"infradesktop/internal/modules/equipment"
+	"infradesktop/internal/modules/monitoring"
 	"infradesktop/internal/modules/pulse"
 	"time"
 )
 
 func (s *Store) SavePulseReading(ctx context.Context, company string, target equipment.PPTarget, reading pulse.Reading) equipment.Code {
 	return s.ppWriteUnit(ctx, company, func(unit *Store, tx *sql.Tx) equipment.Code {
-		if code := s.verifyMonitoringSaveTarget(ctx, tx, company, target.Device, target.Credential.Metadata.Revision); code != equipment.OK {
+		return s.savePulseReadingTx(ctx, company, unit, tx, target, reading)
+	})
+}
+
+func (s *Store) savePulseReadingTx(
+	ctx context.Context, company string, unit *Store, tx *sql.Tx, target equipment.PPTarget, reading pulse.Reading,
+) equipment.Code {
+	if code := s.verifyMonitoringSaveTarget(ctx, tx, company, target.Device, target.Credential.Metadata.Revision); code != equipment.OK {
+		return code
+	}
+	if err := recordBoot(ctx, tx, target.Device.ID, reading.At, reading.Uptime); err != nil {
+		return equipment.Unavailable
+	}
+	if err := recordIdentity(ctx, tx, target.Device.ID, reading); err != nil {
+		return equipment.Unavailable
+	}
+	if target.Device.Role == equipment.RoleAP {
+		if err := recordAPClients(ctx, tx, target.Device.ID, reading); err != nil {
+			return equipment.Unavailable
+		}
+	}
+	if reading.Observation != nil {
+		if code := unit.persistPPCollection(ctx, tx, reading.Observation); code != equipment.OK {
 			return code
 		}
-		if err := recordBoot(ctx, tx, target.Device.ID, reading.At, reading.Uptime); err != nil {
+	}
+	if reading.Log != nil {
+		if err := saveDeviceLogTx(ctx, tx, target.Device.ID, *reading.Log, reading.At); err != nil {
 			return equipment.Unavailable
 		}
-		if err := recordIdentity(ctx, tx, target.Device.ID, reading); err != nil {
-			return equipment.Unavailable
-		}
-		if target.Device.Role == equipment.RoleAP {
-			if err := recordAPClients(ctx, tx, target.Device.ID, reading); err != nil {
-				return equipment.Unavailable
-			}
-		}
-		if reading.Observation != nil {
-			if code := unit.persistPPCollection(ctx, tx, reading.Observation); code != equipment.OK {
-				return code
-			}
-		}
-		if reading.Log != nil {
-			if err := saveDeviceLogTx(ctx, tx, target.Device.ID, *reading.Log, reading.At); err != nil {
-				return equipment.Unavailable
-			}
-		}
-		if err := unit.maybePulseHistoryGC(ctx, tx, reading.At); err != nil {
-			return equipment.Unavailable
-		}
-		if err := recordPulseReadSuccess(ctx, tx, target, reading); err != nil {
-			return equipment.Unavailable
-		}
-		if s.collector {
-			sample := collectorSample{"metric", target.Device.ID, reading.At, 60, true}
-			if err := saveCollectorSample(ctx, tx, sample); err != nil {
-				return equipment.Unavailable
-			}
-			if err := unit.maybePruneCollectorSamples(ctx, tx, reading.At); err != nil {
-				return equipment.Unavailable
-			}
-		}
+	}
+	return s.finishPulseReadingTx(ctx, unit, tx, target, reading)
+}
+
+func (s *Store) finishPulseReadingTx(
+	ctx context.Context, unit *Store, tx *sql.Tx, target equipment.PPTarget, reading pulse.Reading,
+) equipment.Code {
+	if err := persistReadingMonitoringSeries(ctx, tx, target.Device, reading); err != nil {
+		return equipment.Unavailable
+	}
+	if err := unit.maybePulseHistoryGC(ctx, tx, reading.At); err != nil {
+		return equipment.Unavailable
+	}
+	if err := recordPulseReadSuccess(ctx, tx, target, reading); err != nil {
+		return equipment.Unavailable
+	}
+	if !s.collector {
 		return equipment.OK
-	})
+	}
+	sample := collectorSample{"metric", target.Device.ID, reading.At, 60, true}
+	if err := saveCollectorSample(ctx, tx, sample); err != nil {
+		return equipment.Unavailable
+	}
+	if err := unit.maybePruneCollectorSamples(ctx, tx, reading.At); err != nil {
+		return equipment.Unavailable
+	}
+	return equipment.OK
 }
 
 func recordBoot(ctx context.Context, tx *sql.Tx, device string, at time.Time, uptime time.Duration) error {
@@ -175,4 +192,80 @@ func readRestartSummary(ctx context.Context, db *sql.DB, device string, now time
 		&thirty,
 		&last)
 	return equipment.PPReadRow{Kind: "restarts", Used: &seven, Size: &thirty, At: equipment.PPTime(now), SourceAt: last}, err
+}
+
+func persistReadingMonitoringSeries(
+	ctx context.Context, tx *sql.Tx, dev equipment.Device, r pulse.Reading,
+) error {
+	if r.At.IsZero() {
+		return nil
+	}
+	b60 := bucketFloor(r.At, 60)
+	if r.Observation != nil {
+		w := sessionBucketWrite{deviceID: dev.ID, resolution: 60, bucket: b60, online: r.Observation.Online}
+		if err := upsertSessionBucket(ctx, tx, w); err != nil {
+			return err
+		}
+	}
+	if err := persistReadingHealth(ctx, tx, dev.ID, r, b60); err != nil {
+		return err
+	}
+	if err := persistReadingInterfaces(ctx, tx, dev.ID, r); err != nil {
+		return err
+	}
+	return persistReadingAPRadio(ctx, tx, dev, r, b60)
+}
+
+func persistReadingHealth(ctx context.Context, tx *sql.Tx, devID string, r pulse.Reading, b60 int64) error {
+	if r.Health != nil {
+		hs := healthSampleFromDeviceHealth(r.Health)
+		if err := upsertHealthBucket(ctx, tx, devID, 60, b60, hs); err != nil {
+			return err
+		}
+		return detectHealthSpikeEvent(ctx, tx, devID, r.At, hs)
+	}
+	if r.CPU > 0 {
+		v := int64(r.CPU) * 10
+		return upsertHealthBucket(ctx, tx, devID, 60, b60, HealthSample{CPUX10: &v})
+	}
+	return nil
+}
+
+func persistReadingInterfaces(ctx context.Context, tx *sql.Tx, devID string, r pulse.Reading) error {
+	if len(r.Interfaces) == 0 {
+		return nil
+	}
+	ifaces := make([]monitoring.InterfaceSample, 0, len(r.Interfaces))
+	for _, c := range r.Interfaces {
+		ifaces = append(ifaces, monitoring.InterfaceSample{
+			Name: c.Name, Kind: c.Kind, Running: c.Running, Disabled: c.Disabled,
+			RxBytes: c.RxBytes, TxBytes: c.TxBytes, RxErrors: c.RxErrors, TxErrors: c.TxErrors,
+			LastLinkUp: c.LastLinkUp,
+		})
+	}
+	return recordDeviceInterfaces(ctx, tx, devID, r.At, ifaces, r.Uptime.Nanoseconds())
+}
+
+func persistReadingAPRadio(ctx context.Context, tx *sql.Tx, dev equipment.Device, r pulse.Reading, b60 int64) error {
+	if r.APRadio != nil {
+		clients := make([]APClientState, 0, len(r.APRadio.APClients))
+		for _, c := range r.APRadio.APClients {
+			clients = append(clients, APClientState{
+				IfaceName: c.Interface, MAC: c.MAC, UptimeSec: c.UptimeSec,
+				TxBytes: c.TxBytes, RxBytes: c.RxBytes, TxModKbps: c.TxModKbps, RxModKbps: c.RxModKbps,
+				SignalX10: c.SignalX10, CCQX10: c.CCQX10, AirtimeX10: c.AirtimeX10,
+			})
+		}
+		return recordAPRadioBuckets(ctx, tx, dev.ID, r.At, APRadioSample{
+			Clients: r.APRadio.Clients, SigX10: r.APRadio.SigX10, NoiseX10: r.APRadio.NoiseX10,
+			CCQX10: r.APRadio.CCQX10, TpKbps: r.APRadio.TpKbps, CapKbps: r.APRadio.CapKbps,
+			APClients: clients,
+		})
+	}
+	if dev.Role == equipment.RoleAP && r.Clients > 0 {
+		return upsertSessionBucket(ctx, tx, sessionBucketWrite{
+			deviceID: dev.ID, resolution: 60, bucket: b60, online: r.Clients,
+		})
+	}
+	return nil
 }

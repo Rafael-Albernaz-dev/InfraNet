@@ -102,7 +102,9 @@ func retryableAfterResume(q Request) bool {
 		"radio.current", "radio.status", "radio.cancel",
 		"radio.link-current", "radio.index-current", "radio.interface-aps", "radio.enlace",
 		"config.list", "config.compare", "config.download",
-		"events.list", "log.list", "log.read":
+		"events.list", "log.list", "log.read",
+		"monitoring.series", "monitoring.interfaces", "monitoring.availability",
+		"monitoring.ap-capacity", "monitoring.log-analysis":
 		return true
 	case "radio.start":
 		return q.Radio != nil && q.Radio.Bind == nil

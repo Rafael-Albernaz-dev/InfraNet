@@ -26,7 +26,7 @@ func clientFrameLimit(op string, response bool) int {
 
 func largeResponse(op string) bool {
 	return isTablePage(op) || isGroupOperation(op) || op == "config.compare" ||
-		op == "collector.health" || isInspect(op) || isEvents(op) || isDeviceLog(op) || isAIDiag(op)
+		op == "collector.health" || isInspect(op) || isEvents(op) || isDeviceLog(op) || isAIDiag(op) || isMonitoringSeries(op)
 }
 
 func (c *Client) exchangeFrame(ctx context.Context, q Request) (Response, error) {

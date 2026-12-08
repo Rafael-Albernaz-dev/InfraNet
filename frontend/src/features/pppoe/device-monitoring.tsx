@@ -1,12 +1,15 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { DeviceAvailability } from '../monitoring/device-availability';
-import { DataBlock } from '../../shared/ui/DataBlock';
-import { Button } from '../../shared/ui/Button';
+import { MonitoringAIBar } from '../monitoring/monitoring-ai-bar';
+import { MonitoringHealthTab } from '../monitoring/monitoring-health-tab';
+import { MonitoringInterfacesTab } from '../monitoring/monitoring-interfaces-tab';
+import { MonitoringLogAnalysisTab } from '../monitoring/monitoring-log-analysis-tab';
+import { MonitoringSeriesCard } from '../monitoring/monitoring-series-card';
+import type { ActiveChartRange } from '../monitoring/monitoring-series-format';
 import { Tabs } from '../../shared/ui/Tabs';
 import { deviceRoute, TabNavContext } from '../../shared/workspace-context';
 import type { Device } from '../equipment/equipment-api';
 import { MonitoringScopeCard } from './device-monitoring-card';
-import { PPPoEReadPanel } from './pppoe-diagnostics';
 
 export { DeviceOperationalTables } from '../monitoring/device-operational';
 
@@ -16,6 +19,8 @@ const CONC_MON_SUBS = [
   'Interfaces',
   'Disponibilidade',
   'Clientes que mais caem',
+  'Saúde',
+  'Análise de log',
 ] as const;
 
 type ConcMonSub = (typeof CONC_MON_SUBS)[number];
@@ -33,57 +38,52 @@ function resolveConcMonSub(value?: string): ConcMonSub {
     : CONC_MON_SUBS[0];
 }
 
-function MonitoringTrafficCard() {
-  return (
-    <DataBlock
-      title="Tráfego do uplink"
-      source="coleta local"
-      data={{
-        state: 'empty',
-        message:
-          'Série histórica de tráfego do uplink ainda não armazenada. Veja o consumo atual das interfaces na sub-aba Interfaces.',
-      }}
-    />
-  );
-}
-
 function MonitoringSubBody({
   sub,
   profile,
   activation,
   device,
-  refresh,
+  onActiveRange,
 }: {
   sub: ConcMonSub;
   profile: string;
   activation: string;
   device: Device;
-  refresh: number;
+  onActiveRange: (range: ActiveChartRange) => void;
 }) {
   if (sub === 'Sessões') {
     return (
-      <MonitoringScopeCard
+      <MonitoringSeriesCard
         profile={profile}
         activation={activation}
-        device={device}
-        scope="series"
-        title="Curva de sessões"
-        refresh={refresh}
+        deviceId={device.id}
+        deviceRevision={device.revision}
+        kind="sessions"
+        title="Sessões online"
+        onActiveRange={onActiveRange}
       />
     );
   }
-  if (sub === 'Tráfego') return <MonitoringTrafficCard />;
-  if (sub === 'Interfaces') {
+  if (sub === 'Tráfego') {
     return (
-      <PPPoEReadPanel
+      <MonitoringSeriesCard
         profile={profile}
         activation={activation}
-        device={device}
-        observation=""
-        rows={[]}
-        health
-        healthView="uplinks"
-        blocked={!device.fingerprint || !device.active}
+        deviceId={device.id}
+        deviceRevision={device.revision}
+        kind="traffic"
+        title="Tráfego do uplink"
+        onActiveRange={onActiveRange}
+      />
+    );
+  }
+  if (sub === 'Interfaces') {
+    return (
+      <MonitoringInterfacesTab
+        profile={profile}
+        activation={activation}
+        deviceId={device.id}
+        onActiveRange={onActiveRange}
       />
     );
   }
@@ -93,6 +93,26 @@ function MonitoringSubBody({
         profile={profile}
         activation={activation}
         device={device}
+        onActiveRange={onActiveRange}
+      />
+    );
+  }
+  if (sub === 'Saúde') {
+    return (
+      <MonitoringHealthTab
+        profile={profile}
+        activation={activation}
+        deviceId={device.id}
+        onActiveRange={onActiveRange}
+      />
+    );
+  }
+  if (sub === 'Análise de log') {
+    return (
+      <MonitoringLogAnalysisTab
+        profile={profile}
+        activation={activation}
+        deviceId={device.id}
       />
     );
   }
@@ -106,7 +126,7 @@ function MonitoringSubBody({
           device={device}
           scope={scope}
           title={title}
-          refresh={refresh}
+          refresh={0}
         />
       ))}
     </div>
@@ -126,13 +146,21 @@ function DeviceMonitoringContent({
   subTab?: string;
   onSubTab?: (next: string) => void;
 }) {
-  const [refresh, bump] = useState(0);
   const [localSub, setLocalSub] = useState<string>(CONC_MON_SUBS[0]);
-  const completed = useCallback(() => bump((n) => n + 1), []);
+  const [activeRange, setActiveRange] = useState<ActiveChartRange>({
+    title: 'Sessões online',
+    window: '24h',
+  });
   const sub = resolveConcMonSub(onSubTab ? subTab : localSub);
   const setSub = onSubTab ?? setLocalSub;
   return (
     <section aria-label="Monitoramento operacional">
+      <MonitoringAIBar
+        profile={profile}
+        activation={activation}
+        deviceName={device.name}
+        activeRange={activeRange}
+      />
       <TabNavContext.Provider
         value={(tabId, tabTitle) => ({
           title: `${device.name} › Monitoramento › ${tabTitle}`,
@@ -149,34 +177,16 @@ function DeviceMonitoringContent({
           onChange={setSub}
         />
       </TabNavContext.Provider>
-      <div className="bar">
-        <span className="muted">
-          Atualização sob demanda. Ler a série salva não consulta o equipamento.
-        </span>
-        <span className="grow" />
-        <PPPoEReadPanel
-          profile={profile}
-          activation={activation}
-          device={device}
-          observation=""
-          rows={[]}
-          monitoring
-          summaryOnly
-          actionsOnly
-          onRead={completed}
-        />
-        <Button onClick={completed}>Reabrir série local</Button>
-      </div>
       <MonitoringSubBody
         sub={sub}
         profile={profile}
         activation={activation}
         device={device}
-        refresh={refresh}
+        onActiveRange={setActiveRange}
       />
       <p className="muted">
-        Eventos deste equipamento: Log › Histórico. Botão direito numa sub-aba:
-        abrir em nova aba ou janela.
+        Tudo aqui atualiza sozinho. Eventos deste equipamento: Log › Histórico.
+        Botão direito numa sub-aba: abrir em nova aba ou janela.
       </p>
     </section>
   );

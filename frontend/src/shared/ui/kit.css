@@ -1690,3 +1690,130 @@ p.import-status-error {
 .ws-note-area {
   width: 100%;
 }
+.ch-plot {
+  position: relative;
+}
+.mon-mk {
+  position: absolute;
+  z-index: 2;
+  pointer-events: auto;
+}
+button.mon-mk {
+  width: 0;
+  padding: 0;
+  border: 0;
+  border-left: 1px dashed var(--g66);
+  background: transparent;
+  cursor: pointer;
+}
+button.mon-mk span {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  white-space: nowrap;
+  font-size: 11px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--gff);
+  border: 1px solid var(--gdd);
+  color: var(--g33);
+}
+button.mon-mk.ev-off {
+  border-left-color: var(--chart-alerta);
+}
+button.mon-mk.ev-off span {
+  color: var(--chart-alerta);
+}
+button.mon-mk span.esq {
+  left: auto;
+  right: 3px;
+}
+.mon-lim {
+  height: 0;
+  border-top: 1px dashed var(--chart-alerta);
+  pointer-events: none;
+}
+.mon-lim span {
+  position: absolute;
+  left: 6px;
+  top: 2px;
+  font-size: 11px;
+  color: var(--chart-alerta);
+}
+.mon-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.mon-stats div {
+  display: flex;
+  gap: 5px;
+  align-items: baseline;
+}
+.mon-stats span {
+  color: var(--g66);
+}
+.mon-stats b {
+  font-variant-numeric: tabular-nums;
+}
+.mon-lb {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 190px;
+  padding: 8px 0 0;
+  border-bottom: 1px solid var(--gdd);
+}
+.mon-lb-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  position: relative;
+  height: 170px;
+}
+.mon-lb-col i {
+  display: block;
+  width: 100%;
+  min-height: 0;
+}
+.mon-lb-col small {
+  position: absolute;
+  bottom: -18px;
+  left: 0;
+  font-size: 11px;
+  color: var(--g66);
+  white-space: nowrap;
+}
+.mon-lb-top {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+.mon-lb-leg {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 13px;
+}
+.mon-lb-leg i {
+  width: 10px;
+  height: 10px;
+  background: var(--cor);
+  display: inline-block;
+  border-radius: 2px;
+}
+.mon-lb-note {
+  margin-top: 24px;
+}
+.mon-diag-bar {
+  margin-bottom: 8px;
+}
+.mon-diag-ask {
+  flex: 1;
+  font: inherit;
+}

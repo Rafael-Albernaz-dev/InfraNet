@@ -156,7 +156,7 @@ it('shows Criando a CPE stage in place and transitions to CPE link without leavi
   expect(await screen.findByRole('link', { name: 'CPE-0015' })).toBeVisible();
 });
 
-it('renders the 5 AP monitoring sub-tabs with stored radio data', async () => {
+it('renders the 8 AP monitoring sub-tabs with stored radio data', async () => {
   vi.mocked(radioAPI.current).mockResolvedValue(response({ reading }));
   render(
     <RadioEquipment
@@ -174,8 +174,10 @@ it('renders the 5 AP monitoring sub-tabs with stored radio data', async () => {
     'Tráfego',
     'Disponibilidade',
     'Clientes com pior enlace',
+    'Saúde',
+    'Análise de log',
+    'Capacidade',
   ]) {
     expect(await screen.findByRole('tab', { name: label })).toBeVisible();
   }
-  expect(screen.getByText('Clientes agora')).toBeVisible();
 });

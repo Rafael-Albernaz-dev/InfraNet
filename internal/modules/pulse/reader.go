@@ -22,6 +22,41 @@ type ReadTarget struct {
 	Role  equipment.Role
 	Stamp string
 }
+type InterfaceCounter struct {
+	Name       string
+	Kind       string
+	Running    *bool
+	Disabled   *bool
+	RxBytes    *uint64
+	TxBytes    *uint64
+	RxErrors   *uint64
+	TxErrors   *uint64
+	LastLinkUp string
+}
+
+type APRadioClientReading struct {
+	Interface  string
+	MAC        string
+	UptimeSec  int64
+	TxBytes    *int64
+	RxBytes    *int64
+	TxModKbps  *int64
+	RxModKbps  *int64
+	SignalX10  *int64
+	CCQX10     *int64
+	AirtimeX10 *int64
+}
+
+type APRadioReading struct {
+	Clients   int
+	SigX10    *int64
+	NoiseX10  *int64
+	CCQX10    *int64
+	TpKbps    *int64
+	CapKbps   *int64
+	APClients []APRadioClientReading
+}
+
 type Reading struct {
 	Identity        string
 	Firmware, Model string
@@ -29,6 +64,9 @@ type Reading struct {
 	Observation     *equipment.PPObservation
 	Log             *equipment.DeviceLog
 	Tunnels         []equipment.PPTunnel
+	Health          *equipment.DeviceHealth
+	Interfaces      []InterfaceCounter
+	APRadio         *APRadioReading
 	Started, At     time.Time
 	CPU, Clients    int
 	Uptime          time.Duration

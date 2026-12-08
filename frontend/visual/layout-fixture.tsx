@@ -15,6 +15,7 @@ import { sessionLinkFixture } from './session-link-fixture';
 import { createRadioLayoutReading } from './radio-layout-reading';
 import { importFixtureOperations } from './inventory-import-layout-fixture';
 import { trashedFixtureDevices } from './workspace-fixture-data';
+import { monitoringFixtureOperations } from './monitoring-layout-fixture';
 import {
   prepareBase5Devices,
   createBase5List,
@@ -579,6 +580,7 @@ export function installFixture() {
           CancelPPPoERead: async () => result(),
           ListEvents: async () => result(collectorEvents(visualScene, time)),
           ...aiDiagFixtureOperations(visualScene),
+          ...monitoringFixtureOperations(),
         },
       },
     },

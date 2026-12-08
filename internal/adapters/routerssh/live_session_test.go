@@ -43,9 +43,10 @@ func TestLiveReusesConnectionAndCountsBothRoles(t *testing.T) {
 					t.Fatal(reading, fault)
 				}
 			}
-			want := map[equipment.Role]int32{equipment.RoleConcentrator: 12, equipment.RoleAP: 6}[role]
+			want := map[equipment.Role]int32{equipment.RoleConcentrator: 18, equipment.RoleAP: 15}[role]
 			if peer.Auth.Load() != 1 || peer.Handshakes.Load() != 1 || peer.Commands.Load() != want {
-				t.Fatal("connection not reused")
+				t.Fatalf("connection not reused: auth=%d hs=%d cmds=%d want=%d",
+					peer.Auth.Load(), peer.Handshakes.Load(), peer.Commands.Load(), want)
 			}
 		})
 	}
