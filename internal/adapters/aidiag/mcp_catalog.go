@@ -25,6 +25,9 @@ type toolArgs struct {
 	Equipamento      string `json:"equipamento,omitempty"`
 	Comando          string `json:"comando,omitempty"`
 	DesdeSegundos    int64  `json:"desde_segundos,omitempty"`
+	InicioUnix       int64  `json:"inicio_unix,omitempty"`
+	FimUnix          int64  `json:"fim_unix,omitempty"`
+	Janela           string `json:"janela,omitempty"`
 	Tipo             string `json:"tipo,omitempty"`
 	Categoria        string `json:"categoria,omitempty"`
 	SomenteProblemas bool   `json:"somente_problemas,omitempty"`
@@ -34,11 +37,11 @@ func productTools() []toolDef {
 	return []toolDef{
 		makeToolDef(domaidiag.ToolSummary, "Resumo dos equipamentos da empresa"),
 		makeToolDef(domaidiag.ToolEvents, "Eventos da rede e quedas PPP",
-			"equipamento?", "desde_segundos?", "tipo?"),
+			"equipamento?", "desde_segundos?", "inicio_unix?", "fim_unix?", "janela?", "tipo?"),
 		makeToolDef(domaidiag.ToolLog, "Log local classificado do equipamento",
-			"equipamento", "desde_segundos?", "categoria?", "somente_problemas?"),
+			"equipamento", "desde_segundos?", "inicio_unix?", "fim_unix?", "janela?", "categoria?", "somente_problemas?"),
 		makeToolDef(domaidiag.ToolHealth, "Saude e recursos do equipamento",
-			"equipamento"),
+			"equipamento", "inicio_unix?", "fim_unix?", "janela?"),
 		makeToolDef(domaidiag.ToolPPPoE, "Sessoes PPPoE gravadas",
 			"equipamento?"),
 		makeToolDef(domaidiag.ToolPresence, "Presenca e ping gravados dos equipamentos",
@@ -59,7 +62,7 @@ func makeToolDef(name domaidiag.ToolName, desc string, fields ...string) toolDef
 		}
 		typ := "string"
 		switch key {
-		case "desde_segundos":
+		case "desde_segundos", "inicio_unix", "fim_unix":
 			typ = "integer"
 		case "somente_problemas":
 			typ = "boolean"

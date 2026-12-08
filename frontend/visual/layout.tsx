@@ -14,6 +14,10 @@ import {
 } from '../src/app/navigation-controls';
 import { Equipment } from '../src/app/pages/equipment';
 import { EventsPage } from '../src/app/pages/events-page';
+import {
+  WorkspaceContext,
+  type WorkspaceActions,
+} from '../src/shared/workspace-context';
 import { Chart } from '../src/shared/ui/Chart';
 import type { DataState } from '../src/shared/ui/DataBlock';
 import { DataBlock } from '../src/shared/ui/DataBlock';
@@ -34,6 +38,17 @@ const fixtureTheme = query.get('theme') || 'light';
 if (workspaceLoad) prepareWorkspaceLoad(scene, fixtureTheme);
 if (menuLayout) prepareMenuLayout(scene, fixtureTheme);
 const noop = () => {};
+const diagWorkspace: WorkspaceActions = {
+  isSecondaryWindow: false,
+  openInNewTab: noop,
+  openInNewWindow: noop,
+  openRoute: noop,
+  openDeviceContextMenu: noop,
+  openSessionContextMenu: noop,
+  openAI: noop,
+  trashedCount: 0,
+  setTrashedCount: noop,
+};
 export function Vitrine() {
   const states: [string, DataState][] = [
     ['Sem leitura', { state: 'unread', action: noop }],
@@ -348,54 +363,58 @@ function Scene() {
             setSessionTab,
           }}
         >
-          <Desktop
-            page={page}
-            navigate={setPage}
-            brand={{ name: 'Empresa-0001', accent: 'teal', logo: '' }}
-            account="Administrador"
-            theme={theme}
-            setTheme={setTheme}
-            connected
-            busy={false}
-            companies={[
-              { id: 'visual', name: 'Empresa-0001', count: 5 },
-              { id: 'other', name: 'Empresa-0002', count: 0 },
-            ]}
-            activeProfile="visual"
-            create={noop}
-            enter={noop}
-            logout={noop}
-            unavailable={noop}
-            security={noop}
-            changePassword={async () => true}
-            events={
-              <EventsPage
-                profile="visual"
-                activation="fixture"
-                connected
-                sub={eventsSub}
-                openEquipment={noop}
-              />
-            }
-            inventory={
-              scene === 'vitrine' ? (
-                <Vitrine />
-              ) : (
-                <Equipment
+          <WorkspaceContext.Provider
+            value={scene.startsWith('m1211-diag-') ? diagWorkspace : undefined}
+          >
+            <Desktop
+              page={page}
+              navigate={setPage}
+              brand={{ name: 'Empresa-0001', accent: 'teal', logo: '' }}
+              account="Administrador"
+              theme={theme}
+              setTheme={setTheme}
+              connected
+              busy={false}
+              companies={[
+                { id: 'visual', name: 'Empresa-0001', count: 5 },
+                { id: 'other', name: 'Empresa-0002', count: 0 },
+              ]}
+              activeProfile="visual"
+              create={noop}
+              enter={noop}
+              logout={noop}
+              unavailable={noop}
+              security={noop}
+              changePassword={async () => true}
+              events={
+                <EventsPage
                   profile="visual"
                   activation="fixture"
                   connected
-                  credentialsPage={page === 'credentials'}
-                  groupsPage={page === 'grupos'}
-                  pppPage={page === 'pppoe'}
-                  addPage={page === 'adicionar'}
-                  onAdd={() => setPage('adicionar')}
-                  onAddBack={() => setPage('equipment')}
-                  targetID={equipmentId}
+                  sub={eventsSub}
+                  openEquipment={noop}
                 />
-              )
-            }
-          />
+              }
+              inventory={
+                scene === 'vitrine' ? (
+                  <Vitrine />
+                ) : (
+                  <Equipment
+                    profile="visual"
+                    activation="fixture"
+                    connected
+                    credentialsPage={page === 'credentials'}
+                    groupsPage={page === 'grupos'}
+                    pppPage={page === 'pppoe'}
+                    addPage={page === 'adicionar'}
+                    onAdd={() => setPage('adicionar')}
+                    onAddBack={() => setPage('equipment')}
+                    targetID={equipmentId}
+                  />
+                )
+              }
+            />
+          </WorkspaceContext.Provider>
         </NavigationControlsContext.Provider>
       )}
     </div>

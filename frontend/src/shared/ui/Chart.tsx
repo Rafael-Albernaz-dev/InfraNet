@@ -3,6 +3,19 @@ import type { CSSProperties } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 
+export type ChartEventMarker = {
+  at: number;
+  kind: string;
+  label: string;
+  detail: string;
+};
+
+export type ChartThreshold = {
+  value: number;
+  label: string;
+  includeInScale?: boolean;
+};
+
 export type ChartProps = {
   x: number[];
   series: {
@@ -14,6 +27,12 @@ export type ChartProps = {
   formatX: (x: number) => string;
   xSteps: number[];
   markers?: number[];
+  eventMarkers?: ChartEventMarker[];
+  onMarkerClick?: (marker: ChartEventMarker) => void;
+  threshold?: ChartThreshold;
+  yRange?: [number, number];
+  zoomable?: boolean;
+  onZoomChange?: (range: [number, number] | null) => void;
   live?: boolean;
   label: string;
 };
@@ -83,6 +102,59 @@ function drawMarkers(u: uPlot, p: ChartProps, colors: Palette) {
   }
 }
 
+function markerIcon(kind: string): { icon: string; cls: string } {
+  if (kind === 'REBOOT' || kind === 'POWER_REBOOT') {
+    return { icon: '↻', cls: 'ev-rein' };
+  }
+  if (kind === 'CONFIG_CHANGE') return { icon: '✎', cls: 'ev-cfg' };
+  return { icon: '■', cls: 'ev-off' };
+}
+
+function renderOverlays(u: uPlot, el: HTMLElement, p: ChartProps) {
+  el.querySelectorAll('.mon-mk').forEach((n) => n.remove());
+  const dpr = devicePixelRatio || 1;
+  const left = u.bbox.left / dpr;
+  const boxTop = u.bbox.top / dpr;
+  const height = u.bbox.height / dpr;
+  const x0 = u.scales.x.min ?? 0;
+  const x1 = u.scales.x.max ?? 0;
+  const usedX: number[] = [];
+  for (const ev of p.eventMarkers || []) {
+    if (ev.at < x0 || ev.at > x1) continue;
+    const px = left + u.valToPos(ev.at, 'x');
+    if (!Number.isFinite(px)) continue;
+    const { icon, cls } = markerIcon(ev.kind);
+    const lane = usedX.filter((x) => Math.abs(x - px) < 160).length;
+    usedX.push(px);
+    const btn = el.ownerDocument.createElement('button');
+    btn.type = 'button';
+    btn.className = `mon-mk ${cls}`;
+    btn.title = `${p.formatX(ev.at)} · ${ev.detail} · clique para ver no Log`;
+    btn.style.left = `${px}px`;
+    btn.style.top = `${boxTop}px`;
+    btn.style.height = `${height}px`;
+    const tag = el.ownerDocument.createElement('span');
+    tag.style.top = `${2 + lane * 20}px`;
+    if (px > el.clientWidth - 130) tag.className = 'esq';
+    tag.textContent = `${icon} ${ev.label}`;
+    btn.append(tag);
+    btn.onclick = () => p.onMarkerClick?.(ev);
+    el.append(btn);
+  }
+  if (!p.threshold) return;
+  const py = u.valToPos(p.threshold.value, 'y');
+  if (!Number.isFinite(py) || py < 0 || py > height) return;
+  const line = el.ownerDocument.createElement('div');
+  line.className = 'mon-mk mon-lim';
+  line.style.left = `${left}px`;
+  line.style.width = `${u.bbox.width / dpr}px`;
+  line.style.top = `${boxTop + py}px`;
+  const text = el.ownerDocument.createElement('span');
+  text.textContent = p.threshold.label;
+  line.append(text);
+  el.append(line);
+}
+
 function tooltip(u: uPlot, tip: HTMLElement, el: HTMLElement, p: ChartProps) {
   const i = u.cursor.idx;
   tip.replaceChildren();
@@ -94,9 +166,9 @@ function tooltip(u: uPlot, tip: HTMLElement, el: HTMLElement, p: ChartProps) {
   time.textContent = p.formatX(u.data[0][i]);
   tip.append(time);
   p.series.forEach((s, j) => {
-    const line = el.ownerDocument.createElement('div'),
-      dot = el.ownerDocument.createElement('i'),
-      value = el.ownerDocument.createElement('b');
+    const line = el.ownerDocument.createElement('div');
+    const dot = el.ownerDocument.createElement('i');
+    const value = el.ownerDocument.createElement('b');
     dot.style.background = `var(${s.token})`;
     const y = u.data[j + 1]?.[i];
     value.textContent = y == null ? 'Sem amostra' : p.format(y);
@@ -109,8 +181,8 @@ function tooltip(u: uPlot, tip: HTMLElement, el: HTMLElement, p: ChartProps) {
     tip.append(drop);
   }
   tip.style.display = 'block';
-  const left = u.bbox.left / devicePixelRatio + (u.cursor.left ?? 0),
-    width = tip.offsetWidth;
+  const left = u.bbox.left / devicePixelRatio + (u.cursor.left ?? 0);
+  const width = tip.offsetWidth;
   tip.style.left = `${left + 12 + width > el.clientWidth ? left - width - 12 : left + 12}px`;
   tip.style.top = '10px';
 }
@@ -139,8 +211,40 @@ function axes(p: Current, colors: Palette): uPlot.Axis[] {
   ];
 }
 
+function computeYRange(
+  p: Current,
+  minVal: number,
+  maxVal: number,
+): [number, number] {
+  const fixed = p.current.yRange;
+  if (fixed) return fixed;
+  const lo = minVal < 0 ? minVal - 5 : 0;
+  let hi = Math.max(maxVal, 1);
+  const th = p.current.threshold;
+  if (th && th.includeInScale !== false) {
+    hi = Math.max(hi, th.value * 1.12);
+  }
+  const ranged = uPlot.rangeNum(lo, hi, 0.1, true);
+  return [lo < 0 ? (ranged[0] ?? lo) : 0, ranged[1] ?? hi];
+}
+
+function handleScaleChange(u: uPlot, key: string, el: HTMLElement, p: Current) {
+  if (key !== 'x') return;
+  const xs = u.data[0];
+  if (p.current.zoomable && xs.length >= 2) {
+    const x0 = xs[0];
+    const x1 = xs[xs.length - 1];
+    const mn = u.scales.x.min ?? x0;
+    const mx = u.scales.x.max ?? x1;
+    const zoomed = mn > x0 + 1 || mx < x1 - 1;
+    p.current.onZoomChange?.(zoomed ? [mn, mx] : null);
+  }
+  renderOverlays(u, el, p.current);
+}
+
 function options(el: HTMLElement, tip: HTMLElement, p: Current): uPlot.Options {
   const colors = palette(el);
+  const dragX = Boolean(p.current.zoomable);
   return {
     width: el.clientWidth,
     height: el.clientHeight,
@@ -160,22 +264,23 @@ function options(el: HTMLElement, tip: HTMLElement, p: Current): uPlot.Options {
     ],
     cursor: {
       y: false,
-      drag: { x: false, y: false, setScale: false },
+      drag: { x: dragX, y: false, setScale: dragX },
       points: { size: 8, width: 2, stroke: colors.token('--gff') },
     },
     scales: {
       x: { time: false },
-      y: {
-        range: (_u, _min, max) => [
-          0,
-          uPlot.rangeNum(0, Math.max(max, 1), 0.1, true)[1],
-        ],
-      },
+      y: { range: (_u, mn, mx) => computeYRange(p, mn, mx) },
     },
     axes: axes(p, colors),
     hooks: {
       drawClear: [(u) => drawGaps(u, palette(el).grid)],
-      draw: [(u) => drawMarkers(u, p.current, palette(el))],
+      draw: [
+        (u) => {
+          drawMarkers(u, p.current, palette(el));
+          renderOverlays(u, el, p.current);
+        },
+      ],
+      setScale: [(u, key) => handleScaleChange(u, key, el, p)],
       setCursor: [(u) => tooltip(u, tip, el, p.current)],
     },
   };
@@ -196,15 +301,16 @@ function redrawTheme(plot: uPlot, el: HTMLElement, props: ChartProps) {
 }
 
 function last(values: (number | null)[]) {
-  for (let i = values.length - 1; i >= 0; i--)
+  for (let i = values.length - 1; i >= 0; i--) {
     if (values[i] != null) return values[i];
+  }
   return null;
 }
 
 export function Chart(props: ChartProps) {
-  const host = useRef<HTMLDivElement>(null),
-    plot = useRef<uPlot | null>(null),
-    current = useRef(props);
+  const host = useRef<HTMLDivElement>(null);
+  const plot = useRef<uPlot | null>(null);
+  const current = useRef(props);
   useLayoutEffect(() => {
     current.current = props;
   });
@@ -230,11 +336,12 @@ export function Chart(props: ChartProps) {
       let node: HTMLElement | null = el.parentElement;
       node;
       node = node.parentElement
-    )
+    ) {
       theme.observe(node, {
         attributes: true,
         attributeFilter: ['data-theme', 'class'],
       });
+    }
     return () => {
       resize.disconnect();
       theme.disconnect();
@@ -245,7 +352,7 @@ export function Chart(props: ChartProps) {
   }, []);
   useEffect(() => {
     plot.current?.setData([props.x, ...props.series.map((s) => s.values)]);
-  }, [props.x, props.series]);
+  }, [props.x, props.series, props.eventMarkers, props.threshold]);
   return (
     <>
       <div className="ch-top">

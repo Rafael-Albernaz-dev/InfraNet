@@ -167,8 +167,12 @@ export const FIXTURE_JOB: AIAskJob = {
 };
 
 export function aiDiagFixtureOperations(visualScene: string) {
-  const unlinked = ['ia-config', 'ia-vazia'].includes(visualScene);
-  const job = visualScene === 'ia-andamento' ? RUNNING_JOB : FIXTURE_JOB;
+  const unlinked = ['ia-config', 'ia-vazia', 'm1211-diag-sem-ia'].includes(
+    visualScene,
+  );
+  const job = ['ia-andamento', 'm1211-diag-andamento'].includes(visualScene)
+    ? RUNNING_JOB
+    : FIXTURE_JOB;
   return {
     AIStatus: async () => ({
       code: 'OK',

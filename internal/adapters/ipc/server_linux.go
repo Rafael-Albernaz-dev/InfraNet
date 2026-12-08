@@ -8,6 +8,7 @@ import (
 	"infradesktop/internal/modules/cfgbackup"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
+	"infradesktop/internal/modules/monitoring"
 	"net"
 	"os"
 	"path/filepath"
@@ -23,6 +24,7 @@ type Server struct {
 	deviceLog             equipment.DeviceLogStore
 	deviceLogReader       equipment.DeviceLogReader
 	events                equipment.EventsStore
+	monitoringSeries      monitoring.SeriesStore
 	aiDiag                AIDiagStore
 	atlas                 AtlasService
 	inspect               *inspectState

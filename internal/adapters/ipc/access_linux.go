@@ -32,6 +32,8 @@ func (s *Server) dispatchCapability(ctx context.Context, uid uint32, q Request, 
 		return s.finishInspectAudit(uid, peer, q, s.dispatchDeviceLog(ctx, uid, q, owner)), true
 	case isEvents(q.Op):
 		return s.finishInspectAudit(uid, peer, q, s.dispatchEvents(ctx, uid, q, owner)), true
+	case isMonitoringSeries(q.Op):
+		return s.finishInspectAudit(uid, peer, q, s.dispatchMonitoringSeries(ctx, uid, q, owner)), true
 	case isAIDiag(q.Op):
 		return s.finishInspectAudit(uid, peer, q, s.dispatchAIDiag(ctx, uid, q, owner)), true
 	case isAtlas(q.Op):

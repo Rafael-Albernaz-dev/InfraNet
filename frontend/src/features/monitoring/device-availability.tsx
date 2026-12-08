@@ -1,5 +1,9 @@
 import { useState } from 'react';
 import {
+  monitoringSeriesAPI,
+  type MonitoringAvailabilityData,
+} from '../../platform/wails/monitoring';
+import {
   eventsAPI,
   type EventRow,
   type EventsResult,
@@ -12,6 +16,8 @@ import { DataTable } from '../../shared/ui/DataTable';
 import { KeyValues } from '../../shared/ui/KeyValues';
 import { useScreenRead } from '../../shared/hooks/use-screen-read';
 import { eventKindLabel } from './events-format';
+import { MonitoringSeriesCard } from './monitoring-series-card';
+import { formatPtNum, type ActiveChartRange } from './monitoring-series-format';
 
 const OUTAGE_KINDS = new Set(['OFFLINE', 'REBOOT', 'POWER_REBOOT']);
 const UNAVAILABLE_SERIES_REASON =
@@ -83,57 +89,86 @@ function longestStopSummary(stops: StopRow[]): {
   return { reason: 'Nenhuma parada registrada nos últimos 30 dias' };
 }
 
-function AvailabilityCards({
+function AvailabilityKPIBlock({
   stops,
-  device,
+  avail,
 }: {
   stops: StopRow[];
-  device: Device;
+  avail?: MonitoringAvailabilityData;
 }) {
   const longest = longestStopSummary(stops);
-  const latencyText =
-    device.pulse?.latency_ms !== undefined
-      ? `${device.pulse.latency_ms} ms (último ping)`
+  const up7 =
+    avail?.uptime_7d_pct != null
+      ? `${formatPtNum(avail.uptime_7d_pct, 2)} %`
+      : undefined;
+  const up30 =
+    avail?.uptime_30d_pct != null
+      ? `${formatPtNum(avail.uptime_30d_pct, 2)} %`
+      : undefined;
+  const loss24 =
+    avail?.loss_24h_pct != null
+      ? `${formatPtNum(avail.loss_24h_pct, 1)} %`
       : undefined;
   return (
+    <DataBlock
+      title="Disponibilidade"
+      source="coleta local"
+      age="a cada 10 s"
+      data={{
+        state: 'ready',
+        content: (
+          <KeyValues
+            rows={[
+              [
+                'Últimos 7 dias',
+                <FieldValue
+                  key="7d"
+                  value={up7}
+                  reason={UNAVAILABLE_SERIES_REASON}
+                />,
+              ],
+              [
+                'Últimos 30 dias',
+                <FieldValue
+                  key="30d"
+                  value={up30}
+                  reason={UNAVAILABLE_SERIES_REASON}
+                />,
+              ],
+              [
+                'Maior parada em 30 dias',
+                <FieldValue
+                  key="max"
+                  value={longest.value}
+                  reason={longest.reason}
+                />,
+              ],
+              [
+                'Perda 24 h',
+                <FieldValue
+                  key="lat"
+                  value={loss24}
+                  reason="Sem amostras de ping nas últimas 24 h"
+                />,
+              ],
+            ]}
+          />
+        ),
+      }}
+    />
+  );
+}
+
+function AvailabilityCards({
+  stops,
+  avail,
+}: {
+  stops: StopRow[];
+  avail?: MonitoringAvailabilityData;
+}) {
+  return (
     <div>
-      <DataBlock
-        title="Disponibilidade"
-        source="coleta local"
-        data={{
-          state: 'ready',
-          content: (
-            <KeyValues
-              rows={[
-                [
-                  'Últimos 7 dias',
-                  <FieldValue key="7d" reason={UNAVAILABLE_SERIES_REASON} />,
-                ],
-                [
-                  'Últimos 30 dias',
-                  <FieldValue key="30d" reason={UNAVAILABLE_SERIES_REASON} />,
-                ],
-                [
-                  'Maior parada em 30 dias',
-                  <FieldValue
-                    key="max"
-                    value={longest.value}
-                    reason={longest.reason}
-                  />,
-                ],
-                [
-                  'Latência / perda 24 h',
-                  <FieldValue
-                    key="lat"
-                    value={latencyText}
-                    reason="Série de latência e perda de 24 h ainda não armazenada"
-                  />,
-                ],
-              ]}
-            />
-          ),
-        }}
-      />
+      <AvailabilityKPIBlock stops={stops} avail={avail} />
       <div className="sp10" />
       <DataBlock
         title="Paradas em 30 dias"
@@ -188,27 +223,39 @@ export function DeviceAvailability({
   profile,
   activation,
   device,
+  onActiveRange,
+  onOpenLog,
 }: {
   profile: string;
   activation: string;
   device: Device;
+  onActiveRange?: (range: ActiveChartRange) => void;
+  onOpenLog?: () => void;
 }) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [result, setResult] = useState<EventsResult>();
+  const [avail, setAvail] = useState<MonitoringAvailabilityData>();
   const [refreshTick, setRefreshTick] = useState(0);
   useScreenRead({
     doc: host?.ownerDocument,
     enabled: Boolean(profile && device.id),
     scope: `avail|${profile}|${activation}|${device.id}|${refreshTick}`,
-    cadence: 0,
+    cadence: 10000,
     read: async (current) => {
       try {
-        const res = await eventsAPI.list(profile, activation, {
-          period: '30d',
-          device_id: device.id,
-          limit: 500,
-        });
-        if (current()) setResult(res);
+        const [res, av] = await Promise.all([
+          eventsAPI.list(profile, activation, {
+            period: '30d',
+            device_id: device.id,
+            limit: 500,
+          }),
+          monitoringSeriesAPI
+            .availability(profile, activation, device.id)
+            .catch(() => undefined),
+        ]);
+        if (!current()) return;
+        setResult(res);
+        if (av?.code === 'OK' && av.data) setAvail(av.data);
       } catch {
         if (current())
           setResult({
@@ -242,9 +289,24 @@ export function DeviceAvailability({
     body = (
       <AvailabilityCards
         stops={buildStopRows(result.data?.rows || [])}
-        device={device}
+        avail={avail}
       />
     );
   }
-  return <div ref={setHost}>{body}</div>;
+  return (
+    <div ref={setHost}>
+      <MonitoringSeriesCard
+        profile={profile}
+        activation={activation}
+        deviceId={device.id}
+        deviceRevision={device.revision}
+        kind="latency"
+        title="Latência do ping (coletor → equipamento)"
+        onActiveRange={onActiveRange}
+        onOpenLog={onOpenLog}
+      />
+      <div className="sp10" />
+      {body}
+    </div>
+  );
 }

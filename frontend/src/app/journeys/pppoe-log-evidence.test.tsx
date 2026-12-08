@@ -7,6 +7,7 @@ import {
 } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { DeviceMonitoring } from '../../features/pppoe/device-monitoring';
+import { MonitoringScopeCard } from '../../features/pppoe/device-monitoring-card';
 import { PPPoEReadPanel } from '../../features/pppoe/pppoe-diagnostics';
 
 import {
@@ -151,7 +152,23 @@ it('stored series preserves unknowns and package divergence across pages', async
     }),
   );
   const view = render(
-    <DeviceMonitoring profile="company" activation="active" device={device} />,
+    <>
+      <MonitoringScopeCard
+        profile="company"
+        activation="active"
+        device={device}
+        scope="series"
+        title="Curva de sessões"
+        refresh={0}
+      />
+      <DeviceMonitoring
+        profile="company"
+        activation="active"
+        device={device}
+        subTab="Clientes que mais caem"
+        onSubTab={vi.fn()}
+      />
+    </>,
   );
   await screen.findByRole('img', {
     name: 'Curva de sessões online observadas',
@@ -161,7 +178,6 @@ it('stored series preserves unknowns and package divergence across pages', async
   expect(
     screen.getByText('Pontos da curva').closest('details'),
   ).not.toHaveAttribute('open');
-  fireEvent.click(screen.getByRole('tab', { name: 'Clientes que mais caem' }));
   await screen.findByText(/Divergência de pacotes nos conjuntos completos/);
   expect(monitoringAPI.current).toHaveBeenCalledWith(
     'company',
@@ -173,27 +189,6 @@ it('stored series preserves unknowns and package divergence across pages', async
   expect(
     screen.queryByText(/Divergência de versões nas leituras/),
   ).not.toBeInTheDocument();
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Atualizar monitoramento' }),
-  );
-  await screen.findByText('0 %');
-  expect(readAPI.start).toHaveBeenCalledWith(
-    'company',
-    'active',
-    'device',
-    expect.any(String),
-    'operations',
-    '',
-    [],
-    2,
-  );
-  expect(
-    screen.getAllByText('Serviços telnet/ftp/www: indisponível.')[0],
-  ).toBeInTheDocument();
-  expect(
-    screen.getByText(/Falhas de autenticação PPP: leitura parcial/),
-  ).toBeInTheDocument();
-  expect(readAPI.start).toHaveBeenCalledTimes(1);
   view.unmount();
 });
 it('reopening an expired stored collection returns to the first cursor', async () => {
@@ -218,11 +213,18 @@ it('reopening an expired stored collection returns to the first cursor', async (
     },
   );
   const view = render(
-    <DeviceMonitoring profile="company" activation="active" device={device} />,
+    <MonitoringScopeCard
+      profile="company"
+      activation="active"
+      device={device}
+      scope="series"
+      title="Curva de sessões"
+      refresh={0}
+    />,
   );
-  const retry = (
-    await screen.findAllByRole('button', { name: 'Reabrir série local' })
-  )[0];
+  const retry = await screen.findByRole('button', {
+    name: 'Tentar novamente',
+  });
   const before = vi.mocked(monitoringAPI.current).mock.calls.length;
   fireEvent.click(retry);
   await waitFor(() =>
@@ -260,7 +262,14 @@ it('a minute can disclose both a gap and an observed drop', async () => {
     }),
   );
   const view = render(
-    <DeviceMonitoring profile="company" activation="active" device={device} />,
+    <MonitoringScopeCard
+      profile="company"
+      activation="active"
+      device={device}
+      scope="series"
+      title="Curva de sessões"
+      refresh={0}
+    />,
   );
   await screen.findByText('Lacuna de continuidade · Queda brusca observada');
   view.unmount();

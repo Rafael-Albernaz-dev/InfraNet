@@ -193,7 +193,7 @@ func (s *MCPServer) toolEvents(
 	if code != domaidiag.CodeOK {
 		return errorToolResult(code, "Equipamento nao encontrado"), nil, code, "equipamento nao encontrado"
 	}
-	since := time.Duration(max(int64(0), args.DesdeSegundos)) * time.Second
+	since := resolveWindowSince(args, time.Now().UTC())
 	events, code := s.cfg.Reader.ListEvents(ctx, companyID, deviceID, since, args.Tipo)
 	if code != domaidiag.CodeOK {
 		return errorToolResult(code, "Falha ao ler eventos"), targets, code, "falha ao ler eventos"
@@ -209,6 +209,9 @@ func (s *MCPServer) toolEvents(
 	}
 	rows := make([]outEvent, 0, len(events))
 	for _, ev := range events {
+		if !withinWindowBounds(ev.At, args.InicioUnix, args.FimUnix) {
+			continue
+		}
 		equip := ""
 		if dev, ok := byID[ev.DeviceID]; ok {
 			equip = FilterSecrets(deviceLabel(dev))
@@ -229,7 +232,7 @@ func (s *MCPServer) toolLog(
 	if code != domaidiag.CodeOK {
 		return errorToolResult(code, "Equipamento nao encontrado"), nil, code, "equipamento nao encontrado"
 	}
-	since := time.Duration(max(int64(0), args.DesdeSegundos)) * time.Second
+	since := resolveWindowSince(args, time.Now().UTC())
 	rows, code := s.cfg.Reader.ListLog(ctx, companyID, dev.ID, since, args.Categoria, args.SomenteProblemas)
 	if code != domaidiag.CodeOK {
 		return errorToolResult(code, "Falha ao ler log"), []string{label}, code, "falha ao ler log"
@@ -242,6 +245,9 @@ func (s *MCPServer) toolLog(
 	}
 	out := make([]outRow, 0, len(rows))
 	for _, r := range rows {
+		if !withinWindowBounds(r.At, args.InicioUnix, args.FimUnix) {
+			continue
+		}
 		out = append(out, outRow{
 			Em:        r.At,
 			Categoria: FilterSecrets(r.Category),
@@ -274,6 +280,9 @@ func (s *MCPServer) toolHealth(
 	payload := map[string]any{
 		"aviso_dados_nao_confiaveis": untrustedNotice,
 		"equipamento":                label,
+		"janela":                     args.Janela,
+		"inicio_unix":                args.InicioUnix,
+		"fim_unix":                   args.FimUnix,
 		"ip":                         FilterSecrets(strings.TrimSpace(dev.Address)),
 		"modelo":                     FilterSecrets(health.Model),
 		"versao":                     FilterSecrets(health.Version),
@@ -283,6 +292,46 @@ func (s *MCPServer) toolHealth(
 		"contagens":                  filterCountsMap(health.Counts),
 	}
 	return jsonToolResult(payload, false), []string{label}, domaidiag.CodeOK, ""
+}
+
+func resolveWindowSince(args toolArgs, now time.Time) time.Duration {
+	if args.InicioUnix > 0 {
+		diff := now.Unix() - args.InicioUnix
+		if diff > 0 {
+			return time.Duration(diff) * time.Second
+		}
+	}
+	switch strings.ToLower(strings.TrimSpace(args.Janela)) {
+	case "10m":
+		return 10 * time.Minute
+	case "1h":
+		return time.Hour
+	case "24h":
+		return 24 * time.Hour
+	case "7d":
+		return 7 * 24 * time.Hour
+	case "30d":
+		return 30 * 24 * time.Hour
+	}
+	return time.Duration(max(int64(0), args.DesdeSegundos)) * time.Second
+}
+
+func withinWindowBounds(stamp string, fromUnix, toUnix int64) bool {
+	if fromUnix <= 0 && toUnix <= 0 {
+		return true
+	}
+	t, err := time.Parse(time.RFC3339Nano, stamp)
+	if err != nil {
+		return true
+	}
+	sec := t.Unix()
+	if fromUnix > 0 && sec < fromUnix {
+		return false
+	}
+	if toUnix > 0 && sec > toUnix {
+		return false
+	}
+	return true
 }
 
 func (s *MCPServer) toolPPPoE(

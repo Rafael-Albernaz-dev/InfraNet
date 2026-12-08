@@ -343,8 +343,10 @@ func pruneCollectorHealthHistory(ctx context.Context, tx *sql.Tx, at time.Time) 
 		return err
 	}
 	// ignored: only the SQL error is relevant to retention.
-	_, err := tx.ExecContext(ctx, "DELETE FROM collector_read_fault_hourly WHERE hour_bucket < ?", hourCut)
-	return err
+	if _, err := tx.ExecContext(ctx, "DELETE FROM collector_read_fault_hourly WHERE hour_bucket < ?", hourCut); err != nil {
+		return err
+	}
+	return monitoringSeriesGC(ctx, tx, at)
 }
 
 func deviceInMaintenanceSQL(ctx context.Context, tx *sql.Tx, id, at string) bool {

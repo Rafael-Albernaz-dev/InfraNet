@@ -110,6 +110,11 @@ func (s *liveSession) Read(ctx context.Context, t pulse.ReadTarget) (pulse.Readi
 	if t.Role == equipment.RoleConcentrator {
 		reading.Observation, reading.Tunnels = s.readSessions(ctx)
 	}
+	reading.Health = s.readHealth(ctx)
+	reading.Interfaces = s.readInterfaces(ctx)
+	if t.Role == equipment.RoleAP {
+		reading.APRadio = s.readAPRadio(ctx)
+	}
 	reading.Log = s.readLog(ctx, t.ID)
 	reading.At = time.Now()
 	return reading, pulse.ReadOK

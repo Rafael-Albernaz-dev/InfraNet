@@ -45,6 +45,9 @@ func savePresenceTx(
 		if err != nil {
 			return nil, false, err
 		}
+		if err = recordPresencePingBucket(ctx, tx, id, value, entry); err != nil {
+			return nil, false, err
+		}
 		if unit.collector {
 			pingChanged, pingErr := saveCollectorPingCached(ctx, tx, &pingStmt, id, value, &next)
 			if pingErr != nil {
@@ -68,6 +71,23 @@ func savePresenceTx(
 		}
 	}
 	return updates, ranGC, nil
+}
+
+func recordPresencePingBucket(
+	ctx context.Context, tx *sql.Tx, id string, value pulse.DeviceStatus, entry cachedPresence,
+) error {
+	if value.CheckedAt.IsZero() {
+		return nil
+	}
+	if entry.hasPing && bucketFloor(value.CheckedAt, 10) == entry.pingBucket {
+		return nil
+	}
+	var rttMS *float64
+	if value.LatencyLoss.Known && value.LatencyLoss.Latency > 0 {
+		v := float64(value.LatencyLoss.Latency) / float64(time.Millisecond)
+		rttMS = &v
+	}
+	return upsertPingBucket(ctx, tx, id, value.CheckedAt, rttMS, value.State == pulse.Online)
 }
 
 func savePresenceCached(

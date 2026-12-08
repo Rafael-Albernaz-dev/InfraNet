@@ -1,18 +1,26 @@
 import { useState, type ReactNode } from 'react';
 import type { RadioClient, RadioReading } from '../equipment/radio-api';
-import { formatMetric, formatVolume } from '../equipment/network-format';
+import { formatMetric } from '../equipment/network-format';
 import { readingAge } from '../equipment/equipment-reading-format';
 import { useDisplayNow } from '../equipment/equipment-snapshot';
 import { DeviceAvailability } from '../monitoring/device-availability';
+import { MonitoringAIBar } from '../monitoring/monitoring-ai-bar';
+import { MonitoringAPCapacityTab } from '../monitoring/monitoring-ap-capacity-tab';
+import { MonitoringHealthTab } from '../monitoring/monitoring-health-tab';
+import { MonitoringLogAnalysisTab } from '../monitoring/monitoring-log-analysis-tab';
+import { MonitoringSeriesCard } from '../monitoring/monitoring-series-card';
+import type { ActiveChartRange } from '../monitoring/monitoring-series-format';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
-import { KeyValues } from '../../shared/ui/KeyValues';
 import { DeviceLink, SessionLink } from '../../shared/ui/ResourceLink';
 import { Tabs } from '../../shared/ui/Tabs';
-import { deviceRoute, TabNavContext } from '../../shared/workspace-context';
+import {
+  deviceRoute,
+  TabNavContext,
+  useWorkspace,
+} from '../../shared/workspace-context';
 import type { RadioEquipmentState } from './radio-equipment-state';
 import {
-  averageRadioClientMetric,
   primaryRadioInterface,
   radioClientName,
   radioMetric,
@@ -25,6 +33,9 @@ const AP_MONITORING_SUBS = [
   'Tráfego',
   'Disponibilidade',
   'Clientes com pior enlace',
+  'Saúde',
+  'Análise de log',
+  'Capacidade',
 ] as const;
 
 type APMonSub = (typeof AP_MONITORING_SUBS)[number];
@@ -39,248 +50,6 @@ function numericMetric(client: RadioClient, name: string, fallback = '') {
   const m =
     radioMetric(client.metrics, name) || radioMetric(client.metrics, fallback);
   return m ? m.value : undefined;
-}
-
-function signalDistribution(clients: RadioClient[]): [string, string][] {
-  let good = 0;
-  let mid = 0;
-  let bad = 0;
-  for (const c of clients) {
-    const sig = numericMetric(c, 'signal');
-    if (sig === undefined) continue;
-    if (sig > -60) good++;
-    else if (sig >= -70) mid++;
-    else bad++;
-  }
-  return [
-    ['melhor que −60 dBm', String(good)],
-    ['−60 a −70 dBm', String(mid)],
-    ['pior que −70 dBm', String(bad)],
-  ];
-}
-
-function worstSignalLabel(clients: RadioClient[]): string {
-  let worst: { name: string; value: number; unit?: string } | undefined;
-  for (const c of clients) {
-    const m = radioMetric(c.metrics, 'signal');
-    if (!m) continue;
-    if (!worst || m.value < worst.value) {
-      worst = { name: radioClientName(c), value: m.value, unit: m.unit };
-    }
-  }
-  return worst
-    ? `${formatMetric(worst.value, worst.unit || 'dBm')} · ${worst.name}`
-    : 'Não informado nesta leitura';
-}
-
-function APConnectedSummary({
-  reading,
-  age,
-}: {
-  reading?: RadioReading;
-  age: string;
-}) {
-  if (!reading) {
-    return (
-      <DataBlock
-        title="Clientes conectados"
-        source="coleta local"
-        data={{
-          state: 'empty',
-          message:
-            'Nenhuma leitura salva deste AP. Clique em Atualizar para ler.',
-        }}
-      />
-    );
-  }
-  const clients = reading.clients || [];
-  const linked = clients.filter((c) => Boolean(c.cpe_id)).length;
-  const ssid = primaryRadioInterface(reading.interfaces)?.ssid || '—';
-  return (
-    <DataBlock
-      title="Clientes conectados"
-      source="coleta local"
-      age={age}
-      data={{
-        state: 'ready',
-        content: (
-          <>
-            <KeyValues
-              rows={[
-                ['Clientes agora', String(clients.length)],
-                ['Com CPE vinculada', String(linked)],
-                ['Sem vínculo', String(clients.length - linked)],
-                ['SSID principal', ssid],
-              ]}
-            />
-            <p className="muted">
-              Série histórica contínua de clientes do AP ainda não é salva pelo
-              coletor; exibindo a leitura mais recente.
-            </p>
-          </>
-        ),
-      }}
-    />
-  );
-}
-
-function APSignalNoiseCard({
-  reading,
-  age,
-}: {
-  reading?: RadioReading;
-  age: string;
-}) {
-  if (!reading) {
-    return (
-      <DataBlock
-        title="Sinal médio e ruído"
-        source="coleta local"
-        data={{
-          state: 'empty',
-          message:
-            'Nenhuma leitura salva deste AP. Clique em Atualizar para ler.',
-        }}
-      />
-    );
-  }
-  const clients = reading.clients || [];
-  const iface = primaryRadioInterface(reading.interfaces);
-  const noise = iface && radioMetric(iface.metrics, 'noise');
-  const dist = signalDistribution(clients);
-  return (
-    <div className="grid">
-      <DataBlock
-        title="Sinal médio e ruído"
-        source="coleta local"
-        age={age}
-        data={{
-          state: 'ready',
-          content: (
-            <KeyValues
-              rows={[
-                [
-                  'Sinal médio',
-                  averageRadioClientMetric(clients, 'signal') ||
-                    'Não informado nesta leitura',
-                ],
-                [
-                  'Ruído',
-                  noise
-                    ? formatMetric(noise.value, noise.unit)
-                    : 'Não informado nesta leitura',
-                ],
-                [
-                  'CCQ médio (TX)',
-                  averageRadioClientMetric(clients, 'ccq', 'ccq_tx') ||
-                    'Não informado nesta leitura',
-                ],
-                ['Pior sinal', worstSignalLabel(clients)],
-              ]}
-            />
-          ),
-        }}
-      />
-      <DataBlock
-        title="Distribuição do sinal"
-        source="coleta local"
-        age={age}
-        data={{
-          state: 'ready',
-          content: (
-            <DataTable tableId="ap-mon-signal-dist">
-              <thead>
-                <tr>
-                  <th>Faixa</th>
-                  <th>Clientes</th>
-                </tr>
-              </thead>
-              <tbody>
-                {dist.map(([label, count]) => (
-                  <tr key={label}>
-                    <td>{label}</td>
-                    <td>
-                      {label === 'pior que −70 dBm' && Number(count) > 0 ? (
-                        <span className="st-off">{count}</span>
-                      ) : (
-                        count
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </DataTable>
-          ),
-        }}
-      />
-    </div>
-  );
-}
-
-function APTrafficCard({
-  reading,
-  interfaces,
-  age,
-}: {
-  reading?: RadioReading;
-  interfaces: ReactNode;
-  age: string;
-}) {
-  if (!reading) {
-    return (
-      <DataBlock
-        title="Tráfego"
-        source="coleta local"
-        data={{
-          state: 'empty',
-          message:
-            'Nenhuma leitura salva deste AP. Clique em Atualizar para ler.',
-        }}
-      />
-    );
-  }
-  let totalTx = 0;
-  let totalRx = 0;
-  let hasBytes = false;
-  for (const c of reading.clients || []) {
-    const tx = radioMetric(c.metrics, 'bytes_tx')?.value;
-    const rx = radioMetric(c.metrics, 'bytes_rx')?.value;
-    if (tx !== undefined) {
-      totalTx += tx;
-      hasBytes = true;
-    }
-    if (rx !== undefined) {
-      totalRx += rx;
-      hasBytes = true;
-    }
-  }
-  return (
-    <div className="grid">
-      <DataBlock
-        title="Tráfego dos clientes (acumulado na leitura)"
-        source="coleta local"
-        age={age}
-        data={{
-          state: 'ready',
-          content: (
-            <>
-              <KeyValues
-                rows={[
-                  ['TX acumulado', hasBytes ? formatVolume(totalTx) : '—'],
-                  ['RX acumulado', hasBytes ? formatVolume(totalRx) : '—'],
-                ]}
-              />
-              <p className="muted">
-                Série temporal de tráfego por segundo da interface sem fio ainda
-                não é armazenada pelo coletor.
-              </p>
-            </>
-          ),
-        }}
-      />
-      {interfaces}
-    </div>
-  );
 }
 
 function WorstLinkLoginCell({
@@ -427,6 +196,105 @@ function APWorstLinksCard({
 /**
  * Renders AP › Monitoramento with the five sub-tabs using stored radio readings and events.
  */
+function APMonitoringBody({
+  sub,
+  state,
+  interfaces,
+  age,
+  wlanName,
+  onActiveRange,
+}: {
+  sub: APMonSub;
+  state: RadioEquipmentState;
+  interfaces: ReactNode;
+  age: string;
+  wlanName: string;
+  onActiveRange: (range: ActiveChartRange) => void;
+}) {
+  if (sub === 'Clientes conectados') {
+    return (
+      <MonitoringSeriesCard
+        profile={state.profile}
+        activation={state.activation}
+        deviceId={state.device.id}
+        deviceRevision={state.device.revision}
+        kind="ap_clients"
+        title="Clientes conectados"
+        onActiveRange={onActiveRange}
+      />
+    );
+  }
+  if (sub === 'Sinal e ruído') {
+    return (
+      <MonitoringSeriesCard
+        profile={state.profile}
+        activation={state.activation}
+        deviceId={state.device.id}
+        deviceRevision={state.device.revision}
+        kind="ap_signal"
+        title="Sinal médio e ruído"
+        onActiveRange={onActiveRange}
+      />
+    );
+  }
+  if (sub === 'Tráfego') {
+    return (
+      <div>
+        <MonitoringSeriesCard
+          profile={state.profile}
+          activation={state.activation}
+          deviceId={state.device.id}
+          deviceRevision={state.device.revision}
+          kind="ap_traffic"
+          iface={wlanName}
+          title={`Tráfego da ${wlanName}`}
+          onActiveRange={onActiveRange}
+        />
+        <div className="sp10" />
+        {interfaces}
+      </div>
+    );
+  }
+  if (sub === 'Disponibilidade') {
+    return (
+      <DeviceAvailability
+        profile={state.profile}
+        activation={state.activation}
+        device={state.device}
+        onActiveRange={onActiveRange}
+      />
+    );
+  }
+  if (sub === 'Clientes com pior enlace')
+    return <APWorstLinksCard state={state} reading={state.reading} age={age} />;
+  if (sub === 'Saúde')
+    return (
+      <MonitoringHealthTab
+        profile={state.profile}
+        activation={state.activation}
+        deviceId={state.device.id}
+        onActiveRange={onActiveRange}
+      />
+    );
+  if (sub === 'Análise de log')
+    return (
+      <MonitoringLogAnalysisTab
+        profile={state.profile}
+        activation={state.activation}
+        deviceId={state.device.id}
+        isAP
+      />
+    );
+  return (
+    <MonitoringAPCapacityTab
+      profile={state.profile}
+      activation={state.activation}
+      deviceId={state.device.id}
+      onActiveRange={onActiveRange}
+    />
+  );
+}
+
 export function APMonitoringTab({
   state,
   interfaces,
@@ -439,12 +307,19 @@ export function APMonitoringTab({
   onSubTab?: (next: string) => void;
 }) {
   const [localSub, setLocalSub] = useState<string>(AP_MONITORING_SUBS[0]);
+  const [activeRange, setActiveRange] = useState<ActiveChartRange>({
+    title: 'Clientes conectados',
+    window: '24h',
+  });
+  const ws = useWorkspace();
   const sub = resolveAPSub(onSubTab ? subTab : localSub);
   const setSub = onSubTab ?? setLocalSub;
   const now = useDisplayNow();
   const reading = state.reading;
   const at = reading?.registration_at ?? reading?.observed_at;
   const age = reading ? readingAge(at, now) : '';
+  const wlanName =
+    primaryRadioInterface(reading?.interfaces || [])?.name || 'wlan1';
   return (
     <TabNavContext.Provider
       value={(tabId, tabTitle) => ({
@@ -454,6 +329,18 @@ export function APMonitoringTab({
         aiScope: state.device.name,
       })}
     >
+      <MonitoringAIBar
+        profile={state.profile}
+        activation={state.activation}
+        deviceName={state.device.name}
+        activeRange={activeRange}
+        onOpenAISettings={
+          ws?.openRoute ? () => ws.openRoute?.('config/ia') : undefined
+        }
+        onOpenAIHistory={
+          ws?.openAI ? () => ws.openAI?.(state.device.name) : undefined
+        }
+      />
       <Tabs
         label="Monitoramento do AP"
         sub
@@ -461,28 +348,17 @@ export function APMonitoringTab({
         value={sub}
         onChange={setSub}
       />
-      {sub === 'Clientes conectados' && (
-        <APConnectedSummary reading={reading} age={age} />
-      )}
-      {sub === 'Sinal e ruído' && (
-        <APSignalNoiseCard reading={reading} age={age} />
-      )}
-      {sub === 'Tráfego' && (
-        <APTrafficCard reading={reading} interfaces={interfaces} age={age} />
-      )}
-      {sub === 'Disponibilidade' && (
-        <DeviceAvailability
-          profile={state.profile}
-          activation={state.activation}
-          device={state.device}
-        />
-      )}
-      {sub === 'Clientes com pior enlace' && (
-        <APWorstLinksCard state={state} reading={reading} age={age} />
-      )}
+      <APMonitoringBody
+        sub={sub}
+        state={state}
+        interfaces={interfaces}
+        age={age}
+        wlanName={wlanName}
+        onActiveRange={setActiveRange}
+      />
       <p className="muted">
-        Eventos deste equipamento: Log › Histórico. Botão direito numa sub-aba:
-        abrir em nova aba ou janela.
+        Tudo aqui atualiza sozinho. Eventos deste equipamento: Log › Histórico.
+        Botão direito numa sub-aba: abrir em nova aba ou janela.
       </p>
     </TabNavContext.Provider>
   );

@@ -52,20 +52,18 @@ export function historyItemToJob(item: AIHistoryItem): AIAskJob {
   };
 }
 
-const activeJobs = new Map<string, AIAskJob>();
+import {
+  clearCachedAIJobs,
+  getCachedAIJob as getRawCachedAIJob,
+  setCachedAIJob as setRawCachedAIJob,
+} from '../../shared/ai-job-cache';
 
 export function getCachedAIJob(profile: string): AIAskJob | undefined {
-  return activeJobs.get(profile);
+  return getRawCachedAIJob<AIAskJob>(profile);
 }
 
 export function setCachedAIJob(profile: string, job: AIAskJob | undefined) {
-  if (!job) {
-    activeJobs.delete(profile);
-    return;
-  }
-  activeJobs.set(profile, job);
+  setRawCachedAIJob(profile, job);
 }
 
-export function clearCachedAIJobs() {
-  activeJobs.clear();
-}
+export { clearCachedAIJobs };

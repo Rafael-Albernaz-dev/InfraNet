@@ -1456,5 +1456,264 @@
         "action": "counts"
       }
     ]
+  },
+  {
+    "id": "m1211-conc-sessoes",
+    "referenceDir": "frontend/visual/reference/rev1211",
+    "reference": "m1211-conc-sessoes",
+    "route": "ficha",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro", "escuro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      { "role": "tab", "name": "Monitoramento" },
+      { "role": "tab", "name": "Sessões", "action": "ready" }
+    ]
+  },
+  {
+    "id": "m1211-conc-interfaces",
+    "referenceDir": "frontend/visual/reference/rev1211",
+    "reference": "m1211-conc-interfaces",
+    "route": "ficha",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      { "role": "tab", "name": "Monitoramento" },
+      { "role": "tab", "name": "Interfaces" }
+    ]
+  },
+  {
+    "id": "m1211-conc-saude",
+    "referenceDir": "frontend/visual/reference/rev1211",
+    "reference": "m1211-conc-saude",
+    "route": "ficha",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro", "escuro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      { "role": "tab", "name": "Monitoramento" },
+      { "role": "tab", "name": "Saúde" }
+    ]
+  },
+  {
+    "id": "m1211-conc-analise-log",
+    "referenceDir": "frontend/visual/reference/rev1211",
+    "reference": "m1211-conc-analise-log",
+    "route": "ficha",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro", "escuro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      { "role": "tab", "name": "Monitoramento" },
+      { "role": "tab", "name": "Análise de log" }
+    ]
+  },
+  {
+    "id": "m1211-ap-capacidade",
+    "referenceDir": "frontend/visual/reference/rev1211",
+    "reference": "m1211-ap-capacidade",
+    "route": "ficha",
+    "fixtureScene": "ficha-ap-norte-clientes-rev11",
+    "themes": ["claro", "escuro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"AP-NORTE\"] td:nth-child(3)",
+        "action": "double"
+      },
+      { "role": "tab", "name": "Monitoramento" },
+      { "role": "tab", "name": "Capacidade" }
+    ]
+  },
+  {
+    "id": "m1211-ap-analise-log",
+    "referenceDir": "frontend/visual/reference/rev1211",
+    "reference": "m1211-ap-analise-log",
+    "route": "ficha",
+    "fixtureScene": "ficha-ap-norte-clientes-rev11",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"AP-NORTE\"] td:nth-child(3)",
+        "action": "double"
+      },
+      { "role": "tab", "name": "Monitoramento" },
+      { "role": "tab", "name": "Análise de log" }
+    ]
+  },
+  {
+    "id": "m1211-ap-saude",
+    "referenceDir": "frontend/visual/reference/rev1211",
+    "reference": "m1211-ap-saude",
+    "route": "ficha",
+    "fixtureScene": "ficha-ap-norte-clientes-rev11",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"AP-NORTE\"] td:nth-child(3)",
+        "action": "double"
+      },
+      { "role": "tab", "name": "Monitoramento" },
+      { "role": "tab", "name": "Saúde" }
+    ]
+  },
+  {
+    "id": "m1211-conc-trafego-7-dias",
+    "referenceDir": "frontend/visual/reference/rev1211",
+    "reference": "m1211-conc-trafego-7-dias",
+    "route": "ficha",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      { "role": "tab", "name": "Monitoramento" },
+      { "role": "tab", "name": "Tráfego" },
+      { "role": "tab", "name": "7 dias" }
+    ]
+  },
+  {
+    "id": "m1211-conc-trafego-zoom",
+    "referenceDir": "frontend/visual/reference/rev1211",
+    "reference": "m1211-conc-trafego-zoom",
+    "route": "ficha",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      { "role": "tab", "name": "Monitoramento" },
+      { "role": "tab", "name": "Tráfego" },
+      { "role": "tab", "name": "1 h" }
+    ]
+  },
+  {
+    "id": "m1211-conc-disponibilidade",
+    "referenceDir": "frontend/visual/reference/rev1211",
+    "reference": "m1211-conc-disponibilidade",
+    "route": "ficha",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      { "role": "tab", "name": "Monitoramento" },
+      { "role": "tab", "name": "Disponibilidade" }
+    ]
+  },
+  {
+    "id": "m1211-conc-analise-log-30-dias",
+    "referenceDir": "frontend/visual/reference/rev1211",
+    "reference": "m1211-conc-analise-log-30-dias",
+    "route": "ficha",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      { "role": "tab", "name": "Monitoramento" },
+      { "role": "tab", "name": "Análise de log" },
+      { "role": "tab", "name": "30 dias" }
+    ]
+  },
+  {
+    "id": "m1211-diag-andamento",
+    "referenceDir": "frontend/visual/reference/rev1211",
+    "reference": "m1211-diag-andamento",
+    "route": "ficha",
+    "fixtureScene": "m1211-diag-andamento",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      { "role": "tab", "name": "Monitoramento" },
+      { "role": "button", "name": "✦ Diagnosticar este equipamento" }
+    ]
+  },
+  {
+    "id": "m1211-diag-resposta",
+    "referenceDir": "frontend/visual/reference/rev1211",
+    "reference": "m1211-diag-resposta",
+    "route": "ficha",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro", "escuro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      { "role": "tab", "name": "Monitoramento" },
+      { "role": "button", "name": "✦ Diagnosticar este equipamento" }
+    ]
+  },
+  {
+    "id": "m1211-diag-sem-ia",
+    "referenceDir": "frontend/visual/reference/rev1211",
+    "reference": "m1211-diag-sem-ia",
+    "route": "ficha",
+    "fixtureScene": "m1211-diag-sem-ia",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
+        "action": "double"
+      },
+      { "role": "tab", "name": "Monitoramento" },
+      { "role": "button", "name": "✦ Diagnosticar este equipamento" }
+    ]
+  },
+  {
+    "id": "m1211-ap-clientes-30-dias",
+    "referenceDir": "frontend/visual/reference/rev1211",
+    "reference": "m1211-ap-clientes-30-dias",
+    "route": "ficha",
+    "fixtureScene": "ficha-ap-norte-clientes-rev11",
+    "themes": ["claro"],
+    "fullPage": false,
+    "menuActions": [
+      {
+        "selector": "main tr[data-device-id=\"AP-NORTE\"] td:nth-child(3)",
+        "action": "double"
+      },
+      { "role": "tab", "name": "Monitoramento" },
+      { "role": "tab", "name": "Clientes conectados" },
+      { "role": "tab", "name": "30 dias" }
+    ]
   }
 ]
