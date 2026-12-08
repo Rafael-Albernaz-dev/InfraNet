@@ -7,7 +7,11 @@ import { MonitoringLogAnalysisTab } from '../monitoring/monitoring-log-analysis-
 import { MonitoringSeriesCard } from '../monitoring/monitoring-series-card';
 import type { ActiveChartRange } from '../monitoring/monitoring-series-format';
 import { Tabs } from '../../shared/ui/Tabs';
-import { deviceRoute, TabNavContext } from '../../shared/workspace-context';
+import {
+  deviceRoute,
+  TabNavContext,
+  useWorkspace,
+} from '../../shared/workspace-context';
 import type { Device } from '../equipment/equipment-api';
 import { MonitoringScopeCard } from './device-monitoring-card';
 
@@ -151,6 +155,7 @@ function DeviceMonitoringContent({
     title: 'Sessões online',
     window: '24h',
   });
+  const ws = useWorkspace();
   const sub = resolveConcMonSub(onSubTab ? subTab : localSub);
   const setSub = onSubTab ?? setLocalSub;
   return (
@@ -160,6 +165,12 @@ function DeviceMonitoringContent({
         activation={activation}
         deviceName={device.name}
         activeRange={activeRange}
+        onOpenAISettings={
+          ws?.openRoute ? () => ws.openRoute?.('config/ia') : undefined
+        }
+        onOpenAIHistory={
+          ws?.openAI ? () => ws.openAI?.(device.name) : undefined
+        }
       />
       <TabNavContext.Provider
         value={(tabId, tabTitle) => ({

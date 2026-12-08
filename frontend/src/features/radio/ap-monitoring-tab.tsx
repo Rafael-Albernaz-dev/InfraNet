@@ -14,7 +14,11 @@ import { DataBlock } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
 import { DeviceLink, SessionLink } from '../../shared/ui/ResourceLink';
 import { Tabs } from '../../shared/ui/Tabs';
-import { deviceRoute, TabNavContext } from '../../shared/workspace-context';
+import {
+  deviceRoute,
+  TabNavContext,
+  useWorkspace,
+} from '../../shared/workspace-context';
 import type { RadioEquipmentState } from './radio-equipment-state';
 import {
   primaryRadioInterface,
@@ -307,6 +311,7 @@ export function APMonitoringTab({
     title: 'Clientes conectados',
     window: '24h',
   });
+  const ws = useWorkspace();
   const sub = resolveAPSub(onSubTab ? subTab : localSub);
   const setSub = onSubTab ?? setLocalSub;
   const now = useDisplayNow();
@@ -329,6 +334,12 @@ export function APMonitoringTab({
         activation={state.activation}
         deviceName={state.device.name}
         activeRange={activeRange}
+        onOpenAISettings={
+          ws?.openRoute ? () => ws.openRoute?.('config/ia') : undefined
+        }
+        onOpenAIHistory={
+          ws?.openAI ? () => ws.openAI?.(state.device.name) : undefined
+        }
       />
       <Tabs
         label="Monitoramento do AP"

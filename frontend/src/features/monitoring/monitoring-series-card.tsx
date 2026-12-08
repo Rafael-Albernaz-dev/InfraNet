@@ -7,6 +7,7 @@ import {
   type MonitoringWindow,
 } from '../../platform/wails/monitoring';
 import { useScreenRead } from '../../shared/hooks/use-screen-read';
+import { useScreenActive } from '../../shared/screen-visibility';
 import { Button } from '../../shared/ui/Button';
 import { Chart, type ChartEventMarker } from '../../shared/ui/Chart';
 import { DataBlock } from '../../shared/ui/DataBlock';
@@ -424,8 +425,9 @@ export function MonitoringSeriesCard({
     },
   });
 
+  const screenActive = useScreenActive();
   const livePoints = useMonitoringLiveSample({
-    enabled: span === '10m',
+    enabled: span === '10m' && screenActive,
     doc: host?.ownerDocument,
     profile,
     activation,

@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { monitoringSeriesAPI } from '../../platform/wails/monitoring';
 import { aiDiagAPI } from '../../platform/wails/aidiag';
 import { pppoeReadAPI } from '../../platform/wails/pppoe';
+import { ScreenVisibility } from '../../shared/screen-visibility';
+import { getCachedAIJob } from '../../shared/ai-job-cache';
 import { MonitoringAIBar } from './monitoring-ai-bar';
 import { MonitoringSeriesCard } from './monitoring-series-card';
 import { MonitoringLogAnalysisTab } from './monitoring-log-analysis-tab';
@@ -296,5 +298,189 @@ describe('L-MONITORAMENTO live <=2s reads', () => {
       3,
     );
     unmount();
+  });
+});
+
+describe('L-MONITORAMENTO Ao vivo screen visibility', () => {
+  it('pauses Ao vivo reads when screen becomes inactive and resumes on return', async () => {
+    vi.restoreAllMocks();
+    vi.spyOn(monitoringSeriesAPI, 'series').mockResolvedValue({
+      code: 'OK',
+      profile_id: 'p1',
+      activation_id: 'a1',
+      data: {
+        device_id: 'd1',
+        kind: 'cpu',
+        window: '10m',
+        step_sec: 10,
+        points: [{ at: 1700000000, avg: 22, min: 22, max: 22, samples: 1 }],
+        stats: { now: 22, avg: 22, p95: 22, max: 22, min: 22, gaps: 0 },
+        markers: [],
+        supported: true,
+      },
+    });
+    const startSpy = vi.spyOn(pppoeReadAPI, 'start').mockResolvedValue({
+      code: 'OK',
+      profile_id: 'p1',
+      activation_id: 'a1',
+      data: { total: 1, job: { id: 'job-rt-2', state: 'RUNNING', code: 'OK' } },
+    } as Awaited<ReturnType<typeof pppoeReadAPI.start>>);
+    vi.spyOn(pppoeReadAPI, 'status').mockResolvedValue({
+      code: 'OK',
+      profile_id: 'p1',
+      activation_id: 'a1',
+      data: {
+        total: 1,
+        job: { id: 'job-rt-2', state: 'SUCCEEDED', code: 'OK' },
+        read: {
+          scope: 'conc-summary',
+          started_at: '',
+          ended_at: '',
+          duration_ns: 0,
+          rows: [
+            {
+              kind: 'summary',
+              uptime: { known: false, min: 0, max: 0 },
+              concentrator: { fields: { cpu: '74' } },
+            },
+          ],
+        },
+      },
+    } as unknown as Awaited<ReturnType<typeof pppoeReadAPI.status>>);
+
+    const card = (
+      <MonitoringSeriesCard
+        profile="p1"
+        activation="a1"
+        deviceId="d1"
+        deviceRevision={3}
+        kind="cpu"
+        title="CPU"
+        defaultWindow="10m"
+      />
+    );
+    const { rerender, unmount } = render(
+      <ScreenVisibility.Provider value={false}>
+        {card}
+      </ScreenVisibility.Provider>,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(startSpy).not.toHaveBeenCalled();
+
+    rerender(
+      <ScreenVisibility.Provider value={true}>
+        {card}
+      </ScreenVisibility.Provider>,
+    );
+    expect(await screen.findByText('74 %')).toBeTruthy();
+    expect(startSpy).toHaveBeenCalledTimes(1);
+    unmount();
+  });
+});
+
+describe('L-MONITORAMENTO AI diagnosis bar', () => {
+  it('renders scene 10 diagnosis structure, keeps follow-up thread, and links AI history', async () => {
+    vi.restoreAllMocks();
+    const onOpenAIHistory = vi.fn();
+    vi.spyOn(aiDiagAPI, 'status').mockResolvedValue({
+      code: 'OK',
+      clis: [],
+      settings: {
+        default: 'claude',
+        timeout_sec: 120,
+        providers: {
+          claude: {
+            provider: 'claude',
+            model: 'sonnet',
+            effort: 'medium',
+            tested_at: '2026-12-08T10:00:00Z',
+            test_ms: 420,
+          },
+        },
+      },
+    });
+    const askStart = vi
+      .spyOn(aiDiagAPI, 'askStart')
+      .mockResolvedValueOnce({
+        code: 'OK',
+        job: {
+          id: 'diag-1',
+          state: 'SUCCEEDED',
+          provider: 'claude',
+          provider_label: 'Claude Code',
+          model: 'sonnet',
+          scope: 'CCR-CENTRO',
+          question: 'Diagnostique',
+          answer:
+            'Resumo: CCR-CENTRO reiniciou há 2 min por energia.\n\n' +
+            'Causa provável: falta de energia na torre.\n\n' +
+            'O que conferir: fonte e nobreak.',
+          what_read: 'gráficos de 24 h · análise de log 24 h · 5 eventos',
+          steps: [
+            { phase: 'prepare', done: true, elapsed_ms: 300 },
+            {
+              phase: 'tool',
+              tool: 'eventos',
+              target: 'CCR-CENTRO',
+              done: true,
+              elapsed_ms: 500,
+            },
+          ],
+          elapsed_sec: 18,
+        },
+      })
+      .mockResolvedValueOnce({
+        code: 'OK',
+        job: {
+          id: 'diag-2',
+          state: 'SUCCEEDED',
+          provider: 'claude',
+          provider_label: 'Claude Code',
+          model: 'sonnet',
+          scope: 'CCR-CENTRO',
+          question: 'Isso já aconteceu este mês?',
+          answer: 'Nos últimos 30 dias foram 2 reinícios por energia.',
+          elapsed_sec: 4,
+        },
+      });
+
+    render(
+      <MonitoringAIBar
+        profile="p1"
+        activation="a1"
+        deviceName="CCR-CENTRO"
+        activeRange={{ title: 'CPU', window: '24h' }}
+        onOpenAIHistory={onOpenAIHistory}
+      />,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fireEvent.click(screen.getByText('✦ Diagnosticar este equipamento'));
+
+    expect(
+      await screen.findByText(/Claude Code · Sonnet · 24 h · CPU · 18 s/),
+    ).toBeTruthy();
+    expect(screen.getByText('Resumo:')).toBeTruthy();
+    expect(screen.getByText('Causa provável:')).toBeTruthy();
+    expect(screen.getByText(/O que a IA leu: gráficos de 24 h/)).toBeTruthy();
+    const details = screen.getByText('Andamento').closest('details');
+    expect(details).toBeTruthy();
+    expect(details?.open).toBe(false);
+
+    fireEvent.change(screen.getByLabelText('Continuar perguntando'), {
+      target: { value: 'Isso já aconteceu este mês?' },
+    });
+    fireEvent.click(screen.getByText('Perguntar'));
+
+    expect(
+      await screen.findByText(/Nos últimos 30 dias foram 2 reinícios/),
+    ).toBeTruthy();
+    expect(screen.getByText('Resumo:')).toBeTruthy();
+    expect(screen.getByText('Você:')).toBeTruthy();
+    expect(screen.getByText('IA:')).toBeTruthy();
+    expect(askStart).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByText('Ver no histórico da IA'));
+    expect(onOpenAIHistory).toHaveBeenCalledTimes(1);
+    expect(getCachedAIJob<{ id: string }>('p1|a1')?.id).toBe('diag-2');
   });
 });
