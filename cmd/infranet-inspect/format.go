@@ -8,6 +8,7 @@ import (
 	"infradesktop/internal/modules/foundation"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -134,7 +135,7 @@ func runReadCmd(
 	ctx context.Context, client *ipc.InspectClient, args []string, opts cliOptions,
 ) int {
 	if len(args) != 2 {
-		fmt.Fprintln(opts.stderr, "usage: infranet-inspect read <equipamento> <sessions|ppp-catalog|radio|health|config>")
+		fmt.Fprintln(opts.stderr, "usage: infranet-inspect read <equipamento> <sessions|ppp-catalog|radio|health|config|monitoring|ppp-context>")
 		return 2
 	}
 	if opts.golden {
@@ -153,7 +154,26 @@ func runReadCmd(
 	if len(report.Items) > 0 {
 		fmt.Fprintf(opts.stdout, "items=%s\n", strings.Join(report.Items, ", "))
 	}
+	for _, s := range report.Series {
+		fmt.Fprintf(opts.stdout, "series=%s code=%s supported=%t window=%s points=%d now=%s avg=%s p95=%s max=%s gaps=%d%s\n",
+			s.Kind, s.Code, s.Supported, s.Window, s.Points, formatSeriesValue(s.Now), formatSeriesValue(s.Avg),
+			formatSeriesValue(s.P95), formatSeriesValue(s.Max), s.Gaps, formatSeriesReason(s.UnsupportedReason))
+	}
 	return 0
+}
+
+func formatSeriesValue(v *float64) string {
+	if v == nil {
+		return "-"
+	}
+	return strconv.FormatFloat(*v, 'f', 1, 64)
+}
+
+func formatSeriesReason(reason string) string {
+	if reason == "" {
+		return ""
+	}
+	return " reason=" + strconv.Quote(reason)
 }
 
 func runReadGoldenCmd(

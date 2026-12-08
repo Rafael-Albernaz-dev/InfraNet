@@ -42,6 +42,8 @@ var inspectTools = []tool{
 	newTool("probe", "Executa uma sonda fixa pelo daemon", "target", "probe"),
 	newTool(string(equipment.TransportSSH), "Metadados da última tentativa SSH registrada", "target"),
 	newTool("smoke", "Regressão real com resultados automáticos e etapas manuais"),
+	newTool("read", "Leitura local gravada, sem comando no equipamento: "+
+		"monitoring (séries de 24 h) ou ppp-context (motivo do túnel e plano por contagem)", "target", "scope"),
 	newTool("atlas_preview", "Resumo da prévia de envio para o Atlas (v1), sem enviar nem expor logins ou MACs"),
 }
 
@@ -75,6 +77,7 @@ type arguments struct {
 	Network      bool   `json:"network"`
 	Category     string `json:"category"`
 	Problems     bool   `json:"problems"`
+	Scope        string `json:"scope"`
 }
 
 func (s inspectServer) call(ctx context.Context, raw json.RawMessage) toolResult {
@@ -140,7 +143,7 @@ func decodeArguments(s schema, values map[string]json.RawMessage) (arguments, bo
 	}
 	const maxSeconds = 365 * 24 * 3600
 	valid := len(out.Target) <= 256 && len(out.Command) <= terminal.MaxCommandBytes && len(out.Probe) <= 64 && len(out.Kind) <= 64 &&
-		len(out.Category) <= 64 && out.SinceSeconds >= 0 && out.SinceSeconds <= maxSeconds
+		len(out.Category) <= 64 && len(out.Scope) <= 32 && out.SinceSeconds >= 0 && out.SinceSeconds <= maxSeconds
 	return out, valid
 }
 
@@ -175,6 +178,8 @@ func inspectTool(ctx context.Context, c *ipc.InspectClient, name string, args ar
 		return reply(view, code)
 	case "atlas_preview":
 		return atlasPreviewTool(ctx, c)
+	case "read":
+		return localReadTool(ctx, c, args)
 	case string(equipment.TransportSSH):
 		snapshot, code := c.SSH(ctx, args.Target)
 		return reply(snapshot, code)
@@ -193,6 +198,18 @@ func inspectTool(ctx context.Context, c *ipc.InspectClient, name string, args ar
 	default:
 		return resultText("Ferramenta indisponível", true)
 	}
+}
+
+// localReadTool keeps the agent surface local-only: the SSH-backed read scopes stay in the CLI.
+func localReadTool(ctx context.Context, c *ipc.InspectClient, args arguments) toolResult {
+	if !ipc.InspectReadIsLocal(args.Scope) {
+		return resultText("Escopo indisponível: use monitoring ou ppp-context", true)
+	}
+	report, code := c.Read(ctx, args.Target, args.Scope, false)
+	if report != nil {
+		report.DeviceName, report.Address, report.Items = "", "", nil
+	}
+	return reply(report, code)
 }
 
 func probeTool(ctx context.Context, c *ipc.InspectClient, args arguments) toolResult {

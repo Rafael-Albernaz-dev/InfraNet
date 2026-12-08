@@ -7,7 +7,6 @@ import (
 	"infradesktop/internal/modules/cfgbackup"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
-	"strings"
 	"time"
 )
 
@@ -17,25 +16,6 @@ const inspectPollInterval = 100 * time.Millisecond
 
 func inspectConfigInput(deviceID string) cfgbackup.Input {
 	return cfgbackup.Input{DeviceID: deviceID}
-}
-
-func NormalizeInspectReadScope(scope string) (string, bool) {
-	switch strings.ToLower(strings.TrimSpace(scope)) {
-	case "sessions", "sessoes", "sessões":
-		return "sessions", true
-	case "ppp-catalog", "catalog", "catalogo", "catálogo":
-		return "ppp-catalog", true
-	case "radio", "rádio":
-		return "radio", true
-	case "health", "saude", "saúde":
-		return "health", true
-	case "operations":
-		return "operations", true
-	case "config", "configuration", "configuracao", "configuração":
-		return "config", true
-	default:
-		return "", false
-	}
 }
 
 func (c *InspectClient) Read(
@@ -86,6 +66,12 @@ func (c *InspectClient) Read(
 		return report, c.executeInspectHealthRead(ctx, d, canonical, report)
 	case "config":
 		return report, c.executeInspectConfigRead(ctx, d, report)
+	case "monitoring":
+		return report, c.executeInspectMonitoringRead(ctx, d, report)
+	case "ppp-context":
+		report.Code = string(foundation.OK)
+		c.populateSessionsReadSummary(ctx, d.ID, report, raw)
+		return report, foundation.OK
 	default:
 		return nil, foundation.Invalid
 	}
@@ -162,7 +148,7 @@ func (c *InspectClient) populateSessionsReadSummary(
 	cur := c.authCall(ctx, Request{
 		Op: "pppoe.current",
 		PPPoE: &equipment.PPInput{
-			DeviceID: deviceID, Query: &equipment.PPQuery{Sort: "login"},
+			DeviceID: deviceID, Query: &equipment.PPQuery{Sort: "login", PageSize: 200},
 		},
 	})
 	if cur.Code == foundation.OK && cur.Data != nil && cur.Data.PPPoE != nil {
@@ -176,6 +162,7 @@ func (c *InspectClient) populateSessionsReadSummary(
 			report.Counts["sessions_offline"] = pp.Current.Offline
 			report.Counts["sessions"] = online + pp.Current.Offline
 		}
+		addInspectTunnelCounts(report, pp.Rows)
 		for i, row := range pp.Rows {
 			if raw {
 				report.Items = append(report.Items, fmt.Sprintf("%s (%s %s)", row.Login, row.Address, row.Caller))

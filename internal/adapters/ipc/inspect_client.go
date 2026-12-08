@@ -62,6 +62,8 @@ type InspectReadReport struct {
 	Stages     []InspectStage `json:"stages"`
 	Counts     map[string]int `json:"counts"`
 	Items      []string       `json:"items,omitempty"`
+	// Series is filled only by the local "monitoring" scope.
+	Series []InspectSeriesSummary `json:"series,omitempty"`
 }
 
 type InspectClient struct {

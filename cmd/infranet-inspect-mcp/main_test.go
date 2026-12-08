@@ -39,7 +39,7 @@ func TestMCPStdioListsReadOnlyToolsAndIgnoresNotifications(t *testing.T) {
 	var listed struct {
 		Result struct{ Tools []tool }
 	}
-	if err := json.Unmarshal([]byte(resp[1]), &listed); err != nil || len(listed.Result.Tools) != 11 {
+	if err := json.Unmarshal([]byte(resp[1]), &listed); err != nil || len(listed.Result.Tools) != 12 {
 		t.Fatal("invalid read-only MCP catalog", err)
 	}
 	hasExec, hasAtlas := false, false
@@ -67,5 +67,29 @@ func TestMCPAcceptsClientMetadataOutsideToolArguments(t *testing.T) {
 		`{"name":"status","arguments":{},"_meta":{"progressToken":"request-1"}}`))
 	if !called {
 		t.Fatal("protocol metadata prevented a valid tool call")
+	}
+}
+
+func TestMCPReadToolIsLocalAndReadOnly(t *testing.T) {
+	for _, listed := range inspectTools {
+		if listed.Name == "read" {
+			if !listed.Annotations["readOnlyHint"] || listed.Annotations["openWorldHint"] || len(listed.InputSchema.Required) != 2 {
+				t.Fatalf("read tool contract: %+v", listed)
+			}
+			return
+		}
+	}
+	t.Fatal("read tool missing")
+}
+
+func TestMCPReadRefusesScopesThatReachTheEquipment(t *testing.T) {
+	for _, scope := range []string{"sessions", "radio", "config", "health", "unknown"} {
+		res := localReadTool(context.Background(), nil, arguments{Target: "Conc", Scope: scope})
+		if !res.IsError {
+			t.Fatalf("scope %q reached the daemon through the agent tool", scope)
+		}
+	}
+	if _, ok := validateTool("read", map[string]json.RawMessage{"target": json.RawMessage(`"Conc"`)}); ok {
+		t.Fatal("read without scope was accepted")
 	}
 }
