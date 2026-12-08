@@ -20,12 +20,14 @@ import (
 var migrations embed.FS
 
 type cachedPresence struct {
-	address     string
-	state       string
-	savedAt     int64
-	pingBucket  int64
-	pingSuccess bool
-	hasPing     bool
+	address          string
+	state            string
+	savedAt          int64
+	pingBucket       int64
+	pingSuccess      bool
+	hasPing          bool
+	seriesPingBucket int64
+	hasSeriesPing    bool
 }
 
 type Store struct {

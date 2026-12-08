@@ -209,6 +209,18 @@ func ComputeSeriesStats(points []BucketPoint) SeriesStats {
 	vals, vals2 := make([]float64, 0, len(points)), make([]float64, 0, len(points))
 	inGap := false
 	for _, p := range points {
+		if p.Avg2 != nil {
+			v2 := *p.Avg2
+			vals2 = append(vals2, v2)
+			stats.Now2 = floatPtr(v2)
+			hi2 := v2
+			if p.Max2 != nil {
+				hi2 = *p.Max2
+			}
+			if stats.Max2 == nil || hi2 > *stats.Max2 {
+				stats.Max2 = floatPtr(hi2)
+			}
+		}
 		if p.Avg == nil {
 			if !inGap {
 				stats.Gaps++
@@ -233,18 +245,7 @@ func ComputeSeriesStats(points []BucketPoint) SeriesStats {
 		if stats.Max == nil || hi > *stats.Max {
 			stats.Max = floatPtr(hi)
 		}
-		if p.Avg2 != nil {
-			v2 := *p.Avg2
-			vals2 = append(vals2, v2)
-			stats.Now2 = floatPtr(v2)
-			hi2 := v2
-			if p.Max2 != nil {
-				hi2 = *p.Max2
-			}
-			if stats.Max2 == nil || hi2 > *stats.Max2 {
-				stats.Max2 = floatPtr(hi2)
-			}
-		}
+
 	}
 	stats.Avg, stats.P95 = avgAndP95(vals)
 	stats.Avg2, stats.P952 = avgAndP95(vals2)
@@ -355,8 +356,12 @@ func interfacePriority(r InterfaceSample, uplink string) int {
 func isPhysicalInterface(name, kind string) bool {
 	k := strings.ToLower(kind)
 	n := strings.ToLower(name)
-	return k == "ether" || k == "wlan" || k == "bonding" ||
-		strings.HasPrefix(n, "sfp") || strings.HasPrefix(n, "ether") || strings.HasPrefix(n, "wlan")
+	return k == "ether" || k == "bonding" || IsWirelessInterface(name, kind) ||
+		strings.HasPrefix(n, "sfp") || strings.HasPrefix(n, "ether")
+}
+
+func IsWirelessInterface(name, kind string) bool {
+	return strings.EqualFold(kind, "wlan") || strings.HasPrefix(strings.ToLower(name), "wlan")
 }
 
 func ifaceTrafficSum(r InterfaceSample) uint64 {

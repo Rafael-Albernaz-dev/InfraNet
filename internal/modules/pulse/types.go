@@ -55,6 +55,7 @@ type Burst struct {
 }
 
 type DeviceStatus struct {
+	ProbeSample   Sample         `json:"-"`
 	LatencyLoss   LatencyMetrics `json:"-"`
 	Address       string         `json:"-"`
 	InMaintenance bool           `json:"in_maintenance,omitempty"`

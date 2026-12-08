@@ -1,11 +1,14 @@
 package routerssh
 
 import (
+	"os"
+	"strings"
 	"testing"
 	"time"
 
 	"infradesktop/internal/adapters/routerssh/deviceparse"
 	"infradesktop/internal/adapters/routerssh/pppoeparse"
+	"infradesktop/internal/adapters/routerssh/radioparse"
 	"infradesktop/internal/modules/equipment"
 )
 
@@ -40,4 +43,32 @@ func TestLiveMonitoringSummaryAndInterfacesFixtureTiming(t *testing.T) {
 		t.Fatal("expected existing ConcSummaryCommand and PPHealthFirstCommand")
 	}
 	t.Logf("METRIC parse_summary_v6=%s parse_summary_v7=%s", durV6, durV7)
+}
+
+func TestLiveMonitoringCapacityUsesRouterOSV6RegistrationRates(t *testing.T) {
+	fixture, err := os.ReadFile("radioparse/testdata/l07_ap_v6_p02_real.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, projection, ok := strings.Cut(string(fixture), "L07-INTERFACES\n")
+	if !ok {
+		t.Fatal("fixture without wireless interfaces")
+	}
+	interfaces, _, _ := strings.Cut(projection, "L07-MONITORS")
+	_, projection, _ = strings.Cut(projection, "L07-CLIENTS\n")
+	clients, _, _ := strings.Cut(projection, "L07-CPU-AFTER")
+	reg, code := radioparse.ParseRadioRegistration("L07-INTERFACES\n" + interfaces + "L07-CLIENTS\n" + clients + "L07-DONE")
+	if code != equipment.OK || reg == nil {
+		t.Fatalf("registration: %s", code)
+	}
+	reading := buildAPRadioReading(reg, nil)
+	if reading.CapKbps == nil || *reading.CapKbps <= 0 {
+		t.Fatal("registration rates did not produce a capacity estimate")
+	}
+	for _, client := range reading.APClients {
+		if client.TxModKbps != nil && client.RxModKbps != nil {
+			return
+		}
+	}
+	t.Fatal("missing measured TX/RX rates")
 }

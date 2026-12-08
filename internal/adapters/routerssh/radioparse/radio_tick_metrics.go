@@ -10,7 +10,7 @@ var radioAPClientMetricFields = []struct{ k, n, u, d string }{
 	{"tx-signal-strength", "remote_signal", "dBm", "AP → CPE"},
 	{"distance", "distance", "km", "link"},
 	{"tx-ccq", "ccq_tx", "%", "AP → CPE"}, {"rx-ccq", "ccq_rx", "%", "CPE → AP"},
-	{"tx-rate", "rate_tx", "Mbps", "AP → CPE"}, {"rx-rate", "rate_rx", "Mbps", "CPE → AP"},
+	{"tx-rate", equipment.RadioMetricRateTx, "Mbps", "AP → CPE"}, {"rx-rate", equipment.RadioMetricRateRx, "Mbps", "CPE → AP"},
 }
 
 // Missing optional fields are absent; malformed fields cannot discard CPU or peer identity.

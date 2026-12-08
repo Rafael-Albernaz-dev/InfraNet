@@ -434,7 +434,7 @@ export function MonitoringSeriesCard({
     deviceId,
     revision: deviceRevision,
     kind,
-    iface,
+    iface: iface || result?.data?.interface,
   });
   const effectiveResult =
     span === '10m' ? mergeLiveSamples(result, livePoints) : result;

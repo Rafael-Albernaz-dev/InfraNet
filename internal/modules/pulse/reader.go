@@ -52,7 +52,6 @@ type APRadioReading struct {
 	SigX10    *int64
 	NoiseX10  *int64
 	CCQX10    *int64
-	TpKbps    *int64
 	CapKbps   *int64
 	APClients []APRadioClientReading
 }

@@ -61,22 +61,24 @@ func (t *Tracker) Sync(targets []Target) {
 	}
 }
 func (t *Tracker) Record(target Target, outcome Outcome, now time.Time) {
-	t.recordScheduled(target, outcome, now, now)
+	t.recordScheduled(target, Sample{At: now, Outcome: outcome}, now)
 }
 
-func (t *Tracker) recordScheduled(target Target, outcome Outcome, now, scheduled time.Time) {
+func (t *Tracker) recordScheduled(target Target, sample Sample, scheduled time.Time) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	d := t.devices[target.ID]
 	if d == nil || d.target.Address != target.Address {
 		return
 	}
+	now, outcome := sample.At, sample.Outcome
 	network := t.network(now)
 	previous := t.deviceStatus(d, now, network).State
 	if outcome == Reply && network == NoResponse && t.localDownAt.IsZero() {
 		t.resetFailingOthers(d)
 	}
 	d.status.CheckedAt, d.status.ScheduledAt, d.outcome = now, scheduled, outcome
+	d.status.ProbeSample = sample
 	switch outcome {
 	case Reply:
 		if previous != Online {
