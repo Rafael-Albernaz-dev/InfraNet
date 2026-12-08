@@ -734,7 +734,7 @@
     "reference": "ia-andamento",
     "route": "ia",
     "fullPage": false,
-    "ready": "Pensamento da IA (ao vivo, em códigos)"
+    "ready": "Pensamento da IA (ao vivo)"
   },
   {
     "id": "ia-resposta",

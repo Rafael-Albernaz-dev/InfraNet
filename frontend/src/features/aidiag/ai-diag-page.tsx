@@ -90,7 +90,7 @@ function QuestionForm(p: FormProps) {
         className="ai-question-box"
         rows={3}
         aria-label="Pergunta"
-        placeholder="Ex.: por que o cliente-0007 caiu hoje?"
+        placeholder="Ex.: por que o login maria.souza caiu hoje?"
         value={p.question}
         onChange={(event) => p.onQuestion(event.target.value)}
         disabled={p.running}

@@ -94,7 +94,7 @@ export function AIDiagProgress({
             <ProgressTimeline job={job} />
             {job.thought && (
               <details open>
-                <summary>Pensamento da IA (ao vivo, em códigos)</summary>
+                <summary>Pensamento da IA (ao vivo)</summary>
                 <div className="ai-thought">{job.thought}</div>
               </details>
             )}

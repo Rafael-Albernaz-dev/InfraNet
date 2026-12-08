@@ -166,16 +166,16 @@ function AIContextSummary({ status }: { status: AIStatusResult }) {
           eventos.
         </li>
         <li>
-          O mapa da rede em códigos: grupos, papéis e quem depende de quem
-          (concentrador → AP → CPE).
+          O mapa da rede: grupos, papéis e quem depende de quem (concentrador →
+          AP → CPE).
         </li>
         <li>
           O resumo das últimas 24 h: quem está fora, quedas e alertas abertos.
         </li>
       </ul>
       <p className="muted">
-        O resto ela busca pelo MCP quando precisa. Tudo vai com códigos; a
-        tradução fica só neste computador.
+        O resto ela busca pelo MCP quando precisa, sem senhas, chaves, secrets
+        do PPPoE nem convites.
       </p>
     </>
   );
