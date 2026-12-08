@@ -76,6 +76,7 @@ func ppPoolCardinality(spans []ppPoolSpan) *uint64 {
 
 type PPHealthInterface struct {
 	RemoteID string
+	Kind     string
 	Sample   equipment.PPTunnel
 	Row      equipment.PPReadRow
 }
@@ -328,7 +329,7 @@ func (s *ppHealthParser) uplink(f []string) equipment.Code {
 		TXErrors: routeros.CounterString(f[8]),
 		RXDrops:  routeros.CounterString(f[9]),
 		TXDrops:  routeros.CounterString(f[10])}
-	s.snapshot.Interfaces = append(s.snapshot.Interfaces, PPHealthInterface{RemoteID: f[1], Sample: sample, Row: row})
+	s.snapshot.Interfaces = append(s.snapshot.Interfaces, PPHealthInterface{RemoteID: f[1], Kind: f[3], Sample: sample, Row: row})
 
 	return equipment.OK
 }

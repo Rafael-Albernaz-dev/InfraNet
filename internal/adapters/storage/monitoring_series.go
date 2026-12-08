@@ -204,23 +204,25 @@ func upsertPingBucket(
 	ctx context.Context, tx *sql.Tx, deviceID string, at time.Time, rttMS *float64, replied bool,
 ) error {
 	var rttX10 sql.NullInt64
-	if replied && rttMS != nil && *rttMS >= 0 {
-		rttX10 = sql.NullInt64{Int64: int64(math.Round(*rttMS * 10)), Valid: true}
+	if replied && rttMS != nil && *rttMS > 0 {
+		rttX10 = sql.NullInt64{Int64: max(1, int64(math.Round(*rttMS*10))), Valid: true}
 	}
 	repInt := boolToInt(replied)
 	const q = `INSERT INTO monitoring_device_buckets (
  device_id, resolution, bucket,
- ping_min_x10, ping_sum_x10, ping_max_x10, ping_probes, ping_replies
-) VALUES (?,?,?,?,?,?,1,?)
+ ping_min_x10, ping_sum_x10, ping_max_x10, ping_probes, ping_replies, ping_rtt_n
+) VALUES (?,?,?,?,?,?,1,?,?)
 ON CONFLICT(device_id, resolution, bucket) DO UPDATE SET
  ping_min_x10=min(COALESCE(ping_min_x10, excluded.ping_min_x10), COALESCE(excluded.ping_min_x10, ping_min_x10)),
  ping_sum_x10=COALESCE(ping_sum_x10,0)+COALESCE(excluded.ping_sum_x10,0),
  ping_max_x10=max(COALESCE(ping_max_x10, excluded.ping_max_x10), COALESCE(excluded.ping_max_x10, ping_max_x10)),
  ping_probes=ping_probes+1,
- ping_replies=ping_replies+excluded.ping_replies`
+ ping_replies=ping_replies+excluded.ping_replies,
+ ping_rtt_n=ping_rtt_n+excluded.ping_rtt_n`
 	for _, res := range []int64{10, 60} {
 		// ignored: Only the SQL error is consumed.
-		if _, err := tx.ExecContext(ctx, q, deviceID, res, bucketFloor(at, res), rttX10, rttX10, rttX10, repInt); err != nil {
+		if _, err := tx.ExecContext(ctx, q, deviceID, res, bucketFloor(at, res),
+			rttX10, rttX10, rttX10, repInt, boolToInt(rttX10.Valid)); err != nil {
 			return err
 		}
 	}
@@ -349,18 +351,28 @@ func resolvePeak24h(prevPeak, prevPeakAt, rate sql.NullInt64, nowSec, cut24h int
 func recordDeviceInterfaces(
 	ctx context.Context, tx *sql.Tx, deviceID string, at time.Time,
 	rows []monitoring.InterfaceSample, uptimeNS int64,
-) error {
+) (*int64, error) {
 	if len(rows) == 0 {
-		return nil
+		return nil, nil
 	}
 	uplink := currentUplinkName(ctx, tx, deviceID)
 	selected := monitoring.FilterStaticInterfaces(rows, uplink)
+	var wirelessKbps int64
+	var wirelessMeasured bool
 	for _, r := range selected {
-		if err := recordSingleInterface(ctx, tx, deviceID, r, at, uptimeNS); err != nil {
-			return err
+		delta, err := recordSingleInterface(ctx, tx, deviceID, r, at, uptimeNS)
+		if err != nil {
+			return nil, err
+		}
+		if delta.ok && monitoring.IsWirelessInterface(r.Name, r.Kind) {
+			wirelessMeasured = true
+			wirelessKbps += delta.rxKbps + delta.txKbps
 		}
 	}
-	return nil
+	if wirelessMeasured {
+		return &wirelessKbps, nil
+	}
+	return nil, nil
 }
 
 func currentUplinkName(ctx context.Context, tx *sql.Tx, deviceID string) string {
@@ -374,7 +386,7 @@ func currentUplinkName(ctx context.Context, tx *sql.Tx, deviceID string) string 
 
 func recordSingleInterface(
 	ctx context.Context, tx *sql.Tx, deviceID string, r monitoring.InterfaceSample, at time.Time, uptimeNS int64,
-) error {
+) (ifaceDeltaResult, error) {
 	nowSec, bucket := at.Unix(), bucketFloor(at, 60)
 	var id int64
 	var prev prevInterfaceCounters
@@ -386,10 +398,10 @@ func recordSingleInterface(
 	if err == sql.ErrNoRows {
 		// ignored: Initial insert only needs error check; id is fetched on next cycle.
 		_, err = insertMonitoringInterface(ctx, tx, deviceID, r, nowSec, uptimeNS)
-		return err
+		return ifaceDeltaResult{}, err
 	}
 	if err != nil {
-		return err
+		return ifaceDeltaResult{}, err
 	}
 	delta := computeInterfaceDeltas(r, prev, nowSec, uptimeNS)
 	// ignored: Only the SQL error is consumed.
@@ -401,9 +413,9 @@ func recordSingleInterface(
 		nullUintPtr(r.RxBytes), nullUintPtr(r.TxBytes), nullUintPtr(r.RxErrors), nullUintPtr(r.TxErrors),
 		r.LastLinkUp, uptimeNS, nowSec, id,
 	); err != nil || !delta.ok {
-		return err
+		return ifaceDeltaResult{}, err
 	}
-	return upsertInterfaceBucket(ctx, tx, id, bucket, delta)
+	return delta, upsertInterfaceBucket(ctx, tx, id, bucket, delta)
 }
 
 func upsertInterfaceBucket(ctx context.Context, tx *sql.Tx, id, bucket int64, d ifaceDeltaResult) error {

@@ -210,10 +210,11 @@ func persistReadingMonitoringSeries(
 	if err := persistReadingHealth(ctx, tx, dev.ID, r, b60); err != nil {
 		return err
 	}
-	if err := persistReadingInterfaces(ctx, tx, dev.ID, r); err != nil {
+	wirelessKbps, err := persistReadingInterfaces(ctx, tx, dev.ID, r)
+	if err != nil {
 		return err
 	}
-	return persistReadingAPRadio(ctx, tx, dev, r, b60)
+	return persistReadingAPRadio(ctx, tx, dev, r, wirelessKbps)
 }
 
 func persistReadingHealth(ctx context.Context, tx *sql.Tx, devID string, r pulse.Reading, b60 int64) error {
@@ -231,9 +232,9 @@ func persistReadingHealth(ctx context.Context, tx *sql.Tx, devID string, r pulse
 	return nil
 }
 
-func persistReadingInterfaces(ctx context.Context, tx *sql.Tx, devID string, r pulse.Reading) error {
+func persistReadingInterfaces(ctx context.Context, tx *sql.Tx, devID string, r pulse.Reading) (*int64, error) {
 	if len(r.Interfaces) == 0 {
-		return nil
+		return nil, nil
 	}
 	ifaces := make([]monitoring.InterfaceSample, 0, len(r.Interfaces))
 	for _, c := range r.Interfaces {
@@ -246,7 +247,7 @@ func persistReadingInterfaces(ctx context.Context, tx *sql.Tx, devID string, r p
 	return recordDeviceInterfaces(ctx, tx, devID, r.At, ifaces, r.Uptime.Nanoseconds())
 }
 
-func persistReadingAPRadio(ctx context.Context, tx *sql.Tx, dev equipment.Device, r pulse.Reading, b60 int64) error {
+func persistReadingAPRadio(ctx context.Context, tx *sql.Tx, dev equipment.Device, r pulse.Reading, wirelessKbps *int64) error {
 	if r.APRadio != nil {
 		clients := make([]APClientState, 0, len(r.APRadio.APClients))
 		for _, c := range r.APRadio.APClients {
@@ -258,13 +259,13 @@ func persistReadingAPRadio(ctx context.Context, tx *sql.Tx, dev equipment.Device
 		}
 		return recordAPRadioBuckets(ctx, tx, dev.ID, r.At, APRadioSample{
 			Clients: r.APRadio.Clients, SigX10: r.APRadio.SigX10, NoiseX10: r.APRadio.NoiseX10,
-			CCQX10: r.APRadio.CCQX10, TpKbps: r.APRadio.TpKbps, CapKbps: r.APRadio.CapKbps,
+			CCQX10: r.APRadio.CCQX10, TpKbps: wirelessKbps, CapKbps: r.APRadio.CapKbps,
 			APClients: clients,
 		})
 	}
 	if dev.Role == equipment.RoleAP && r.Clients > 0 {
 		return upsertSessionBucket(ctx, tx, sessionBucketWrite{
-			deviceID: dev.ID, resolution: 60, bucket: b60, online: r.Clients,
+			deviceID: dev.ID, resolution: 60, bucket: bucketFloor(r.At, 60), online: r.Clients,
 		})
 	}
 	return nil

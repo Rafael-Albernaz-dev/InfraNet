@@ -3,7 +3,7 @@ package storage
 import "testing"
 
 // latestCompanySchema is the newest company migration the synthetic fixtures know.
-const latestCompanySchema = 35
+const latestCompanySchema = 36
 
 func dropRadioFixtureSchema(t *testing.T, j *journey) {
 	t.Helper()

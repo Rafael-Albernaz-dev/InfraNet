@@ -19,6 +19,7 @@ type Props = {
   profile: string;
   activation: string;
   deviceId: string;
+  deviceRevision: number;
   onActiveRange?: (range: ActiveChartRange) => void;
   onOpenLog?: () => void;
 };
@@ -148,11 +149,13 @@ export function MonitoringInterfacesTab({
   profile,
   activation,
   deviceId,
+  deviceRevision,
   onActiveRange,
   onOpenLog,
 }: Props) {
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const [selected, setSelected] = useState('');
+  const [defaultIface, setDefaultIface] = useState('');
   const [result, setResult] = useState<{
     code: string;
     data?: MonitoringInterfacesData;
@@ -179,7 +182,7 @@ export function MonitoringInterfacesTab({
   });
 
   const rows = result?.data?.interfaces || [];
-  const activeIface = selected || result?.data?.uplink || rows[0]?.name || '';
+  const activeIface = selected || defaultIface;
   const chartTitle = activeIface
     ? `Tráfego de ${activeIface}`
     : 'Tráfego de interface';
@@ -190,8 +193,10 @@ export function MonitoringInterfacesTab({
         profile={profile}
         activation={activation}
         deviceId={deviceId}
+        deviceRevision={deviceRevision}
         kind="interface"
-        iface={activeIface}
+        iface={selected}
+        onData={(data) => setDefaultIface(data.interface || '')}
         title={chartTitle}
         onActiveRange={onActiveRange}
         onOpenLog={onOpenLog}

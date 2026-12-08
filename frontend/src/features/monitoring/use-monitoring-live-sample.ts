@@ -93,8 +93,7 @@ function extractInterfacePoint(
   read?: PPReadResult,
   iface?: string,
 ): MonitoringBucketPoint | null {
-  const uplinks = (read?.rows || []).filter((r) => r.kind === 'uplink');
-  const row = (iface && uplinks.find((r) => r.name === iface)) || uplinks[0];
+  const row = read?.rows?.find((r) => r.kind === 'uplink' && r.name === iface);
   if (!row) return null;
   const rx = toMbps(row.download?.max ?? row.rx?.max);
   const tx = toMbps(row.upload?.max ?? row.tx?.max);
@@ -122,7 +121,7 @@ function extractRadioPoint(
   for (const c of clients) {
     for (const m of c.metrics || []) {
       if (m.name === 'signal') signals.push(m.value);
-      if (m.name === 'tx_rate') mods.push(m.value);
+      if (m.name === 'rate_tx') mods.push(m.value);
     }
   }
   if (kind === 'ap_signal') {
@@ -142,7 +141,7 @@ function extractRadioPoint(
   }
   if (!mods.length) return null;
   const cap = (mods.reduce((a, b) => a + b, 0) / mods.length) * 0.62;
-  return { at, min: 0, avg: 0, max: 0, avg2: cap, samples: 1 };
+  return { at, avg2: cap, samples: 1 };
 }
 
 async function waitJob<T>(

@@ -40,14 +40,16 @@ func savePresenceTx(
 		}
 	}()
 	for id, value := range snap.Devices {
-		entry, ok := unit.presenceCache[id]
+		entry := unit.presenceCache[id]
 		changed, next, err := savePresenceCached(ctx, tx, id, value, at, entry)
 		if err != nil {
 			return nil, false, err
 		}
-		if err = recordPresencePingBucket(ctx, tx, id, value, entry); err != nil {
+		pingChanged, err := recordPresencePingBucket(ctx, tx, id, value, &next)
+		if err != nil {
 			return nil, false, err
 		}
+		changed = changed || pingChanged
 		if unit.collector {
 			pingChanged, pingErr := saveCollectorPingCached(ctx, tx, &pingStmt, id, value, &next)
 			if pingErr != nil {
@@ -55,7 +57,7 @@ func savePresenceTx(
 			}
 			changed = changed || pingChanged
 		}
-		if changed || !ok {
+		if changed {
 			updates[id] = next
 		}
 	}
@@ -74,20 +76,29 @@ func savePresenceTx(
 }
 
 func recordPresencePingBucket(
-	ctx context.Context, tx *sql.Tx, id string, value pulse.DeviceStatus, entry cachedPresence,
-) error {
-	if value.CheckedAt.IsZero() {
-		return nil
+	ctx context.Context, tx *sql.Tx, id string, value pulse.DeviceStatus, entry *cachedPresence,
+) (bool, error) {
+	at := value.ScheduledAt
+	if at.IsZero() {
+		at = value.CheckedAt
 	}
-	if entry.hasPing && bucketFloor(value.CheckedAt, 10) == entry.pingBucket {
-		return nil
+	sample := value.ProbeSample
+	bucket := bucketFloor(at, 10)
+	if value.CheckedAt.IsZero() || sample.Outcome == pulse.ProbeUnavailable ||
+		(entry.hasSeriesPing && bucket == entry.seriesPingBucket) {
+		return false, nil
 	}
+	replied := sample.Outcome == pulse.Reply || (sample.Outcome == "" && value.LastReply.Equal(value.CheckedAt))
 	var rttMS *float64
-	if value.LatencyLoss.Known && value.LatencyLoss.Latency > 0 {
-		v := float64(value.LatencyLoss.Latency) / float64(time.Millisecond)
+	if replied && sample.RTT > 0 {
+		v := float64(sample.RTT) / float64(time.Millisecond)
 		rttMS = &v
 	}
-	return upsertPingBucket(ctx, tx, id, value.CheckedAt, rttMS, value.State == pulse.Online)
+	if err := upsertPingBucket(ctx, tx, id, at, rttMS, replied); err != nil {
+		return false, err
+	}
+	entry.hasSeriesPing, entry.seriesPingBucket = true, bucket
+	return true, nil
 }
 
 func savePresenceCached(

@@ -87,6 +87,7 @@ function MonitoringSubBody({
         profile={profile}
         activation={activation}
         deviceId={device.id}
+        deviceRevision={device.revision}
         onActiveRange={onActiveRange}
       />
     );

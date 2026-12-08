@@ -118,8 +118,8 @@ func addRadioAirOSMetrics(r *equipment.RadioReading, fields map[string]string) b
 		{"ccq", "ccq", "%", "CPE → AP", 10},
 		{"freq", "frequency", "MHz", "receive", 1},
 		{"chanbw", "channel_width", "MHz", "receive", 1},
-		{"wlanTxRate", "rate_tx", "Mbps", "CPE → AP", 1},
-		{"wlanRxRate", "rate_rx", "Mbps", "AP → CPE", 1},
+		{"wlanTxRate", equipment.RadioMetricRateTx, "Mbps", "CPE → AP", 1},
+		{"wlanRxRate", equipment.RadioMetricRateRx, "Mbps", "AP → CPE", 1},
 		{"distance", "distance", "m", "link", 1},
 	}
 	for _, f := range specs {

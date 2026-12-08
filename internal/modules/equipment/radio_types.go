@@ -45,6 +45,11 @@ const (
 	RadioIndexTTL             = 5 * time.Minute
 )
 
+const (
+	RadioMetricRateTx = "rate_tx"
+	RadioMetricRateRx = "rate_rx"
+)
+
 type RadioMetric struct {
 	Label       string   `json:"label,omitempty"`
 	Name        string   `json:"name"`

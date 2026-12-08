@@ -394,9 +394,15 @@ export function MonitoringSeriesCard({
   }>();
   const [retryTick, setRetryTick] = useState(0);
 
+  const resolvedIface = result?.data?.interface;
+  const chartTitle =
+    kind === 'ap_traffic' && resolvedIface
+      ? `Tráfego da ${resolvedIface}`
+      : title;
+
   useEffect(() => {
-    onActiveRange?.({ title, window: span, zoom });
-  }, [title, span, zoom, onActiveRange]);
+    onActiveRange?.({ title: chartTitle, window: span, zoom });
+  }, [chartTitle, span, zoom, onActiveRange]);
 
   const handleWindow = useCallback((next: string) => {
     setZoom(null);
@@ -434,7 +440,7 @@ export function MonitoringSeriesCard({
     deviceId,
     revision: deviceRevision,
     kind,
-    iface,
+    iface: iface || resolvedIface,
   });
   const effectiveResult =
     span === '10m' ? mergeLiveSamples(result, livePoints) : result;
@@ -443,7 +449,7 @@ export function MonitoringSeriesCard({
     <div ref={setHost}>
       <SeriesBlockBody
         result={effectiveResult}
-        title={title}
+        title={chartTitle}
         span={span}
         kind={kind}
         showTable={showTable}

@@ -37,7 +37,7 @@ func (c *Collector) recordSample(tracker *Tracker, target Target, sample Sample,
 	if tracker != c.tracker || c.sampleTargets[target.ID] != target {
 		return
 	}
-	tracker.recordScheduled(target, sample.Outcome, sample.At, scheduled)
+	tracker.recordScheduled(target, sample, scheduled)
 	// Permission failures invalidate the displayed metric until three new probes.
 	if sample.Outcome == ProbeUnavailable {
 		c.samples[target.ID] = nil

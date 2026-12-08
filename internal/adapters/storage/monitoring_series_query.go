@@ -59,7 +59,8 @@ func (s *Store) MonitoringSeries(
 	}
 	var pts []monitoring.BucketPoint
 	if isInterfaceKind(in.Kind) {
-		pts, out.Interface, out.LinkSpeedMbps, err = s.queryInterfaceSeries(ctx, in.DeviceID, in.Interface, step, fromUnix, toUnix)
+		window := interfaceSeriesWindow{kind: in.Kind, step: step, fromUnix: fromUnix, toUnix: toUnix}
+		pts, out.Interface, out.LinkSpeedMbps, err = s.queryInterfaceSeries(ctx, in.DeviceID, in.Interface, window)
 	} else {
 		pts, err = s.queryDeviceSeries(ctx, in.DeviceID, in.Kind, step, fromUnix, toUnix)
 	}
@@ -68,6 +69,12 @@ func (s *Store) MonitoringSeries(
 	}
 	out.Points = pts
 	out.Stats = monitoring.ComputeSeriesStats(pts)
+	if in.Kind == monitoring.KindAPCapacity && out.Stats.Now2 == nil {
+		out.Points = []monitoring.BucketPoint{}
+		out.Stats = monitoring.SeriesStats{}
+		out.Supported = false
+		out.UnsupportedReason = "Sem leituras salvas neste período (ou esta versão não informa este campo)."
+	}
 	out.Markers = s.queryEventMarkers(ctx, in.DeviceID, fromUnix, toUnix)
 	out.PrunedAt, out.OldestKept = s.readSeriesLimitMeta(ctx)
 	return out, equipment.OK
@@ -129,7 +136,7 @@ func deviceSeriesSpec(kind string) seriesColSpec {
 	case monitoring.KindVolt:
 		return seriesColSpec{minCol: "volt_min_x10", sumCol: "volt_sum_x10", maxCol: "volt_max_x10", nCol: "volt_n", scale: 10}
 	case monitoring.KindLatency:
-		return seriesColSpec{minCol: "ping_min_x10", sumCol: "ping_sum_x10", maxCol: "ping_max_x10", nCol: "ping_replies", scale: 10}
+		return seriesColSpec{minCol: "ping_min_x10", sumCol: "ping_sum_x10", maxCol: "ping_max_x10", nCol: "ping_rtt_n", scale: 10}
 	case monitoring.KindAPSignal:
 		return seriesColSpec{
 			minCol: "sig_min_x10", sumCol: "sig_sum_x10", maxCol: "sig_max_x10", nCol: "sig_n", scale: 10,
@@ -185,7 +192,7 @@ func scanSeriesRow(rows *sql.Rows, scale, scale2 float64) (monitoring.BucketPoin
 		return monitoring.BucketPoint{}, err
 	}
 	pt := monitoring.BucketPoint{At: b, Samples: int(n.Int64), Gap: gap == 1, Drop: drop == 1}
-	if n.Valid && n.Int64 > 0 {
+	if n.Valid && n.Int64 > 0 && sm.Valid {
 		pt.Min = scaledPtr(mn, scale)
 		avg := (float64(sm.Int64) / float64(n.Int64)) / scale
 		pt.Avg = &avg
@@ -248,54 +255,73 @@ func interfaceResolutionClause(step int) string {
 	}
 }
 
-func (s *Store) queryInterfaceSeries(
-	ctx context.Context, deviceID, ifaceName string, step int, fromUnix, toUnix int64,
-) ([]monitoring.BucketPoint, string, float64, error) {
-	var ifaceID int64
-	var resolved string
-	var speedBPS sql.NullInt64
-	var err error
-	if ifaceName != "" {
-		err = s.unit.QueryRowContext(ctx,
+type interfaceSeriesWindow struct {
+	kind             string
+	step             int
+	fromUnix, toUnix int64
+}
+
+type seriesInterface struct {
+	id       int64
+	name     string
+	speedBPS sql.NullInt64
+}
+
+func (s *Store) resolveSeriesInterface(
+	ctx context.Context, deviceID, name string, window interfaceSeriesWindow,
+) (seriesInterface, error) {
+	var iface seriesInterface
+	if name != "" {
+		err := s.unit.QueryRowContext(ctx,
 			"SELECT id, name, speed_bps FROM monitoring_interfaces WHERE device_id=? AND name=?",
-			deviceID, ifaceName).Scan(&ifaceID, &resolved, &speedBPS)
-	} else {
-		err = s.unit.QueryRowContext(ctx,
-			`SELECT id, name, speed_bps FROM monitoring_interfaces WHERE device_id=?
-			 ORDER BY is_uplink DESC, COALESCE(running,0) DESC, COALESCE(last_rx_bytes,0)+COALESCE(last_tx_bytes,0) DESC LIMIT 1`,
-			deviceID).Scan(&ifaceID, &resolved, &speedBPS)
+			deviceID, name).Scan(&iface.id, &iface.name, &iface.speedBPS)
+		return iface, err
 	}
+	query := fmt.Sprintf(`SELECT i.id, i.name, i.speed_bps FROM monitoring_interfaces i
+        WHERE i.device_id=? AND (?<>? OR lower(i.kind)=? OR lower(i.name) LIKE ?)
+        ORDER BY (SELECT 1.0 * sum(m.rx_sum_kbps+m.tx_sum_kbps) / NULLIF(sum(m.samples),0)
+            FROM monitoring_interface_buckets m
+            WHERE m.iface_id=i.id AND m.bucket>=? AND m.bucket<=? AND (%s)) DESC,
+        i.name ASC LIMIT 1`, interfaceResolutionClause(window.step))
+	wireless := monitoring.RouterOSWirelessInterfaceKind
+	err := s.unit.QueryRowContext(ctx, query, deviceID, window.kind, monitoring.KindAPTraffic,
+		wireless, wireless+"%", window.fromUnix, window.toUnix).
+		Scan(&iface.id, &iface.name, &iface.speedBPS)
+	return iface, err
+}
+
+func (s *Store) queryInterfaceSeries(
+	ctx context.Context, deviceID, ifaceName string, window interfaceSeriesWindow,
+) ([]monitoring.BucketPoint, string, float64, error) {
+	iface, err := s.resolveSeriesInterface(ctx, deviceID, ifaceName, window)
 	if err == sql.ErrNoRows {
 		return []monitoring.BucketPoint{}, ifaceName, 0, nil
 	}
 	if err != nil {
 		return nil, "", 0, err
 	}
-	speedMbps := 0.0
-	if speedBPS.Valid && speedBPS.Int64 > 0 {
-		speedMbps = float64(speedBPS.Int64) / 1_000_000.0
-	}
+	speedMbps := float64(iface.speedBPS.Int64) / 1_000_000.0
 	query := fmt.Sprintf(`SELECT (m.bucket/?)*? AS b,
  min(m.rx_min_kbps), sum(m.rx_sum_kbps), max(m.rx_max_kbps), sum(m.samples),
  min(m.tx_min_kbps), sum(m.tx_sum_kbps), max(m.tx_max_kbps), sum(m.samples),
  max(m.gap), 0
  FROM monitoring_interface_buckets m
  WHERE m.iface_id=? AND m.bucket>=? AND m.bucket<=? AND (%s)
- GROUP BY b ORDER BY b ASC`, interfaceResolutionClause(step))
-	rows, err := s.unit.QueryContext(ctx, query, step, step, ifaceID, fromUnix, toUnix)
+ GROUP BY b ORDER BY b ASC`, interfaceResolutionClause(window.step))
+	rows, err := s.unit.QueryContext(ctx, query, window.step, window.step, iface.id, window.fromUnix, window.toUnix)
 	if err != nil {
-		return nil, resolved, speedMbps, err
+		return nil, iface.name, speedMbps, err
 	}
 	defer rows.Close()
 	out := []monitoring.BucketPoint{}
 	for rows.Next() {
 		pt, err := scanSeriesRow(rows, 1000.0, 1000.0)
 		if err != nil {
-			return nil, resolved, speedMbps, err
+			return nil, iface.name, speedMbps, err
 		}
 		out = append(out, pt)
 	}
-	return out, resolved, speedMbps, rows.Err()
+	return out, iface.name, speedMbps, rows.Err()
 }
 
 func (s *Store) queryEventMarkers(ctx context.Context, deviceID string, fromUnix, toUnix int64) []monitoring.EventMarker {

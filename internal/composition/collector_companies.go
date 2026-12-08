@@ -139,7 +139,7 @@ func (c companyCollection) start(ctx context.Context, store *storage.Store, prof
 	start := func(run func(context.Context)) { jobs = append(jobs, run) }
 	inv := newInventory(c.auth, store, c.provider, c.registry)
 	inv.Epoch, inv.Origin = c.interactive.Epoch, c.interactive.Origin
-	ping := composePulseWithProber(start, profile, store, limitedCollectorPing{c.limits.ping})
+	ping := composePulseWithProber(start, profile, store, limitedCollectorPing{slots: c.limits.ping})
 	inv.Pulse = ping
 	host := equipmentHost{start: start, registry: c.registry, limits: c.limits}
 	live := startEquipmentRounds(host, liveInventory{access: profile, store: store}, vault.New(c.provider), ping, inv, radio.New(inv))
@@ -169,14 +169,21 @@ type collectionLimits struct {
 	ping, dial, contact chan struct{}
 }
 
-type limitedCollectorPing struct{ slots chan struct{} }
+type limitedCollectorPing struct {
+	slots chan struct{}
+	probe icmpprobe.Probe
+}
 
 func (p limitedCollectorPing) Probe(ctx context.Context, address string) pulse.Outcome {
+	return p.ProbeSample(ctx, address).Outcome
+}
+
+func (p limitedCollectorPing) ProbeSample(ctx context.Context, address string) pulse.Sample {
 	select {
 	case p.slots <- struct{}{}:
 		defer func() { <-p.slots }()
-		return (icmpprobe.Probe{}).Probe(ctx, address)
+		return p.probe.ProbeSample(ctx, address)
 	case <-ctx.Done():
-		return pulse.ProbeUnavailable
+		return pulse.Sample{Outcome: pulse.ProbeUnavailable}
 	}
 }

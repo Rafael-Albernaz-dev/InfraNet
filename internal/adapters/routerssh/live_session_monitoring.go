@@ -61,10 +61,10 @@ func (s *liveSession) readInterfaces(ctx context.Context) []pulse.InterfaceCount
 	}
 	counters := make([]pulse.InterfaceCounter, 0, len(snap.Interfaces))
 	for _, it := range snap.Interfaces {
-		kind, linkUp := splitInterfaceMeta(it.Sample.ID)
+		linkUp := interfaceLastLinkUp(it.Sample.ID)
 		counters = append(counters, pulse.InterfaceCounter{
 			Name:       it.Row.Name,
-			Kind:       kind,
+			Kind:       it.Kind,
 			Running:    it.Row.Running,
 			Disabled:   it.Row.Disabled,
 			RxBytes:    it.Sample.RX,
@@ -77,12 +77,12 @@ func (s *liveSession) readInterfaces(ctx context.Context) []pulse.InterfaceCount
 	return counters
 }
 
-func splitInterfaceMeta(id string) (kind, linkUp string) {
+func interfaceLastLinkUp(id string) string {
 	parts := strings.Split(id, "\x00")
 	if len(parts) >= 3 {
-		return parts[1], parts[2]
+		return parts[2]
 	}
-	return "", ""
+	return ""
 }
 
 func (s *liveSession) readAPRadio(ctx context.Context) *pulse.APRadioReading {
@@ -143,22 +143,15 @@ func extractAPClientMetrics(c equipment.RadioClient, noiseFloor *float64, acc *a
 				x10 := int64(math.Round(m.Value * 10))
 				cr.CCQX10 = &x10
 			}
-		case "tx_rate":
+		case equipment.RadioMetricRateTx:
 			kbps := int64(math.Round(m.Value * 1000))
 			cr.TxModKbps = &kbps
 			acc.modSum += m.Value
 			acc.modN++
-		case "rx_rate":
+		case equipment.RadioMetricRateRx:
 			kbps := int64(math.Round(m.Value * 1000))
 			cr.RxModKbps = &kbps
-		case "bytes_tx":
-			b := int64(m.Value)
-			cr.TxBytes = &b
-		case "bytes_rx":
-			b := int64(m.Value)
-			cr.RxBytes = &b
-		case "uptime":
-			cr.UptimeSec = int64(m.Value)
+
 		}
 	}
 	if noiseFloor == nil && sigVal != nil && snrVal != nil {

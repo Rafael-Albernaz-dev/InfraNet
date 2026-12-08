@@ -182,7 +182,7 @@ func addRadioStationPeerMetrics(metrics *[]equipment.RadioMetric, peer map[strin
 		{"signal-strength-ch1", "chain1", "dBm", "AP → CPE"},
 		{"signal-to-noise", "snr", "dB", "receive"},
 		{"tx-ccq", "ccq_tx", "%", "CPE → AP"}, {"rx-ccq", "ccq_rx", "%", "AP → CPE"},
-		{"tx-rate", "rate_tx", "Mbps", "CPE → AP"}, {"rx-rate", "rate_rx", "Mbps", "AP → CPE"},
+		{"tx-rate", equipment.RadioMetricRateTx, "Mbps", "CPE → AP"}, {"rx-rate", equipment.RadioMetricRateRx, "Mbps", "AP → CPE"},
 	} {
 		maxPct := 100.0
 		if field.k == "tx-ccq" || field.k == "rx-ccq" {

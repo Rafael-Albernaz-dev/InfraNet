@@ -19,7 +19,7 @@ type LatencyMetrics struct {
 }
 
 func LatencyLoss(samples []Sample, now time.Time) LatencyMetrics {
-	probes, replies := 0, 0
+	probes, replies, timed := 0, 0, 0
 	var total time.Duration
 	for _, sample := range samples {
 		if sample.At.After(now) || now.Sub(sample.At) > SampleWindow {
@@ -29,7 +29,10 @@ func LatencyLoss(samples []Sample, now time.Time) LatencyMetrics {
 		case Reply:
 			probes++
 			replies++
-			total += sample.RTT
+			if sample.RTT > 0 {
+				timed++
+				total += sample.RTT
+			}
 		case NoReply:
 			probes++
 		}
@@ -38,8 +41,8 @@ func LatencyLoss(samples []Sample, now time.Time) LatencyMetrics {
 		return LatencyMetrics{}
 	}
 	result := LatencyMetrics{Known: true, LossPercent: float64(probes-replies) * 100 / float64(probes)}
-	if replies > 0 {
-		result.Latency = total / time.Duration(replies)
+	if timed > 0 {
+		result.Latency = total / time.Duration(timed)
 	}
 	return result
 }
