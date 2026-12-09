@@ -22,11 +22,7 @@ type atlasDeviceMeta struct {
 func (s *Store) ReadAtlasSource(
 	ctx context.Context, company string, since time.Time,
 ) (atlassync.SourceData, equipment.Code) {
-	state, code := s.ReadEquipment(ctx, company)
-	if code != equipment.OK {
-		return atlassync.SourceData{}, code
-	}
-	meta, code := s.loadAtlasDeviceMeta(ctx, company)
+	src, code := s.ReadAtlasInventorySource(ctx, company)
 	if code != equipment.OK {
 		return atlassync.SourceData{}, code
 	}
@@ -35,7 +31,7 @@ func (s *Store) ReadAtlasSource(
 	if code != equipment.OK {
 		return atlassync.SourceData{}, code
 	}
-	sessions, radioLinks, code := s.loadAtlasConcentratorData(ctx, company, state.Devices)
+	sessions, code := s.loadAtlasConcentratorSessions(ctx, company, src.Devices)
 	if code != equipment.OK {
 		return atlassync.SourceData{}, code
 	}
@@ -43,23 +39,40 @@ func (s *Store) ReadAtlasSource(
 	if code != equipment.OK {
 		return atlassync.SourceData{}, code
 	}
-	ifaceAPs, code := s.InterfaceAPs(ctx, company)
-	if code != equipment.OK {
-		return atlassync.SourceData{}, code
-	}
 	events, code := s.loadAtlasEvents(ctx, company, since)
 	if code != equipment.OK {
 		return atlassync.SourceData{}, code
 	}
+	src.PPPCatalog, src.ConcentratorSessions, src.APReadings, src.Events = catalog, sessions, apReadings, events
+	return src, equipment.OK
+}
+
+func (s *Store) ReadAtlasInventorySource(ctx context.Context, company string) (atlassync.SourceData, equipment.Code) {
+	state, code := s.ReadEquipment(ctx, company)
+	if code != equipment.OK {
+		return atlassync.SourceData{}, code
+	}
+	meta, code := s.loadAtlasDeviceMeta(ctx, company)
+	if code != equipment.OK {
+		return atlassync.SourceData{}, code
+	}
+	var links []equipment.RadioLink
+	for _, d := range state.Devices {
+		if d.TrashedAt != "" || d.Role != equipment.RoleConcentrator {
+			continue
+		}
+		devLinks, code := s.PPPRadioLinks(ctx, company, d.ID)
+		if code != equipment.OK {
+			return atlassync.SourceData{}, code
+		}
+		links = append(links, devLinks...)
+	}
+	ifaceAPs, code := s.InterfaceAPs(ctx, company)
+	if code != equipment.OK {
+		return atlassync.SourceData{}, code
+	}
 	return atlassync.SourceData{
-		Devices:              buildAtlasDeviceRecords(state.Devices, meta),
-		Groups:               state.Groups,
-		PPPCatalog:           catalog,
-		ConcentratorSessions: sessions,
-		RadioLinks:           radioLinks,
-		APReadings:           apReadings,
-		InterfaceAPs:         ifaceAPs,
-		Events:               events,
+		Devices: buildAtlasDeviceRecords(state.Devices, meta), Groups: state.Groups, RadioLinks: links, InterfaceAPs: ifaceAPs,
 	}, equipment.OK
 }
 
@@ -134,23 +147,23 @@ func (s *Store) loadAtlasDeviceMeta(ctx context.Context, company string) (map[st
 	return out, equipment.OK
 }
 
-func (s *Store) loadAtlasConcentratorData(
-	ctx context.Context, company string, devices []equipment.Device,
-) ([]atlassync.ConcentratorSessionBatch, []equipment.RadioLink, equipment.Code) {
+func (s *Store) loadAtlasConcentratorSessions(
+	ctx context.Context, company string, devices []atlassync.DeviceRecord,
+) ([]atlassync.ConcentratorSessionBatch, equipment.Code) {
 	var batches []atlassync.ConcentratorSessionBatch
-	var links []equipment.RadioLink
-	for _, d := range devices {
+	for _, rec := range devices {
+		d := rec.Device
 		if d.TrashedAt != "" || d.Role != equipment.RoleConcentrator {
 			continue
 		}
 		cur, code := s.PPCurrent(ctx, company, d.ID)
 		if code != equipment.OK {
-			return nil, nil, code
+			return nil, code
 		}
 		if cur.Current != nil && cur.Current.ID != "" {
 			obs, obsCode := s.PPPCatalogObservation(ctx, company, d.ID, cur.Current.ID)
 			if obsCode != equipment.OK {
-				return nil, nil, obsCode
+				return nil, obsCode
 			}
 			if obs != nil {
 				batches = append(batches, atlassync.ConcentratorSessionBatch{
@@ -160,13 +173,8 @@ func (s *Store) loadAtlasConcentratorData(
 				})
 			}
 		}
-		devLinks, linkCode := s.PPPRadioLinks(ctx, company, d.ID)
-		if linkCode != equipment.OK {
-			return nil, nil, linkCode
-		}
-		links = append(links, devLinks...)
 	}
-	return batches, links, equipment.OK
+	return batches, equipment.OK
 }
 
 func (s *Store) ReadAtlasEvents(ctx context.Context, company string, since time.Time) ([]equipment.EventRow, equipment.Code) {

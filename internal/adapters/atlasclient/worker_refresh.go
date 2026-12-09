@@ -19,29 +19,22 @@ func (w *Worker) refreshOutbox(ctx context.Context, rec *atlassync.LinkRecord, n
 	if since.IsZero() {
 		since = now.Add(-atlassync.EventRetention)
 	}
-	sessDue := w.sessionsDue(rec, now)
-	modSeq := w.cfg.Store.EquipmentModSeq(w.cfg.Company)
-	invDue := w.inventoryDue(rec, now, modSeq)
-	if !sessDue && !invDue {
-		if rows, code := w.cfg.Store.ReadAtlasEvents(ctx, w.cfg.Company, since); code == equipment.OK {
-			w.refreshEvents(ctx, rec, rows, now)
+	if w.sessionsDue(rec, now) {
+		if src, code := w.cfg.Store.ReadAtlasSource(ctx, w.cfg.Company, since); code == equipment.OK {
+			w.refreshSessions(ctx, rec, src, now)
+			w.refreshInventory(ctx, rec, src, now)
+			w.refreshEvents(ctx, rec, src.Events, now)
+			return
 		}
-		return
 	}
-	src, code := w.cfg.Store.ReadAtlasSource(ctx, w.cfg.Company, since)
-	if code != equipment.OK {
-		return
+	if w.invPartIdx == 0 {
+		if src, code := w.cfg.Store.ReadAtlasInventorySource(ctx, w.cfg.Company); code == equipment.OK {
+			w.refreshInventory(ctx, rec, src, now)
+		}
 	}
-	w.applyPulse(src, now)
-	if sessDue {
-		w.refreshSessions(ctx, rec, src, now)
+	if rows, code := w.cfg.Store.ReadAtlasEvents(ctx, w.cfg.Company, since); code == equipment.OK {
+		w.refreshEvents(ctx, rec, rows, now)
 	}
-	if invDue {
-		w.refreshInventory(ctx, rec, src, now)
-		w.lastEquipModSeq = modSeq
-		w.hasEquipModSeq = true
-	}
-	w.refreshEvents(ctx, rec, src.Events, now)
 }
 
 func (w *Worker) sessionsDue(rec *atlassync.LinkRecord, now time.Time) bool {
@@ -50,17 +43,6 @@ func (w *Worker) sessionsDue(rec *atlassync.LinkRecord, now time.Time) bool {
 	}
 	ts, err := time.Parse(time.RFC3339, rec.LastSessionsAt)
 	return err != nil || now.Sub(ts) >= w.cfg.SessionsInterval
-}
-
-func (w *Worker) inventoryDue(rec *atlassync.LinkRecord, now time.Time, modSeq uint64) bool {
-	if w.forceFullInventory || rec.LastInventoryAt == "" {
-		return true
-	}
-	if w.hasEquipModSeq && modSeq != w.lastEquipModSeq {
-		return true
-	}
-	ts, err := time.Parse(time.RFC3339, rec.LastInventoryAt)
-	return err != nil || now.Sub(ts) >= w.cfg.InventoryInterval
 }
 
 func (w *Worker) applyPulse(src atlassync.SourceData, now time.Time) {
@@ -93,6 +75,10 @@ func (w *Worker) refreshSessions(ctx context.Context, rec *atlassync.LinkRecord,
 }
 
 func (w *Worker) refreshInventory(ctx context.Context, rec *atlassync.LinkRecord, src atlassync.SourceData, now time.Time) {
+	if w.invPartIdx != 0 {
+		return
+	}
+	w.applyPulse(src, now)
 	parts, err := atlassync.BuildInventorySnapshots(now, src, SHA256Hex)
 	if err != nil || len(parts) == 0 {
 		return
@@ -194,7 +180,10 @@ func inventoryContentHash(parts []atlassync.InventorySnapshot) string {
 	}
 	var c canonical
 	for _, p := range parts {
-		c.Equipment = append(c.Equipment, p.Equipment...)
+		for _, item := range p.Equipment {
+			item.LastReadAt = nil
+			c.Equipment = append(c.Equipment, item)
+		}
 		c.Groups = append(c.Groups, p.Groups...)
 		c.Links = append(c.Links, p.Links...)
 	}

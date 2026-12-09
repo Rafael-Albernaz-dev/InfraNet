@@ -32,7 +32,7 @@ export function NetworkServiceLinkDialog(p: {
     const token = invite.trim();
     setInvite('');
     if (!token) {
-      setError('Cole o convite gerado no Serviço de Rede.');
+      setError('Cole o token gerado no Serviço de Rede.');
       return;
     }
     setBusy(true);
@@ -63,7 +63,7 @@ export function NetworkServiceLinkDialog(p: {
     >
       <form onSubmit={(e) => void submit(e)}>
         <p className="muted">
-          No Serviço de Rede, em <b>Coletor</b>, gere um convite para esta
+          No Serviço de Rede, em <b>Coletor</b>, gere um token para esta
           empresa. Ele vale uma vez, por 24 h.
         </p>
         <label className="campo">
@@ -76,7 +76,7 @@ export function NetworkServiceLinkDialog(p: {
           />
         </label>
         <label className="campo">
-          Convite
+          Token
           <input
             type="password"
             value={invite}
@@ -140,7 +140,7 @@ export function NetworkServiceUnlinkDialog(p: {
       <p>
         O coletor para de enviar e apaga a chave desta empresa. O que já chegou
         ao Serviço de Rede continua lá até sair do histórico dele (7 dias). Para
-        voltar, gere um convite novo.
+        voltar, gere um token novo.
       </p>
       {error && (
         <p className="st-off" role="alert">

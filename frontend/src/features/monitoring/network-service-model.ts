@@ -30,7 +30,7 @@ export type FormattedRecentCall = {
 };
 
 export const UNIFIED_INVITE_ERROR =
-  'Convite inválido, já usado, expirado ou revogado. Gere outro no Serviço de Rede.';
+  'Token inválido, já usado, expirado ou revogado. Gere outro no Serviço de Rede.';
 
 export function validateNetworkServiceEndpoint(raw: string): {
   valid: boolean;
@@ -73,7 +73,7 @@ export function mapNetworkServiceError(code: string): string {
   if (code === 'COLLECTOR_ACTIVE') {
     return (
       'Esta conta já tem um coletor ativo no Serviço de Rede. ' +
-      'Revogue o coletor antigo na plataforma e tente de novo com o mesmo convite.'
+      'Revogue o coletor antigo na plataforma e tente de novo com o mesmo token.'
     );
   }
   if (code === 'ENROLL_RATE_LIMITED') {
@@ -86,7 +86,7 @@ export function mapNetworkServiceError(code: string): string {
     return UNIFIED_INVITE_ERROR;
   }
   if (code === 'INVALID_REQUEST') {
-    return 'Confira o endereço e o convite e tente de novo.';
+    return 'Confira o endereço e o token e tente de novo.';
   }
   return 'Não foi possível falar com o Serviço de Rede. Confira o endereço e tente de novo.';
 }

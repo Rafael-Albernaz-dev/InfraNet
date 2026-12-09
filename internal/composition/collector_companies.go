@@ -149,11 +149,12 @@ func (c companyCollection) start(ctx context.Context, store *storage.Store, prof
 		config.Run(ctx, func() (string, bool) { return profile.ActiveProfile(ctx) })
 	})
 	atlasWorker := atlasclient.NewWorker(atlasclient.WorkerConfig{
-		Company: string(profile),
-		Store:   store,
-		Vault:   vault.New(c.provider),
-		History: c.atlasHistory,
-		Pulse:   ping,
+		Company:  string(profile),
+		Store:    store,
+		Vault:    vault.New(c.provider),
+		History:  c.atlasHistory,
+		Pulse:    ping,
+		LiveRead: live,
 	})
 	start(atlasWorker.Run)
 	for _, run := range jobs {

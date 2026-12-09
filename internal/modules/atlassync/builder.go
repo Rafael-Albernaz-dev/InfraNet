@@ -72,10 +72,9 @@ func BuildInventorySnapshots(now time.Time, data SourceData, hash Hasher) ([]Inv
 	if hash == nil {
 		return nil, errMissingHasher
 	}
-	equip, groups, links, obsAt := buildInventory(data)
-	if obsAt == "" {
-		obsAt = formatUTC(now.UTC())
-	}
+	// ignored: Inventory freshness is the time we captured the projection; each device reports its own last reading.
+	equip, groups, links, _ := buildInventory(data)
+	obsAt := now.UTC().Format(time.RFC3339Nano)
 	in := assembledData{invObsAt: obsAt, equipment: equip, groups: groups, links: links}
 	return splitInventory(in, hash, MaxSnapshotItems), nil
 }
@@ -259,6 +258,15 @@ func summarizePreview(in assembledData, parts, openBytes, gzipBytes int) Preview
 	for _, eq := range in.equipment {
 		if eq.Kind == KindUnknown {
 			s.EquipmentUnknownKind++
+		}
+		if eq.Vendor == nil {
+			s.EquipmentNullVendor++
+		}
+		if eq.Model == nil {
+			s.EquipmentNullModel++
+		}
+		if eq.Firmware == nil {
+			s.EquipmentNullFirmware++
 		}
 	}
 	return s

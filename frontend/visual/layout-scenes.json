@@ -804,7 +804,7 @@
   },
   {
     "id": "cfg129-rede-vincular",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "referenceDir": "frontend/visual/reference/rev1211",
     "reference": "cfg129-rede-vincular",
     "route": "config",
     "fullPage": false,
@@ -812,12 +812,12 @@
   },
   {
     "id": "cfg129-rede-convite-recusado",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "referenceDir": "frontend/visual/reference/rev1211",
     "reference": "cfg129-rede-convite-recusado",
     "route": "config",
     "themes": ["claro"],
     "fullPage": false,
-    "ready": "Convite inválido, já usado, expirado ou revogado. Gere outro no Serviço de Rede."
+    "ready": "Token inválido, já usado, expirado ou revogado. Gere outro no Serviço de Rede."
   },
   {
     "id": "cfg129-rede-enviando",
@@ -829,7 +829,7 @@
   },
   {
     "id": "cfg129-rede-desvincular",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "referenceDir": "frontend/visual/reference/rev1211",
     "reference": "cfg129-rede-desvincular",
     "route": "config",
     "themes": ["claro"],
@@ -865,7 +865,7 @@
   },
   {
     "id": "cfg129-rede-neste-computador",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "referenceDir": "frontend/visual/reference/rev1211",
     "reference": "cfg129-rede-neste-computador",
     "route": "config",
     "themes": ["claro"],

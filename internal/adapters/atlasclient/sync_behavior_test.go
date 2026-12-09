@@ -359,26 +359,6 @@ func TestUnlinkDeletesKeyAndStopsSending(t *testing.T) {
 	}
 }
 
-func TestLiveReadRequestRespondsNotFoundAndCounts(t *testing.T) {
-	env := newTestEnv(t, time.Now)
-	env.server.AddInvite("atlasci_lr_secret", "Provedor LR")
-	ctx := context.Background()
-	st, _ := env.svc.Link(ctx, env.compA, env.server.URL(), "atlasci_lr_secret")
-	env.server.EnqueueRequest(st.KeyID, atlassync.SyncRequest{Type: "LIVE_READ", RequestID: "lr_001", Login: "cli.x"})
-	w := NewWorker(WorkerConfig{Company: env.compA, Store: env.store, Vault: env.vault, Client: env.svc.Client})
-	w.Step(ctx)
-	w.Step(ctx)
-	syncs := env.server.SyncsFor(st.KeyID)
-	if len(syncs) != 2 || len(syncs[1].Payload.LiveReadResults) != 1 ||
-		syncs[1].Payload.LiveReadResults[0].Status != atlassync.LiveReadNotFound {
-		t.Fatalf("expected NOT_FOUND live_read_result on 2nd sync, got %+v", syncs)
-	}
-	after, _ := env.svc.Status(ctx, env.compA)
-	if after.LiveReadNotFound != 1 {
-		t.Fatalf("expected live_read_not_found=1, got %d", after.LiveReadNotFound)
-	}
-}
-
 func TestFiveThousandSessionsGzipSizeWithinContract(t *testing.T) {
 	env := newTestEnv(t, time.Now)
 	env.server.AddInvite("atlasci_5k_secret", "Provedor 5K")

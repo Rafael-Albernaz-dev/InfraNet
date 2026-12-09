@@ -23,6 +23,7 @@ type AtlasPendingBatch struct {
 	Events              []atlassync.EventItem
 	SessionChanges      []atlassync.SessionChange
 	LiveReadResults     []atlassync.LiveReadResult
+	LiveReadExpiresAt   time.Time
 	HasMore             bool
 }
 
@@ -166,10 +167,19 @@ func insertAtlasSessionChangesTx(ctx context.Context, tx *sql.Tx, items []atlass
 	return nil
 }
 
-func (s *Store) AddAtlasLiveReadResults(ctx context.Context, company string, items []atlassync.LiveReadResult) equipment.Code {
-	if len(items) == 0 {
-		return equipment.OK
-	}
+type AtlasLiveRead struct {
+	Result    atlassync.LiveReadResult
+	ExpiresAt time.Time
+	KeyID     string
+}
+
+type storedAtlasRead struct {
+	Result  atlassync.LiveReadResult `json:"result"`
+	Expires int64                    `json:"expires_ns"`
+	KeyID   string                   `json:"key_id"`
+}
+
+func (s *Store) AddAtlasLiveReadResults(ctx context.Context, company string, items []AtlasLiveRead) equipment.Code {
 	unit, unlock := s.lockCompany(ctx, company)
 	defer unlock()
 	if unit.unit == nil || unit.unitID != company {
@@ -183,24 +193,45 @@ func (s *Store) AddAtlasLiveReadResults(ctx context.Context, company string, ite
 		return equipment.Unavailable
 	}
 	defer tx.Rollback()
-	nowStr := time.Now().UTC().Format(time.RFC3339)
-	for _, lr := range items {
-		raw, err := json.Marshal(lr)
-		if err != nil {
-			return equipment.Unavailable
+	var keyID string
+	if err = tx.QueryRowContext(ctx, "SELECT key_id FROM atlas_link WHERE id=1").Scan(&keyID); err != nil {
+		return equipment.Changed
+	}
+	createdAt := time.Now().UTC().Format(time.RFC3339Nano)
+	for _, item := range items {
+		if item.KeyID != keyID {
+			return equipment.Changed
 		}
-		// ignored: only the SQL error is needed.
-		if _, err = tx.ExecContext(ctx,
-			"INSERT OR IGNORE INTO atlas_outbox_live_reads(request_id, payload_json, created_at) VALUES(?,?,?)",
-			lr.RequestID, string(raw), nowStr,
-		); err != nil {
+		if err = insertAtlasLiveRead(ctx, tx, item, createdAt); err != nil {
 			return equipment.Unavailable
 		}
 	}
 	if tx.Commit() != nil {
 		return equipment.Unavailable
 	}
+	unit.notifyAtlasWakeLocked()
 	return equipment.OK
+}
+
+func insertAtlasLiveRead(ctx context.Context, tx *sql.Tx, item AtlasLiveRead, createdAt string) error {
+	raw, err := json.Marshal(storedAtlasRead{Result: item.Result, KeyID: item.KeyID, Expires: item.ExpiresAt.UnixNano()})
+	if err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx,
+		"INSERT OR IGNORE INTO atlas_outbox_live_reads(request_id, payload_json, created_at) VALUES(?,?,?)",
+		item.Result.RequestID, string(raw), createdAt,
+	)
+	if err != nil || item.Result.Status != atlassync.LiveReadNotFound {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil || n == 0 {
+		return err
+	}
+	// ignored: Only the SQL error is needed to count a new, definitive negative.
+	_, err = tx.ExecContext(ctx, "UPDATE atlas_link SET live_read_not_found=live_read_not_found+1 WHERE id=1")
+	return err
 }
 
 func (s *Store) LoadAtlasOutbox(ctx context.Context, company string, now time.Time) (AtlasPendingBatch, equipment.Code) {
@@ -238,7 +269,14 @@ func pruneAtlasOutbox(ctx context.Context, db *sql.DB, now time.Time) error {
 		return err
 	}
 	// ignored: only the SQL error is needed.
-	_, err := db.ExecContext(ctx, "DELETE FROM atlas_outbox_session_changes WHERE at < ?", cutoff)
+	if _, err := db.ExecContext(ctx, "DELETE FROM atlas_outbox_session_changes WHERE at < ?", cutoff); err != nil {
+		return err
+	}
+	// Legacy results have no deadline and cannot be sent safely after upgrading.
+	// ignored: only the SQL error is needed.
+	_, err := db.ExecContext(ctx, `DELETE FROM atlas_outbox_live_reads
+		WHERE COALESCE(json_extract(payload_json, '$.expires_ns'), 0) <= ?
+		OR json_extract(payload_json, '$.key_id') IS NOT (SELECT key_id FROM atlas_link WHERE id=1)`, now.UnixNano())
 	return err
 }
 
@@ -379,14 +417,18 @@ func loadAtlasLiveReadsOutbox(ctx context.Context, db *sql.DB, out *AtlasPending
 			break
 		}
 		var body string
-		var item atlassync.LiveReadResult
+		var item storedAtlasRead
 		if err = rows.Scan(&body); err != nil {
 			return err
 		}
 		if err = json.Unmarshal([]byte(body), &item); err != nil {
 			return err
 		}
-		out.LiveReadResults = append(out.LiveReadResults, item)
+		out.LiveReadResults = append(out.LiveReadResults, item.Result)
+		expires := time.Unix(0, item.Expires)
+		if out.LiveReadExpiresAt.IsZero() || expires.Before(out.LiveReadExpiresAt) {
+			out.LiveReadExpiresAt = expires
+		}
 	}
 	return rows.Err()
 }

@@ -49,6 +49,14 @@ func buildSessions(data SourceData) ([]Session, string) {
 	return out, formatTimeOrEmpty(latestObs)
 }
 
+// BuildLiveReadSession uses the same Atlas projection as a session snapshot.
+func BuildLiveReadSession(
+	device string, row equipment.PPRow, at time.Time, links []equipment.RadioLink, readings []equipment.RadioReading,
+) Session {
+	ctx := sessionContext{links: indexRadioLinks(links), signals: indexAPSignals(readings)}
+	return buildSessionItem(device, row, at, !at.IsZero(), at.UTC().Format(time.RFC3339Nano), ctx)
+}
+
 func buildSessionItem(
 	concentratorID string, row equipment.PPRow, readAt time.Time, hasReadAt bool, obsAt string, ctx sessionContext,
 ) Session {

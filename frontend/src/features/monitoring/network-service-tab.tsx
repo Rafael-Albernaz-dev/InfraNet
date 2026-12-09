@@ -116,7 +116,7 @@ function LocalModeCard(p: { onMigrate?: () => void }) {
       </div>
       <p className="muted">
         Depois de levar a empresa para o coletor, volte aqui para vincular com o
-        convite gerado no Serviço de Rede.
+        token gerado no Serviço de Rede.
       </p>
     </section>
   );
@@ -304,7 +304,7 @@ function NetworkServiceBody(p: {
         data={{
           state: 'failed',
           reason:
-            'Não foi possível falar com o coletor agora. Nova tentativa automática a cada 10 s.',
+            'Não foi possível falar com o coletor agora. Nova tentativa automática a cada 2 s.',
           technical: ns.error,
           retry: () => void ns.refresh(),
         }}

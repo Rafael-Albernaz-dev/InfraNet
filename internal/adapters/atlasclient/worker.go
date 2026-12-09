@@ -24,6 +24,7 @@ type WorkerConfig struct {
 	Client            *Client
 	History           *CallHistory
 	Pulse             inventory.PulseReader
+	LiveRead          liveReadSource
 	Now               func() time.Time
 	SessionsInterval  time.Duration
 	InventoryInterval time.Duration
@@ -49,24 +50,24 @@ type Worker struct {
 	forceFullInventory bool
 	lastEventWatermark time.Time
 	seenAtWatermark    map[string]bool
-	lastEquipModSeq    uint64
-	hasEquipModSeq     bool
 	inFlight           *inFlightCall
+	liveReadSeen       map[string]time.Time
 	sessPartIdx        int
 	invPartIdx         int
 }
 
 type inFlightCall struct {
-	keyID     string
-	sequence  uint64
-	payload   atlassync.SyncPayload
-	ack       storage.AtlasOutboxAck
-	invHash   string
-	sentSess  bool
-	sessCount int
-	sentInv   bool
-	invCount  int
-	hasMore   bool
+	keyID             string
+	sequence          uint64
+	payload           atlassync.SyncPayload
+	ack               storage.AtlasOutboxAck
+	liveReadExpiresAt time.Time
+	invHash           string
+	sentSess          bool
+	sessCount         int
+	sentInv           bool
+	invCount          int
+	hasMore           bool
 }
 
 func NewWorker(cfg WorkerConfig) *Worker {
@@ -79,7 +80,7 @@ func NewWorker(cfg WorkerConfig) *Worker {
 	if cfg.IdlePollInterval <= 0 {
 		cfg.IdlePollInterval = DefaultIdlePollInterval
 	}
-	return &Worker{cfg: cfg}
+	return &Worker{cfg: cfg, liveReadSeen: make(map[string]time.Time)}
 }
 
 func (w *Worker) now() time.Time {
@@ -162,8 +163,19 @@ func (w *Worker) sendNext(ctx context.Context, rec *atlassync.LinkRecord, now ti
 	}
 	defer clear(privKey)
 
+	syncCtx := ctx
+	if !call.liveReadExpiresAt.IsZero() {
+		left := call.liveReadExpiresAt.Sub(w.now())
+		if left <= 0 {
+			w.inFlight = nil
+			return 0, true
+		}
+		var cancel context.CancelFunc
+		syncCtx, cancel = context.WithTimeout(ctx, left)
+		defer cancel()
+	}
 	started := time.Now()
-	res, err := w.client().Sync(ctx, rec.Endpoint, rec.KeyID, privKey, call.payload)
+	res, err := w.client().Sync(syncCtx, rec.Endpoint, rec.KeyID, privKey, call.payload)
 	durationMS := time.Since(started).Milliseconds()
 	if err != nil {
 		w.attempt++
@@ -185,9 +197,10 @@ func (w *Worker) sendNext(ctx context.Context, rec *atlassync.LinkRecord, now ti
 }
 
 func (w *Worker) prepareCall(ctx context.Context, rec *atlassync.LinkRecord, now time.Time) (*inFlightCall, equipment.Code) {
-	if w.inFlight != nil {
+	if w.inFlight != nil && (w.inFlight.liveReadExpiresAt.IsZero() || now.Before(w.inFlight.liveReadExpiresAt)) {
 		return w.inFlight, equipment.OK
 	}
+	w.inFlight = nil
 	batch, code := w.cfg.Store.LoadAtlasOutbox(ctx, w.cfg.Company, now)
 	if code != equipment.OK {
 		return nil, code
@@ -215,6 +228,7 @@ func (w *Worker) prepareCall(ctx context.Context, rec *atlassync.LinkRecord, now
 		payload.LiveReadResults = batch.LiveReadResults
 		call.ack.LiveReadRequestIDs = collectLiveReadIDs(batch.LiveReadResults)
 	}
+	call.liveReadExpiresAt = batch.LiveReadExpiresAt
 	call.payload = payload
 	w.inFlight = call
 	return call, equipment.OK
@@ -270,7 +284,7 @@ func (w *Worker) handleResponse(
 		_ = w.cfg.Store.AckAtlasOutbox(ctx, w.cfg.Company, call.ack) // ignored: idempotent ack.
 		w.inFlight = nil
 		moreParts := w.advancePartCursors(call)
-		w.applyServerRequests(ctx, rec, res.Response.Requests)
+		w.applyServerRequests(ctx, rec.KeyID, res.Response.Requests)
 		w.persistState(ctx, rec, stateRecord{
 			state: reaction.State, now: now, nextAttempt: nextAttemptStr(now, reaction.After),
 			statusCode: res.StatusCode, invHash: call.invHash,
@@ -329,27 +343,6 @@ func (w *Worker) advancePartCursors(call *inFlightCall) bool {
 	return more
 }
 
-func (w *Worker) applyServerRequests(ctx context.Context, rec *atlassync.LinkRecord, reqs []atlassync.SyncRequest) {
-	var results []atlassync.LiveReadResult
-	for _, r := range reqs {
-		switch r.Type {
-		case "FULL_INVENTORY":
-			w.forceFullInventory = true
-		case "LIVE_READ":
-			if r.RequestID != "" {
-				results = append(results, atlassync.LiveReadResult{
-					RequestID: r.RequestID,
-					Status:    atlassync.LiveReadNotFound,
-				})
-				rec.LiveReadNotFound++
-			}
-		}
-	}
-	if len(results) > 0 {
-		_ = w.cfg.Store.AddAtlasLiveReadResults(ctx, w.cfg.Company, results) // ignored: retried if needed.
-	}
-}
-
 func nextAttemptStr(now time.Time, after time.Duration) string {
 	if after <= 0 {
 		return ""
@@ -376,7 +369,6 @@ func (w *Worker) persistState(ctx context.Context, rec *atlassync.LinkRecord, st
 		LastSessionsAt:     rec.LastSessionsAt,
 		LastSessionsCount:  rec.LastSessionsCount,
 		LastEventsAt:       rec.LastEventsAt,
-		LiveReadNotFound:   rec.LiveReadNotFound,
 	}
 	if st.sentSess {
 		upd.LastSessionsAt = nowStr

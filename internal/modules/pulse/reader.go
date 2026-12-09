@@ -67,6 +67,7 @@ type Reading struct {
 	Interfaces      []InterfaceCounter
 	APRadio         *APRadioReading
 	Started, At     time.Time
+	PPPAt           time.Time
 	CPU, Clients    int
 	Uptime          time.Duration
 }
@@ -100,32 +101,37 @@ type DeviceReading struct {
 	Fault      ReadFault
 }
 type readEntry struct {
-	ctx            context.Context
-	cancel         context.CancelFunc
-	target         ReadTarget
-	session        ReadSession
-	value          DeviceReading
-	busy           bool
-	failures, next int
+	ctx                         context.Context
+	cancel                      context.CancelFunc
+	target                      ReadTarget
+	session                     ReadSession
+	value                       DeviceReading
+	busy                        bool
+	failures, next              int
+	ppp                         PPPReading
+	lastStarted, requestedAfter time.Time
+	slot                        int
 }
 type refusalKey struct{ profile, id, stamp string }
 type ReadCollector struct {
-	report    func(string, ...any)
-	mu        sync.Mutex
-	inventory ReadInventory
-	dialer    ReadDialer
-	reachable func(string, string, time.Time) bool
-	slots     chan struct{}
-	profile   string
-	entries   map[string]*readEntry
-	refused   map[refusalKey]ReadFault
-	round     int
-	closed    bool
+	report     func(string, ...any)
+	mu         sync.Mutex
+	inventory  ReadInventory
+	dialer     ReadDialer
+	reachable  func(string, string, time.Time) bool
+	slots      chan struct{}
+	profile    string
+	entries    map[string]*readEntry
+	refused    map[refusalKey]ReadFault
+	round      int
+	closed     bool
+	pppChanged chan struct{}
 }
 
 func NewReadCollector(inv ReadInventory, d ReadDialer, reachable func(string, string, time.Time) bool, limit int) *ReadCollector {
 	return &ReadCollector{inventory: inv, dialer: d, reachable: reachable,
-		slots: make(chan struct{}, max(1, min(4, limit))), entries: map[string]*readEntry{}, refused: map[refusalKey]ReadFault{}}
+		slots: make(chan struct{}, max(1, min(4, limit))), entries: map[string]*readEntry{}, refused: map[refusalKey]ReadFault{},
+		pppChanged: make(chan struct{})}
 }
 func (c *ReadCollector) refreshRead(ctx context.Context) {
 	profile, targets, ok := c.inventory.ReadTargets(ctx)
@@ -145,7 +151,7 @@ func (c *ReadCollector) refreshRead(ctx context.Context) {
 		} else {
 			fault := c.refused[refusalKey{profile, t.ID, t.Stamp}]
 			entryCtx, cancel := context.WithCancel(context.Background())
-			next[t.ID] = &readEntry{ctx: entryCtx, cancel: cancel, target: t, value: DeviceReading{Fault: fault}}
+			next[t.ID] = &readEntry{ctx: entryCtx, cancel: cancel, target: t, slot: ReadSlot(t.ID), value: DeviceReading{Fault: fault}}
 		}
 	}
 	for id, e := range c.entries {
@@ -158,6 +164,7 @@ func (c *ReadCollector) refreshRead(ctx context.Context) {
 	}
 	c.profile, c.entries = profile, next
 	c.round++
+	c.signalPPPReadChange()
 }
 func (c *ReadCollector) Step(ctx context.Context, second int, at time.Time) {
 	if ctx.Err() != nil {
@@ -177,7 +184,7 @@ func (c *ReadCollector) readSlot(ctx context.Context, second int, at time.Time) 
 	profile, round := c.profile, c.round
 	entries := []*readEntry{}
 	for _, e := range c.entries {
-		if ReadSlot(e.target.ID) == second && !e.busy && !terminalReadFault(e.value.Fault) && round >= e.next {
+		if e.readDue(second, round, at) {
 			e.busy = true
 			entries = append(entries, e)
 		}
@@ -214,11 +221,22 @@ func (c *ReadCollector) readOne(ctx context.Context, profile string, round int, 
 		c.finishRead(e)
 		return
 	}
+	started := time.Now()
+	c.mu.Lock()
+	e.lastStarted = started
+	if started.After(e.requestedAfter) {
+		e.requestedAfter = time.Time{}
+	}
+	c.mu.Unlock()
 	if session == nil && !c.reachable(profile, e.target.ID, at) {
-		c.finishRead(e)
+		c.mu.Lock()
+		e.busy = false
+		if c.currentEntry(profile, e) {
+			c.setPPPReading(e, PPPReading{Started: started, Failed: true})
+		}
+		c.mu.Unlock()
 		return
 	}
-	started := time.Now()
 	fault := ReadOK
 	if session == nil {
 		session, fault = c.dialRead(ctx, profile, e)
@@ -227,7 +245,9 @@ func (c *ReadCollector) readOne(ctx context.Context, profile string, round int, 
 	if fault == ReadOK && session != nil {
 		reading, fault = session.Read(ctx, e.target)
 	}
-	c.recordRead(ctx, readResult{profile: profile, round: round, at: at, entry: e, session: session, reading: reading, fault: fault})
+	c.recordRead(ctx, readResult{
+		profile: profile, round: round, at: at, started: started, entry: e, session: session, reading: reading, fault: fault,
+	})
 	c.logReadDone(e.target.ID, time.Since(started), session, fault)
 }
 func (c *ReadCollector) currentEntry(profile string, e *readEntry) bool {
@@ -273,6 +293,7 @@ type readResult struct {
 	profile string
 	round   int
 	at      time.Time
+	started time.Time
 	entry   *readEntry
 	session ReadSession
 	reading Reading
@@ -295,6 +316,7 @@ func (c *ReadCollector) recordRead(ctx context.Context, result readResult) {
 	if session == nil && fault == ReadOK {
 		fault = ReadLost
 	}
+	c.setPPPReading(e, pppReadingFrom(result, fault))
 	e.value.Fault, e.value.FaultAt = fault, at
 	if fault == ReadOK {
 		e.failures, e.next = 0, 0

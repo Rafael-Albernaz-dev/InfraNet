@@ -4,7 +4,7 @@ import {
   type NetworkServiceStatus,
 } from '../../platform/wails/collector';
 
-const POLL_INTERVAL_MS = 10_000;
+const POLL_INTERVAL_MS = 2_000;
 const TICK_INTERVAL_MS = 1_000;
 
 export function useNetworkService(
@@ -46,9 +46,15 @@ export function useNetworkService(
     const doc = container?.ownerDocument;
     if (!doc) return;
     let active = true;
-    const poll = () => {
-      if (!active || doc.visibilityState === 'hidden') return;
-      void refresh();
+    let pending = false;
+    const poll = async () => {
+      if (!active || pending || doc.visibilityState === 'hidden') return;
+      pending = true;
+      try {
+        await refresh();
+      } finally {
+        pending = false;
+      }
     };
     const init = setTimeout(poll, 0);
     const timer = setInterval(poll, POLL_INTERVAL_MS);

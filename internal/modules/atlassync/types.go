@@ -159,9 +159,9 @@ type EquipmentItem struct {
 	ID                string         `json:"id"`
 	Name              string         `json:"name"`
 	Kind              EquipmentKind  `json:"kind"`
-	Vendor            string         `json:"vendor"`
-	Model             string         `json:"model"`
-	Firmware          string         `json:"firmware"`
+	Vendor            *string        `json:"vendor"`
+	Model             *string        `json:"model"`
+	Firmware          *string        `json:"firmware"`
 	GroupID           *string        `json:"group_id"`
 	ManagementAddress string         `json:"management_address"`
 	State             EquipmentState `json:"state"`
@@ -244,6 +244,9 @@ type PreviewSummary struct {
 	SessionsWithoutSignal int `json:"sessions_without_signal"`
 	Equipment             int `json:"equipment"`
 	EquipmentUnknownKind  int `json:"equipment_unknown_kind"`
+	EquipmentNullVendor   int `json:"equipment_null_vendor"`
+	EquipmentNullModel    int `json:"equipment_null_model"`
+	EquipmentNullFirmware int `json:"equipment_null_firmware"`
 	Groups                int `json:"groups"`
 	Links                 int `json:"links"`
 	Events                int `json:"events"`

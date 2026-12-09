@@ -86,7 +86,7 @@ describe('NetworkServiceTab', () => {
       target: { value: 'https://coletor.exemplo.com.br' },
     });
     const secretInvite = 'atlasci_pref_supersecret';
-    fireEvent.change(screen.getByLabelText('Convite'), {
+    fireEvent.change(screen.getByLabelText('Token'), {
       target: { value: secretInvite },
     });
     statusSpy.mockResolvedValue({ code: 'OK', status: linkedStatus });
@@ -120,7 +120,7 @@ describe('NetworkServiceTab', () => {
     fireEvent.change(screen.getByLabelText('Endereço do Serviço de Rede'), {
       target: { value: 'https://coletor.exemplo.com.br' },
     });
-    const inviteInput = screen.getByLabelText('Convite') as HTMLInputElement;
+    const inviteInput = screen.getByLabelText('Token') as HTMLInputElement;
     fireEvent.change(inviteInput, { target: { value: 'atlasci_bad_token' } });
     fireEvent.click(screen.getByRole('button', { name: 'Vincular' }));
 
@@ -146,7 +146,7 @@ describe('NetworkServiceTab', () => {
     fireEvent.change(screen.getByLabelText('Endereço do Serviço de Rede'), {
       target: { value: 'http://192.0.2.50:8080' },
     });
-    fireEvent.change(screen.getByLabelText('Convite'), {
+    fireEvent.change(screen.getByLabelText('Token'), {
       target: { value: 'atlasci_a_b' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Vincular' }));
@@ -291,7 +291,7 @@ describe('NetworkServiceTab DEADLINE and collector unreachable states', () => {
     fireEvent.change(screen.getByLabelText('Endereço do Serviço de Rede'), {
       target: { value: 'https://coletor.exemplo.com.br' },
     });
-    fireEvent.change(screen.getByLabelText('Convite'), {
+    fireEvent.change(screen.getByLabelText('Token'), {
       target: { value: 'atlasci_slow_token' },
     });
     await act(async () => {
@@ -318,7 +318,7 @@ describe('NetworkServiceTab DEADLINE and collector unreachable states', () => {
       },
     });
     await act(async () => {
-      vi.advanceTimersByTime(10_000);
+      vi.advanceTimersByTime(2_000);
       await Promise.resolve();
     });
     expect(screen.getByText('Enviando')).toBeTruthy();
@@ -351,7 +351,7 @@ describe('NetworkServiceTab collector unreachable states', () => {
       screen.queryByRole('button', { name: 'Vincular ao Serviço de Rede' }),
     ).toBeNull();
     await act(async () => {
-      vi.advanceTimersByTime(10_000);
+      vi.advanceTimersByTime(2_000);
       await Promise.resolve();
     });
     expect(statusSpy.mock.calls.length).toBeGreaterThanOrEqual(2);
@@ -385,7 +385,7 @@ describe('NetworkServiceTab collector unreachable states', () => {
     expect(screen.getByText('Enviando')).toBeTruthy();
 
     await act(async () => {
-      vi.advanceTimersByTime(10_000);
+      vi.advanceTimersByTime(2_000);
       await Promise.resolve();
     });
     expect(screen.getByText('Enviando')).toBeTruthy();
@@ -395,6 +395,6 @@ describe('NetworkServiceTab collector unreachable states', () => {
       vi.advanceTimersByTime(3_000);
     });
     expect(screen.getByText('Coletor sem resposta há 3 s')).toBeTruthy();
-    expect(statusSpy).toHaveBeenCalledTimes(2);
+    expect(statusSpy).toHaveBeenCalledTimes(3);
   });
 });

@@ -21,7 +21,6 @@ type AtlasStateUpdate struct {
 	LastSessionsAt     string
 	LastSessionsCount  int
 	LastEventsAt       string
-	LiveReadNotFound   uint64
 }
 
 func (s *Store) AtlasWake(ctx context.Context, company string) <-chan struct{} {
@@ -234,15 +233,13 @@ func (s *Store) UpdateAtlasSyncState(ctx context.Context, company string, upd At
 	const stmt = `UPDATE atlas_link SET
 		state=?, state_since=?, next_attempt_at=?, last_call_at=?, last_status_code=?, last_error=?,
 		last_inventory_hash=?, last_inventory_at=?, last_inventory_count=?,
-		last_sessions_at=?, last_sessions_count=?, last_events_at=?,
-		live_read_not_found=?, updated_at=?
+		last_sessions_at=?, last_sessions_count=?, last_events_at=?, updated_at=?
 		WHERE id=1`
 	// ignored: only the SQL error is needed.
 	if _, err := unit.unit.ExecContext(ctx, stmt,
 		upd.State, upd.StateSince, upd.NextAttemptAt, upd.LastCallAt, upd.LastStatusCode, upd.LastError,
 		upd.LastInventoryHash, upd.LastInventoryAt, upd.LastInventoryCount,
-		upd.LastSessionsAt, upd.LastSessionsCount, upd.LastEventsAt,
-		upd.LiveReadNotFound, nowStr,
+		upd.LastSessionsAt, upd.LastSessionsCount, upd.LastEventsAt, nowStr,
 	); err != nil {
 		return equipment.Unavailable
 	}

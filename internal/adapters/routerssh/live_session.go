@@ -108,7 +108,7 @@ func (s *liveSession) Read(ctx context.Context, t pulse.ReadTarget) (pulse.Readi
 	}
 	reading.Started, reading.At = started, time.Now()
 	if t.Role == equipment.RoleConcentrator {
-		reading.Observation, reading.Tunnels = s.readSessions(ctx)
+		reading.Observation, reading.Tunnels, reading.PPPAt = s.readSessions(ctx)
 	}
 	reading.Health = s.readHealth(ctx)
 	reading.Interfaces = s.readInterfaces(ctx)
@@ -255,14 +255,15 @@ func liveLogOutput(ctx context.Context, stdout, stderr string, failed, overflow 
 // readSessions never discards the device reading of the same cycle: a failed list
 // returns no observation (the caller records a collection gap) and failed counters
 // return no tunnels (averages wait for the next cycle).
-func (s *liveSession) readSessions(ctx context.Context) (*equipment.PPObservation, []equipment.PPTunnel) {
+func (s *liveSession) readSessions(ctx context.Context) (*equipment.PPObservation, []equipment.PPTunnel, time.Time) {
 	output, fault := s.runLive(ctx, pppoeparse.PPPoECommand, equipment.PPWireBytes)
+	observedAt := time.Now()
 	if fault != pulse.ReadOK {
-		return nil, nil
+		return nil, nil, observedAt
 	}
 	observation, code := pppoeparse.ParsePPPoE(output)
 	if code != equipment.OK || observation.Quality.Status != "complete" {
-		return nil, nil
+		return nil, nil, observedAt
 	}
 	pppoe.CarryObservationContext(s.previous, observation)
 	countersBegin := time.Now()
@@ -272,11 +273,11 @@ func (s *liveSession) readSessions(ctx context.Context) (*equipment.PPObservatio
 	pppoe.CarryObservationContext(s.previous, observation)
 	s.previous = observation
 	if countersFault != pulse.ReadOK {
-		return observation, nil
+		return observation, nil, observedAt
 	}
 	tunnels, code := pppoeparse.ParsePulseCounters(countersOut)
 	if code != equipment.OK {
-		return observation, nil
+		return observation, nil, observedAt
 	}
 	if s.reg != nil {
 		sample := equipment.PPInterval{
@@ -285,7 +286,7 @@ func (s *liveSession) readSessions(ctx context.Context) (*equipment.PPObservatio
 		seeded := buildSeededTunnelsFromPulse(observation, tunnels, sample)
 		s.reg.recordLiveCounters(s.deviceID, observation.Provenance.Version, countersBegin, seeded)
 	}
-	return observation, tunnels
+	return observation, tunnels, observedAt
 }
 func (s *liveSession) runLive(ctx context.Context, command string, limit int) (string, pulse.ReadFault) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
