@@ -8,6 +8,8 @@ func (s *Service) dispatchRadioView(ctx context.Context, q Command, in RadioInpu
 		return s.handleEnlace(ctx, q, in, v)
 	case "radio.status", "radio.cancel":
 		return s.handleRadioJob(ctx, q, in, store, v)
+	case "radio.ap-station-signals":
+		return s.apStationSignals(q, in, v)
 	case "radio.current", "radio.confirm-family":
 		return s.handleRadioCurrent(ctx, q, in, store, v)
 	case "radio.link-current", "radio.index-current", "radio.link-confirm":

@@ -1,3 +1,4 @@
+import { signalColumns } from '../equipment/ap-station-signal-label';
 import { useEffect } from 'react';
 import type { PPQuery } from '../../platform/wails/pppoe-types';
 import { useLocalTablePreference } from '../../shared/ui/use-local-table-preference';
@@ -24,6 +25,7 @@ export const SESSION_DEFAULT_COLUMNS = [
   'upload',
   'uptime',
   'state',
+  ...signalColumns,
   'linked_device',
 ];
 export function sessionQuery(p: TablePreference): Partial<PPQuery> {
@@ -55,6 +57,7 @@ export function useSessionTable(
       manual: [],
       page_size: 50,
     },
+    signalColumns,
   );
   const preference = control?.tablePreference || fallback;
   const latest = useLatestRef(control);

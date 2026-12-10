@@ -233,6 +233,9 @@ func eventSummary(events []domaidiag.StoredEvent, names map[string]string) []str
 	drops := map[string]uint64{}
 	open := map[string]int{}
 	for _, event := range events {
+		if isLegacyEmptyLogGap(event) {
+			continue
+		}
 		target := names[event.DeviceID]
 		if target == "" {
 			target = "rede"
@@ -253,6 +256,10 @@ func eventSummary(events []domaidiag.StoredEvent, names map[string]string) []str
 	}
 	sort.Strings(lines)
 	return lines
+}
+
+func isLegacyEmptyLogGap(ev domaidiag.StoredEvent) bool {
+	return strings.EqualFold(ev.Kind, "LOG_GAP") && strings.TrimSpace(ev.Reason) == ""
 }
 
 func openAlertKind(kind string) bool {

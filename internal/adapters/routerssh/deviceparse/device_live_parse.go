@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 const liveCommandPrefix = `:local ppSer ""; :do {:set ppSer [/system routerboard get serial-number]} on-error={}; ` +
@@ -26,10 +27,7 @@ func ParseLiveReading(output string) (pulse.Reading, pulse.ReadFault) {
 	if !ok {
 		return pulse.Reading{}, pulse.ReadLost
 	}
-	identity, firmware, model, serial, ok := parseLiveIdentity(fields)
-	if !ok {
-		return pulse.Reading{}, pulse.ReadLost
-	}
+	identity, firmware, model, serial := parseLiveIdentity(fields)
 	return pulse.Reading{Identity: identity,
 			Firmware: firmware,
 			Model:    model,
@@ -60,25 +58,26 @@ func parseLiveMetrics(fields []string) (time.Duration, int, int, bool) {
 	return time.Duration(uptime.Min), cpu, clients, true
 }
 
-func parseLiveIdentity(fields []string) (identity, firmware, model, serial string, ok bool) {
+func parseLiveIdentity(fields []string) (identity, firmware, model, serial string) {
 	if len(fields) >= 6 {
-		if !equipment.ValidText(fields[5], 128) {
-			return
-		}
-		identity = fields[5]
+		identity = cleanLiveText(fields[5])
 	}
 	if len(fields) >= 8 {
-		if !equipment.ValidText(fields[6], 128) || !equipment.ValidText(fields[7], 128) {
-			return
-		}
-		firmware, model = fields[6], fields[7]
+		firmware = cleanLiveText(fields[6])
+		model = cleanLiveText(fields[7])
 	}
 	if len(fields) == 9 {
-		trimmed := strings.TrimSpace(fields[8])
-		if trimmed != "" && !equipment.ValidText(trimmed, 128) {
-			return
-		}
-		serial = trimmed
+		serial = cleanLiveText(fields[8])
 	}
-	return identity, firmware, model, serial, true
+	return identity, firmware, model, serial
+}
+
+func cleanLiveText(raw string) string {
+	trimmed := strings.TrimFunc(raw, func(r rune) bool {
+		return unicode.IsSpace(r) && !unicode.IsControl(r)
+	})
+	if trimmed == "" || !equipment.ValidText(trimmed, 128) {
+		return ""
+	}
+	return trimmed
 }

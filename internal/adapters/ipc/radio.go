@@ -8,12 +8,13 @@ import (
 )
 
 var radioFields = map[string][]string{
-	"radio.interface-aps":     {},
-	"radio.set-interface-aps": {"device_id", "interface", "ap_ids", "map_move"},
-	"radio.enlace":            {"device_id", "observation_id", "row_id", "session_identity"},
-	"radio.enlace-confirm":    {"device_id", "observation_id", "row_id", "confirm_ap", "session_identity"},
-	"radio.index-current":     {"device_id", "observation_id", "row_id", "offset"},
-	"radio.current":           {"device_id", "reading_id", "offset"},
+	"radio.interface-aps":      {},
+	"radio.set-interface-aps":  {"device_id", "interface", "ap_ids", "map_move"},
+	"radio.enlace":             {"device_id", "observation_id", "row_id", "session_identity"},
+	"radio.enlace-confirm":     {"device_id", "observation_id", "row_id", "confirm_ap", "session_identity"},
+	"radio.index-current":      {"device_id", "observation_id", "row_id", "offset"},
+	"radio.ap-station-signals": {"ap_stations"},
+	"radio.current":            {"device_id", "reading_id", "offset"},
 	"radio.start": {
 		"device_id", "revision", "operation_id", "observation_id", "row_id", "family", "mode", "bind", "session_identity",
 	},

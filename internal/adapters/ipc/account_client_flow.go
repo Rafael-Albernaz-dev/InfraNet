@@ -99,7 +99,7 @@ func retryableAfterResume(q Request) bool {
 		"pppoe.context-counts", "pppoe.read-start", "pppoe.read-status",
 		"pppoe.read-cancel", "pppoe.read-page", "pppoe.monitor-current",
 		"pppoe.read-stop", "pppoe.session-history", "pppoe.ppp-list", "pppoe.summary",
-		"radio.current", "radio.status", "radio.cancel",
+		"radio.ap-station-signals", "radio.current", "radio.status", "radio.cancel",
 		"radio.link-current", "radio.index-current", "radio.interface-aps", "radio.enlace",
 		"config.list", "config.compare", "config.download",
 		"events.list", "log.list", "log.read",

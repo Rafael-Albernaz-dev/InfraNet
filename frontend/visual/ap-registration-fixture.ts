@@ -42,6 +42,7 @@ export function apRegistrationFixture(metric: Metric): RadioClient[] {
         : undefined,
       metrics: [
         metric('signal', signal, 'dBm'),
+        ...(cpe ? [metric('remote_signal', signal + 4, 'dBm')] : []),
         metric('ccq_tx', ccq, '%'),
         metric('rate_tx', tx, 'Mbps'),
         metric('rate_rx', rx, 'Mbps'),
@@ -56,7 +57,9 @@ function apClientExtraMetrics(id: string, metric: Metric) {
   return [
     metric('chain0', -67, 'dBm'),
     metric('chain1', -69, 'dBm'),
-    metric('remote_signal', -68, 'dBm'),
+    ...(new URLSearchParams(location.search).get('scene') === 'r1212-03'
+      ? []
+      : [metric('remote_signal', -68, 'dBm')]),
     metric('snr', 34, 'dB'),
     metric('distance', 2.1, 'km'),
   ];

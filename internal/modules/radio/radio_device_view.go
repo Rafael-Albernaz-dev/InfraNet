@@ -78,6 +78,9 @@ func (s *Service) enrichAPInventoryView(ctx context.Context, q Command, id strin
 		return code
 	}
 	v.InterfaceAPs = bindings
+	if cr := credential(state, d.CredentialID); cr != nil {
+		v.APCode = s.apRegistrationMode(q.Scope.Profile, *d, cr.Metadata.Revision)
+	}
 	store, ok := s.Store.(equipment.APMapStore)
 	if ok && equipment.FreshAPRegistration(v.Reading, s.Now()) {
 		v.APMap, code = store.APMapDivergence(ctx, q.Scope.Profile, id)

@@ -1,3 +1,7 @@
+import {
+  localTableKey,
+  saveLocalTable,
+} from '../src/shared/ui/local-table-storage';
 import type { LogRow } from '../src/platform/wails/device-log';
 import {
   RadioCodes,
@@ -144,7 +148,32 @@ function menuEvents() {
   };
 }
 
+function prepareSessionTableLayout(scene: string) {
+  if (!['r1210-03-menu-sessao', 'r1210-13-cabecalho-fixo'].includes(scene))
+    return;
+  saveLocalTable(localTableKey('visual', 'ppp-sessions-all'), {
+    columns: [
+      'client',
+      'address',
+      'profile',
+      'download',
+      'upload',
+      'uptime',
+      'state',
+      'concentrator',
+      'linked_device',
+    ],
+    added_columns: ['signal_ap', 'signal_cpe'],
+    filters: {},
+    search: '',
+    sort: null,
+    manual: [],
+    page_size: 50,
+  });
+}
+
 export function prepareMenuLayout(scene: string, theme: string) {
+  prepareSessionTableLayout(scene);
   const app = (
     window as unknown as {
       go: { presentation: { App: Record<string, unknown> } };

@@ -4,6 +4,7 @@ import { pppoeAPI } from '../../platform/wails/presentation';
 import { EquipmentChain } from '../equipment/equipment-chain';
 import { sessionsForLogin } from '../pppoe/session-by-login';
 import type { RadioEquipmentState } from './radio-equipment-state';
+import { bindingsForAP } from './ap-interface-bindings';
 
 export function EquipmentRadioChain({
   state,
@@ -15,12 +16,7 @@ export function EquipmentRadioChain({
   const link = state.radio.view?.link;
   const { profile, activation, device, devices, openSession, openEquipment } =
     state;
-  const observed = state.radio.view?.ap_concentrators || [];
-  const mapped = [
-    ...new Set(
-      state.radio.view?.interface_aps?.map((row) => row.concentrator_id),
-    ),
-  ];
+  const peers = apConcentratorPeers(state);
   async function followLogin() {
     if (!link?.login || !openSession) return;
     const concentrator = link.concentrator_id;
@@ -69,11 +65,9 @@ export function EquipmentRadioChain({
         )}
       <EquipmentChain
         device={device}
-        devices={[...(devices || []), ...observed]}
+        devices={[...(devices || []), ...peers]}
         link={link}
-        apConcentrators={
-          mapped.length ? mapped : observed.map((item) => item.id)
-        }
+        apConcentrators={peers.map((row) => row.id)}
         open={openEquipment || (() => {})}
         login={
           link?.login
@@ -86,4 +80,24 @@ export function EquipmentRadioChain({
       />
     </>
   );
+}
+
+function apConcentratorPeers(state: RadioEquipmentState) {
+  const observed = state.radio.view?.ap_concentrators || [];
+  const bindings = state.apBindings?.view;
+  const mapped =
+    bindings?.code === 'OK'
+      ? bindingsForAP(bindings.data?.interface_aps || [], state.device.id)
+      : state.radio.view?.interface_aps || [];
+  const peers = new Map(
+    observed.map((row) => [row.id, { id: row.id, name: row.name }]),
+  );
+  for (const row of mapped) {
+    const id = row.concentrator_id;
+    peers.set(id, {
+      id,
+      name: row.concentrator_name || peers.get(id)?.name || id,
+    });
+  }
+  return [...peers.values()];
 }

@@ -102,6 +102,14 @@ func (c *collectorClient) exchange(ctx context.Context, q Request) (Response, er
 	switch {
 	case collectorPriority(q.Op):
 		return c.priority.exchange(ctx, q)
+	case q.Op == "radio.ap-station-signals" && c.reads != nil:
+		select {
+		case lane := <-c.reads:
+			defer func() { c.reads <- lane }()
+			return lane.exchange(ctx, q)
+		default:
+			return Response{Version: 1, RequestID: q.RequestID, Code: foundation.Busy}, nil
+		}
 	case collectorParallelRead(q.Op) && c.reads != nil:
 		select {
 		case lane := <-c.reads:

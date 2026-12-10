@@ -335,12 +335,52 @@ it('shares a pending page on focus, discards another company, and keeps the last
   expect(screen.queryByText('cliente01')).not.toBeInTheDocument();
 
   fireEvent(owner, new Event('focus'));
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Falhou a leitura salva',
-  );
+  await waitFor(() => expect(pppCatalogAPI.list).toHaveBeenCalledTimes(3));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(screen.getByText('empresa atual')).toBeVisible();
 
   fireEvent(owner, new Event('focus'));
   expect(await screen.findByText('empresa recuperada')).toBeVisible();
   expect(pppCatalogAPI.list).toHaveBeenCalledTimes(4);
+});
+
+it('waits for the third failed read with saved data and clears it on the first success', async () => {
+  const fail = { code: 'UNAVAILABLE', profile_id: 'p', activation_id: 'a' };
+  vi.mocked(pppCatalogAPI.list)
+    .mockResolvedValueOnce(catalogPage([sessionEntry], 1))
+    .mockResolvedValueOnce(fail)
+    .mockResolvedValueOnce(fail)
+    .mockResolvedValueOnce(fail)
+    .mockResolvedValueOnce(catalogPage([sessionEntry], 1));
+  const view = render(
+    <PPPCatalogPanel profile="p" activation="a" screen="sessions" />,
+  );
+  expect(await screen.findByText('cliente01')).toBeVisible();
+  const owner = view.container.ownerDocument.defaultView!;
+  for (const count of [2, 3]) {
+    await act(async () => fireEvent(owner, new Event('focus')));
+    expect(pppCatalogAPI.list).toHaveBeenCalledTimes(count);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText('cliente01')).toBeVisible();
+  }
+  await act(async () => fireEvent(owner, new Event('focus')));
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Falhou a leitura salva',
+  );
+  expect(screen.getByText('cliente01')).toBeVisible();
+  expect(screen.getByText('Motivo: UNAVAILABLE')).toBeInTheDocument();
+  await act(async () => fireEvent(owner, new Event('focus')));
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+it('shows the saved-reading failure immediately when there is no previous data', async () => {
+  vi.mocked(pppCatalogAPI.list).mockResolvedValueOnce({
+    code: 'UNAVAILABLE',
+    profile_id: 'p',
+    activation_id: 'a',
+  });
+  render(<PPPCatalogPanel profile="p" activation="a" screen="sessions" />);
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Falhou a leitura salva',
+  );
 });

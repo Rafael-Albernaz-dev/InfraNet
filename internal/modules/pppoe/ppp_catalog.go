@@ -38,7 +38,8 @@ func PPPColumn(key string) bool {
 	case "name", "client", "concentrator", "service", "profile", "state", "interface", "vlan", "mtu", "mru", "authentication",
 		"rate", "local_address", "remote_address", "only_one", "caller_id", "last_logged_out",
 		"last_caller_id", "last_disconnect_reason",
-		"registration", "peak", "drop", "aps", "absent_end", "online", "registrations", "address", "download", "upload",
+		"signal_ap", "signal_cpe", "registration", "peak", "drop", "aps", "absent_end",
+		"online", "registrations", "address", "download", "upload",
 		"uptime", "session_id", "duplicates", "linked_device":
 		return true
 	}
@@ -256,7 +257,7 @@ func addDefaultStateOptions(sets map[string]map[string]bool, screen string, hasK
 
 func pppNumericColumn(column string) bool {
 	switch column {
-	case "online", "registrations", "vlan", "mtu", "mru", "download", "upload", "peak", "drop":
+	case "signal_ap", "signal_cpe", "online", "registrations", "vlan", "mtu", "mru", "download", "upload", "peak", "drop":
 		return true
 	}
 	return false

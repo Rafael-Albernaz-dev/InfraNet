@@ -28,7 +28,7 @@ func ParseRadioAPTick(text string, initial *equipment.RadioReading, link *equipm
 		return nil, equipment.RadioCodeLinkUnconfirmed
 	}
 	client := equipment.RadioClient{
-		MAC: peer.mac, Interface: peer.fields["interface"], BSSID: peer.bssid,
+		MAC: peer.mac, Interface: strings.TrimSpace(peer.fields["interface"]), BSSID: peer.bssid,
 		Uptime: peer.fields["uptime"], LastActivity: peer.fields["last-activity"],
 		Name: peer.fields["radio-name"], Metrics: []equipment.RadioMetric{},
 	}
@@ -67,7 +67,7 @@ func parseRadioAPTickPeer(lines []string, link *equipment.RadioLink) (radioTickP
 	}
 	peer := fields[0]
 	mac, ok := equipment.RadioMAC(peer["mac-address"])
-	if !ok || mac != link.MAC || peer["interface"] != link.Interface {
+	if !ok || mac != link.MAC || strings.TrimSpace(peer["interface"]) != link.Interface {
 		return radioTickPeer{}, false
 	}
 	return radioTickPeer{fields: peer, mac: mac, bssid: bssid}, true

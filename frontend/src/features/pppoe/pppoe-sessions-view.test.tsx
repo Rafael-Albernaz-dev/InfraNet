@@ -1,3 +1,4 @@
+import { localTableKey } from '../../shared/ui/local-table-storage';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { PPPoESessionsTable } from './pppoe-sessions-view';
@@ -30,6 +31,8 @@ it('shows Cliente after Login PPPoE and the wireframe column order before any pr
     'Upload',
     'Conectado há',
     'Estado',
+    'Sinal no AP',
+    'Sinal na CPE',
     'CPE',
   ];
   const direct = render(<PPPoESessionsTable rows={[]} onDetail={() => {}} />);
@@ -42,7 +45,7 @@ it('shows Cliente after Login PPPoE and the wireframe column order before any pr
   render(<SavedSessions />);
   expect(headers()).toEqual(expected);
   const menu = [...expected];
-  menu.splice(8, 0, 'Concentrador');
+  menu.splice(10, 0, 'Concentrador');
   expect(
     pppColumns('sessions', true)
       .filter((c) => !c.optional)
@@ -91,4 +94,48 @@ it('keeps headers and cells aligned when hiding Cliente and Plano and sorting by
   expect(byCol['IP']).toBe('10.10.0.1');
   expect(byCol['Download']).toBe('15 Mbps');
   expect(byCol['Upload']).toBe('5 Mbps');
+});
+
+it('adds the signal columns once while keeping the saved order, search and page size', () => {
+  const key = localTableKey('p', 'sessions');
+  localStorage.setItem(
+    key,
+    JSON.stringify({
+      columns: ['upload', 'state', 'linked_device'],
+      filters: {},
+      search: 'fixture',
+      sort: { column: 'upload', desc: false },
+      manual: [],
+      page_size: 25,
+    }),
+  );
+  const view = render(<SavedSessions />);
+  const headers = () =>
+    within(screen.getByRole('table', { name: 'Sessões PPPoE' }))
+      .getAllByRole('columnheader')
+      .map(
+        (h) =>
+          within(h).getByRole('button').getAttribute('aria-label') ||
+          h.textContent,
+      );
+  expect(headers().map((label) => label?.replace(/[▲▼]/g, ''))).toEqual([
+    'Login PPPoE',
+    'Upload',
+    'Estado',
+    'Sinal no AP',
+    'Sinal na CPE',
+    'CPE',
+  ]);
+  expect(screen.getByPlaceholderText('Buscar em todas as colunas')).toHaveValue(
+    'fixture',
+  );
+  expect(screen.getByLabelText('Linhas por página')).toHaveValue('25');
+  fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Sinal na CPE' }));
+  view.unmount();
+  render(<SavedSessions />);
+  expect(
+    screen.queryByRole('columnheader', { name: 'Sinal na CPE' }),
+  ).not.toBeInTheDocument();
+  localStorage.removeItem(key);
 });

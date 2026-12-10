@@ -1,3 +1,4 @@
+import { enlaceSignalPair } from './enlace-signal-values';
 import type { Device } from '../equipment/equipment-api';
 import type { EnlaceView } from '../equipment/radio-api';
 import { formatDate } from '../equipment/network-format';
@@ -80,7 +81,7 @@ export function SessionLinkSummary({
             {enlace?.address || cpe?.address || missing} · é o IP desta sessão
           </>,
         ],
-        ['Sinal', metricText(metric(reading, 'signal'))],
+        ['Sinal (TX/RX)', enlaceSignalPair(enlace, link)],
         ['SNR', metricText(metric(reading, 'snr'))],
         ['CCQ', metricText(metric(reading, 'ccq'))],
         ['Taxas (TX/RX)', rates(reading)],

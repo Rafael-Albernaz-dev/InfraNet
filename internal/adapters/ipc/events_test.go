@@ -53,8 +53,8 @@ func TestEventsListReadOnlyFiltersAndPagination(t *testing.T) {
 	month := call(equipment.EventsInput{
 		Period: equipment.EventPeriod30d, DeviceID: fx.concID, Source: equipment.EventSourceRouterLog,
 	})
-	if month.Total != 5 {
-		t.Fatalf("30d router_log expected 5 events (PORT_UP old + PORT_DOWN + PORT_SPEED + PORT_UP + LOG_GAP), got %d", month.Total)
+	if month.Total != 4 {
+		t.Fatalf("30d router_log expected 4 events (PORT_UP old + PORT_DOWN + PORT_SPEED + PORT_UP), got %d", month.Total)
 	}
 }
 
@@ -92,10 +92,13 @@ func TestInspectorEventsShowsUnifiedNewKinds(t *testing.T) {
 	for _, ev := range events {
 		seen[ev.Kind] = true
 	}
-	for _, want := range []string{"PORT_DOWN", "LOG_GAP", "REPLACED"} {
+	for _, want := range []string{"PORT_DOWN", "REPLACED"} {
 		if !seen[want] {
 			t.Fatalf("inspector events missing %s: %+v", want, events)
 		}
+	}
+	if seen["LOG_GAP"] {
+		t.Fatalf("first read must not emit LOG_GAP: %+v", events)
 	}
 	onlyPort, fcode := fx.inspector.Events(ctx, "Concentrador-Teste", 24*time.Hour, "PORT_DOWN", false)
 	if fcode != foundation.OK || len(onlyPort) != 1 || onlyPort[0].Kind != "PORT_DOWN" {

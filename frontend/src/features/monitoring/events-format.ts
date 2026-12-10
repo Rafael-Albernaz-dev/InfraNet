@@ -121,7 +121,6 @@ const STATIC_DETAILS: Record<string, string> = {
   REPLACED: 'Número de série mudou',
   PORT_CHANGE: '—',
   COLLECTION_GAP: '—',
-  LOG_GAP: '—',
 };
 
 const ACCESS_SERVICES: Record<string, string> = {
@@ -316,6 +315,22 @@ function formatWirelessDrop(row: EventRow): string {
   return appendEventCount(base, row.count);
 }
 
+function formatClockHourMinute(iso: string): string {
+  const clean = iso.trim();
+  if (!clean || !Number.isFinite(Date.parse(clean))) return '';
+  return new Date(clean).toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function formatLogGap(row: EventRow): string {
+  const from = formatClockHourMinute(row.before);
+  const to = formatClockHourMinute(row.after);
+  if (from && to) return `Faltam linhas entre ${from} e ${to}`;
+  return '—';
+}
+
 const LOG_DETAIL_FORMATTERS: Record<string, (row: EventRow) => string> = {
   LOGIN_FAILURE: formatLoginFailure,
   DEVICE_ACCESS: formatDeviceAccess,
@@ -325,6 +340,7 @@ const LOG_DETAIL_FORMATTERS: Record<string, (row: EventRow) => string> = {
   SCRIPT_ERROR: formatScriptError,
   VPN_DOWN: formatVpnDown,
   WIRELESS_DROP: formatWirelessDrop,
+  LOG_GAP: formatLogGap,
 };
 
 function baseEventDetail(row: EventRow): string {

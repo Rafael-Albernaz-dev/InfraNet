@@ -60,18 +60,19 @@ export function useAPClientLinksRefresh(
           r.code !== 'OK' ||
           r.profile_id !== profile ||
           r.activation_id !== activation ||
-          !r.data?.reading
+          !r.data
         )
           return;
-        const reading = r.data.reading;
+        const incoming = r.data;
         latest.current.radio.setView((old) => {
-          if (!old) return r.data;
-          if (registrationTime(old.reading) > registrationTime(reading))
-            return old;
+          if (!old) return incoming;
+          const currentReading =
+            registrationTime(old.reading) > registrationTime(incoming.reading);
           return {
             ...old,
-            reading,
-            ap_map_divergence: r.data?.ap_map_divergence,
+            reading: currentReading ? old.reading : incoming.reading,
+            ap_code: incoming.ap_code,
+            ap_map_divergence: incoming.ap_map_divergence,
           };
         });
       } catch {

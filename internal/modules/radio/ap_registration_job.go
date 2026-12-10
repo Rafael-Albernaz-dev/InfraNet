@@ -68,9 +68,13 @@ func (s *Service) runAPRegistration(ctx context.Context, job *runningJob) {
 	guard := func() Code {
 		return s.authorized(ctx, job.Command, func(uint64) Code { return OK })
 	}
-	r, code := s.refreshAPRegistration(ctx, job.Command.Scope.Profile, job.Device.ID, guard)
-	if code == OK {
-		s.publishOnceRadioView(job, equipment.RadioView{Reading: r})
+	r, code := s.refreshOpenAPRegistration(ctx, job.Command.Scope.Profile, job.Device, guard)
+	switch code {
+	case OK:
+		s.publishOnceRadioView(job, equipment.RadioView{Reading: r, APCode: OK})
+	case equipment.APRegistrationStationMode:
+		s.publishOnceRadioView(job, equipment.RadioView{APCode: code})
+		code = OK
 	}
 	s.finishOnceRadioJob(ctx, job, code, nil)
 }

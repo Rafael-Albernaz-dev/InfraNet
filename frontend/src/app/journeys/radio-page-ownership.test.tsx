@@ -213,7 +213,7 @@ it.each(['Clientes', 'Resumo'])(
     );
     expect(
       await screen.findByText(
-        /Este rádio está em modo estação, conectado a 02:00:00:00:10:05/,
+        'Este rádio está em modo estação: ele se liga a outro AP e não tem clientes próprios. CPU, log e interfaces continuam sendo lidos.',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText('CPE-I1')).not.toBeInTheDocument();
@@ -223,3 +223,62 @@ it.each(['Clientes', 'Resumo'])(
     expect(api.start).not.toHaveBeenCalled();
   },
 );
+
+it('explains station mode and restores Clientes on the next regular refresh', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.mocked(api.current).mockResolvedValue(response({}));
+    vi.mocked(api.start).mockResolvedValue(
+      response({ job: { id: 'reg-station', state: 'RUNNING', code: 'OK' } }),
+    );
+    vi.mocked(api.status).mockResolvedValueOnce(
+      response({
+        job: {
+          id: 'reg-station',
+          state: 'SUCCEEDED',
+          code: 'OK',
+        },
+        ap_code: 'AP_REGISTRATION_STATION_MODE',
+      }),
+    );
+    vi.mocked(api.status).mockResolvedValue(
+      response({
+        reading: clientReading('returned-ap', 'Cliente de volta'),
+        job: { id: 'reg-station', state: 'SUCCEEDED', code: 'OK' },
+        ap_code: 'OK',
+      }),
+    );
+    render(
+      <RadioEquipment
+        tab="Clientes"
+        profile="company"
+        activation="active"
+        device={device}
+        blocked={false}
+        refreshAvailable
+      />,
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    await act(async () => vi.advanceTimersByTimeAsync(2200));
+    expect(
+      screen.getByText(
+        'Este rádio está em modo estação: ele se liga a outro AP e não tem clientes próprios. CPU, log e interfaces continuam sendo lidos.',
+      ),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: 'Tentar novamente' }),
+    ).not.toBeInTheDocument();
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    expect(api.start).toHaveBeenLastCalledWith(
+      'company',
+      'active',
+      expect.objectContaining({ mode: 'registration' }),
+    );
+    expect(screen.getByText('Cliente de volta')).toBeVisible();
+    expect(
+      screen.queryByText(/Este rádio está em modo estação/),
+    ).not.toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});

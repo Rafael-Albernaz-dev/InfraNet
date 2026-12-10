@@ -6,7 +6,7 @@ func PPValidState(state string) bool {
 
 func PPValidSort(sort string) bool {
 	switch sort {
-	case "linked_ap", "absent_end", "client", "mtu", "download", "upload", "",
+	case "signal_ap", "signal_cpe", "linked_ap", "absent_end", "client", "mtu", "download", "upload", "",
 		"login",
 		"address",
 		"uptime",

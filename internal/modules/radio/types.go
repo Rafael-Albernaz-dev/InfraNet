@@ -139,6 +139,7 @@ type Service struct {
 	*inventory.Service
 	radioIndexes      map[string]RadioIndex
 	radioCosts        map[string]RadioCost
+	registrationModes map[string]apRegistrationMode
 	enlaceMu          sync.Mutex
 	enlaceViews       map[string]equipment.EnlaceView
 	enlaceChoice      map[string]string

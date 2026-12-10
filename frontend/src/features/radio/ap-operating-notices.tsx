@@ -7,19 +7,16 @@ import {
   type APMapDivergence,
   type RadioReading,
 } from '../equipment/radio-api';
-import { RadioRoles } from '../equipment/radio-contract';
+import { apRegistrationMessages } from '../../shared/ap-registration-messages';
+import { RadioCodes, RadioRoles } from '../equipment/radio-contract';
 import type { RadioEquipmentState } from './radio-equipment-state';
 import { radioMessage } from './radio-messages';
 
-export function APStationNotice({ reading }: { reading: RadioReading }) {
-  return (
-    <StateNotice>
-      Este rádio está em modo estação, conectado a{' '}
-      {reading.ap_bssid || 'BSSID não informado'}. A tabela de clientes só
-      existe em modo AP. Confira o cadastro (papel) ou o modo no equipamento.
-    </StateNotice>
-  );
-}
+export const APStationNotice: React.FC<{ reading?: RadioReading }> = () => (
+  <StateNotice>
+    {apRegistrationMessages[RadioCodes.AP_REGISTRATION_STATION_MODE]}
+  </StateNotice>
+);
 
 export function APMapNotice({ state }: { state: RadioEquipmentState }) {
   const [selected, setSelected] = useState<APMapDivergence>();
@@ -94,6 +91,7 @@ function APMapCorrection({
         return;
       }
       state.setMapReceipt(mapMove);
+      state.apBindings.refresh();
       state.radio.setView((old) =>
         old?.ap_map_divergence?.revision === selected.revision
           ? { ...old, ap_map_divergence: undefined }

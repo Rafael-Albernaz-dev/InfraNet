@@ -7,6 +7,16 @@ it('shows saved AP and CPE readings without inventing missing fields', () => {
   render(
     <SessionLinkSummary
       link={{ ap_id: 'ap-fixture', cpe_id: 'cpe-fixture' } as never}
+      enlace={
+        {
+          station_signal: {
+            rx: -65,
+            tx: -57,
+            seen: true,
+            at: new Date().toISOString(),
+          },
+        } as never
+      }
       names={{ 'ap-fixture': 'AP sintético', 'cpe-fixture': 'CPE sintética' }}
       reading={
         {
@@ -22,7 +32,10 @@ it('shows saved AP and CPE readings without inventing missing fields', () => {
       open={open}
     />,
   );
-  expect(screen.getByText('-58 dBm')).toBeVisible();
+  expect(
+    screen.getByText('Sinal (TX/RX)').nextElementSibling,
+  ).toHaveTextContent('-57 / -65 dBm');
+  expect(screen.queryByText('-58 dBm')).not.toBeInTheDocument();
   expect(screen.getByText('92%')).toBeVisible();
   expect(screen.getByText('117/130 Mbps')).toBeVisible();
   screen.getByText('AP sintético').click();
@@ -36,14 +49,10 @@ it('marks absent or incompatible radio readings as not informed', () => {
       reading={undefined}
     />,
   );
-  for (const label of [
-    'Sinal',
-    'SNR',
-    'CCQ',
-    'Taxas (TX/RX)',
-    'CPE',
-    'IP da CPE',
-  ]) {
+  expect(
+    screen.getByText('Sinal (TX/RX)').nextElementSibling,
+  ).toHaveTextContent('—');
+  for (const label of ['SNR', 'CCQ', 'Taxas (TX/RX)', 'CPE', 'IP da CPE']) {
     expect(
       screen.getByText(label, { selector: 'dt' }).nextElementSibling,
     ).toHaveTextContent('Não informado nesta leitura');

@@ -2,6 +2,7 @@ import { Children, Fragment, isValidElement } from 'react';
 import type { ReactNode, ReactElement, ComponentProps } from 'react';
 export type TablePreference = {
   columns: string[];
+  added_columns?: string[];
   filters: Record<string, string>;
   search: string;
   sort: { column: string; desc: boolean } | null;

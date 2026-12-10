@@ -9,6 +9,7 @@ type InterfaceAPMove struct {
 	To           string `json:"to_interface"`
 	Revision     uint64 `json:"revision"`
 	Operation    string `json:"operation_id,omitempty"`
+	Append       bool   `json:"append,omitempty"`
 }
 
 type APMapDivergence struct {

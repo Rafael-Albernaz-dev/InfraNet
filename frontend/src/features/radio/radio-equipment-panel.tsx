@@ -1,4 +1,7 @@
 import { useAPClientLinksRefresh } from './ap-client-links-refresh';
+import { APStationNotice } from './ap-operating-notices';
+import { isAPStationMode } from './ap-station-mode';
+import { RadioAPPPP } from './radio-ap-ppp';
 import {
   equipmentDisplayState,
   noAccessState,
@@ -22,6 +25,7 @@ import {
   RadioEquipmentLimits,
   RadioEquipmentInterfaces,
 } from './radio-equipment-parts';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '../../shared/ui/Button';
 import { DataBlock } from '../../shared/ui/DataBlock';
@@ -88,9 +92,13 @@ function RadioEquipmentMessages({
           Reabrir rádio armazenado
         </Button>
       )}
-      {!reading && !radio.busy && !radio.error && !storedUnsupported(state) && (
-        <p>Nenhuma leitura de rádio salva. Consulte o destino cadastrado.</p>
-      )}
+      {!reading &&
+        !radio.busy &&
+        !radio.error &&
+        !storedUnsupported(state) &&
+        !isAPStationMode(state) && (
+          <p>Nenhuma leitura de rádio salva. Consulte o destino cadastrado.</p>
+        )}
     </>
   );
 }
@@ -185,23 +193,60 @@ function RadioEquipmentBody({
     <>
       <RadioOperationalFeedback state={state} hidden={hidden} tab={tab} />
       <div hidden={hidden}>
-        {tab === 'Cliente' ? (
-          <RadioCPEClient state={state} />
-        ) : state.loading && !state.reading && !apMonitoring ? (
-          <DataBlock title="Rádio" source="SSH" data={{ state: 'loading' }} />
-        ) : state.reading || apMonitoring ? (
-          <RadioEquipmentReading
-            state={{ ...state, reading: state.reading! }}
-            tab={tab}
-            subTab={subTab}
-            onSubTab={onSubTab}
-            start={start}
-          />
-        ) : (
-          <UnstoredRadioIdentity state={state} start={start} />
-        )}
+        {renderRadioTabBody({
+          state,
+          start,
+          tab,
+          subTab,
+          onSubTab,
+          apMonitoring,
+        })}
       </div>
     </>
+  );
+}
+
+function renderRadioTabBody({
+  state,
+  start,
+  tab,
+  subTab,
+  onSubTab,
+  apMonitoring,
+}: RadioBodyProps & {
+  apMonitoring: boolean;
+}) {
+  if (tab === 'Cliente') return <RadioCPEClient state={state} />;
+  if (state.loading && !state.reading && !apMonitoring) {
+    return <DataBlock title="Rádio" source="SSH" data={{ state: 'loading' }} />;
+  }
+  if (tab === 'Clientes' && isAPStationMode(state)) {
+    return (
+      <DataBlock
+        title="Clientes conectados"
+        source="SSH"
+        data={{ state: 'ready', content: <APStationNotice /> }}
+      />
+    );
+  }
+  if (state.reading || apMonitoring) {
+    return (
+      <RadioEquipmentReading
+        state={{ ...state, reading: state.reading! }}
+        tab={tab}
+        subTab={subTab}
+        onSubTab={onSubTab}
+        start={start}
+      />
+    );
+  }
+  const identity = <UnstoredRadioIdentity state={state} start={start} />;
+  if (tab !== 'Resumo' || state.device.role !== RadioRoles.ap) return identity;
+  return (
+    <div className="grid">
+      {identity}
+      <RadioAPPPP state={state} />
+    </div>
   );
 }
 
@@ -241,6 +286,7 @@ type RadioEquipmentViewProps = RadioEquipmentProps & {
   refreshDecision?: RefreshOpeningRef;
   actionHost?: HTMLElement | null;
   chainHost?: HTMLElement | null;
+  chainOnly?: boolean;
   linkHost?: HTMLElement | null;
   devices?: Device[];
   openEquipment?: (id: string) => void;
@@ -273,7 +319,8 @@ function canPollAPClientLinks(props: RadioEquipmentViewProps) {
 }
 
 export function RadioEquipment(props: RadioEquipmentViewProps) {
-  const { rootRef, ...state } = useRadioEquipmentState(props);
+  const [doc, setDoc] = useState<Document>();
+  const { rootRef, ...state } = useRadioEquipmentState(props, doc);
   useStoredEquipmentRadio(state);
   useCompletedEquipmentRefresh(state);
   useRadioHeaderReading(state.reading, props.onReading);
@@ -282,8 +329,7 @@ export function RadioEquipment(props: RadioEquipmentViewProps) {
   const registration =
     props.tab === 'Clientes' &&
     props.device.role === RadioRoles.ap &&
-    state.reading?.perspective === 'AP' &&
-    state.currentDevice.fingerprint;
+    Boolean(state.currentDevice.fingerprint);
   const start = () => {
     state.setOffset(0);
     void radio.start(
@@ -319,29 +365,50 @@ export function RadioEquipment(props: RadioEquipmentViewProps) {
     props.tab,
     rootRef,
   );
-  const primary = <RadioPrimaryAction state={state} start={start} />;
   return (
-    <section
-      ref={(node) => {
+    <RadioEquipmentFrame
+      props={props}
+      state={state}
+      attach={(node) => {
         rootRef.current =
           node?.closest<HTMLElement>('.equipment-sheet') || node;
+        if (node) setDoc(node.ownerDocument);
       }}
-      aria-label="Rádio do equipamento"
-    >
+      start={start}
+    />
+  );
+}
+
+function RadioEquipmentFrame({
+  props,
+  state,
+  attach,
+  start,
+}: {
+  props: RadioEquipmentViewProps;
+  state: RadioEquipmentState;
+  attach: (node: HTMLElement | null) => void;
+  start: () => void;
+}) {
+  const primary = <RadioPrimaryAction state={state} start={start} />;
+  return (
+    <section ref={attach} aria-label="Rádio do equipamento">
       {props.chainHost &&
         createPortal(
           <EquipmentRadioChain state={state} linkHost={props.linkHost} />,
           props.chainHost,
         )}
-      <RadioTabContent
-        state={state}
-        start={start}
-        tab={props.tab || 'Rádio'}
-        subTab={props.subTab}
-        onSubTab={props.onSubTab}
-        primary={primary}
-        actionHost={props.actionHost}
-      />
+      {!props.chainOnly && (
+        <RadioTabContent
+          state={state}
+          start={start}
+          tab={props.tab || 'Rádio'}
+          subTab={props.subTab}
+          onSubTab={props.onSubTab}
+          primary={primary}
+          actionHost={props.actionHost}
+        />
+      )}
     </section>
   );
 }

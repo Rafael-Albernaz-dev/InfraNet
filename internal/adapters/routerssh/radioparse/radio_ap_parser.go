@@ -66,7 +66,7 @@ func ParseRadioAPWithIgnored(text string) (*equipment.RadioReading, IgnoredRadio
 	if len(parts) > 6 {
 		addRadioHealth(reading, radioColon(parts[6]))
 	}
-	index, disabled, reason := parseRadioAPInterfaces(reading, parts[1])
+	index, disabled, rawMasters, reason := parseRadioAPInterfaces(reading, parts[1])
 	if reason != "" {
 		r, c := PartialReading(reason, len(text))
 		return r, ignored, c
@@ -77,7 +77,7 @@ func ParseRadioAPWithIgnored(text string) (*equipment.RadioReading, IgnoredRadio
 		r, c := PartialReading(reason, len(text))
 		return r, ignored, c
 	}
-	clientIgnored, reason := parseRadioAPClients(reading, index, disabled, parts[4])
+	clientIgnored, reason := parseRadioAPClientsWithMasters(reading, index, disabled, rawMasters, parts[4])
 	ignored.Clients = clientIgnored
 	if reason != "" {
 		r, c := PartialReading(reason, len(text))
@@ -100,22 +100,27 @@ func parseRadioAPCPU(reading *equipment.RadioReading, resource map[string]string
 	return true
 }
 
-func parseRadioAPInterfaces(reading *equipment.RadioReading, text string) (map[string]int, map[string]bool, string) {
+func parseRadioAPInterfaces(
+	reading *equipment.RadioReading, text string,
+) (map[string]int, map[string]bool, []string, string) {
 	rows, valid := radioFlaggedRecords(text)
 	if !valid || len(rows) == 0 || len(rows) > 32 {
-		return nil, nil, "interface-count"
+		return nil, nil, nil, "interface-count"
 	}
 	index := map[string]int{}
 	disabled := map[string]bool{}
+	seenDisplay := map[string]bool{}
+	var rawMasters []string
 	for _, row := range rows {
 		fields := row.fields
 		name := fields["name"]
-		if !equipment.ValidText(name, 80) {
-			return nil, nil, "interface-identity"
+		display := strings.TrimSpace(name)
+		if !equipment.ValidText(display, 80) {
+			return nil, nil, nil, "interface-identity"
 		}
 		// ignored: only interface name uniqueness matters, not slot index
-		if _, exists := index[name]; exists || disabled[name] {
-			return nil, nil, "interface-identity"
+		if _, exists := index[name]; exists || disabled[name] || seenDisplay[display] {
+			return nil, nil, nil, "interface-identity"
 		}
 		if strings.ContainsRune(row.flags, 'X') {
 			disabled[name] = true
@@ -123,20 +128,23 @@ func parseRadioAPInterfaces(reading *equipment.RadioReading, text string) (map[s
 		}
 		mac, valid := equipment.RadioMAC(fields["mac-address"])
 		if !valid {
-			return nil, nil, "interface-identity"
+			return nil, nil, nil, "interface-identity"
 		}
-		iface := equipment.RadioInterface{Name: name, Master: fields["master-interface"], BSSID: mac,
+		seenDisplay[display] = true
+		rawMaster := fields["master-interface"]
+		iface := equipment.RadioInterface{Name: display, Master: strings.TrimSpace(rawMaster), BSSID: mac,
 			SSID: fields["ssid"], Band: fields["band"], ConfiguredWidth: fields["channel-width"], Metrics: []equipment.RadioMetric{}}
 		if !addRadioMetric(&iface.Metrics, fields, radioMetricSpec{"frequency", "frequency", "MHz", "configuration", 1}) {
-			return nil, nil, "interface-metric"
+			return nil, nil, nil, "interface-metric"
 		}
 		index[name] = len(reading.Interfaces)
+		rawMasters = append(rawMasters, rawMaster)
 		reading.Interfaces = append(reading.Interfaces, iface)
 	}
 	if len(reading.Interfaces) == 0 {
-		return nil, nil, "interface-count"
+		return nil, nil, nil, "interface-count"
 	}
-	return index, disabled, ""
+	return index, disabled, rawMasters, ""
 }
 
 func parseRadioAPMonitors(
@@ -226,12 +234,18 @@ func addRadioAPMonitorPower(iface *equipment.RadioInterface) bool {
 func parseRadioAPClients(
 	reading *equipment.RadioReading, index map[string]int, disabled map[string]bool, text string,
 ) ([]IgnoredClientMetric, string) {
+	return parseRadioAPClientsWithMasters(reading, index, disabled, nil, text)
+}
+
+func parseRadioAPClientsWithMasters(
+	reading *equipment.RadioReading, index map[string]int, disabled map[string]bool, rawMasters []string, text string,
+) ([]IgnoredClientMetric, string) {
 	rows, valid := radioRecords(text)
 	if !valid || len(rows) > equipment.RadioMaxClients {
 		return nil, "client-parse"
 	}
 	macs := map[string]bool{}
-	counts := map[string]int{}
+	counts := make([]int, len(reading.Interfaces))
 	var ignored []IgnoredClientMetric
 	for _, fields := range rows {
 		if disabled[fields["interface"]] {
@@ -243,8 +257,8 @@ func parseRadioAPClients(
 			return ignored, "client-identity"
 		}
 		macs[fields["interface"]+mac] = true
-		counts[fields["interface"]]++
-		client := equipment.RadioClient{MAC: mac, Name: fields["radio-name"], Interface: fields["interface"],
+		counts[i]++
+		client := equipment.RadioClient{MAC: mac, Name: fields["radio-name"], Interface: reading.Interfaces[i].Name,
 			BSSID: reading.Interfaces[i].BSSID, Uptime: fields["uptime"], LastActivity: fields["last-activity"],
 			Metrics: []equipment.RadioMetric{}}
 		client.Counters = radioPairCounters(fields)
@@ -254,18 +268,27 @@ func parseRadioAPClients(
 		ignored = append(ignored, addRadioAPClientMetrics(&client.Metrics, fields)...)
 		reading.Clients = append(reading.Clients, client)
 	}
-	return ignored, validateRadioAPRegistration(reading.Interfaces, index, counts)
+	return ignored, validateRadioAPRegistration(reading.Interfaces, index, counts, rawMasters)
 }
 
-func validateRadioAPRegistration(interfaces []equipment.RadioInterface, index map[string]int, counts map[string]int) string {
-	for _, iface := range interfaces {
-		if iface.Clients == nil || counts[iface.Name] != *iface.Clients {
+func validateRadioAPRegistration(
+	interfaces []equipment.RadioInterface, index map[string]int, counts []int, rawMasters []string,
+) string {
+	for slot := range interfaces {
+		iface := &interfaces[slot]
+		if iface.Clients == nil || counts[slot] != *iface.Clients {
 			return "registration-count"
 		}
-		if iface.Master != "" {
-			if _, exists := index[iface.Master]; !exists || iface.Master == iface.Name {
+		rawMaster := iface.Master
+		if slot < len(rawMasters) {
+			rawMaster = rawMasters[slot]
+		}
+		if rawMaster != "" {
+			masterSlot, exists := index[rawMaster]
+			if !exists || masterSlot == slot {
 				return "master-interface"
 			}
+			iface.Master = interfaces[masterSlot].Name
 		}
 	}
 	return ""

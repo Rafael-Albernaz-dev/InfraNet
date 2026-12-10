@@ -70,29 +70,31 @@ const (
 )
 
 type PPRow struct {
-	CatalogProfile   string         `json:"catalog_profile,omitempty"`
-	TunnelReason     PPTunnelReason `json:"tunnel_reason,omitempty"`
-	LinkedAPName     string         `json:"linked_ap_name,omitempty"`
-	Client           string         `json:"client,omitempty"`
-	MTU              *uint64        `json:"mtu,omitempty"`
-	Encoding         string         `json:"encoding,omitempty"`
-	Download         *PPRate        `json:"download,omitempty"`
-	Upload           *PPRate        `json:"upload,omitempty"`
-	LinkedDeviceName string         `json:"linked_device_name,omitempty"`
-	Context          *PPContext     `json:"context,omitempty"`
-	State            string         `json:"state,omitempty"`
-	Blocked          bool           `json:"blocked,omitempty"`
-	AbsentStart      string         `json:"absent_start,omitempty"`
-	AbsentEnd        string         `json:"absent_end,omitempty"`
-	ID               string         `json:"row_id"`
-	RemoteID         string         `json:"remote_id"`
-	SessionID        string         `json:"session_id"`
-	Login            string         `json:"login"`
-	Address          string         `json:"address"`
-	Caller           string         `json:"caller_id"`
-	Uptime           PPInterval     `json:"uptime"`
-	Sample           PPInterval     `json:"sample"`
-	Duplicates       int            `json:"duplicates"`
+	APStation        *APStation       `json:"ap_station,omitempty"`
+	APSignal         *APStationSignal `json:"ap_signal,omitempty"`
+	CatalogProfile   string           `json:"catalog_profile,omitempty"`
+	TunnelReason     PPTunnelReason   `json:"tunnel_reason,omitempty"`
+	LinkedAPName     string           `json:"linked_ap_name,omitempty"`
+	Client           string           `json:"client,omitempty"`
+	MTU              *uint64          `json:"mtu,omitempty"`
+	Encoding         string           `json:"encoding,omitempty"`
+	Download         *PPRate          `json:"download,omitempty"`
+	Upload           *PPRate          `json:"upload,omitempty"`
+	LinkedDeviceName string           `json:"linked_device_name,omitempty"`
+	Context          *PPContext       `json:"context,omitempty"`
+	State            string           `json:"state,omitempty"`
+	Blocked          bool             `json:"blocked,omitempty"`
+	AbsentStart      string           `json:"absent_start,omitempty"`
+	AbsentEnd        string           `json:"absent_end,omitempty"`
+	ID               string           `json:"row_id"`
+	RemoteID         string           `json:"remote_id"`
+	SessionID        string           `json:"session_id"`
+	Login            string           `json:"login"`
+	Address          string           `json:"address"`
+	Caller           string           `json:"caller_id"`
+	Uptime           PPInterval       `json:"uptime"`
+	Sample           PPInterval       `json:"sample"`
+	Duplicates       int              `json:"duplicates"`
 }
 
 type PPObservation struct {

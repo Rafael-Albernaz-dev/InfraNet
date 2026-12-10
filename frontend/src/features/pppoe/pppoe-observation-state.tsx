@@ -8,11 +8,14 @@ export function observationReadingStatus(
   const sessions = s.tab === 'sessions';
   return {
     refreshing: sessions && Boolean(s.job),
-    error: sessions ? s.collectionFailure?.reason : undefined,
-    code: s.collectionFailure?.code,
-    retry: s.update,
+    error: sessions ? savedPageError(s) : undefined,
+    code: s.pageFailure || s.collectionFailure?.code,
+    retry: s.pageFailure ? s.pageRead.retry : s.update,
     disabled,
   };
+}
+function savedPageError(s: State) {
+  return s.pageFailure ? 'Falhou a leitura salva' : s.collectionFailure?.reason;
 }
 export function showSeparatePPPoEError(s: State) {
   return (

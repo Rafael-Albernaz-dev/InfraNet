@@ -9,9 +9,14 @@ import type { Device } from '../src/features/equipment/equipment-api';
 export function createRadioLayoutReading(
   devices: Device[],
   time: number,
-  apScene: boolean,
-  stationScene: boolean,
+  scene: string,
 ) {
+  const apScene = scene.startsWith('ficha-ap-norte');
+  const stationScene = scene === 'ap-modo-estacao';
+  const apObservedAt = new Date(
+    time - (apScene ? 48000 : 240000),
+  ).toISOString();
+  prepareAPConcentratorFixture(devices, time, scene);
   const metric = (name: string, value: number, unit: string) => ({
     name,
     value,
@@ -37,10 +42,10 @@ export function createRadioLayoutReading(
       ap_bssid: stationScene ? '02:00:5E:00:10:09' : undefined,
       mode: 'ap-bridge',
       version: device.result?.version,
-      model: 'Modelo-X',
+      model: fixtureRadioModel(device),
       observed_at:
         device.role === RadioRoles.ap
-          ? new Date(time - (apScene ? 48000 : 240000)).toISOString()
+          ? apObservedAt
           : device.result?.observed_at,
       compatible: true,
       connection: RadioTransports.ssh,
@@ -98,4 +103,34 @@ export function createRadioLayoutReading(
           })),
     };
   };
+}
+
+function prepareAPConcentratorFixture(
+  devices: Device[],
+  time: number,
+  scene: string,
+) {
+  if (!scene.startsWith('ficha-ap-sul-r1212-')) return;
+  const ap = devices.find((d) => d.id === 'AP-SUL');
+  if (ap?.result) {
+    ap.active = true;
+    ap.group_path = 'Região Sul › Torre Sul';
+    ap.result.identity = ap.name;
+    ap.result.board = 'RB912UAG';
+    ap.result.observed_at = new Date(time - 9 * 3600000).toISOString();
+    ap.pulse = {
+      state: 'OFFLINE',
+      checked_at: new Date(time).toISOString(),
+    } as Device['pulse'];
+  }
+  const conc = devices.find((d) => d.id === 'CCR-CENTRO');
+  if (conc)
+    conc.pulse = {
+      state: 'ONLINE',
+      checked_at: new Date(time).toISOString(),
+    } as Device['pulse'];
+}
+
+function fixtureRadioModel(device: Device) {
+  return device.result?.board || 'Modelo-X';
 }

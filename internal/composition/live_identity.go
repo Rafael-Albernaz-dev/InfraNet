@@ -35,9 +35,6 @@ func (s *identityReadSession) Read(ctx context.Context, target pulse.ReadTarget)
 		return reading, fault
 	}
 	s.markMissingSessions(ctx, reading)
-	if reading.Identity == "" {
-		return reading, fault
-	}
 	profile, active := s.inventory.access.ActiveProfile(ctx)
 	if !active || profile != s.profile {
 		return pulse.Reading{}, pulse.ReadLost
@@ -57,7 +54,7 @@ func (s *identityReadSession) Read(ctx context.Context, target pulse.ReadTarget)
 	if reading.Observation != nil {
 		s.previousObservation = reading.Observation
 	}
-	if current.Identity == reading.Identity {
+	if reading.Identity == "" || current.Identity == reading.Identity {
 		return reading, fault
 	}
 	code = s.inventory.store.UpdateEquipment(ctx, profile, func(state *equipment.State) equipment.Code {

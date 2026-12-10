@@ -39,7 +39,6 @@ import type { Device } from '../src/features/equipment/equipment-api'; // Fixtur
 const params = new URLSearchParams(location.search);
 const visualScene = params.get('fixtureScene') || params.get('scene') || '';
 const apScene = visualScene.startsWith('ficha-ap-norte');
-const stationScene = visualScene === 'ap-modo-estacao';
 const isBase5Scene = base5Scenes.has(visualScene);
 const time = Date.parse(
   visualScene === 'sessao-trafego-ao-vivo'
@@ -144,12 +143,7 @@ const current = {
   provenance: { ended_at: new Date(time - 12000).toISOString() },
   quality: { status: 'complete' },
 };
-const radioReading = createRadioLayoutReading(
-  devices,
-  time,
-  apScene,
-  stationScene,
-);
+const radioReading = createRadioLayoutReading(devices, time, visualScene);
 function visualLiveSessionRows() {
   return resolveVisualLiveRows(visualScene, sessions);
 }

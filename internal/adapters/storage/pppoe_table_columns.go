@@ -30,6 +30,8 @@ func ppTableColumn(key string) string {
 			"THEN json_extract(r.row_json,'$.context.profile') END"
 	case "vlan", "service", "interface":
 		return "json_extract(r.row_json,'$.context." + key + "')"
+	case "signal_ap", "signal_cpe":
+		return "CASE WHEN " + ppSessionStateSQL + "='OFFLINE' THEN NULL ELSE rs." + key + " END"
 	case "linked_ap":
 		return "COALESCE((SELECT d.name FROM radio_links l JOIN devices d ON d.id=json_extract(l.body,'$.ap_id') " +
 			"WHERE l.concentrator_id=(SELECT device_id FROM pppoe_observations o WHERE o.id=r.observation_id) " +

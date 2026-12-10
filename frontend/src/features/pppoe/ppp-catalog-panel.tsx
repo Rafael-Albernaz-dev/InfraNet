@@ -1,3 +1,13 @@
+import { sessionSignalCell } from './session-signal-table-cell';
+import {
+  isSignalColumn,
+  signalColumns,
+} from '../equipment/ap-station-signal-label';
+import {
+  SessionSignals,
+  sessionStation,
+  usePPPSignalViewport,
+} from './session-signal-viewport';
 import { PPPTableCell } from './ppp-catalog-cell';
 import { PPPExportActions } from './ppp-export-actions';
 import { usePPPPageSamples } from './ppp-page-samples';
@@ -195,6 +205,7 @@ function renderPPPTableRow({
   return (
     <tr
       data-row-id={rowKey}
+      data-ap-station={sessionStation(entry.session)}
       data-inativa={inactive ? '' : undefined}
       className={rowClass}
       tabIndex={clickable ? 0 : undefined}
@@ -207,31 +218,37 @@ function renderPPPTableRow({
         clickable ? (ev) => handlePPPRowContextMenu(ev, entry, ws) : undefined
       }
     >
-      {table.columns.map((c, i) => (
-        <td
-          key={c.id}
-          data-value={pppValue(entry, c.id)}
-          title={
-            p.screen === 'sessions' ? String(pppValue(entry, c.id)) : undefined
-          }
-        >
-          <PPPTableCell
-            entry={entry}
-            context={p}
-            changed={table.retry}
-            column={c.id}
-            primary={i === 0}
-            canOpen={clickable}
-            opening={opening}
-            policy={policy}
-            open={triggerOpen}
-            unavailable={
-              !p.linkageOnly &&
-              pppServerMissingValue(entry, c.id, completeCatalog)
+      {table.columns.map((c, i) =>
+        entry.session && isSignalColumn(c.id) ? (
+          sessionSignalCell(entry.session, c.id)
+        ) : (
+          <td
+            key={c.id}
+            data-value={pppValue(entry, c.id)}
+            title={
+              p.screen === 'sessions'
+                ? String(pppValue(entry, c.id))
+                : undefined
             }
-          />
-        </td>
-      ))}
+          >
+            <PPPTableCell
+              entry={entry}
+              context={p}
+              changed={table.retry}
+              column={c.id}
+              primary={i === 0}
+              canOpen={clickable}
+              opening={opening}
+              policy={policy}
+              open={triggerOpen}
+              unavailable={
+                !p.linkageOnly &&
+                pppServerMissingValue(entry, c.id, completeCatalog)
+              }
+            />
+          </td>
+        ),
+      )}
     </tr>
   );
 }
@@ -307,12 +324,13 @@ function PPPTable({
   const ws = useWorkspace();
   const [openingId, setOpeningId] = useState('');
   const data = table.result?.data || table.previous?.data;
-  const filters = pppFilters(p.screen, p.linkageOnly);
-  if (!p.device) {
-    const dupAt = filters.indexOf('duplicates');
-    if (dupAt >= 0) filters.splice(dupAt, 0, 'concentrator');
-    else filters.push('concentrator');
-  }
+  const { tableRef, values } = usePPPSignalViewport(
+    p,
+    p.active !== false &&
+      p.screen === 'sessions' &&
+      signalColumns.some((id) => table.preference.state.columns.includes(id)),
+  );
+  const filters = catalogTableFilters(p, table);
   const triggerOpen = (e: PPPEntry) => {
     if (!canOpenPPPEntry(e)) return;
     setOpeningId(e.device_id + e.id);
@@ -329,56 +347,69 @@ function PPPTable({
         onToggleRemoved={onToggleRemoved}
         onPolicy={(threshold, minimum) => setPolicy({ threshold, minimum })}
       />
-      <DataTable
-        tableId={'ppp-' + p.screen}
-        className={p.screen === 'sessions' ? 'ppp-sessions-table' : undefined}
-        aria-label={PPP_SCREENS.find(([id]) => id === p.screen)?.[1]}
-        preference={table.preference}
-        service={table.service}
-        emptyMessage={emptyMessage}
-        filters={filters.map((id) => ({
-          id,
-          label:
-            id === 'last_disconnect_reason'
-              ? 'Motivo'
-              : table.columns.find((c) => c.id === id)?.label || id,
-          options: (data?.options?.[id] || []).map((value) => ({
-            value,
-            label: value,
-          })),
-        }))}
-      >
-        <thead>
-          <tr>
-            {table.columns.map((c) => (
-              <th key={c.id} data-column={c.id}>
-                {p.screen === 'servers' && c.id === 'online'
-                  ? 'Clientes online'
-                  : c.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {entries.map((e) =>
-            cloneElement(
-              renderPPPTableRow({
-                entry: e,
-                p,
-                table,
-                openingId,
-                policy,
-                triggerOpen,
-                ws,
-              }),
-              { key: e.device_id + e.id },
-            ),
-          )}
-        </tbody>
-      </DataTable>
+      <SessionSignals.Provider value={values}>
+        <DataTable
+          ref={tableRef}
+          tableId={'ppp-' + p.screen}
+          className={p.screen === 'sessions' ? 'ppp-sessions-table' : undefined}
+          aria-label={PPP_SCREENS.find(([id]) => id === p.screen)?.[1]}
+          preference={table.preference}
+          service={table.service}
+          emptyMessage={emptyMessage}
+          filters={filters}
+        >
+          <thead>
+            <tr>
+              {table.columns.map((c) => (
+                <th key={c.id} data-column={c.id}>
+                  {p.screen === 'servers' && c.id === 'online'
+                    ? 'Clientes online'
+                    : c.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {entries.map((e) =>
+              cloneElement(
+                renderPPPTableRow({
+                  entry: e,
+                  p,
+                  table,
+                  openingId,
+                  policy,
+                  triggerOpen,
+                  ws,
+                }),
+                { key: e.device_id + e.id },
+              ),
+            )}
+          </tbody>
+        </DataTable>
+      </SessionSignals.Provider>
       <PPPTableFooter screen={p.screen} linkageOnly={p.linkageOnly} />
     </>
   );
+}
+
+function catalogTableFilters(
+  p: CatalogPanelInput,
+  table: ReturnType<typeof usePPPTable>,
+) {
+  const keys = pppFilters(p.screen, p.linkageOnly);
+  if (!p.device) {
+    const dupAt = keys.indexOf('duplicates');
+    keys.splice(dupAt < 0 ? keys.length : dupAt, 0, 'concentrator');
+  }
+  const options = (table.result?.data || table.previous?.data)?.options;
+  return keys.map((id) => ({
+    id,
+    label:
+      id === 'last_disconnect_reason'
+        ? 'Motivo'
+        : table.columns.find((c) => c.id === id)?.label || id,
+    options: (options?.[id] || []).map((value) => ({ value, label: value })),
+  }));
 }
 
 function PPPTableFooter({
@@ -408,7 +439,7 @@ function tableData(
 ): DataState {
   if (!table.result)
     return { state: present ? 'refreshing' : 'loading', content };
-  if (table.result.code !== 'OK')
+  if (table.failed)
     return {
       state: 'failed',
       reason: 'Falhou a leitura salva',

@@ -58,10 +58,8 @@ func (s *Store) SetInterfaceAPs(ctx context.Context, company string, binding equ
 				return equipment.Invalid
 			}
 		}
-		// ignored: the SQL result has no domain value; errors are returned.
-		if _, err := tx.ExecContext(ctx, "DELETE FROM ppp_interface_aps WHERE concentrator_id=? AND interface=?",
-			binding.Concentrator, binding.Interface); err != nil {
-			return equipment.Unavailable
+		if code := prepareInterfaceAPWrite(ctx, tx, binding); code != equipment.OK {
+			return code
 		}
 		for _, ap := range binding.APs {
 			// ignored: the SQL result has no domain value; errors are returned.
@@ -72,6 +70,29 @@ func (s *Store) SetInterfaceAPs(ctx context.Context, company string, binding equ
 		}
 		return equipment.OK
 	})
+}
+
+func prepareInterfaceAPWrite(ctx context.Context, tx *sql.Tx, binding equipment.InterfaceAPs) equipment.Code {
+	if binding.Append {
+		// Check the current catalog in the transaction that appends to the live set.
+		const server = `SELECT EXISTS(SELECT 1 FROM ppp_catalog c,json_each(c.body) e WHERE c.device_id=?
+		  AND json_extract(e.value,'$.kind')='server' AND json_extract(e.value,'$.interface')=?
+		  AND COALESCE(json_extract(e.value,'$.invalid'),0)=0)`
+		var exists bool
+		if tx.QueryRowContext(ctx, server, binding.Concentrator, binding.Interface).Scan(&exists) != nil {
+			return equipment.Unavailable
+		}
+		if !exists {
+			return equipment.Revision
+		}
+		return equipment.OK
+	}
+	// ignored: the SQL result has no domain value; errors are returned.
+	if _, err := tx.ExecContext(ctx, "DELETE FROM ppp_interface_aps WHERE concentrator_id=? AND interface=?",
+		binding.Concentrator, binding.Interface); err != nil {
+		return equipment.Unavailable
+	}
+	return equipment.OK
 }
 
 func writeCPELogin(ctx context.Context, tx *sql.Tx, link equipment.RadioLink) equipment.Code {

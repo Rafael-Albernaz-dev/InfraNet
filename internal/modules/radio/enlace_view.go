@@ -23,7 +23,7 @@ func (s *Service) handleEnlace(ctx context.Context, q Command, in RadioInput, v 
 		return code
 	}
 	if q.Op == "radio.set-interface-aps" {
-		if in.MapMove != nil {
+		if in.MapMove != nil && !in.MapMove.Append {
 			return s.correctAPMap(ctx, q, *in.MapMove)
 		}
 		return s.setInterfaceAPs(ctx, q, in, v)
@@ -56,9 +56,11 @@ func (s *Service) handleEnlace(ctx context.Context, q Command, in RadioInput, v 
 	return OK
 }
 func (s *Service) setInterfaceAPs(ctx context.Context, q Command, in RadioInput, v *RadioView) Code {
-	if !access.ValidCompanyID(in.DeviceID) || !ValidText(in.Interface, 80) || len(in.APs) > MaxDevices {
-		return Invalid
+	binding, code := interfaceAPBinding(in)
+	if code != OK {
+		return code
 	}
+	in.DeviceID, in.Interface = binding.Concentrator, binding.Interface
 	if code := s.validEnlaceInterface(ctx, q.Scope.Profile, in); code != OK {
 		return code
 	}
@@ -66,18 +68,32 @@ func (s *Service) setInterfaceAPs(ctx context.Context, q Command, in RadioInput,
 	if !ok {
 		return Unavailable
 	}
-	if code := store.SetInterfaceAPs(ctx, q.Scope.Profile, equipment.InterfaceAPs{
-		Concentrator: in.DeviceID, Interface: in.Interface, APs: in.APs}); code != OK {
+	if code := store.SetInterfaceAPs(ctx, q.Scope.Profile, binding); code != OK {
 		return code
 	}
 	s.enlaceMu.Lock()
 	s.enlaceViews = map[string]equipment.EnlaceView{}
 	s.enlaceChoice = map[string]string{}
 	s.enlaceMu.Unlock()
-	var code Code
 	v.InterfaceAPs, code = store.InterfaceAPs(ctx, q.Scope.Profile)
 	return code
 }
+
+func interfaceAPBinding(in RadioInput) (equipment.InterfaceAPs, Code) {
+	binding := equipment.InterfaceAPs{Concentrator: in.DeviceID, Interface: in.Interface, APs: in.APs}
+	if m := in.MapMove; m != nil {
+		if !m.Append || m.From != "" || m.Revision != 0 || m.Operation != "" ||
+			in.DeviceID != "" || in.Interface != "" || len(in.APs) != 0 || !access.ValidCompanyID(m.AP) {
+			return equipment.InterfaceAPs{}, Invalid
+		}
+		binding = equipment.InterfaceAPs{Concentrator: m.Concentrator, Interface: m.To, APs: []string{m.AP}, Append: true}
+	}
+	if !access.ValidCompanyID(binding.Concentrator) || !ValidText(binding.Interface, 80) || len(binding.APs) > MaxDevices {
+		return equipment.InterfaceAPs{}, Invalid
+	}
+	return binding, OK
+}
+
 func (s *Service) enlaceSessionRow(ctx context.Context, q Command, in RadioInput) (PPRow, Code) {
 	if !validRadioSourceIDs(in) {
 		return PPRow{}, Invalid

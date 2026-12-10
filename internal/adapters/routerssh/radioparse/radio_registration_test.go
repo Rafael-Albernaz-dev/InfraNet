@@ -23,7 +23,7 @@ L07-DONE`
 		t.Fatalf("incomplete AP client: %+v", c)
 	}
 	result, code = ParseRadioRegistration(strings.Replace(wire, "mode=ap-bridge", "mode=station-wds", 1))
-	if code != equipment.RadioCodeUnsupported || result != nil {
+	if code != equipment.APRegistrationStationMode || result != nil {
 		t.Fatal("interpreted a station as an AP")
 	}
 }

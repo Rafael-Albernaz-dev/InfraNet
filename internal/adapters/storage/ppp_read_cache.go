@@ -96,10 +96,16 @@ func (c *pppReadCache) readCatalog(device, body string) ([]equipment.PPPEntry, e
 	return entries, equipment.OK
 }
 
-func copyCatalogObservationRows(stored []equipment.PPRow, aps map[string]string) []equipment.PPRow {
+func copyCatalogObservationRows(stored []equipment.PPRow, signals map[string]catalogRadioSignal) []equipment.PPRow {
 	rows := make([]equipment.PPRow, len(stored))
 	for i, row := range stored {
-		row.LinkedAPName = aps[row.Login]
+		if linked, ok := signals[row.Login]; ok {
+			row.LinkedAPName = linked.Name
+			row.APStation = &linked.Station
+			if row.State != "OFFLINE" {
+				row.APSignal = &linked.Signal
+			}
+		}
 		rows[i] = cloneCatalogRow(row)
 	}
 	return rows
@@ -121,6 +127,12 @@ func cloneCatalogEntry(entry equipment.PPPEntry) equipment.PPPEntry {
 }
 
 func cloneCatalogRow(row equipment.PPRow) equipment.PPRow {
+	row.APStation = cloneCatalogValue(row.APStation)
+	if row.APSignal != nil {
+		row.APSignal = cloneCatalogValue(row.APSignal)
+		row.APSignal.RX = cloneCatalogValue(row.APSignal.RX)
+		row.APSignal.TX = cloneCatalogValue(row.APSignal.TX)
+	}
 	row.MTU = cloneCatalogValue(row.MTU)
 	row.Download = cloneCatalogValue(row.Download)
 	row.Upload = cloneCatalogValue(row.Upload)

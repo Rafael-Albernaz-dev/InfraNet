@@ -59,6 +59,7 @@ func (s *Service) refreshAPRegistration(ctx context.Context, profile, ap string,
 	defer cancel()
 	r, code := s.readIsolatedAPRegistration(readCtx, target, cr.Metadata.User, secret, guard)
 	secret = ""
+	s.publishAPRegistrationMode(profile, target, cr.Metadata.Revision, code, guard)
 	if code != OK {
 		if code == RadioCodeRemoteAuthFailed || code == TrustChanged {
 			s.RecordAttempt(ctx, profile, target, cr.Metadata.Revision, "", code)

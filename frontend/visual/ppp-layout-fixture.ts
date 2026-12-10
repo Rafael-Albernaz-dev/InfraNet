@@ -91,9 +91,33 @@ function buildWireframeSession(i: number, time: number) {
     uptime: { min: upSec, max: upSec, known: true },
     duplicates: i === 9 ? 2 : 1,
     linked_device_name: CPES[i] || '',
+    ...fixtureSessionSignal(i, n, time),
     download: speed(dl),
     upload: speed(ul),
     context: buildSessionContext(plan, blocked, diverge, isAnchorClient),
+  };
+}
+
+function fixtureSessionSignal(i: number, n: string, time: number) {
+  if (!CPES[i]) return {};
+  const seed = [...`cliente-${n}`].reduce(
+    (sum, char) => sum + char.charCodeAt(0),
+    0,
+  );
+  const rx = -(54 + (seed % 17));
+  return {
+    ap_station: {
+      ap_id: 'AP-NORTE',
+      mac: `02:00:5E:00:${n.slice(0, 2)}:${n.slice(2)}`,
+      interface: 'wlan1',
+      bssid: '02:00:5E:00:10:01',
+    },
+    ap_signal: {
+      rx,
+      tx: seed % 5 === 0 ? undefined : rx + 3 + (seed % 4),
+      seen: true,
+      at: new Date(time - 12000).toISOString(),
+    },
   };
 }
 
@@ -318,6 +342,21 @@ function buildFixtureEntries(
   }));
 }
 
+function fixtureSignalResponse(
+  result: (data: object) => unknown,
+  wfSessions: ReturnType<typeof createWireframePPPSessions>,
+  at: string,
+) {
+  return async (_p: string, _a: string, stations: { mac: string }[]) =>
+    result({
+      ap_station_signals: stations.map(
+        (station) =>
+          wfSessions.find((row) => row.ap_station?.mac === station.mac)
+            ?.ap_signal ?? { seen: false, at },
+      ),
+    });
+}
+
 export function pppFixtureOperations(
   result: (data: object) => unknown,
   visualScene: string,
@@ -330,6 +369,7 @@ export function pppFixtureOperations(
   const history = buildFixtureHistory(wfSessions, time);
   const serverEntries = buildFixtureServers(at);
   return {
+    GetAPStationSignals: fixtureSignalResponse(result, wfSessions, at),
     ListDeviceLog: async () =>
       result({
         rows: buildFixtureDeviceLogs(),

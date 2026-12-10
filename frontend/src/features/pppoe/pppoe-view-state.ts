@@ -1,3 +1,4 @@
+import { signalColumns } from '../equipment/ap-station-signal-label';
 import { SESSION_DEFAULT_COLUMNS, sessionQuery } from './session-table-control';
 import { useLocalTablePreference } from '../../shared/ui/use-local-table-preference';
 import { useLayoutEffect, useState } from 'react';
@@ -49,14 +50,19 @@ function usePPPoEPageStatus() {
   };
 }
 function usePPPoEListState(profile: string) {
-  const tablePreference = useLocalTablePreference(profile, 'sessions', {
-    columns: SESSION_DEFAULT_COLUMNS,
-    filters: {},
-    search: '',
-    sort: null,
-    manual: [],
-    page_size: 50,
-  });
+  const tablePreference = useLocalTablePreference(
+    profile,
+    'sessions',
+    {
+      columns: SESSION_DEFAULT_COLUMNS,
+      filters: {},
+      search: '',
+      sort: null,
+      manual: [],
+      page_size: 50,
+    },
+    signalColumns,
+  );
   const [options, setOptions] = useState<Record<string, string[]>>({});
   const [rows, setRows] = useState<PPRow[]>([]);
   const [query, setQuery] = useState(() => ({

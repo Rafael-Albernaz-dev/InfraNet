@@ -107,6 +107,8 @@ export type InterfaceAPs = {
   ap_ids: string[];
 };
 export type EnlaceView = {
+  station_signal?: import('../../platform/wails/pppoe-types').APStationSignal;
+  live_station_signal?: import('../../platform/wails/pppoe-types').APStationSignal;
   station?: RadioClient;
   mac?: string;
   state: string;
@@ -143,6 +145,7 @@ export type APConcentrator = {
 };
 
 export type RadioView = {
+  ap_station_signals?: import('../../platform/wails/pppoe-types').APStationSignal[];
   ap_concentrators?: APConcentrator[];
   vlan_suggestions?: Record<string, VLANSuggestion>;
   ap_map_divergence?: APMapDivergence;

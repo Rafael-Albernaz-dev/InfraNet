@@ -46,7 +46,9 @@ func ppSessionOrder(q *equipment.PPQuery) string {
 		direction = " DESC"
 	}
 	order := column
-	if q.Sort != "download" && q.Sort != "upload" && q.Sort != "uptime" && q.Sort != "vlan" && q.Sort != "duplicates" && q.Sort != "row" {
+	switch q.Sort {
+	case "download", "upload", "uptime", "vlan", "duplicates", "row", "signal_ap", "signal_cpe":
+	default:
 		order += " COLLATE table_portuguese"
 	}
 	return "(" + column + " IS NULL OR CAST(" + column + " AS TEXT) IN ('','—')) ASC," + order + direction + ",r.row_id ASC"
@@ -106,10 +108,7 @@ func (s *Store) PPPage(ctx context.Context, company string, in equipment.PPInput
 		}
 	}
 	args = append(args, size, in.Offset)
-	rows, e := s.unit.QueryContext(ctx, "WITH "+ppClientCatalogSQL+", "+ppTableStatement("SELECT json_set(r.row_json,'$.client',COALESCE("+
-		ppClientColumn+",''),'$.linked_ap_name',"+ppTableColumn("linked_ap")+"),"+ppOnlineDuplicateCount+","+
-		ppTableColumn("linked_device")+" FROM pppoe_row_values r"+ppJoinClients+" WHERE "+where+" ORDER BY "+order+" LIMIT ? OFFSET ?"),
-		append([]any{o.DeviceID, in.ObservationID}, args...)...)
+	rows, e := s.unit.QueryContext(ctx, ppSessionSelect(where, order), append([]any{o.DeviceID, o.DeviceID, in.ObservationID}, args...)...)
 	if e != nil {
 		return v, equipment.Unavailable
 	}
@@ -119,6 +118,15 @@ func (s *Store) PPPage(ctx context.Context, company string, in equipment.PPInput
 	v.NextOffset = in.Offset + len(v.Rows)
 	v.More = v.NextOffset < v.Total
 	return v, equipment.OK
+}
+
+func ppSessionSelect(where, order string) string {
+	fields := "json_set(r.row_json,'$.client',COALESCE(" + ppClientColumn +
+		",''),'$.linked_ap_name'," + ppTableColumn("linked_ap") + ppSignalProjection + ")," +
+		ppOnlineDuplicateCount + "," + ppTableColumn("linked_device")
+	from := " FROM pppoe_row_values r" + ppJoinClients + ppJoinRadioSignals + " WHERE " + where
+	return "WITH " + ppClientCatalogSQL + ", " + ppRadioSignalsSQL + ", " +
+		ppTableStatement("SELECT "+fields+from+" ORDER BY "+order+" LIMIT ? OFFSET ?")
 }
 
 func (s *Store) ppSessionTotal(ctx context.Context, o *equipment.PPObservation, v *equipment.PPView,

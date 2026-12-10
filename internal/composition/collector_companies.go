@@ -13,6 +13,7 @@ import (
 	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/adapters/vault"
 	"infradesktop/internal/modules/access"
+	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/inventory"
 	"infradesktop/internal/modules/pulse"
 	"infradesktop/internal/modules/radio"
@@ -63,6 +64,20 @@ func (l collectorLive) Snapshot(id string, now time.Time) (map[string]pulse.Devi
 		return company.live.Snapshot(id, now)
 	}
 	return nil, false
+}
+
+func (l collectorLive) APStationSignals(profile string, stations []equipment.APStation, now time.Time) []equipment.APStationSignal {
+	if company := l.rounds.company(profile); company.live != nil {
+		return company.live.APStationSignals(profile, stations, now)
+	}
+	return nil
+}
+
+func (l collectorLive) OpenAPRegistration(ctx context.Context, profile, id string) (*equipment.RadioReading, equipment.Code) {
+	if company := l.rounds.company(profile); company.live != nil {
+		return company.live.OpenAPRegistration(ctx, profile, id)
+	}
+	return nil, equipment.APRegistrationUnreachable
 }
 
 type companyRoundStarter func(context.Context, *storage.Store, collectorCompany) companyRounds
@@ -169,7 +184,7 @@ func (c companyCollection) start(ctx context.Context, store *storage.Store, prof
 }
 
 type collectionLimits struct {
-	ping, dial, contact chan struct{}
+	ping, dial, contact, registration chan struct{}
 }
 
 type limitedCollectorPing struct {

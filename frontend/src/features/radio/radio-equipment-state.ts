@@ -7,8 +7,12 @@ import type { RadioEquipmentProps } from './radio-equipment-props';
 import { radioMessage } from './radio-messages';
 import { useRadio } from './radio-observation';
 import { useLatestRef } from '../../shared/hooks/use-latest-ref';
+import { useAPInterfaceBindings } from './ap-interface-bindings';
 export type { RadioEquipmentProps } from './radio-equipment-props';
-export function useRadioEquipmentState(props: RadioEquipmentProps) {
+export function useRadioEquipmentState(
+  props: RadioEquipmentProps,
+  doc?: Document,
+) {
   const [mapReceipt, setMapReceipt] = useState<APMapMove>();
   const [currentDevice, setCurrentDevice] = useState(props.device);
   const { root: rootRef, ...radio } = useRadio(
@@ -16,6 +20,7 @@ export function useRadioEquipmentState(props: RadioEquipmentProps) {
     props.activation,
     currentDevice,
   );
+  const apBindings = useAPInterfaceBindings(props, doc);
   const refreshedJob = useRef('');
   const [loading, setLoading] = useState(true),
     [offset, setOffset] = useState(0);
@@ -28,6 +33,7 @@ export function useRadioEquipmentState(props: RadioEquipmentProps) {
     currentDevice,
     setCurrentDevice,
     rootRef,
+    apBindings,
     radio,
     refreshedJob,
     loading,

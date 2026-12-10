@@ -103,7 +103,7 @@ func classifyStandaloneStationInterfaces(text string) (map[string]string, string
 		return nil, "interface-count", equipment.Partial
 	}
 	fields := rows[0].fields
-	if !radioStationMode(fields["mode"]) {
+	if strings.ContainsRune(rows[0].flags, 'X') || !radioStationMode(fields["mode"]) {
 		return nil, "", equipment.RadioCodeUnsupported
 	}
 	return fields, "", equipment.OK
@@ -112,6 +112,9 @@ func classifyStandaloneStationInterfaces(text string) (map[string]string, string
 func radioInspectModes(rows []radioRecordRow) (bool, bool) {
 	var hasStation, hasAP bool
 	for _, row := range rows {
+		if strings.ContainsRune(row.flags, 'X') {
+			continue
+		}
 		mode := row.fields["mode"]
 		if radioStationMode(mode) {
 			hasStation = true
@@ -123,8 +126,10 @@ func radioInspectModes(rows []radioRecordRow) (bool, bool) {
 	return hasStation, hasAP
 }
 
-func radioStationMode(mode string) bool { return mode == "station" || mode == "station-bridge" }
-func radioAPMode(mode string) bool      { return mode == "ap-bridge" || mode == "bridge" }
+func radioStationMode(mode string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(mode)), "station")
+}
+func radioAPMode(mode string) bool { return mode == "ap-bridge" || mode == "bridge" }
 
 func newRadioStationReading(resource, board, fields map[string]string, local string) *equipment.RadioReading {
 	return &equipment.RadioReading{

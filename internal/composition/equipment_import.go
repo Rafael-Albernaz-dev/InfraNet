@@ -72,6 +72,7 @@ func startEquipmentRounds(host equipmentHost, live liveInventory, secrets equipm
 ) *pulse.ReadCollector {
 	live.follow, live.dialSlots = rad.FollowEnlaceSessions, host.limits.dial
 	reader := composeLiveReaderWithRegistry(host.start, live, secrets, ping, host.registry, inv)
+	reader.SetAPRegistrationSlots(host.limits.registration)
 	startRadioRounds(host.start, live.access, inv, rad, ping, host.limits.contact)
 	return reader
 }

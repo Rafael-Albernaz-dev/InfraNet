@@ -1,38 +1,63 @@
 import { render } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createPortal } from 'react-dom';
 import { Chart } from './Chart';
 import type { ChartProps } from './Chart';
+import { ScreenVisibility } from '../screen-visibility';
 
 const calls = vi.hoisted(() => ({
   create: vi.fn(),
   setData: vi.fn(),
   destroy: vi.fn(),
+  redraw: vi.fn(),
 }));
+
+type PlotOptions = {
+  series: object[];
+  axes: object[];
+  width: number;
+  height: number;
+};
+
 vi.mock('uplot', () => {
-  class Plot {
-    static paths = { spline: () => () => null };
-    static rangeNum = () => [0, 1];
-    setData = calls.setData;
-    destroy = calls.destroy;
-    constructor(...args: unknown[]) {
-      calls.create(...args);
-    }
-    setSize() {}
+  function Plot(options: PlotOptions, data: unknown, host: HTMLElement) {
+    calls.create(options, data, host.isConnected);
+    return {
+      ...options,
+      setData: calls.setData,
+      destroy: calls.destroy,
+      redraw: calls.redraw,
+      setSize: vi.fn(),
+    };
   }
-  return { default: Plot };
+  return {
+    default: Object.assign(Plot, {
+      paths: { spline: () => () => null },
+      rangeNum: () => [0, 1],
+    }),
+  };
+});
+
+const props: ChartProps = {
+  x: [1, 2, 3],
+  series: [{ label: 'Download', token: '--chart-down', values: [3, null, 5] }],
+  format: String,
+  formatX: String,
+  xSteps: [1],
+  label: 'Tráfego',
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640);
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(160);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 it('preserva null nas lacunas, atualiza a mesma instância e a destrói ao desmontar', () => {
-  const props: ChartProps = {
-    x: [1, 2, 3],
-    series: [
-      { label: 'Download', token: '--chart-down', values: [3, null, 5] },
-    ],
-    format: String,
-    formatX: String,
-    xSteps: [1],
-    label: 'Tráfego',
-  };
   const view = render(<Chart {...props} />);
   expect(calls.create.mock.calls[0][1]).toEqual([
     [1, 2, 3],
@@ -52,4 +77,38 @@ it('preserva null nas lacunas, atualiza a mesma instância e a destrói ao desmo
   ]);
   view.unmount();
   expect(calls.destroy).toHaveBeenCalledOnce();
+});
+
+it('mede a aba de fundo só depois de anexada e mantém a instância ao alternar abas', () => {
+  const view = render(<div />);
+  const root = view.baseElement;
+  const portal = root.ownerDocument.createElement('div');
+  const chart = (active: boolean) =>
+    createPortal(
+      <ScreenVisibility.Provider value={active}>
+        <Chart {...props} />
+      </ScreenVisibility.Provider>,
+      portal,
+    );
+  view.rerender(chart(false));
+  expect(calls.create).not.toHaveBeenCalled();
+  root.append(portal);
+  view.rerender(chart(true));
+  expect(calls.create).toHaveBeenCalledWith(
+    expect.objectContaining({ width: 640, height: 160 }),
+    [
+      [1, 2, 3],
+      [3, null, 5],
+    ],
+    true,
+  );
+  portal.remove();
+  view.rerender(chart(false));
+  expect(calls.destroy).not.toHaveBeenCalled();
+  root.append(portal);
+  view.rerender(chart(true));
+  expect(calls.create).toHaveBeenCalledOnce();
+  expect(calls.redraw).toHaveBeenCalled();
+  view.unmount();
+  portal.remove();
 });

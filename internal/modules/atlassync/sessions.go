@@ -10,6 +10,7 @@ import (
 
 type apSignalReading struct {
 	dbm        float64
+	cpeDBM     *float64
 	observedAt string
 }
 
@@ -136,7 +137,7 @@ func deriveSessionSignal(apID, cpeMAC *string, signals map[string]apSignalReadin
 		return sig
 	}
 	val := reading.dbm
-	sig.DBM = &val
+	sig.DBM, sig.CPEDBM = &val, reading.cpeDBM
 	sig.Origin = OriginMeasured
 	sig.ObservedAt = normalizeTimestampPtr(reading.observedAt)
 	return sig
@@ -171,7 +172,7 @@ func indexAPSignals(readings []equipment.RadioReading) map[string]apSignalReadin
 				continue
 			}
 			if dbm, at, ok := extractClientSignal(c, fallbackAt); ok {
-				out[r.DeviceID+"\x00"+mac] = apSignalReading{dbm: dbm, observedAt: at}
+				out[r.DeviceID+"\x00"+mac] = apSignalReading{dbm: dbm, cpeDBM: clientRemoteSignal(c, at, fallbackAt), observedAt: at}
 			}
 		}
 	}
@@ -189,6 +190,26 @@ func extractClientSignal(c equipment.RadioClient, fallbackAt string) (float64, s
 		}
 	}
 	return 0, "", false
+}
+
+func clientRemoteSignal(c equipment.RadioClient, at, fallbackAt string) *float64 {
+	rxAt, valid := parseTimestamp(at)
+	if !valid {
+		return nil
+	}
+	for _, m := range c.Metrics {
+		if m.Name != "remote_signal" || m.Quality == "unavailable" {
+			continue
+		}
+		when := m.At
+		if when == "" {
+			when = fallbackAt
+		}
+		if txAt, ok := parseTimestamp(when); ok && txAt.Equal(rxAt) {
+			return &m.Value
+		}
+	}
+	return nil
 }
 
 func NormalizeMAC(raw string) string {

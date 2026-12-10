@@ -1,4 +1,5 @@
 import { APMapNotice, APStationNotice } from './ap-operating-notices';
+import { isAPStationMode } from './ap-station-mode';
 import { AP_REGISTRATION_INTERVAL_SECONDS } from './automatic-tab-refresh';
 import { RadioSummary } from './radio-summary';
 import type { ReactNode } from 'react';
@@ -167,25 +168,21 @@ function RadioEquipmentBody({
         ]}
       />
     );
-  if (tab === 'Clientes')
+  if (tab === 'Clientes') {
+    if (state.reading.perspective === 'CPE')
+      return <RadioUnsupportedNotice reading={state.reading} />;
     return (
       <>
         <RadioClients state={state} />
         {pagination}
-        {state.reading.perspective !== 'CPE' &&
-          (state.reading.perspective !== 'AP' ||
-            state.radio.view?.more ||
-            now -
-              Date.parse(
-                state.reading.registration_at || state.reading.observed_at,
-              ) >
-              300_000) && (
-            <div className="actions">
-              <RadioReopen state={state} />
-            </div>
-          )}
+        {radioClientsNeedReopen(state, now) && (
+          <div className="actions">
+            <RadioReopen state={state} />
+          </div>
+        )}
       </>
     );
+  }
   if (tab === 'Interfaces')
     return (
       <>
@@ -204,6 +201,14 @@ function RadioEquipmentBody({
     </>
   );
 }
+function radioClientsNeedReopen({ reading, radio }: Ready, now: number) {
+  return (
+    reading.perspective !== 'AP' ||
+    radio.view?.more ||
+    now - Date.parse(reading.registration_at || reading.observed_at) > 300_000
+  );
+}
+
 function readingBlockState(
   state: Ready,
   content: ReactNode,
@@ -289,10 +294,7 @@ export function RadioEquipmentView({
 function APAwareSummary({ state }: { state: Ready }) {
   return (
     <>
-      {state.device.role === RadioRoles.ap &&
-        state.reading.perspective === 'CPE' && (
-          <APStationNotice reading={state.reading} />
-        )}
+      {isAPStationMode(state) && <APStationNotice reading={state.reading} />}
       <APMapNotice state={state} />
       <RadioSummary state={state} />
     </>
@@ -300,7 +302,11 @@ function APAwareSummary({ state }: { state: Ready }) {
 }
 
 function radioBlockHeader(state: Ready, tab: string, now: number) {
-  if (tab === 'Clientes' && state.reading.perspective === 'AP') {
+  if (
+    tab === 'Clientes' &&
+    state.reading.perspective === 'AP' &&
+    !isAPStationMode(state)
+  ) {
     const at = state.reading.registration_at ?? state.reading.observed_at;
     const live =
       state.device.fingerprint && !state.radio.error && !state.blocked;

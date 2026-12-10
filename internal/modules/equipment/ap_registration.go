@@ -10,6 +10,7 @@ const (
 	APRegistrationUnreachable Code = "AP_REGISTRATION_UNREACHABLE"
 	APRegistrationFailed      Code = "AP_REGISTRATION_FAILED"
 	APRegistrationAuthFailed  Code = "AP_REGISTRATION_AUTH_FAILED"
+	APRegistrationStationMode Code = "AP_REGISTRATION_STATION_MODE"
 )
 
 type RadioRegistrationStore interface {
@@ -51,6 +52,8 @@ func APRegistrationFailure(code Code) Code {
 		return APRegistrationUnreachable
 	case RadioCodeRemoteAuthFailed, RadioCodeRemotePermissionDenied:
 		return APRegistrationAuthFailed
+	case APRegistrationStationMode:
+		return APRegistrationStationMode
 	case Cancelled, Changed, Revision, TrustRequired, TrustChanged, CodePingSessionChanged:
 		return code
 	default:

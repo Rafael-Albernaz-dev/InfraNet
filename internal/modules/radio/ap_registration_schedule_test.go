@@ -30,13 +30,17 @@ func (s *scheduledRegistrationStore) SaveAPRegistration(
 
 type scheduledRegistrationRemote struct {
 	Remote
-	calls []string
+	calls   []string
+	station bool
 }
 
 func (r *scheduledRegistrationRemote) ReadRadioRegistration(
 	ctx context.Context, d Device, user, secret string, check func() Code,
 ) (*RadioReading, Code) {
 	r.calls = append(r.calls, d.ID)
+	if r.station {
+		return nil, equipment.APRegistrationStationMode
+	}
 	if d.ID == "timeout" {
 		return nil, equipment.RadioCodeDeadlineExceeded
 	}
@@ -91,5 +95,49 @@ func TestScheduledRegistrationSkipsRecentRefusedChangedAndBusyAPs(t *testing.T) 
 	run()
 	if !reflect.DeepEqual(remote.calls, []string{"timeout", "old", "fresh"}) {
 		t.Fatalf("only the AP whose sample has just expired should run, got %v", remote.calls)
+	}
+}
+
+func TestScheduledRegistrationRechecksStationModeAndResumesAPClients(t *testing.T) {
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	ap := Device{ID: "radio", Address: "192.0.2.17", Port: 22, Active: true, Role: RoleAP,
+		Fingerprint: "pin", CredentialID: "credential", Revision: 2}
+	store := &scheduledRegistrationStore{
+		apRegistrationJobStore: apRegistrationJobStore{state: State{
+			Devices:     []Device{ap},
+			Credentials: []SealedCredential{{Metadata: Credential{ID: "credential", Revision: 1}}},
+			WrappedKey:  []byte{1},
+		}},
+		readings: map[string]*RadioReading{},
+	}
+	remote := &scheduledRegistrationRemote{station: true}
+	s := NewWithInventory(radioLiveAuth{}, store, radioLiveVault{}, remote, radioLiveIDs{}, func() time.Time { return now })
+	t.Cleanup(s.Close)
+	var outcomes []Code
+	schedule := make(apRegistrationSchedule)
+	run := func() {
+		s.refreshDueAPs(t.Context(), "profile", func() Code { return OK },
+			func(_ string, _ time.Duration, code Code) { outcomes = append(outcomes, code) }, schedule)
+	}
+	run()
+	if mode := s.apRegistrationMode("profile", ap, 1); mode != equipment.APRegistrationStationMode || len(store.saved) != 0 {
+		t.Fatalf("station mode should be informative without a saved failed reading: %s %v", mode, store.saved)
+	}
+	now = now.Add(EnlaceMACMaxAge - time.Second)
+	run()
+	if len(remote.calls) != 1 {
+		t.Fatalf("station read was repeated before ten minutes: %v", remote.calls)
+	}
+	now = now.Add(time.Second)
+	remote.station = false
+	run()
+	if !reflect.DeepEqual(outcomes, []Code{equipment.APRegistrationStationMode, OK}) {
+		t.Fatalf("expected station and then a successful AP reading: %v", outcomes)
+	}
+	if mode := s.apRegistrationMode("profile", ap, 1); mode != OK || len(store.saved) != 1 {
+		t.Fatalf("AP clients did not resume on the next round: %s %v", mode, store.saved)
+	}
+	if store.state.Devices[0].Role != RoleAP {
+		t.Fatal("registration changed the device role")
 	}
 }

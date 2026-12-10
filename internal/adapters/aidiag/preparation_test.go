@@ -105,3 +105,20 @@ func TestNetworkContextContainsAllPilotDevicesWithRealNamesAndCapsBytes(t *testi
 		t.Fatalf("network projection still contains pseudonymized aliases: %s", text)
 	}
 }
+
+func TestPreparationHidesOnlyLegacyEmptyLogGap(t *testing.T) {
+	dev := equipment.Device{ID: "ap-1", Name: "AP-NORTE", Address: "192.0.2.10", Role: equipment.RoleAP}
+	reader := NewMemoryReader(dev)
+	reader.Events = []domaidiag.StoredEvent{
+		{Kind: "LOG_GAP", DeviceID: "ap-1", At: "2026-12-10T08:00:00Z", Reason: ""},
+		{Kind: "LOG_GAP", DeviceID: "ap-1", At: "2026-12-10T08:30:00Z", Reason: "2026-12-10T08:02:00Z -> 2026-12-10T08:28:00Z"},
+	}
+	listed, code := reader.ListEvents(t.Context(), "company-1", "", 24*time.Hour, "")
+	if code != domaidiag.CodeOK || len(listed) != 1 || listed[0].Reason == "" {
+		t.Fatalf("expected only real LOG_GAP with interval in ListEvents, got code=%s events=%+v", code, listed)
+	}
+	text := networkContext(preparationSnapshot{devices: []equipment.Device{dev}, events: reader.Events})
+	if !strings.Contains(text, "alertas_abertos=1") {
+		t.Fatalf("only the gap with an interval should reach AI context: %s", text)
+	}
+}

@@ -1,3 +1,5 @@
+import { savedReadFailed } from './saved-ppp-read';
+import { signalColumns } from '../equipment/ap-station-signal-label';
 import { useRef, useState } from 'react';
 import {
   SCREEN_READ_DEADLINE_MS,
@@ -26,7 +28,12 @@ type PPPTarget = {
   device?: string;
   body: string;
 };
-type PPPResponse = { scope: string; queryKey: string; result: PPResult };
+type PPPResponse = {
+  scope: string;
+  queryKey: string;
+  result: PPResult;
+  failures: number;
+};
 const sharePage = shareInFlight<PPResult>(SCREEN_READ_DEADLINE_MS);
 
 function listPage(target: PPPTarget, cursor: string) {
@@ -121,6 +128,14 @@ function usePPPPage(
   const scope = JSON.stringify([profile, activation, device, screen]);
   const cursorContext = JSON.stringify([scope, body]);
   const queryKey = JSON.stringify([cursorContext, page]);
+  const publish = (result: PPResult) => {
+    const next = { scope, queryKey, result, failures: 0 };
+    setResponse((old) => updatePPPResponse(old, next));
+    if (result.code === 'OK')
+      savePrevious((old) => updatePPPResponse(old, next));
+  };
+  const fail = (code: string) =>
+    publish({ code, profile_id: profile, activation_id: activation });
   const readStatus = useScreenRead({
     doc: doc ?? undefined,
     enabled: active,
@@ -128,6 +143,7 @@ function usePPPPage(
     cadence: screen === 'sessions' ? 5000 : 10_000,
     keepFreshOnResume: true,
     onFocus: true,
+    onTimeout: () => fail('DEADLINE_EXCEEDED'),
     read: async (current) => {
       if (cursorsRef.current.context !== cursorContext) {
         cursorsRef.current = { context: cursorContext, map: { 1: '' } };
@@ -139,35 +155,35 @@ function usePPPPage(
           cursorsRef.current.map,
           current,
         );
-        if (!current() || !result) return;
-        const next = { scope, queryKey, result };
-        setResponse((old) => retainPPPResponse(old, next));
-        if (result.code === 'OK')
-          savePrevious((old) => retainPPPResponse(old, next));
+        if (current() && result) publish(result);
       } catch {
-        if (current())
-          setResponse({
-            scope,
-            queryKey,
-            result: {
-              code: 'UNAVAILABLE',
-              profile_id: profile,
-              activation_id: activation,
-            },
-          });
+        if (current()) fail('UNAVAILABLE');
       }
     },
   });
+  const latest = response?.queryKey === queryKey ? response : undefined;
+  const saved = previous?.scope === scope ? previous.result : undefined;
   return {
     retry: readStatus.retry,
-    readStatus,
-    result: response?.queryKey === queryKey ? response.result : undefined,
-    previous: previous?.scope === scope ? previous.result : undefined,
+    readStatus: {
+      ...readStatus,
+      timedOut: false,
+      elapsed: readStatus.timedOut ? 0 : readStatus.elapsed,
+    },
+    result: latest?.result,
+    previous: saved,
+    failed: savedReadFailed(latest?.failures ?? 0, Boolean(saved?.data)),
   };
 }
 
-function retainPPPResponse(old: PPPResponse | undefined, next: PPPResponse) {
+function updatePPPResponse(old: PPPResponse | undefined, next: PPPResponse) {
+  if (next.result.code !== 'OK')
+    return {
+      ...next,
+      failures: (old?.queryKey === next.queryKey ? old.failures : 0) + 1,
+    };
   return old?.queryKey === next.queryKey &&
+    old.failures === 0 &&
     JSON.stringify(old.result) === JSON.stringify(next.result)
     ? old
     : next;
@@ -179,6 +195,7 @@ export function usePPPTable(p: PPPTableInput, doc: Document | null) {
     p.profile,
     'ppp-' + p.screen + (p.device ? '-device' : '-all'),
     defaultPPPPreference(columns),
+    p.screen === 'sessions' ? signalColumns : undefined,
   );
   const [page, setPage] = useState(1);
   const state = preference.state;
@@ -206,6 +223,7 @@ export function usePPPTable(p: PPPTableInput, doc: Document | null) {
     readStatus: out.readStatus,
     result: out.result,
     previous: out.previous,
+    failed: out.failed,
     service: {
       total: (out.result?.data ?? out.previous?.data)?.total ?? 0,
       page,

@@ -33,6 +33,24 @@ export function radioRatePair(metrics: RadioMetric[]) {
   if (!tx || !rx || tx.unit !== rx.unit) return 'Não informado nesta leitura';
   return `${formatMetric(tx.value, tx.unit).replace(' ' + tx.unit, '')}/${formatMetric(rx.value, rx.unit)}`;
 }
+export function radioSignalPair(metrics: RadioMetric[]) {
+  const tx = radioMetric(metrics, 'remote_signal')?.value;
+  const rx = radioMetric(metrics, 'signal')?.value;
+  const txReason =
+    tx == null ? 'O AP não informa o sinal desta CPE' : undefined;
+  const rxReason =
+    rx == null ? 'O AP não informou o sinal recebido' : undefined;
+  const unit = tx != null || rx != null ? ' dBm' : '';
+  return {
+    rx,
+    text: (tx ?? '—') + ' / ' + (rx ?? '—') + unit,
+    txText: tx == null ? '—' : formatMetric(tx, 'dBm'),
+    rxText: rx == null ? '—' : formatMetric(rx, 'dBm'),
+    txReason,
+    rxReason,
+    reason: [txReason, rxReason].filter(Boolean).join(' · ') || undefined,
+  };
+}
 export function radioClientName(client: RadioClient) {
   if (!client.login) return 'Login não achado';
   return [client.login, client.session?.client].filter(Boolean).join(' · ');

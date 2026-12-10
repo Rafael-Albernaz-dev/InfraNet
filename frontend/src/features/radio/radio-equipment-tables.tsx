@@ -116,7 +116,7 @@ function RadioClientTable({
           <tr>
             <th>Cliente</th>
             <th>CPE</th>
-            <th data-column="column-2">Sinal</th>
+            <th data-column="column-2">Sinal (TX/RX)</th>
             <th data-column="column-3">CCQ</th>
             <th data-column="column-4">Taxas (TX/RX)</th>
             <th data-column="column-5">Conectado há</th>

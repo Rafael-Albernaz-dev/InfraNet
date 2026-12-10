@@ -21,6 +21,7 @@ type Options = {
   cadence: number;
   read: Read;
   onFocus?: boolean;
+  onTimeout?: () => void;
   keepFreshOnResume?: boolean;
 };
 
@@ -81,11 +82,13 @@ export function useScreenRead({
   cadence,
   read,
   onFocus = false,
+  onTimeout,
   keepFreshOnResume = false,
 }: Options): ScreenReadStatus {
   const active = useScreenActive();
   const preload = useScreenPreload();
   const latest = useLatestRef(read);
+  const latestTimeout = useLatestRef(onTimeout);
   const completed = useRef<{ scope: string; attempt: number; at: number }>(
     undefined,
   );
@@ -110,6 +113,7 @@ export function useScreenRead({
           completed.current = { scope, attempt, at };
       },
       (elapsed) => {
+        if (screenReadProgress(elapsed).timedOut) latestTimeout.current?.();
         setProgress((previous) =>
           previous.scope === scope &&
           previous.attempt === attempt &&
@@ -128,6 +132,7 @@ export function useScreenRead({
     effectiveCadence,
     attempt,
     latest,
+    latestTimeout,
     onFocus,
     keepFreshOnResume,
   ]);

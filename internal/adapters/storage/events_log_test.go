@@ -130,7 +130,7 @@ func TestListEventsExpandsPortKindAndPaginates(t *testing.T) {
 	if code != equipment.OK || total != 4 || len(rows) != 2 {
 		t.Fatalf("expected 4 PORT events with page size 2, got code=%s total=%d len=%d", code, total, len(rows))
 	}
-	if n := aceiteEvCount(t, j, "SELECT COUNT(*) FROM events WHERE kind='LOG_GAP' AND source='router_log'"); n != 1 {
-		t.Fatalf("expected 1 LOG_GAP event, got %d", n)
+	if n := aceiteEvCount(t, j, "SELECT COUNT(*) FROM events WHERE kind='LOG_GAP' AND source='router_log'"); n != 0 {
+		t.Fatalf("expected 0 LOG_GAP events on first read, got %d", n)
 	}
 }

@@ -142,6 +142,7 @@ type Session struct {
 type Signal struct {
 	Medium     SignalMedium `json:"medium"`
 	DBM        *float64     `json:"dbm"`
+	CPEDBM     *float64     `json:"cpe_dbm"`
 	Origin     Origin       `json:"origin"`
 	ObservedAt *string      `json:"observed_at"`
 }

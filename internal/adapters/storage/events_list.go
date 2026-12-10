@@ -87,7 +87,10 @@ func (s *Store) ListEventDevices(ctx context.Context, company string) ([]equipme
 }
 
 func buildEventsWhere(q equipment.EventQuery) (string, []any) {
-	clauses := []string{"NOT (e.kind='PPP_SESSION' AND e.ended_at='')"}
+	clauses := []string{
+		"NOT (e.kind='PPP_SESSION' AND e.ended_at='')",
+		"NOT (e.kind='LOG_GAP' AND e.before_value='' AND e.after_value='')",
+	}
 	args := []any{}
 	stamp := "COALESCE(NULLIF(e.ended_at,''),e.started_at)"
 	if q.From != "" {

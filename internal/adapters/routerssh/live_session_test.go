@@ -1,6 +1,7 @@
 package routerssh_test
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"infradesktop/internal/adapters/routerssh"
@@ -9,6 +10,7 @@ import (
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/pulse"
 	"infradesktop/internal/testsupport/sshfixture"
+	"log"
 	"strings"
 	"testing"
 	"time"
@@ -83,21 +85,45 @@ func TestLiveRefusedPasswordIsClassified(t *testing.T) {
 		t.Fatal("refusal misclassified", fault)
 	}
 }
-func TestLiveInvalidOutputLosesConnection(t *testing.T) {
+func TestLiveInvalidOutputLosesConnectionAndLogsInvalidResponse(t *testing.T) {
+	var logs bytes.Buffer
+	previous := log.Writer()
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(previous) })
 	for _, output := range []string{"L\t1\tbad\t7\t2\n", "L\t1\t1h\t101\t2\n", "L\t1\t1h\t7\t-1\n",
 		"L\t1\t1h\t7\t2\nL\t1\t1h\t7\t2\n", strings.Repeat("x", 4097)} {
 		t.Run(output[:min(len(output), 20)], func(t *testing.T) {
+			logs.Reset()
 			_, d := livePeer(t, sshfixture.Config{Command: func(string) (string, bool) { return output, true }})
 			session, fault := routerssh.OpenLive(context.Background(), d, "reader", sshfixture.Password)
 			if fault != pulse.ReadOK {
 				t.Fatal(fault)
 			}
 			defer session.Close()
-			_, fault = session.Read(context.Background(), pulse.ReadTarget{Role: equipment.RoleConcentrator})
+			_, fault = session.Read(context.Background(), pulse.ReadTarget{ID: "dev-invalid", Role: equipment.RoleConcentrator})
 			if fault != pulse.ReadLost {
 				t.Fatal("invalid data accepted", fault)
 			}
+			logged := logs.String()
+			if !strings.Contains(logged, "resposta inválida") || strings.Contains(logged, "conexão perdida") {
+				t.Fatalf("expected 'resposta inválida' (not 'conexão perdida') in service log, got: %q", logged)
+			}
 		})
+	}
+	logs.Reset()
+	peer, d := livePeer(t, sshfixture.Config{})
+	session, fault := routerssh.OpenLive(context.Background(), d, "reader", sshfixture.Password)
+	if fault != pulse.ReadOK {
+		t.Fatal(fault)
+	}
+	defer session.Close()
+	peer.Close()
+	_, fault = session.Read(context.Background(), pulse.ReadTarget{ID: "dev-dropped", Role: equipment.RoleConcentrator})
+	if fault != pulse.ReadLost {
+		t.Fatalf("expected ReadLost on dropped transport, got %s", fault)
+	}
+	if !strings.Contains(logs.String(), "conexão perdida") || strings.Contains(logs.String(), "resposta inválida") {
+		t.Fatalf("expected 'conexão perdida' on dropped SSH transport, got: %q", logs.String())
 	}
 }
 func TestLiveAndManualReadsUseIndependentConnections(t *testing.T) {

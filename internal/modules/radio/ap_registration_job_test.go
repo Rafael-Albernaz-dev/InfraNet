@@ -7,6 +7,7 @@ import (
 
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
+	"infradesktop/internal/modules/pulse"
 )
 
 type apRegistrationJobStore struct {
@@ -63,5 +64,40 @@ func TestAPRegistrationRoundsDoNotFillJobHistory(t *testing.T) {
 	}
 	if s.Jobs[other] == nil || len(s.Jobs) != 2 {
 		t.Fatalf("expected the manual read and latest registration, got %d jobs", len(s.Jobs))
+	}
+}
+
+type stationRegistrationSource struct{}
+
+func (stationRegistrationSource) Snapshot(string, time.Time) (map[string]pulse.DeviceReading, bool) {
+	return nil, false
+}
+
+func (stationRegistrationSource) OpenAPRegistration(context.Context, string, string) (*RadioReading, Code) {
+	return nil, equipment.APRegistrationStationMode
+}
+
+func TestOpenRegistrationJobCompletesSuccessfullyInStationMode(t *testing.T) {
+	ap := Device{ID: radioLiveUUID(), Active: true, Role: RoleAP, Fingerprint: "test", CredentialID: radioLiveUUID()}
+	store := apRegistrationJobStore{state: State{
+		Devices:     []Device{ap},
+		Credentials: []SealedCredential{{Metadata: Credential{ID: ap.CredentialID, Revision: 1}}},
+	}}
+	s := NewWithInventory(radioLiveAuth{}, store, radioLiveVault{}, apRegistrationJobRemote{}, radioLiveIDs{}, time.Now)
+	t.Cleanup(s.Close)
+	s.Live = stationRegistrationSource{}
+	q := Command{Op: "radio.start", Authority: 1, Scope: access.Command{
+		Profile: "test", ExpectedProfile: "test", Activation: "active", ExpectedActivation: "active",
+	}}
+	job, code := s.startAPRegistration(context.Background(), q,
+		RadioInput{DeviceID: ap.ID, Operation: radioLiveUUID(), Mode: equipment.RadioModeRegistration})
+	if code != OK {
+		t.Fatal(code)
+	}
+	s.WG.Wait()
+	finished := s.Jobs[job.ID]
+	if finished.View.State != "SUCCEEDED" || finished.View.Code != OK ||
+		finished.Radio == nil || finished.Radio.APCode != equipment.APRegistrationStationMode {
+		t.Fatalf("station mode should be a successful job with a mode receipt: %+v", finished)
 	}
 }

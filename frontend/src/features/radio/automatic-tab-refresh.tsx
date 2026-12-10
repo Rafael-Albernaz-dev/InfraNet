@@ -75,8 +75,7 @@ export function useAPRegistrationRefresh(
       state.loading ||
       state.radio.busy ||
       (state.radio.error && !retryableRegistration(state)) ||
-      state.credentialRefused ||
-      state.reading?.perspective === 'CPE'
+      state.credentialRefused
     )
       return;
     if (state.currentDevice.fingerprint) refresh();

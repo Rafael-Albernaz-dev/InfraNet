@@ -10,6 +10,7 @@ import {
   ConfirmRadioLink,
   DropRadioLink,
   GetRadio,
+  GetAPStationSignals,
   GetRadioIndexPage,
   GetRadioLink,
   RadioStatus,
@@ -41,6 +42,16 @@ export type RadioLinkChange = {
   pair: equipment.LinkBlock;
 };
 export const radioAPI = {
+  apStationSignals: (
+    profile: string,
+    activation: string,
+    stations: import('./pppoe-types').APStation[],
+  ): Promise<RadioResult> =>
+    GetAPStationSignals(
+      profile,
+      activation,
+      stations,
+    ) as unknown as Promise<RadioResult>,
   interfaceAPs: (p: string, a: string): Promise<RadioResult> =>
     GetInterfaceAPs(p, a) as unknown as Promise<RadioResult>,
   setInterfaceAPs: (

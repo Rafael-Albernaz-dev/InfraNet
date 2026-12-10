@@ -46,37 +46,73 @@ func registrationInterfaces(r *equipment.RadioReading, interfaces, clients strin
 	if !ok || !valid || len(rows) > 32 || len(entries) > equipment.RadioMaxClients {
 		return nil, nil, equipment.Partial
 	}
-	counts := map[string]int{}
+	counts := countRegistrationEntries(entries)
+	return collectRegistrationAPInterfaces(r, rows, counts)
+}
+
+func countRegistrationEntries(entries []map[string]string) map[string]int {
+	counts := make(map[string]int, len(entries))
 	for _, entry := range entries {
 		counts[entry["interface"]]++
 	}
-	index, excluded := map[string]int{}, map[string]bool{}
+	return counts
+}
+
+func collectRegistrationAPInterfaces(
+	r *equipment.RadioReading, rows []radioRecordRow, counts map[string]int,
+) (map[string]int, map[string]bool, equipment.Code) {
+	index, excluded, seenDisplay := map[string]int{}, map[string]bool{}, map[string]bool{}
+	activeCount, stationCount := 0, 0
 	for _, row := range rows {
-		f := row.fields
-		name := f["name"]
-		if !equipment.ValidText(name, 80) || excluded[name] {
+		name, display, ok := uniqueRegistrationInterfaceName(row.fields["name"], index, excluded, seenDisplay)
+		if !ok {
 			return nil, nil, equipment.Partial
 		}
-		// ignored: only the presence of an existing interface matters.
-		if _, duplicate := index[name]; duplicate {
-			return nil, nil, equipment.Partial
-		}
-		if strings.ContainsRune(row.flags, 'X') || !registrationAPMode(f["mode"]) {
+		if strings.ContainsRune(row.flags, 'X') {
 			excluded[name] = true
 			continue
 		}
-		bssid, valid := equipment.RadioMAC(f["mac-address"])
+		activeCount++
+		mode := strings.TrimSpace(row.fields["mode"])
+		if !registrationAPMode(mode) {
+			if radioStationMode(mode) {
+				stationCount++
+			}
+			excluded[name] = true
+			continue
+		}
+		bssid, valid := equipment.RadioMAC(row.fields["mac-address"])
 		if !valid {
 			return nil, nil, equipment.Partial
 		}
+		seenDisplay[display] = true
 		n := counts[name]
 		index[name] = len(r.Interfaces)
-		r.Interfaces = append(r.Interfaces, equipment.RadioInterface{Name: name, BSSID: bssid, SSID: f["ssid"], Clients: &n})
+		r.Interfaces = append(r.Interfaces, equipment.RadioInterface{Name: display, BSSID: bssid, SSID: row.fields["ssid"], Clients: &n})
 	}
-	if len(index) == 0 {
-		return nil, nil, equipment.RadioCodeUnsupported
+	return index, excluded, registrationEmptyOutcome(len(index), activeCount, stationCount)
+}
+
+func uniqueRegistrationInterfaceName(
+	raw string, index map[string]int, excluded, seenDisplay map[string]bool,
+) (string, string, bool) {
+	display := strings.TrimSpace(raw)
+	if !equipment.ValidText(display, 80) || excluded[raw] || seenDisplay[display] {
+		return "", "", false
 	}
-	return index, excluded, equipment.OK
+	// ignored: only the presence of an existing interface matters.
+	_, duplicate := index[raw]
+	return raw, display, !duplicate
+}
+
+func registrationEmptyOutcome(apInterfaces, activeCount, stationCount int) equipment.Code {
+	if apInterfaces > 0 {
+		return equipment.OK
+	}
+	if activeCount > 0 && stationCount == activeCount {
+		return equipment.APRegistrationStationMode
+	}
+	return equipment.RadioCodeUnsupported
 }
 
 func registrationAPMode(mode string) bool {

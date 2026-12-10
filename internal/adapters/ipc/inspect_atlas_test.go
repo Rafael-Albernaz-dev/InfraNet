@@ -176,7 +176,7 @@ func assertSessionsContract(t *testing.T, snap map[string]any) {
 		assertEnum(t, item["state"], []string{"ONLINE", "OFFLINE", "BLOQUEADO", "DESCONHECIDO"}, "session.state")
 		assertEnum(t, item["state_origin"], []string{"MEDIDO", "INFERIDO", "IMPORTADO", "MANUAL", "DESCONHECIDO"}, "session.state_origin")
 		sig := item["signal"].(map[string]any)
-		assertKeysAllowed(t, sig, []string{"medium", "dbm", "origin", "observed_at"}, "session.signal")
+		assertKeysAllowed(t, sig, []string{"medium", "dbm", "cpe_dbm", "origin", "observed_at"}, "session.signal")
 		assertEnum(t, sig["medium"], []string{"RADIO", "FIBRA"}, "signal.medium")
 		assertEnum(t, sig["origin"], []string{"MEDIDO", "INFERIDO", "IMPORTADO", "MANUAL", "DESCONHECIDO"}, "signal.origin")
 	}

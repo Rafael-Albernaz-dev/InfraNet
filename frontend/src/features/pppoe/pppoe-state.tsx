@@ -1,3 +1,4 @@
+import { savedReadFailed } from './saved-ppp-read';
 import { useScreenRead } from '../../shared/hooks/use-screen-read';
 import { useSavedSessions } from './use-saved-sessions';
 import { useLatestRef } from '../../shared/hooks/use-latest-ref';
@@ -55,11 +56,6 @@ function clearPPPoEPage(p: SharedCtx, state: 'idle' | 'loading') {
   p.setPageState(state);
 }
 function applyPPPoEPage(p: SharedCtx, r: PPResult) {
-  if (r.code !== 'OK') {
-    p.setError(pppoeErrorMessage(r));
-    p.setPageState('error');
-    return;
-  }
   p.setPageState('ready');
   p.setRows(r.data?.rows || []);
   p.setOptions(r.data?.options || {});
@@ -86,36 +82,61 @@ async function loadPPPoEPageData(
     query,
     cursor,
   );
-  if (!alive() || !p.valid(generation, r)) return;
-  applyPPPoEPage(p, r);
-  return r.code === 'OK';
+  if (alive() && p.valid(generation, r)) return r;
 }
 function usePPPoEPageLoad(p: SharedCtx) {
   const { context, current, query, cursor, tab, lifeRef } = p;
   const scopeRef = useRef('');
   const [completedContext, setCompletedContext] = useState('');
   const scopeKey = JSON.stringify([context, tab, query, cursor]);
+  const outcome = useRef({ scope: '', good: false, failures: 0 });
+  const [failure, setFailure] = useState<{ scope: string; code: string }>();
+  const failed = (code: string) => {
+    if (outcome.current.scope !== scopeKey)
+      outcome.current = { scope: scopeKey, good: false, failures: 0 };
+    if (savedReadFailed(++outcome.current.failures, outcome.current.good)) {
+      setFailure({ scope: scopeKey, code });
+      p.setPageState('error');
+    }
+  };
   const readStatus = useScreenRead({
     doc: p.doc,
     enabled: Boolean(current && tab === 'sessions'),
     scope: JSON.stringify([scopeKey, current?.observation_id]),
     cadence: 5000,
+    onTimeout: () => failed('DEADLINE_EXCEEDED'),
     read: async (accept) => {
       const resetScope = scopeRef.current !== scopeKey;
       scopeRef.current = scopeKey;
       const generation = lifeRef.current.generation;
       try {
-        if (await loadPPPoEPageData(p, resetScope, accept, generation))
-          setCompletedContext(context);
-      } catch {
-        if (accept()) {
-          p.setPageState('error');
-          p.setError('Não foi possível carregar a página.');
+        const result = await loadPPPoEPageData(
+          p,
+          resetScope,
+          accept,
+          generation,
+        );
+        if (!result) return;
+        if (result.code !== 'OK') {
+          failed(result.code);
+          return;
         }
+        outcome.current = { scope: scopeKey, good: true, failures: 0 };
+        setFailure(undefined);
+        applyPPPoEPage(p, result);
+        setCompletedContext(context);
+      } catch {
+        if (accept()) failed('UNAVAILABLE');
       }
     },
   });
-  return { readStatus, hasCompletedPage: completedContext === context };
+  return {
+    readStatus: readStatus.timedOut
+      ? { ...readStatus, timedOut: false, elapsed: 0 }
+      : readStatus,
+    hasCompletedPage: completedContext === context,
+    pageFailure: failure?.scope === scopeKey ? failure.code : undefined,
+  };
 }
 function usePPPoEJobPoll(p: SharedCtx) {
   const {
@@ -361,6 +382,7 @@ export function usePPPoEState(
     fastTrack,
     initialRead,
     pageRead: pageRead.readStatus,
+    pageFailure: pageRead.pageFailure,
     hasCompletedPage: pageRead.hasCompletedPage,
     run,
     runDetail,

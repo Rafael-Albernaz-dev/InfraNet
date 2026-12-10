@@ -4,7 +4,11 @@ import type { RadioClient } from '../equipment/radio-api';
 import type { MouseEvent, ReactNode } from 'react';
 import { formatMetric, formatVolume } from '../equipment/network-format';
 import { formatPPUptime } from '../equipment/pppoe-format';
-import { radioMetric, radioRatePair } from './radio-table-format';
+import {
+  radioMetric,
+  radioRatePair,
+  radioSignalPair,
+} from './radio-table-format';
 import { FieldValue } from '../../shared/format/field-value';
 import {
   deviceRoute,
@@ -117,6 +121,7 @@ export function RadioClientRow({
     if (client.cpe_id && open) open(client.cpe_id);
   };
   const linkState = clientLinkState(client);
+  const signal = radioSignalPair(client.metrics);
   return (
     <tr
       className="click"
@@ -148,7 +153,9 @@ export function RadioClientRow({
         {cpeRefused && <span className="st-aviso"> · sem acesso</span>}
         {bind && <> {bind}</>}
       </td>
-      {renderClientMetric(client, 'signal')}
+      <td data-value={signal.rx ?? ''} title={signal.reason}>
+        {signal.text}
+      </td>
       {renderClientMetric(client, 'ccq', 'ccq_tx')}
       <td data-value={radioMetric(client.metrics, 'rate_tx')?.value ?? ''}>
         {radioRatePair(client.metrics)}

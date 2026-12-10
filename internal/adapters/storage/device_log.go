@@ -72,27 +72,38 @@ func saveDeviceLogTx(ctx context.Context, tx *sql.Tx, deviceID string, dlog equi
 			}
 		}
 	}
-	if dlog.Limited {
-		gapAt := now
-		if len(ordered) > 0 {
-			gapAt = ordered[len(ordered)-1].At
-		}
-		// ignored: Only the SQL error is needed; no result value is consumed.
-		if _, err := tx.ExecContext(ctx,
-			"INSERT OR IGNORE INTO device_events(device_id,kind,subject,at,before_value,after_value,source) "+
-				"VALUES(?,'LOG_GAP','',?,'','',?)",
-			deviceID, equipment.PPTime(gapAt), equipment.EventSourceRouterLog); err != nil {
-			return err
-		}
+	mark, err := readDeviceLogMark(ctx, tx, deviceID)
+	if err != nil {
+		return err
+	}
+	if err := recordDeviceLogGap(ctx, tx, deviceID, dlog.Limited, mark, ordered); err != nil {
+		return err
 	}
 	if len(dlog.Lines) > 0 {
 		log.Printf("router log device=%s lines=%d reasons=%d ports=%d limited=%t",
 			deviceID, len(dlog.Lines), reasons, ports, dlog.Limited)
 	}
-	if err := storeDeviceLogLines(ctx, tx, deviceID, ordered); err != nil {
+	if err := storeDeviceLogLinesWithMark(ctx, tx, deviceID, mark, ordered); err != nil {
 		return err
 	}
 	return saveUnseenLogSessions(ctx, tx, deviceID, now, ordered)
+}
+
+func recordDeviceLogGap(
+	ctx context.Context, tx *sql.Tx, deviceID string, limited bool, mark deviceLogMark, ordered []equipment.LogLine,
+) error {
+	if !limited || !mark.has || len(ordered) == 0 || !ordered[0].At.After(mark.at) {
+		return nil
+	}
+	gapAt := ordered[len(ordered)-1].At
+	beforeVal := equipment.PPTime(mark.at)
+	afterVal := equipment.PPTime(ordered[0].At)
+	// ignored: Only the SQL error is needed; no result value is consumed.
+	_, err := tx.ExecContext(ctx,
+		"INSERT OR IGNORE INTO device_events(device_id,kind,subject,at,before_value,after_value,source) "+
+			"VALUES(?,'LOG_GAP','',?,?,?,?)",
+		deviceID, equipment.PPTime(gapAt), beforeVal, afterVal, equipment.EventSourceRouterLog)
+	return err
 }
 
 // A log line closes one session only (column session_id, 0 while unused). A client

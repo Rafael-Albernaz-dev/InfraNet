@@ -6,6 +6,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -164,12 +165,25 @@ func operationalCSVValues(row equipment.PPRow, current *equipment.PPObservation)
 	for i := range values {
 		values[i] = ppCSVCell(values[i])
 	}
-	return values
+	return append(values, csvStationSignal(row, func(signal *equipment.APStationSignal) *float64 { return signal.RX }),
+		csvStationSignal(row, func(signal *equipment.APStationSignal) *float64 { return signal.TX }))
+}
+
+func csvStationSignal(row equipment.PPRow, value func(*equipment.APStationSignal) *float64) string {
+	if row.APStation == nil {
+		return "Não vinculado"
+	}
+	if row.APSignal != nil && equipment.APSavedSignalFresh(row.APSignal.At, time.Now()) {
+		if dbm := value(row.APSignal); dbm != nil {
+			return strconv.FormatFloat(*dbm, 'f', -1, 64) + " dBm"
+		}
+	}
+	return "—"
 }
 
 func operationalCSVHeader() []string {
 	return []string{"login", "ip", "caller_id", "estado", "uptime_min_ns", "uptime_max_ns", "vlan", "servico", "perfil",
-		"upload_limite_bit_s", "download_limite_bit_s", "contexto", "estado_secret", "cliente"}
+		"upload_limite_bit_s", "download_limite_bit_s", "contexto", "estado_secret", "cliente", "sinal_no_ap", "sinal_na_cpe"}
 }
 
 func writeOperationalCSVHeader(out *csv.Writer, request operationalCSVRequest) bool {

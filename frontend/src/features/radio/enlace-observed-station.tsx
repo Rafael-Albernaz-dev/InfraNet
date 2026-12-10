@@ -1,3 +1,4 @@
+import { enlaceSignalPair } from './enlace-signal-values';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '../../shared/ui/Button';
 import { DataBlock } from '../../shared/ui/DataBlock';
@@ -77,19 +78,16 @@ function stationTitle(view: EnlaceView, apName: string) {
     : 'CPE vinculada';
 }
 
-function stationMetrics(view: EnlaceView): [string, string][] {
+function stationMetrics(view: EnlaceView): [string, ReactNode][] {
   const metrics = view.station?.metrics || [];
-  const signal = radioMetric(metrics, 'signal');
   const ccq = radioMetric(metrics, 'ccq_tx');
   return [
     [
-      'Sinal · CCQ',
-      [
-        signal
-          ? formatMetric(signal.value, signal.unit)
-          : view.choices?.[0]?.signal || missing,
-        ccq ? formatMetric(ccq.value, ccq.unit) : missing,
-      ].join(' · '),
+      'Sinal (TX/RX) · CCQ',
+      <>
+        {enlaceSignalPair(view, view.link)} ·{' '}
+        {ccq ? formatMetric(ccq.value, ccq.unit) : missing}
+      </>,
     ],
     ['Taxas (TX/RX)', radioRatePair(metrics)],
   ];

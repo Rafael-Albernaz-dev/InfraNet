@@ -1,3 +1,4 @@
+import { ConsoleWorkspaceContext } from '../src/features/terminal/console-context';
 // Isolated synthetic fixture: imports the product views, never the frozen renderer.
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -28,8 +29,12 @@ import { WorkspaceScene } from './workspace-scenes';
 import { CollectorLayoutScene } from './collector-layout-fixture';
 import { AIDiagLayoutScene } from './ai-diag-layout-fixture';
 import { Cfg129LayoutScene } from './network-service-fixture';
-const query = new URLSearchParams(location.search),
-  scene = query.get('scene') || 'login';
+const query = new URLSearchParams(location.search);
+const requestedScene = query.get('scene') || 'login';
+const signalDeviceScene = ['r1212-02', 'r1212-03'].includes(requestedScene);
+const scene = requestedScene.startsWith('r1212-')
+  ? query.get('fixtureScene') || requestedScene
+  : requestedScene;
 installFixture();
 const workspaceLoad =
   scene.startsWith('carga-') || scene === 'ws-load-benchmark';
@@ -38,6 +43,7 @@ const fixtureTheme = query.get('theme') || 'light';
 if (workspaceLoad) prepareWorkspaceLoad(scene, fixtureTheme);
 if (menuLayout) prepareMenuLayout(scene, fixtureTheme);
 const noop = () => {};
+const signalConsole = { pick: noop, terminal: noop, ping: noop };
 const diagWorkspace: WorkspaceActions = {
   isSecondaryWindow: false,
   openInNewTab: noop,
@@ -349,8 +355,8 @@ function Scene() {
           value={{
             back: noop,
             forward: noop,
-            canBack: false,
-            canForward: false,
+            canBack: signalDeviceScene,
+            canForward: signalDeviceScene,
             sheetTab,
             sheetSubTab,
             setSheetTab,
@@ -426,6 +432,10 @@ createRoot(document.getElementById('root')!).render(
       <App />
     </div>
   ) : (
-    <Scene />
+    <ConsoleWorkspaceContext.Provider
+      value={signalDeviceScene ? signalConsole : undefined}
+    >
+      <Scene />
+    </ConsoleWorkspaceContext.Provider>
   ),
 );

@@ -28,7 +28,7 @@ func collectorParallelRead(op string) bool {
 		"pppoe.reference-list", "pppoe.compare", "pppoe.export-page", "pppoe.diagnostic-current",
 		"pppoe.diagnostic-list", "pppoe.context-counts", "pppoe.read-page", "pppoe.monitor-current",
 		"pppoe.session-history", "pppoe.ppp-list", "pppoe.summary",
-		"radio.current", "radio.link-current", "radio.index-current", "radio.interface-aps", "radio.enlace",
+		"radio.ap-station-signals", "radio.current", "radio.link-current", "radio.index-current", "radio.interface-aps", "radio.enlace",
 		"config.list", "config.compare", "events.list", "log.list", "log.read",
 		"monitoring.series", "monitoring.interfaces", "monitoring.availability",
 		"monitoring.ap-capacity", "monitoring.log-analysis":

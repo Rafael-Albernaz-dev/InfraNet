@@ -22,7 +22,7 @@ func (s *Store) PPPCatalogObservation(ctx context.Context, company, device, id s
 	if code != equipment.OK {
 		return nil, code
 	}
-	aps, code := catalogObservationAPs(ctx, s.unit, device)
+	signals, code := catalogObservationSignals(ctx, s.unit, device)
 	if code != equipment.OK {
 		return nil, code
 	}
@@ -31,7 +31,7 @@ func (s *Store) PPPCatalogObservation(ctx context.Context, company, device, id s
 	if code != equipment.OK {
 		return nil, code
 	}
-	o.Rows = copyCatalogObservationRows(stored, aps)
+	o.Rows = copyCatalogObservationRows(stored, signals)
 	return o, equipment.OK
 }
 
@@ -45,28 +45,6 @@ func loadCatalogObservationRows(ctx context.Context, db *sql.DB, o *equipment.PP
 	defer rows.Close()
 	o.Rows = make([]equipment.PPRow, 0, min(max(0, o.Count), equipment.PPMaxRows))
 	return readCatalogObservationRows(rows, o)
-}
-
-func catalogObservationAPs(ctx context.Context, db *sql.DB, device string) (map[string]string, equipment.Code) {
-	rows, err := db.QueryContext(ctx, `SELECT l.login,COALESCE(ap.name,'') FROM radio_links l
- LEFT JOIN devices ap ON ap.id=json_extract(l.body,'$.ap_id')
- WHERE l.concentrator_id=? AND l.scope=?`, device, equipment.PPScope)
-	if err != nil {
-		return nil, equipment.Unavailable
-	}
-	defer rows.Close()
-	aps := make(map[string]string)
-	for rows.Next() {
-		var login, name string
-		if rows.Scan(&login, &name) != nil {
-			return nil, equipment.Unavailable
-		}
-		aps[login] = name
-	}
-	if rows.Err() != nil {
-		return nil, equipment.Unavailable
-	}
-	return aps, equipment.OK
 }
 
 func readCatalogObservationRows(rows *sql.Rows, o *equipment.PPObservation) equipment.Code {

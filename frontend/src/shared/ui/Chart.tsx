@@ -1,4 +1,6 @@
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { useLatestRef } from '../hooks/use-latest-ref';
+import { useScreenActive } from '../screen-visibility';
 import type { CSSProperties } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
@@ -48,6 +50,7 @@ function palette(el: HTMLElement): Palette {
 
 function gradient(color: string) {
   return (u: uPlot) => {
+    if (!color) return 'transparent';
     const fill = u.ctx.createLinearGradient(
       0,
       u.bbox.top,
@@ -307,51 +310,108 @@ function last(values: (number | null)[]) {
   return null;
 }
 
+function chartData(props: ChartProps): uPlot.AlignedData {
+  return [props.x, ...props.series.map((s) => s.values)];
+}
+
+function chartInputsChanged(old: ChartProps, next: ChartProps) {
+  return (
+    old.x !== next.x ||
+    old.series !== next.series ||
+    old.eventMarkers !== next.eventMarkers ||
+    old.threshold !== next.threshold
+  );
+}
+
+function observeChartTheme(el: HTMLElement, theme: MutationObserver) {
+  theme.disconnect();
+  for (let node = el.parentElement; node; node = node.parentElement) {
+    theme.observe(node, {
+      attributes: true,
+      attributeFilter: ['data-theme', 'class'],
+    });
+  }
+}
+
+function mountChart(
+  el: HTMLElement,
+  current: Current,
+  active: { current: boolean },
+) {
+  const tip = el.ownerDocument.createElement('div');
+  tip.className = 'ch-tip';
+  let instance: uPlot | undefined;
+  let drawn = current.current;
+  const measurable = () =>
+    active.current &&
+    el.isConnected &&
+    el.clientWidth > 0 &&
+    el.clientHeight > 0;
+  const update = () => {
+    if (
+      !instance ||
+      !measurable() ||
+      !chartInputsChanged(drawn, current.current)
+    )
+      return;
+    drawn = current.current;
+    instance.setData(chartData(drawn));
+  };
+  const resizePlot = () => {
+    if (!instance || !measurable()) return;
+    if (
+      instance.width === el.clientWidth &&
+      instance.height === el.clientHeight
+    )
+      return;
+    instance.setSize({ width: el.clientWidth, height: el.clientHeight });
+  };
+  const theme = new MutationObserver(() => {
+    if (instance && measurable()) redrawTheme(instance, el, current.current);
+  });
+  const show = () => {
+    if (!measurable()) return;
+    observeChartTheme(el, theme);
+    if (!instance) {
+      el.append(tip);
+      drawn = current.current;
+      instance = new uPlot(options(el, tip, current), chartData(drawn), el);
+      return;
+    }
+    resizePlot();
+    update();
+    redrawTheme(instance, el, current.current);
+  };
+  const resize = new ResizeObserver(() => (instance ? resizePlot() : show()));
+  resize.observe(el);
+  const close = () => {
+    resize.disconnect();
+    theme.disconnect();
+    instance?.destroy();
+    tip.remove();
+  };
+  return { show, update, close };
+}
+
 export function Chart(props: ChartProps) {
   const host = useRef<HTMLDivElement>(null);
-  const plot = useRef<uPlot | null>(null);
-  const current = useRef(props);
-  useLayoutEffect(() => {
-    current.current = props;
-  });
+  const controller = useRef<ReturnType<typeof mountChart> | null>(null);
+  const active = useScreenActive();
+  const visible = useLatestRef(active);
+  const current = useLatestRef(props);
   useEffect(() => {
-    const el = host.current!;
-    const tip = el.ownerDocument.createElement('div');
-    tip.className = 'ch-tip';
-    el.append(tip);
-    const instance = new uPlot(
-      options(el, tip, current),
-      [current.current.x, ...current.current.series.map((s) => s.values)],
-      el,
-    );
-    plot.current = instance;
-    const resize = new ResizeObserver(() =>
-      instance.setSize({ width: el.clientWidth, height: el.clientHeight }),
-    );
-    resize.observe(el);
-    const theme = new MutationObserver(() =>
-      redrawTheme(instance, el, current.current),
-    );
-    for (
-      let node: HTMLElement | null = el.parentElement;
-      node;
-      node = node.parentElement
-    ) {
-      theme.observe(node, {
-        attributes: true,
-        attributeFilter: ['data-theme', 'class'],
-      });
-    }
+    const chart = mountChart(host.current!, current, visible);
+    controller.current = chart;
     return () => {
-      resize.disconnect();
-      theme.disconnect();
-      instance.destroy();
-      tip.remove();
-      plot.current = null;
+      chart.close();
+      controller.current = null;
     };
-  }, []);
+  }, [current, visible]);
   useEffect(() => {
-    plot.current?.setData([props.x, ...props.series.map((s) => s.values)]);
+    if (active) controller.current?.show();
+  }, [active]);
+  useEffect(() => {
+    controller.current?.update();
   }, [props.x, props.series, props.eventMarkers, props.threshold]);
   return (
     <>

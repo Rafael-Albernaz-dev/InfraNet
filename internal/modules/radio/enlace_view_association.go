@@ -40,7 +40,7 @@ func (s *Service) enrichEnlaceView(ctx context.Context, profile, concentrator st
 		v.State = "mounting"
 	}
 	ap, mac := enlaceStationTarget(*v, row)
-	v.Station = savedEnlaceStation(ctx, store, profile, ap, mac)
+	s.enrichEnlaceStation(ctx, profile, v, ap, mac)
 	return OK
 }
 
@@ -54,18 +54,43 @@ func enlaceStationTarget(v equipment.EnlaceView, row PPRow) (string, string) {
 	return "", ""
 }
 
-func savedEnlaceStation(ctx context.Context, store RadioStore, profile, ap, mac string) *RadioClient {
-	if ap == "" || mac == "" {
-		return nil
+func (s *Service) enrichEnlaceStation(ctx context.Context, profile string, v *equipment.EnlaceView, ap, mac string) {
+	v.Station, v.StationSignal, v.LiveStationSignal = nil, nil, nil
+	if ap == "" || mac == "" || v.State == "offline" {
+		return
+	}
+	store, ok := s.Store.(RadioStore)
+	if !ok {
+		return
 	}
 	// ignored: this projection does not use AP display preferences.
-	r, _, code := store.RadioCurrent(ctx, profile, ap)
-	if code != OK || r == nil || !r.Compatible {
-		return nil
+	reading, _, code := store.RadioCurrent(ctx, profile, ap)
+	if code == OK && reading != nil && reading.Compatible {
+		v.Station = enlaceStationByMAC(reading, mac)
 	}
+	station := equipment.APStation{AP: ap, MAC: mac}
+	if v.Link != nil {
+		station.Interface, station.BSSID = v.Link.Interface, v.Link.BSSID
+	} else if v.Station != nil {
+		station.Interface, station.BSSID = v.Station.Interface, v.Station.BSSID
+	}
+	if !station.Valid() {
+		return
+	}
+	saved := station.Signal(reading)
+	v.StationSignal = &saved
+	if source, ok := s.Live.(apStationSignalReader); ok {
+		samples := source.APStationSignals(profile, []equipment.APStation{station}, s.Now())
+		if len(samples) == 1 {
+			v.LiveStationSignal = &samples[0]
+		}
+	}
+}
+
+func enlaceStationByMAC(reading *RadioReading, mac string) *RadioClient {
 	var match *RadioClient
-	for i := range r.Clients {
-		client := &r.Clients[i]
+	for i := range reading.Clients {
+		client := &reading.Clients[i]
 		if !equipment.AutoTrustConfirmed(mac, client.MAC) {
 			continue
 		}

@@ -195,6 +195,7 @@ const (
 )
 
 type RadioInput struct {
+	Stations      []APStation      `json:"ap_stations,omitempty"`
 	Session       *SessionIdentity `json:"session_identity,omitempty"`
 	MapMove       *InterfaceAPMove `json:"map_move,omitempty"`
 	Bind          *CPEBindInput    `json:"bind,omitempty"`
@@ -318,6 +319,7 @@ type APConcentrator struct {
 }
 
 type RadioView struct {
+	StationSignals  []APStationSignal         `json:"ap_station_signals,omitempty"`
 	APConcentrators []APConcentrator          `json:"ap_concentrators,omitempty"`
 	VLANSuggestions map[string]VLANSuggestion `json:"vlan_suggestions,omitempty"`
 

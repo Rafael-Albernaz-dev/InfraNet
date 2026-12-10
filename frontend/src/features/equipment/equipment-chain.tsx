@@ -8,15 +8,22 @@ import { DeviceLink, SessionLink } from '../../shared/ui/ResourceLink';
 function PeerChainItem({
   label,
   id,
+  empty = 'Sem vínculo',
   devices,
   open,
 }: {
   label: string;
   id?: string;
+  empty?: string;
   devices: Pick<Device, 'id' | 'name'>[];
   open: (id: string) => void;
 }) {
-  if (!id) return <span className="elo off">{label}: Sem vínculo</span>;
+  if (!id)
+    return (
+      <span className="elo off">
+        {label}: {empty}
+      </span>
+    );
   const name =
     devices.find((d) => d.id === id)?.name || 'Equipamento vinculado';
   return (
@@ -83,21 +90,20 @@ function chainItemsForDevice(p: {
     ];
   }
   if (device.role === RadioRoles.ap) {
-    const apPeer =
-      apConcentrators.length > 1 ? (
-        <span className="elo" key="conc">
-          Concentrador: múltiplos
-        </span>
-      ) : (
-        <PeerChainItem
-          key="conc"
-          label="Concentrador"
-          id={apConcentrators[0] || link?.concentrator_id}
-          devices={devices}
-          open={open}
-        />
-      );
-    return [apPeer, own];
+    const ids = apConcentrators.length
+      ? apConcentrators
+      : [link?.concentrator_id];
+    const peers = ids.map((id) => (
+      <PeerChainItem
+        key={id || 'conc'}
+        label="Concentrador"
+        empty="Interface não ligada"
+        id={id}
+        devices={devices}
+        open={open}
+      />
+    ));
+    return [...peers, own];
   }
   return [own];
 }

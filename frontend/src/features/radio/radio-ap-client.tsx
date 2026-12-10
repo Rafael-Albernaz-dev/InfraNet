@@ -20,6 +20,7 @@ import {
   radioClientName,
   radioMetric,
   radioRatePair,
+  radioSignalPair,
 } from './radio-table-format';
 
 const missing = 'Não informado nesta leitura';
@@ -78,6 +79,7 @@ function APClientHeader({
   back,
   concentrator,
 }: Omit<TabProps, 'tab'> & { back: () => void }) {
+  const signal = radioSignalPair(client.metrics);
   return (
     <>
       <div className="head">
@@ -93,8 +95,8 @@ function APClientHeader({
           </h1>
           <div className="meta">
             Cliente no AP · {state.device.name} ·{' '}
-            <span className="st-on">ONLINE</span> · sinal{' '}
-            {observedMetric(client, 'signal')}
+            <span className="st-on">ONLINE</span> · Sinal (TX/RX){' '}
+            <span title={signal.reason}>{signal.text}</span>
             {client.wireless_uptime &&
               ` · no AP há ${formatPPUptime(client.wireless_uptime)}`}{' '}
             · {client.cpe_id ? 'CPE vinculada' : 'sem CPE vinculada'}
@@ -238,24 +240,26 @@ function APClientTab(p: TabProps) {
   }
   if (tab === 'trafego') return <APClientTraffic {...p} />;
   if (tab === 'sinal') {
+    const signal = radioSignalPair(client.metrics);
     return (
       <DataBlock
-        title="Sinal visto pelo AP"
+        title="Sinal (TX/RX)"
         source={state.device.name}
         data={{
           state: 'ready',
           content: (
-            <>
-              <KeyValues
-                rows={[
-                  ['Sinal na última leitura', observedMetric(client, 'signal')],
-                ]}
-              />
-              <p className="muted">
-                O gráfico de 24 h chega com a L-CPE-B (mesma série do sinal da
-                CPE).
-              </p>
-            </>
+            <KeyValues
+              rows={[
+                [
+                  'Sinal na CPE (TX)',
+                  <span title={signal.txReason}>{signal.txText}</span>,
+                ],
+                [
+                  'Sinal no AP (RX)',
+                  <span title={signal.rxReason}>{signal.rxText}</span>,
+                ],
+              ]}
+            />
           ),
         }}
       />

@@ -54,6 +54,9 @@ func (m *MemoryReader) ListEvents(
 ) ([]domaidiag.StoredEvent, domaidiag.Code) {
 	var out []domaidiag.StoredEvent
 	for _, ev := range m.Events {
+		if isLegacyEmptyLogGap(ev) {
+			continue
+		}
 		if deviceID != "" && ev.DeviceID != deviceID {
 			continue
 		}
@@ -143,10 +146,14 @@ func (r *IPCReader) ListEvents(
 	}
 	out := make([]domaidiag.StoredEvent, 0, len(rows))
 	for _, ev := range rows {
-		out = append(out, domaidiag.StoredEvent{
+		stored := domaidiag.StoredEvent{
 			Kind: ev.Kind, DeviceID: ev.DeviceID, At: ev.At, EndedAt: ev.EndedAt,
 			Login: ev.Login, Reason: ev.Reason, Count: ev.Count,
-		})
+		}
+		if isLegacyEmptyLogGap(stored) {
+			continue
+		}
+		out = append(out, stored)
 	}
 	return out, domaidiag.CodeOK
 }

@@ -129,7 +129,7 @@ function interfaceSuggestion(
     : undefined;
 }
 
-async function listLinkableInterfaces(
+export async function listLinkableInterfaces(
   profile: string,
   activation: string,
   device: string,

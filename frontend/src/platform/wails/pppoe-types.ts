@@ -64,7 +64,22 @@ export type PPTraffic = {
   peak_download?: PPRate;
   peak_upload?: PPRate;
 };
+export type APStation = {
+  ap_id: string;
+  mac: string;
+  interface: string;
+  bssid: string;
+};
+export type APStationSignal = {
+  rx?: number | null;
+  tx?: number | null;
+  seen: boolean;
+  at?: string | null;
+  code?: string;
+};
 export type PPRow = {
+  ap_station?: APStation | null;
+  ap_signal?: APStationSignal | null;
   catalog_profile?: string;
   tunnel_reason?: string;
   linked_ap_name?: string;

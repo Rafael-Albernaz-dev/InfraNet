@@ -1,6 +1,13 @@
 import { cloneElement, memo, useCallback, useEffect, useState } from 'react';
 import type { PPReadResult } from '../../platform/wails/pppoe-types';
 import { createSessionRateStore, SessionRates } from './session-rate-store';
+import { sessionSignalCell } from './session-signal-table-cell';
+import { signalColumns } from '../equipment/ap-station-signal-label';
+import {
+  SessionSignals,
+  sessionStation,
+  usePPPSignalViewport,
+} from './session-signal-viewport';
 import { SessionRate } from './session-rate-cell';
 import type { Device } from '../equipment/equipment-api';
 import { usePPReadState } from './pppoe-read-state';
@@ -196,6 +203,7 @@ function renderPPPoESessionRow(
     <tr
       className={opening ? 'click opening' : 'click'}
       data-row-id={row.row_id}
+      data-ap-station={sessionStation(row)}
       tabIndex={0}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('button, a, input, select'))
@@ -254,6 +262,7 @@ function renderPPPoESessionRow(
           blocked={row.blocked}
         />
       </td>
+      {signalColumns.map((side) => sessionSignalCell(row, side))}
       <td>
         <SessionCPE
           profile={p.profile || ''}
@@ -338,6 +347,10 @@ function LiveSessionsTable(p: SessionsTableProps & { device: Device }) {
 }
 const SessionsTable = memo(function SessionsTable(p: SessionsTableProps) {
   const table = useSessionTable(p.control, p.profile);
+  const { tableRef, values } = usePPPSignalViewport(
+    { profile: p.profile || '', activation: p.activation || '' },
+    signalColumns.some((id) => table.preference.state.columns.includes(id)),
+  );
   const ws = useWorkspace();
   const [openingId, setOpeningId] = useState('');
   const openRow = (row: PPRow, trigger: HTMLElement) => {
@@ -350,59 +363,64 @@ const SessionsTable = memo(function SessionsTable(p: SessionsTableProps) {
       tabIndex={0}
       aria-label="Tabela de sessões PPPoE"
     >
-      <DataTable
-        tableId="sessions"
-        aria-label="Sessões PPPoE"
-        preference={table.preference}
-        service={table.service}
-        filters={table.filters}
-        defaultColumns={SESSION_DEFAULT_COLUMNS}
-      >
-        <thead>
-          <tr>
-            {[
-              ['login', 'Login PPPoE'],
-              ['client', 'Cliente'],
-              ['address', 'IP'],
-              ['plan', 'Plano'],
-              ['download', 'Download'],
-              ['upload', 'Upload'],
-              ['uptime', 'Conectado há'],
-              ['state', 'Estado'],
-              ['linked_device', 'CPE'],
-              ['mtu', 'MTU real'],
-              ['linked_ap', 'AP'],
-              ['absent_end', 'Desconectou em'],
-              ['caller_id', 'Caller ID'],
-              ['vlan', 'VLAN'],
-              ['service', 'Serviço'],
-              ['interface', 'Interface'],
-              ['session_id', 'Session ID'],
-              ['duplicates', 'Duplicidade'],
-            ].map(([id, label]) => (
-              <th key={id} data-column={id}>
-                {label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {p.rows.map((row) =>
-            cloneElement(
-              renderPPPoESessionRow({
-                ...p,
-                row,
-                ws,
-                opening: openingId === row.row_id,
-                onOpenRow: openRow,
-              }),
-              {
-                key: row.row_id,
-              },
-            ),
-          )}
-        </tbody>
-      </DataTable>
+      <SessionSignals.Provider value={values}>
+        <DataTable
+          ref={tableRef}
+          tableId="sessions"
+          aria-label="Sessões PPPoE"
+          preference={table.preference}
+          service={table.service}
+          filters={table.filters}
+          defaultColumns={SESSION_DEFAULT_COLUMNS}
+        >
+          <thead>
+            <tr>
+              {[
+                ['login', 'Login PPPoE'],
+                ['client', 'Cliente'],
+                ['address', 'IP'],
+                ['plan', 'Plano'],
+                ['download', 'Download'],
+                ['upload', 'Upload'],
+                ['uptime', 'Conectado há'],
+                ['state', 'Estado'],
+                ['signal_ap', 'Sinal no AP'],
+                ['signal_cpe', 'Sinal na CPE'],
+                ['linked_device', 'CPE'],
+                ['mtu', 'MTU real'],
+                ['linked_ap', 'AP'],
+                ['absent_end', 'Desconectou em'],
+                ['caller_id', 'Caller ID'],
+                ['vlan', 'VLAN'],
+                ['service', 'Serviço'],
+                ['interface', 'Interface'],
+                ['session_id', 'Session ID'],
+                ['duplicates', 'Duplicidade'],
+              ].map(([id, label]) => (
+                <th key={id} data-column={id}>
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {p.rows.map((row) =>
+              cloneElement(
+                renderPPPoESessionRow({
+                  ...p,
+                  row,
+                  ws,
+                  opening: openingId === row.row_id,
+                  onOpenRow: openRow,
+                }),
+                {
+                  key: row.row_id,
+                },
+              ),
+            )}
+          </tbody>
+        </DataTable>
+      </SessionSignals.Provider>
     </div>
   );
 });

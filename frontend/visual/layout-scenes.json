@@ -1,5 +1,39 @@
 [
   {
+    "id": "r1212-01",
+    "allowTableOverflow": true,
+    "fixtureScene": "ppp-sessoes-rev9a",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1212",
+    "reference": "r1212-01-sessoes-todas",
+    "route": "pppoe",
+    "fullPage": false,
+    "ready": "Sinal na CPE"
+  },
+  {
+    "id": "r1212-02",
+    "allowTableOverflow": true,
+    "fixtureScene": "ficha-ccr-centro-sesso-es",
+    "referenceDir": "frontend/visual/reference/rev1212",
+    "reference": "r1212-02-sessoes-concentrador",
+    "route": "ficha",
+    "device": "CCR-CENTRO",
+    "tab": "PPP",
+    "themes": ["claro"],
+    "fullPage": false,
+    "ready": "Sinal na CPE"
+  },
+  {
+    "id": "r1212-03",
+    "fixtureScene": "ficha-ap-norte-clientes-rev11",
+    "referenceDir": "frontend/visual/reference/rev1212",
+    "reference": "r1212-03-ap-clientes",
+    "route": "ficha",
+    "device": "AP-NORTE",
+    "tab": "Clientes",
+    "fullPage": false,
+    "ready": "Sinal (TX/RX)"
+  },
+  {
     "id": "empresas",
     "reference": "empresas",
     "route": "empresas"
@@ -9,21 +43,6 @@
     "reference": "equipamentos",
     "route": "equipamentos",
     "referenceDir": "frontend/visual/reference/rev1210"
-  },
-  {
-    "id": "ficha-ccr-centro-sesso-es",
-    "referenceDir": "frontend/visual/reference/rev1210",
-    "reference": "ficha-ccr-centro-sesso-es",
-    "route": "ficha",
-    "device": "CCR-CENTRO",
-    "tab": "PPP",
-    "sub": null
-  },
-  {
-    "id": "ppp-sessoes-rev9a",
-    "referenceDir": "frontend/visual/reference/rev1210",
-    "reference": "ppp-sessoes-rev9a",
-    "route": "pppoe"
   },
   {
     "id": "ppp-historico-rev9a",
@@ -42,15 +61,7 @@
     "route": "vitrine"
   },
   {
-    "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
-    "route": "ficha",
-    "device": "AP-NORTE",
-    "tab": "Clientes",
-    "id": "ficha-ap-norte-clientes-rev11",
-    "reference": "01-ap-clientes"
-  },
-  {
-    "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
+    "referenceDir": "frontend/visual/reference/rev1212",
     "id": "ficha-ap-norte-filtro-rev11",
     "reference": "16-ap-filtro-sem-vinculo",
     "route": "ficha",
@@ -80,7 +91,7 @@
     "ready": "Log PPP deste login"
   },
   {
-    "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
+    "referenceDir": "frontend/visual/reference/rev1212",
     "route": "ficha",
     "device": "AP-NORTE",
     "tab": "Clientes",
@@ -96,7 +107,7 @@
     "ready": "IP da CPE"
   },
   {
-    "referenceDir": "docs/contracts/wireframe/capturas-rev12-ancoras",
+    "referenceDir": "frontend/visual/reference/rev1212",
     "id": "sessao-enlace-rev11",
     "reference": "11-sessao-enlace-sem-vinculo",
     "route": "pppoe",
@@ -1715,5 +1726,45 @@
       { "role": "tab", "name": "Clientes conectados" },
       { "role": "tab", "name": "30 dias" }
     ]
+  },
+  {
+    "id": "ficha-ap-sul-r1212-04",
+    "referenceDir": "frontend/visual/reference/rev1212",
+    "reference": "r1212-04-ap-sem-concentrador",
+    "route": "ficha",
+    "device": "AP-SUL",
+    "tab": "Resumo",
+    "themes": ["claro"],
+    "fullPage": false,
+    "now": "2026-11-04T12:00:00Z",
+    "ready": "Ligar a um concentrador"
+  },
+  {
+    "id": "ficha-ap-sul-r1212-05",
+    "referenceDir": "frontend/visual/reference/rev1212",
+    "reference": "r1212-05-ligar-concentrador",
+    "route": "ficha",
+    "device": "AP-SUL",
+    "tab": "Resumo",
+    "fullPage": false,
+    "now": "2026-11-04T12:00:00Z",
+    "actions": [{ "role": "button", "name": "Ligar a um concentrador" }],
+    "ready": "Sugerida: 6 clientes deste AP foram vistos nesta VLAN."
+  },
+  {
+    "id": "ficha-ap-sul-r1212-06",
+    "referenceDir": "frontend/visual/reference/rev1212",
+    "reference": "r1212-06-ap-ligado",
+    "route": "ficha",
+    "device": "AP-SUL",
+    "tab": "Resumo",
+    "themes": ["claro"],
+    "fullPage": false,
+    "now": "2026-11-04T12:00:00Z",
+    "actions": [
+      { "role": "button", "name": "Ligar a um concentrador" },
+      { "role": "button", "name": "Ligar", "dialog": true }
+    ],
+    "ready": "Ligar outra VLAN"
   }
 ]

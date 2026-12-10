@@ -3,6 +3,7 @@ import { appliedSpeed, sessionPlan } from './pppoe-plan';
 import { formatInstantRate } from './live-rate-cache';
 import { formatDate } from '../equipment/network-format';
 import { formatPPUptime } from '../equipment/pppoe-format';
+import { savedSignal } from '../equipment/ap-station-signal-label';
 import { FieldValue } from '../../shared/format/field-value';
 export const PPP_SESSIONS_FOOTER =
   'OFFLINE fica com os últimos dados enquanto o login tiver cadastro no ' +
@@ -38,6 +39,8 @@ export function pppColumns(screen: PPPScreen, all: boolean): Column[] {
       column('upload', 'Upload'),
       column('uptime', 'Conectado há'),
       column('state', 'Estado'),
+      column('signal_ap', 'Sinal no AP'),
+      column('signal_cpe', 'Sinal na CPE'),
       column('vlan', 'VLAN', true),
       column('service', 'Serviço', true),
       column('mtu', 'MTU real', true),
@@ -172,6 +175,8 @@ function sessionValue(e: PPPEntry, key: string): string | number | undefined {
     duplicates: () =>
       r.duplicates > 1 ? 'Com duplicidade' : 'Sem duplicidade',
     caller_id: () => r.caller_id,
+    signal_ap: () => savedSignal(r, 'signal_ap') ?? '—',
+    signal_cpe: () => savedSignal(r, 'signal_cpe') ?? '—',
     linked_device: () => r.linked_device_name || 'Sem vínculo',
     absent_end: () => (r.absent_end ? formatDate(r.absent_end) : '—'),
   };

@@ -8,6 +8,7 @@ type InterfaceAPs struct {
 	Concentrator     string   `json:"concentrator_id"`
 	Interface        string   `json:"interface"`
 	APs              []string `json:"ap_ids"`
+	Append           bool     `json:"-"`
 }
 type VLANSuggestion struct {
 	AP    string `json:"ap_id"`
@@ -32,18 +33,20 @@ type EnlaceChoice struct {
 	Signal string `json:"signal"`
 }
 type EnlaceView struct {
-	Station   *RadioClient   `json:"station,omitempty"`
-	MAC       string         `json:"mac,omitempty"`
-	State     string         `json:"state"`
-	Stage     int            `json:"stage"`
-	Interface string         `json:"interface"`
-	Login     string         `json:"login"`
-	Address   string         `json:"address"`
-	APs       []string       `json:"ap_ids"`
-	Choices   []EnlaceChoice `json:"choices,omitempty"`
-	Failed    []string       `json:"failed,omitempty"`
-	Reason    string         `json:"reason,omitempty"`
-	Link      *RadioLink     `json:"link,omitempty"`
+	StationSignal     *APStationSignal `json:"station_signal,omitempty"`
+	LiveStationSignal *APStationSignal `json:"live_station_signal,omitempty"`
+	Station           *RadioClient     `json:"station,omitempty"`
+	MAC               string           `json:"mac,omitempty"`
+	State             string           `json:"state"`
+	Stage             int              `json:"stage"`
+	Interface         string           `json:"interface"`
+	Login             string           `json:"login"`
+	Address           string           `json:"address"`
+	APs               []string         `json:"ap_ids"`
+	Choices           []EnlaceChoice   `json:"choices,omitempty"`
+	Failed            []string         `json:"failed,omitempty"`
+	Reason            string           `json:"reason,omitempty"`
+	Link              *RadioLink       `json:"link,omitempty"`
 }
 type EnlaceSession struct {
 	Concentrator string

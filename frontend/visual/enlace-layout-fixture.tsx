@@ -17,9 +17,7 @@ export function enlaceFixtureOperations(result: (data: object) => unknown) {
     ap_ids: ['AP-NORTE'],
   };
   return {
-    GetInterfaceAPs: async () =>
-      result({ interface_aps: phase === 'unlinked' ? [] : [binding] }),
-    SetInterfaceAPs: async () => result({ interface_aps: [binding] }),
+    ...interfaceAPOperations(result, scene, phase, binding),
     ConfirmEnlaceAP: async () => result({}),
     GetEnlace: async () =>
       result({
@@ -31,6 +29,10 @@ export function enlaceFixtureOperations(result: (data: object) => unknown) {
           mac: newScene ? '02:00:5E:00:00:16' : undefined,
           address: newScene ? '198.51.100.25' : '192.0.2.201',
           station: newScene ? stationEvidence() : undefined,
+          station_signal:
+            scene === 'sessao-enlace-rev11'
+              ? { rx: -71, seen: true, at: new Date(Date.now()).toISOString() }
+              : undefined,
           ap_ids: binding.ap_ids,
           link:
             phase === 'ready'
@@ -56,5 +58,40 @@ function stationEvidence() {
       { name: 'rate_tx', value: 52, unit: 'Mbps' },
       { name: 'rate_rx', value: 39, unit: 'Mbps' },
     ],
+  };
+}
+
+function interfaceAPOperations(
+  result: (data: object) => unknown,
+  scene: string,
+  phase: string,
+  binding: { concentrator_id: string; interface: string; ap_ids: string[] },
+) {
+  const apLinkScene = scene.startsWith('ficha-ap-sul-r1212-');
+  const suggestion = apLinkScene
+    ? {
+        'CCR-CENTRO|vlan1005-p05': {
+          ap_id: south.ap_id,
+          name: south.name,
+          count: 6,
+        },
+      }
+    : undefined;
+  return {
+    GetInterfaceAPs: async () =>
+      result({
+        interface_aps: phase === 'unlinked' ? [] : [binding],
+        vlan_suggestions: suggestion,
+      }),
+    SetInterfaceAPs: async (
+      _profile: string,
+      _activation: string,
+      input: { map_move?: { append?: boolean; ap_id: string } },
+    ) => {
+      const move = input.map_move;
+      if (apLinkScene && move?.append && !binding.ap_ids.includes(move.ap_id))
+        binding.ap_ids = [...binding.ap_ids, move.ap_id];
+      return result({ interface_aps: [binding], vlan_suggestions: suggestion });
+    },
   };
 }

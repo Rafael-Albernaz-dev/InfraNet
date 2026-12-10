@@ -42,6 +42,13 @@ func PPPValues(e equipment.PPPEntry) map[string]string {
 func sessionPPPValues(values map[string]string, r PPRow) {
 	values["address"], values["caller_id"], values["session_id"] = r.Address, r.Caller, r.SessionID
 	values["linked_device"] = r.LinkedDeviceName
+	if s := r.APSignal; s != nil {
+		for key, value := range map[string]*float64{"signal_ap": s.RX, "signal_cpe": s.TX} {
+			if value != nil {
+				values[key] = strconv.FormatFloat(*value, 'f', -1, 64)
+			}
+		}
+	}
 	values["duplicates"] = pppSessionDuplicates(r)
 	if r.MTU != nil {
 		values["mtu"] = strconv.FormatUint(*r.MTU, 10)

@@ -52,6 +52,10 @@ func mergeAPRegistration(old, sample *equipment.RadioReading, credential uint64)
 		return nil, equipment.Revision
 	}
 	if !equipment.IsAPRegistration(old) {
+		// An AP that switched from station mode now has a valid Registration sample.
+		if old.Perspective == "CPE" && old.Family == equipment.RadioRouterOSWirelessV6 {
+			return &result, equipment.OK
+		}
 		return nil, equipment.ObservationIncompatible
 	}
 	result = *old

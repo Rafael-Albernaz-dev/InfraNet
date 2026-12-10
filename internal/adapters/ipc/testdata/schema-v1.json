@@ -766,6 +766,7 @@
     }
   },
   "radio_operations": {
+    "radio.ap-station-signals": ["ap_stations"],
     "radio.current": [
       "device_id",
       "reading_id",

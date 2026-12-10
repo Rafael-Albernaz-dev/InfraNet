@@ -11,10 +11,12 @@ import (
 	"log"
 	"net"
 	"strconv"
+	"sync"
 	"time"
 )
 
 type liveSession struct {
+	registrationMu   sync.Mutex
 	reg              *Registry
 	mc               *managedConn
 	deviceID         string
@@ -98,12 +100,22 @@ func (s *liveSession) Read(ctx context.Context, t pulse.ReadTarget) (pulse.Readi
 		return pulse.Reading{}, pulse.ReadLost
 	}
 	started := time.Now()
-	output, fault := s.runLive(ctx, command, 4096)
+	devID := t.ID
+	if devID == "" {
+		devID = s.deviceID
+	}
+	output, fault, invalid := s.runLiveChecked(ctx, command, 4096)
 	if fault != pulse.ReadOK {
+		reason := "conexão perdida"
+		if invalid {
+			reason = "resposta inválida"
+		}
+		log.Printf("routerssh live event=read_failed device=%s reason=%s", devID, reason)
 		return pulse.Reading{}, fault
 	}
 	reading, fault := deviceparse.ParseLiveReading(output)
 	if fault != pulse.ReadOK {
+		log.Printf("routerssh live event=read_failed device=%s reason=resposta inválida", devID)
 		return reading, fault
 	}
 	reading.Started, reading.At = started, time.Now()
@@ -113,7 +125,7 @@ func (s *liveSession) Read(ctx context.Context, t pulse.ReadTarget) (pulse.Readi
 	reading.Health = s.readHealth(ctx)
 	reading.Interfaces = s.readInterfaces(ctx)
 	if t.Role == equipment.RoleAP {
-		reading.APRadio = s.readAPRadio(ctx)
+		s.readAPRadio(ctx, &reading)
 	}
 	reading.Log = s.readLog(ctx, t.ID)
 	reading.At = time.Now()
@@ -289,6 +301,12 @@ func (s *liveSession) readSessions(ctx context.Context) (*equipment.PPObservatio
 	return observation, tunnels, observedAt
 }
 func (s *liveSession) runLive(ctx context.Context, command string, limit int) (string, pulse.ReadFault) {
+	// ignored: Auxiliary callers only need the output and ReadFault classification.
+	out, fault, _ := s.runLiveChecked(ctx, command, limit)
+	return out, fault
+}
+
+func (s *liveSession) runLiveChecked(ctx context.Context, command string, limit int) (string, pulse.ReadFault, bool) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	if s.mc != nil {
@@ -297,39 +315,44 @@ func (s *liveSession) runLive(ctx context.Context, command string, limit int) (s
 	// ignored: WithTimeout always establishes a deadline.
 	deadline, _ := ctx.Deadline()
 	if err := s.conn.SetDeadline(deadline); err != nil {
-		return "", pulse.ReadLost
+		return "", pulse.ReadLost, false
 	}
 	stop := context.AfterFunc(ctx, func() { s.conn.Close() })
 	defer stop()
 	session, err := s.client.NewSession()
 	if err != nil {
-		return "", pulse.ReadLost
+		return "", pulse.ReadLost, false
 	}
 	defer session.Close()
 	budget := &outputBudget{conn: s.conn, limit: limit}
 	stdout, stderr := &limitedOutput{budget: budget}, &limitedOutput{budget: budget}
 	session.Stdout, session.Stderr = stdout, stderr
 	err = session.Run(command)
-	if err != nil || ctx.Err() != nil || budget.overflow || stderr.buf.Len() != 0 {
-		return "", pulse.ReadLost
+	if budget.overflow || (err == nil && ctx.Err() == nil && stderr.buf.Len() != 0) {
+		return "", pulse.ReadLost, true
+	}
+	if err != nil || ctx.Err() != nil {
+		return "", pulse.ReadLost, false
 	}
 	if !stop() {
-		return "", pulse.ReadLost
+		return "", pulse.ReadLost, false
 	}
 	if err := s.conn.SetDeadline(time.Time{}); err != nil {
-		return "", pulse.ReadLost
+		return "", pulse.ReadLost, false
 	}
-	return stdout.buf.String(), pulse.ReadOK
+	return stdout.buf.String(), pulse.ReadOK, false
 }
 
-func (s *liveSession) runLiveManaged(ctx context.Context, command string, limit int) (string, pulse.ReadFault) {
+func (s *liveSession) runLiveManaged(ctx context.Context, command string, limit int) (string, pulse.ReadFault, bool) {
 	budget := &outputBudget{limit: limit}
 	out, errout, openCode, err := runOnManagedConn(ctx, s.mc, command, budget)
 	if openCode != equipment.OK || err != nil || ctx.Err() != nil || budget.overflowed() || len(errout) != 0 {
 		if openCode == equipment.RadioCodeSSHConnectionLost || isTransportDropError(s.mc, err) {
 			s.reg.closeConn(s.deviceID, s.mc, "lost")
+			return "", pulse.ReadLost, false
 		}
-		return "", pulse.ReadLost
+		invalid := budget.overflowed() || (openCode == equipment.OK && err == nil && ctx.Err() == nil && len(errout) != 0)
+		return "", pulse.ReadLost, invalid
 	}
-	return out, pulse.ReadOK
+	return out, pulse.ReadOK, false
 }

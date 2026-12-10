@@ -349,7 +349,9 @@ export function EquipmentDetailPane(p: Props) {
           />
         </div>
         <HeaderActionHost value={radioActions}>
-          {(showsRadio(isRadio, tab, role) || role === RadioRoles.cpe) && (
+          {(showsRadio(isRadio, tab, role) ||
+            role === RadioRoles.cpe ||
+            role === RadioRoles.ap) && (
             <RadioEquipment
               key={`${p.profile}|${p.activation}|${device.id}|${device.revision}`}
               profile={p.profile}
@@ -363,6 +365,9 @@ export function EquipmentDetailPane(p: Props) {
               onSubTab={setSubTab}
               actionHost={radioActions}
               chainHost={chainHost}
+              chainOnly={
+                role === RadioRoles.ap && !showsRadio(isRadio, tab, role)
+              }
               linkHost={linkHost}
               onReading={role === RadioRoles.cpe ? setHeaderReading : undefined}
               devices={p.devices}

@@ -260,6 +260,47 @@ button.most-on {
 .ppp-sessions-table th[data-column='linked_device'] {
   width: 99px;
 }
+/* The Registration columns remain readable in the table's scroll area. */
+.ppp-sessions-table:has(
+  th[data-column='signal_ap'],
+  th[data-column='signal_cpe']
+) {
+  table-layout: auto;
+}
+.ppp-sessions-table:has(
+    th[data-column='signal_ap'],
+    th[data-column='signal_cpe']
+  )
+  th,
+.ppp-sessions-table:has(
+    th[data-column='signal_ap'],
+    th[data-column='signal_cpe']
+  )
+  td {
+  white-space: nowrap;
+  width: auto;
+}
+.ppp-menu
+  [role='group']:has(
+    .ppp-sessions-table
+      th:is([data-column='signal_ap'], [data-column='signal_cpe'])
+  )
+  .tb-busca {
+  width: 260px;
+}
+.ppp-menu
+  [role='group']:has(
+    .ppp-sessions-table
+      th:is([data-column='signal_ap'], [data-column='signal_cpe'])
+  )
+  .tb-tools-end {
+  margin-left: 0;
+}
+.ppp-menu
+  [role='group']:has(.ppp-sessions-table)
+  select[aria-label='Concentrador'] {
+  max-width: none;
+}
 .ai-history-table th[data-column='column-0'],
 .ai-history-table th[data-column='column-1'] {
   width: 85px;

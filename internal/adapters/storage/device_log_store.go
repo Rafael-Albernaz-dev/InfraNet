@@ -56,13 +56,11 @@ func (m deviceLogMark) isAbove(line equipment.LogLine) bool {
 	return at.Equal(m.at) && line.ID > m.line
 }
 
-func storeDeviceLogLines(ctx context.Context, tx *sql.Tx, deviceID string, ordered []equipment.LogLine) error {
+func storeDeviceLogLinesWithMark(
+	ctx context.Context, tx *sql.Tx, deviceID string, mark deviceLogMark, ordered []equipment.LogLine,
+) error {
 	if len(ordered) == 0 {
 		return nil
-	}
-	mark, err := readDeviceLogMark(ctx, tx, deviceID)
-	if err != nil {
-		return err
 	}
 	stored, grouped, events := 0, 0, 0
 	var lastStamp string
@@ -93,7 +91,7 @@ func storeDeviceLogLines(ctx context.Context, tx *sql.Tx, deviceID string, order
 	}
 	if advanced {
 		// ignored: Only the SQL error is needed; no result value is consumed.
-		if _, err = tx.ExecContext(ctx,
+		if _, err := tx.ExecContext(ctx,
 			"INSERT INTO device_log_mark(device_id,at,line_id) VALUES(?,?,?) "+
 				"ON CONFLICT(device_id) DO UPDATE SET at=excluded.at,line_id=excluded.line_id",
 			deviceID, lastStamp, int64(lastID)); err != nil {

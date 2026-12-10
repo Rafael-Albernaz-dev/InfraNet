@@ -431,7 +431,7 @@ it('resumes live clients after an occupied round and preserves the table', async
     );
     expect(screen.getByRole('table')).toBe(table);
     expect(search).toHaveValue('CPE-I1');
-    expect(within(table).getByText('-66 dBm')).toBeVisible();
+    expect(within(table).getByText('— / -66 dBm')).toBeVisible();
   } finally {
     view.unmount();
     vi.useRealTimers();

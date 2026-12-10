@@ -85,14 +85,35 @@ func interfaceLastLinkUp(id string) string {
 	return ""
 }
 
-func (s *liveSession) readAPRadio(ctx context.Context) *pulse.APRadioReading {
-	regOut, fault := s.runLive(ctx, radioparse.RadioRegistrationCommand, equipment.PPWireBytes)
+func (s *liveSession) ReadAPRegistration(ctx context.Context) (*equipment.RadioReading, equipment.Code) {
+	reading, code, _ := s.readAPRegistration(ctx) // ignored: demand already has a start timestamp.
+	return reading, code
+}
+
+func (s *liveSession) readAPRegistration(ctx context.Context) (*equipment.RadioReading, equipment.Code, time.Time) {
+	s.registrationMu.Lock()
+	defer s.registrationMu.Unlock()
+	started := time.Now()
+	out, fault := s.runLive(ctx, radioparse.RadioRegistrationCommand, equipment.PPWireBytes)
 	if fault != pulse.ReadOK {
-		return nil
+		return nil, equipment.APRegistrationUnreachable, started
 	}
-	reg, code := radioparse.ParseRadioRegistration(regOut)
-	if code != equipment.OK || reg == nil {
-		return nil
+	reg, code := radioparse.ParseRadioRegistration(out)
+	if code == equipment.APRegistrationStationMode {
+		return nil, code, started
+	}
+	if code != equipment.OK || !equipment.IsAPRegistration(reg) {
+		return nil, equipment.APRegistrationFailed, started
+	}
+	reg.At, reg.Compatible = equipment.PPTime(time.Now()), true
+	return reg, equipment.OK, started
+}
+
+func (s *liveSession) readAPRadio(ctx context.Context, reading *pulse.Reading) {
+	reg, code, started := s.readAPRegistration(ctx)
+	reading.APRegistration, reading.APRegistrationCode, reading.APRegistrationStart = reg, code, started
+	if code != equipment.OK {
+		return
 	}
 	// Prefer noise-floor from RadioAPCommand on the same round; signal - snr is fallback only.
 	var noiseFloor *float64
@@ -101,7 +122,7 @@ func (s *liveSession) readAPRadio(ctx context.Context) *pulse.APRadioReading {
 			noiseFloor = extractAPNoiseFloor(apRead)
 		}
 	}
-	return buildAPRadioReading(reg, noiseFloor)
+	reading.APRadio = buildAPRadioReading(reg, noiseFloor)
 }
 
 func extractAPNoiseFloor(r *equipment.RadioReading) *float64 {

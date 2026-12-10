@@ -303,6 +303,7 @@ function inspect(name, code) {
           "GetRadioIndexPage",
           "SetCredentialDefault",
           "GetRadio",
+          "GetAPStationSignals",
           "StartRadio",
           "RadioStatus",
           "CancelRadio",

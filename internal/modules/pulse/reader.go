@@ -57,19 +57,22 @@ type APRadioReading struct {
 }
 
 type Reading struct {
-	Identity        string
-	Firmware, Model string
-	Serial          string
-	Observation     *equipment.PPObservation
-	Log             *equipment.DeviceLog
-	Tunnels         []equipment.PPTunnel
-	Health          *equipment.DeviceHealth
-	Interfaces      []InterfaceCounter
-	APRadio         *APRadioReading
-	Started, At     time.Time
-	PPPAt           time.Time
-	CPU, Clients    int
-	Uptime          time.Duration
+	Identity            string
+	Firmware, Model     string
+	Serial              string
+	Observation         *equipment.PPObservation
+	Log                 *equipment.DeviceLog
+	Tunnels             []equipment.PPTunnel
+	Health              *equipment.DeviceHealth
+	Interfaces          []InterfaceCounter
+	APRadio             *APRadioReading
+	APRegistration      *equipment.RadioReading
+	APRegistrationCode  equipment.Code
+	APRegistrationStart time.Time
+	Started, At         time.Time
+	PPPAt               time.Time
+	CPU, Clients        int
+	Uptime              time.Duration
 }
 type ReadFault string
 
@@ -109,29 +112,31 @@ type readEntry struct {
 	busy                        bool
 	failures, next              int
 	ppp                         PPPReading
+	registration                apRegistrationSample
 	lastStarted, requestedAfter time.Time
 	slot                        int
 }
 type refusalKey struct{ profile, id, stamp string }
 type ReadCollector struct {
-	report     func(string, ...any)
-	mu         sync.Mutex
-	inventory  ReadInventory
-	dialer     ReadDialer
-	reachable  func(string, string, time.Time) bool
-	slots      chan struct{}
-	profile    string
-	entries    map[string]*readEntry
-	refused    map[refusalKey]ReadFault
-	round      int
-	closed     bool
-	pppChanged chan struct{}
+	report            func(string, ...any)
+	mu                sync.Mutex
+	inventory         ReadInventory
+	dialer            ReadDialer
+	reachable         func(string, string, time.Time) bool
+	slots             chan struct{}
+	profile           string
+	entries           map[string]*readEntry
+	refused           map[refusalKey]ReadFault
+	round             int
+	closed            bool
+	pppChanged        chan struct{}
+	registrationSlots chan struct{}
 }
 
 func NewReadCollector(inv ReadInventory, d ReadDialer, reachable func(string, string, time.Time) bool, limit int) *ReadCollector {
 	return &ReadCollector{inventory: inv, dialer: d, reachable: reachable,
 		slots: make(chan struct{}, max(1, min(4, limit))), entries: map[string]*readEntry{}, refused: map[refusalKey]ReadFault{},
-		pppChanged: make(chan struct{})}
+		pppChanged: make(chan struct{}), registrationSlots: make(chan struct{}, 4)}
 }
 func (c *ReadCollector) refreshRead(ctx context.Context) {
 	profile, targets, ok := c.inventory.ReadTargets(ctx)
@@ -185,6 +190,9 @@ func (c *ReadCollector) readSlot(ctx context.Context, second int, at time.Time) 
 	entries := []*readEntry{}
 	for _, e := range c.entries {
 		if e.readDue(second, round, at) {
+			if e.registration.cancel != nil {
+				e.registration.cancel()
+			}
 			e.busy = true
 			entries = append(entries, e)
 		}
@@ -231,6 +239,7 @@ func (c *ReadCollector) readOne(ctx context.Context, profile string, round int, 
 	if session == nil && !c.reachable(profile, e.target.ID, at) {
 		c.mu.Lock()
 		e.busy = false
+		e.notifyRegistration()
 		if c.currentEntry(profile, e) {
 			c.setPPPReading(e, PPPReading{Started: started, Failed: true})
 		}
@@ -257,6 +266,7 @@ func (c *ReadCollector) finishRead(e *readEntry) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e.busy = false
+	e.notifyRegistration()
 }
 func (c *ReadCollector) dialRead(ctx context.Context, profile string, e *readEntry) (ReadSession, ReadFault) {
 	select {
@@ -306,6 +316,7 @@ func (c *ReadCollector) recordRead(ctx context.Context, result readResult) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	e.busy = false
+	defer e.notifyRegistration()
 	c.rememberRefusal(profile, e, fault)
 	if !c.currentEntry(profile, e) || ctx.Err() != nil {
 		if session != nil {
@@ -319,6 +330,7 @@ func (c *ReadCollector) recordRead(ctx context.Context, result readResult) {
 	c.setPPPReading(e, pppReadingFrom(result, fault))
 	e.value.Fault, e.value.FaultAt = fault, at
 	if fault == ReadOK {
+		e.recordRegularAPRegistration(result)
 		e.failures, e.next = 0, 0
 		e.value = DeviceReading{Reading: reading, HasReading: true, At: at}
 		return
