@@ -19,6 +19,7 @@ const (
 
 type WorkerConfig struct {
 	Company           string
+	CollectorVersion  string
 	Store             *storage.Store
 	Vault             *vault.Vault
 	Client            *Client
@@ -210,9 +211,10 @@ func (w *Worker) prepareCall(ctx context.Context, rec *atlassync.LinkRecord, now
 		return nil, code
 	}
 	payload := atlassync.SyncPayload{
-		ContractVersion: atlassync.ContractVersion,
-		Sequence:        seq,
-		SentAt:          now.Format(time.RFC3339),
+		ContractVersion:  atlassync.ContractVersion,
+		CollectorVersion: w.cfg.CollectorVersion,
+		Sequence:         seq,
+		SentAt:           now.Format(time.RFC3339),
 	}
 	call := &inFlightCall{keyID: rec.KeyID, sequence: seq, hasMore: batch.HasMore}
 	w.attachSnapshots(&payload, call, batch)

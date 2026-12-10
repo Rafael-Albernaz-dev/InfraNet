@@ -8,6 +8,7 @@ import (
 
 	"infradesktop/internal/adapters/atlasclient"
 	"infradesktop/internal/adapters/icmpprobe"
+	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/adapters/routerssh"
 	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/adapters/vault"
@@ -149,12 +150,13 @@ func (c companyCollection) start(ctx context.Context, store *storage.Store, prof
 		config.Run(ctx, func() (string, bool) { return profile.ActiveProfile(ctx) })
 	})
 	atlasWorker := atlasclient.NewWorker(atlasclient.WorkerConfig{
-		Company:  string(profile),
-		Store:    store,
-		Vault:    vault.New(c.provider),
-		History:  c.atlasHistory,
-		Pulse:    ping,
-		LiveRead: live,
+		Company:          string(profile),
+		CollectorVersion: ipc.ProductVersion,
+		Store:            store,
+		Vault:            vault.New(c.provider),
+		History:          c.atlasHistory,
+		Pulse:            ping,
+		LiveRead:         live,
 	})
 	start(atlasWorker.Run)
 	for _, run := range jobs {

@@ -2,6 +2,7 @@ package atlasclient
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"testing"
 	"time"
@@ -79,11 +80,129 @@ func seedLiveReadCatalog(t *testing.T, env *testEnv, now time.Time) {
 	t.Helper()
 	db := openCompanyDBForTest(t, env)
 	seedScaleCompanyDB(t, db, env.compA, now, 1, 0)
+	insertLiveReadCatalog(t, db, now, "dev_000", `[{"kind":"secret","name":"fixture.offline"}]`)
+}
+
+func insertLiveReadCatalog(t *testing.T, db *sql.DB, at time.Time, device, body string) {
+	t.Helper()
 	// ignored: only the SQL error is needed to seed the fully collected test catalog.
-	_, err := db.Exec(`INSERT INTO ppp_catalog VALUES('dev_000', ?, 0, ?)`, now.Format(time.RFC3339Nano),
-		`[{"kind":"secret","name":"fixture.offline"}]`)
+	_, err := db.Exec(`INSERT INTO ppp_catalog VALUES(?, ?, 0, ?)`, device, at.Format(time.RFC3339Nano), body)
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLiveReadMatchesSessionSnapshotState(t *testing.T) {
+	const poolCatalog = `[{"kind":"profile","name":"bloqueado","remote_address":"reserva"},` +
+		`{"kind":"pool","name":"reserva","ranges":"198.51.100.0/24"}]`
+	const offlineCatalog = `[{"kind":"secret","name":"cliente.00000","profile":"bloqueado"}]`
+	for _, tc := range []struct {
+		name, device, catalog string
+		ip                    string
+		state                 atlassync.SessionState
+		origin                atlassync.Origin
+	}{
+		{"active in blocked pool", "dev_000", poolCatalog, "198.51.100.42", atlassync.SessionBlocked, atlassync.OriginInferred},
+		{"active outside blocked pool", "dev_000", poolCatalog, "192.0.2.42", atlassync.SessionOnline, atlassync.OriginMeasured},
+		{"disconnected with blocked profile", "dev_000", offlineCatalog, "", atlassync.SessionBlocked, atlassync.OriginInferred},
+		{"blocked by another concentrator catalog", "dev_001", poolCatalog, "198.51.100.42",
+			atlassync.SessionBlocked, atlassync.OriginInferred},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Date(2026, 12, 2, 16, 0, 0, 0, time.UTC)
+			env := newTestEnv(t, func() time.Time { return now })
+			db := openCompanyDBForTest(t, env)
+			devices := 1
+			if tc.device == "dev_001" {
+				devices = 2
+			}
+			seedScaleCompanyDB(t, db, env.compA, now, devices, 1)
+			insertLiveReadCatalog(t, db, now, tc.device, tc.catalog)
+			rowState := atlassync.SessionOnline
+			if tc.ip == "" {
+				rowState = atlassync.SessionOffline
+			}
+			// ignored: only the SQL error is needed to seed the snapshot's observed row.
+			if _, err := db.Exec(`UPDATE pppoe_rows SET address=?, row_json=json_set(row_json, '$.state', ?, '$.address', ?)`,
+				tc.ip, string(rowState), tc.ip); err != nil {
+				t.Fatal(err)
+			}
+			snapshot, rows := snapshotForLiveRead(t, env, now)
+			result := runCatalogLiveRead(t, env, now, rows)
+			assertLiveReadSnapshotMatch(t, result, snapshot, tc.state, tc.origin, tc.ip)
+		})
+	}
+}
+
+func snapshotForLiveRead(t *testing.T, env *testEnv, now time.Time) (atlassync.Session, []equipment.PPRow) {
+	t.Helper()
+	src, code := env.store.ReadAtlasSource(context.Background(), env.compA, now)
+	if code != equipment.OK || len(src.ConcentratorSessions) != 1 || len(src.ConcentratorSessions[0].Rows) != 1 {
+		t.Fatalf("expected one observed row, code=%s", code)
+	}
+	snapshots, err := atlassync.BuildSessionsSnapshots(now, src, SHA256Hex)
+	if err != nil || len(snapshots) != 1 || len(snapshots[0].Items) != 1 {
+		t.Fatalf("expected one session in the snapshot, err=%v", err)
+	}
+	return snapshots[0].Items[0], src.ConcentratorSessions[0].Rows
+}
+
+func runCatalogLiveRead(t *testing.T, env *testEnv, now time.Time, rows []equipment.PPRow) atlassync.LiveReadResult {
+	t.Helper()
+	ctx := context.Background()
+	const invite = "atlasci_live_read_catalog"
+	env.server.AddInvite(invite, "Provedor de teste")
+	link, code := env.svc.Link(ctx, env.compA, env.server.URL(), invite)
+	if code != equipment.OK {
+		t.Fatal(code)
+	}
+	fresh := now.Add(time.Second)
+	live := &manualPPPReads{updates: make(chan struct{}), reads: map[string]pulse.PPPReading{
+		"dev_000": {Started: fresh, ObservedAt: fresh, Rows: rows},
+		"dev_001": {Started: fresh, ObservedAt: fresh},
+	}}
+	close(live.updates)
+	w := NewWorker(WorkerConfig{Company: env.compA, Store: env.store, Now: func() time.Time { return now }, LiveRead: live})
+	w.completeLiveRead(ctx, liveReadRequest{
+		key: link.KeyID, id: "catalog", login: rows[0].Login, received: now, expires: now.Add(time.Minute),
+	})
+	outbox, code := env.store.LoadAtlasOutbox(ctx, env.compA, now)
+	if code != equipment.OK || len(outbox.LiveReadResults) != 1 {
+		t.Fatalf("expected one queued LIVE_READ result, got %d (%s)", len(outbox.LiveReadResults), code)
+	}
+	return outbox.LiveReadResults[0]
+}
+
+func assertLiveReadSnapshotMatch(
+	t *testing.T, live atlassync.LiveReadResult, snapshot atlassync.Session, state atlassync.SessionState, origin atlassync.Origin, ip string,
+) {
+	t.Helper()
+	if snapshot.State != state || snapshot.StateOrigin != origin {
+		t.Fatalf("snapshot state/origin = %s/%s, want %s/%s", snapshot.State, snapshot.StateOrigin, state, origin)
+	}
+	if live.Status != atlassync.LiveReadDone || live.Session == nil {
+		t.Fatalf("expected session for LIVE_READ, got %+v", live)
+	}
+	session := live.Session
+	if session.State != snapshot.State || session.StateOrigin != snapshot.StateOrigin || session.ConcentratorID != snapshot.ConcentratorID {
+		t.Fatalf("LIVE_READ state/origin/device = %s/%s/%s, snapshot = %s/%s/%s",
+			session.State, session.StateOrigin, session.ConcentratorID, snapshot.State, snapshot.StateOrigin, snapshot.ConcentratorID)
+	}
+	if ip == "" && session.IPAddress != nil || ip != "" && (session.IPAddress == nil || *session.IPAddress != ip) {
+		t.Fatalf("LIVE_READ IP = %v, want %q", session.IPAddress, ip)
+	}
+}
+
+func TestLiveReadFailsWhenCompanyCatalogCannotBeRead(t *testing.T) {
+	now := time.Date(2026, 12, 2, 16, 0, 0, 0, time.UTC)
+	env := newTestEnv(t, func() time.Time { return now })
+	db := openCompanyDBForTest(t, env)
+	seedScaleCompanyDB(t, db, env.compA, now, 2, 0)
+	insertLiveReadCatalog(t, db, now, "dev_001", `malformed`)
+	rows := []equipment.PPRow{{Login: "fixture.active", State: "ONLINE", Address: "198.51.100.42"}}
+	result := runCatalogLiveRead(t, env, now, rows)
+	if result.Status != atlassync.LiveReadFailed || result.ErrorCode != "CATALOG_INCOMPLETE" || result.Session != nil {
+		t.Fatalf("expected FAILED/CATALOG_INCOMPLETE without a session, got %+v", result)
 	}
 }
 

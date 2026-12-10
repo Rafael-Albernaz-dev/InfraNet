@@ -236,6 +236,45 @@ func TestSessionDropArrivesImmediatelyWithReasonAndLatency(t *testing.T) {
 	t.Logf("MEASURED_PPP_CHANGE_LATENCY=%v", latency)
 }
 
+func TestSyncSendsCollectorVersionWithSnapshotAndEmptyPulse(t *testing.T) {
+	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	env := newTestEnv(t, clock)
+	const invite = "atlasci_sync_version"
+	env.server.AddInvite(invite, "Provedor de teste")
+	ctx := context.Background()
+	link, code := env.svc.Link(ctx, env.compA, env.server.URL(), invite)
+	if code != equipment.OK {
+		t.Fatal(code)
+	}
+	seedScaleCompanyDB(t, openCompanyDBForTest(t, env), env.compA, now, 1, 1)
+	w := NewWorker(WorkerConfig{
+		Company: env.compA, Store: env.store, Vault: env.vault, Client: env.svc.Client,
+		Now: clock, CollectorVersion: env.svc.CollectorVersion,
+	})
+	w.Step(ctx)
+	now = now.Add(10 * time.Second)
+	w.Step(ctx)
+	calls := env.server.SyncsFor(link.KeyID)
+	if len(calls) != 2 {
+		t.Fatalf("expected snapshot and pulse, got %d calls", len(calls))
+	}
+	snapshot, pulse := calls[0].Payload, calls[1].Payload
+	if snapshot.SessionsSnapshot == nil || len(snapshot.SessionsSnapshot.Items) != 1 {
+		t.Fatal("expected a session snapshot in the first sync")
+	}
+	if pulse.SessionsSnapshot != nil || pulse.InventorySnapshot != nil || len(pulse.Events) != 0 ||
+		len(pulse.SessionChanges) != 0 || len(pulse.LiveReadResults) != 0 {
+		t.Fatal("expected an empty pulse in the second sync")
+	}
+	for i, call := range calls {
+		if p := call.Payload; p.CollectorVersion != env.svc.CollectorVersion || p.ContractVersion != "1.0" {
+			t.Errorf("sync #%d collector version = %q, contract = %q; want %q and 1.0",
+				i+1, p.CollectorVersion, p.ContractVersion, env.svc.CollectorVersion)
+		}
+	}
+}
+
 func TestOutageForOneHourSendsLatestSnapshotAndAllPendingWithoutDuplicates(t *testing.T) {
 	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return now }

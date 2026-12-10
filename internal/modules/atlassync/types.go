@@ -86,6 +86,7 @@ const (
 
 type SyncPayload struct {
 	ContractVersion   string             `json:"contract_version"`
+	CollectorVersion  string             `json:"collector_version,omitempty"`
 	Sequence          uint64             `json:"sequence"`
 	SentAt            string             `json:"sent_at"`
 	SessionsSnapshot  *SessionsSnapshot  `json:"sessions_snapshot,omitempty"`

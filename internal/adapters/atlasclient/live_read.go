@@ -131,7 +131,7 @@ func (w *Worker) resolveLiveRead(ctx context.Context, req liveReadRequest) liveR
 	for ctx.Err() == nil {
 		reads, changed := w.cfg.LiveRead.PPPReads(w.cfg.Company, ids)
 		if answer, ready := evaluateLiveRead(req, targets, reads); ready {
-			return answer
+			return w.classifyLiveRead(ctx, answer)
 		}
 		w.cfg.LiveRead.RequestPPPReads(w.cfg.Company, ids, req.received)
 		select {
@@ -140,6 +140,21 @@ func (w *Worker) resolveLiveRead(ctx context.Context, req liveReadRequest) liveR
 		}
 	}
 	return liveReadAnswer{device: knownConcentrator(targets), problem: readTimeout}
+}
+
+func (w *Worker) classifyLiveRead(ctx context.Context, answer liveReadAnswer) liveReadAnswer {
+	if answer.device == "" || answer.problem != "" {
+		return answer
+	}
+	// ignored: The session snapshot also uses only the company-wide entries for MarkBlocked.
+	catalog, _, _, code := w.cfg.Store.ReadPPPCatalog(ctx, w.cfg.Company, "")
+	if code != equipment.OK {
+		return liveReadAnswer{device: answer.device, problem: catalogGap}
+	}
+	rows := []equipment.PPRow{answer.row}
+	pppoe.MarkBlocked(rows, catalog)
+	answer.row = rows[0]
+	return answer
 }
 
 func (w *Worker) liveReadTargets(ctx context.Context, login string) ([]liveReadTarget, bool) {
@@ -208,7 +223,6 @@ func evaluateLiveRead(req liveReadRequest, targets []liveReadTarget, reads map[s
 func activePPPRow(rows []equipment.PPRow, login string) (equipment.PPRow, bool) {
 	for _, row := range rows {
 		if row.Login == login && (row.State == "" || row.State == string(atlassync.SessionOnline)) {
-			row.Blocked = false
 			return row, true
 		}
 	}
@@ -224,7 +238,6 @@ func offlinePPPRow(login string, entry equipment.PPPEntry, rows []equipment.PPRo
 		}
 	}
 	row.Address = ""
-	row.Blocked = pppoe.BlockedSecret(entry)
 	return row
 }
 
