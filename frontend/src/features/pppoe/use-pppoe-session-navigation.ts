@@ -139,7 +139,7 @@ function useSessionSnapshot(
   openSession: (row: PPRow, origin?: string, entry?: EnlaceEntry) => void,
 ) {
   const [snapshot, setSnapshot] = useState<SessionView>();
-  const key = sessionViewKey(s.context, navigation.target);
+  const key = sessionViewKey(s.owner, navigation.target);
   const display = snapshot?.key === key ? snapshot : undefined;
   const { matches, waitingForObservation, target } = selectSessionTarget(
     s,
@@ -177,7 +177,7 @@ function useSessionSnapshot(
         row: row.row_id,
       };
       setSnapshot({
-        key: sessionViewKey(s.context, opened),
+        key: sessionViewKey(s.owner, opened),
         current: s.current,
         selected: row,
       });
@@ -194,15 +194,11 @@ function useSessionSnapshot(
   return { view, waitingForObservation, detailRead };
 }
 
-function sessionViewKey(context: string, target?: SessionRouteTarget) {
+function sessionViewKey(owner: string, target?: SessionRouteTarget) {
   return target
-    ? [
-        context,
-        target.device,
-        target.login,
-        target.observation,
-        target.row,
-      ].join('|')
+    ? [owner, target.device, target.login, target.observation, target.row].join(
+        '|',
+      )
     : '';
 }
 

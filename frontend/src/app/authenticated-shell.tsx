@@ -27,9 +27,9 @@ import { NavigationGuard } from '../shared/navigation-guard';
 import { access } from '../platform/wails/presentation';
 import { WorkspaceContext } from '../shared/workspace-context';
 import {
-  detectSecondaryWindow,
   formatWorkspaceRoute,
   retainedWorkspaceRoute,
+  type SecondaryWindow,
 } from './workspace-route';
 import { WorkspaceTabBar } from './workspace-tabs';
 import type { SessionRouteTarget } from '../features/equipment/session-navigation';
@@ -59,6 +59,7 @@ function createDesktopNavigator(
 }
 
 export type AuthenticatedShellProps = {
+  secondary: SecondaryWindow;
   theme: string;
   route: RouteName;
   eventsSub: EventsSubPage;
@@ -79,7 +80,7 @@ export type AuthenticatedShellProps = {
 
 export function AuthenticatedShell(props: AuthenticatedShellProps) {
   const { view, connected } = props.session;
-  const [secondary] = useStateSecondary();
+  const { secondary } = props;
   if (/^(terminal|ping)\//.test(secondary.initialRoute)) {
     return (
       <NativeConsole
@@ -107,11 +108,6 @@ export function AuthenticatedShell(props: AuthenticatedShellProps) {
       </TablePreferenceProvider>
     </NetworkPulseProvider>
   );
-}
-
-function useStateSecondary() {
-  const initial = detectSecondaryWindow();
-  return [initial] as const;
 }
 
 function currentWorkspaceCacheKey(
@@ -195,10 +191,9 @@ function buildWorkspacePages(
   ws: ReturnType<typeof useShellWorkspace>,
   openEquipment: (id: string) => void,
 ) {
-  const { route, setPage, session, inv, brand } = props;
+  const { route, setPage, session, inv } = props;
   const { view, connected } = session;
   const inventoryProps = {
-    brandKey: brand.brandKey,
     profileId: view.profile_id,
     activationId: view.activation_id,
     connected,
@@ -376,7 +371,7 @@ function AuthenticatedContent(props: AuthenticatedShellProps) {
     <WorkspaceContext.Provider value={workspaceProviderValue(ws)}>
       <NavigationGuard.Provider value={props.registerNavigationGuard}>
         <ConsoleWorkspace
-          key={inv.contextPair}
+          key={inv.navigationPair}
           scope={{
             profile: props.session.view.profile_id,
             activation: props.session.view.activation_id,

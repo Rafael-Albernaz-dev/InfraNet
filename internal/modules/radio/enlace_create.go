@@ -45,8 +45,11 @@ func (s *Service) createEnlaceCPE(ctx context.Context, profile string,
 			return nil, MissingCredential
 		}
 		link.CPE = operation
-		link.NewCPE = &Device{ID: operation, Name: "CPE " + row.Login, Address: row.Address, Role: RoleCPE, Port: 22,
-			Transport: TransportSSH, CredentialID: cr, Revision: 1, Active: true}
+		d, code := newEnlaceDevice(row, operation, cr)
+		if code != OK {
+			return nil, code
+		}
+		link.NewCPE = &d
 	}
 	store, ok := s.Store.(equipment.RadioStore)
 	if !ok {
@@ -56,6 +59,18 @@ func (s *Service) createEnlaceCPE(ctx context.Context, profile string,
 		DeviceID: session.Concentrator, ObservationID: session.Observation, RowID: row.ID})
 	link.NewCPE = nil
 	return link, code
+}
+
+func newEnlaceDevice(row PPRow, id, credential string) (Device, Code) {
+	d := Device{ID: id, Name: "CPE " + row.Login, Address: row.Address, Port: 22,
+		Role: RoleCPE, CredentialID: credential, Transport: TransportSSH, Active: true, Revision: 1}
+	if !equipment.ValidText(d.Name, 80) {
+		d.Name = "CPE"
+		if withAddress := "CPE " + row.Address; equipment.ValidText(withAddress, 80) {
+			d.Name = withAddress
+		}
+	}
+	return d, ValidateDevice(d)
 }
 
 func adoptEnlaceCPE(devices []Device, row PPRow) (string, Code) {

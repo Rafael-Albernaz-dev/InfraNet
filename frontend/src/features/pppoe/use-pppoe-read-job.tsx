@@ -77,13 +77,31 @@ async function switchLiveRows(c: ReadContext, rowsKey: string) {
 }
 function useAutomaticTraffic(c: ReadContext, p: PPReadPanelProps) {
   const active = useScreenActive();
-  const { traffic, automaticLive, blocked, rows, observation } = p;
+  const {
+    profile,
+    activation,
+    traffic,
+    automaticLive,
+    blocked,
+    rows,
+    observation,
+  } = p;
   const liveObservation = traffic || automaticLive ? observation : undefined;
   const rowsKey = onlineRowsKey(rows);
   useEffect(() => {
     if (!active) return;
     automaticTraffic(c, rowsKey);
-  }, [active, c, traffic, automaticLive, blocked, rowsKey, liveObservation]);
+  }, [
+    active,
+    c,
+    profile,
+    activation,
+    traffic,
+    automaticLive,
+    blocked,
+    rowsKey,
+    liveObservation,
+  ]);
 }
 export function usePPPoEReadJob(p: PPReadPanelProps) {
   const [state, dispatch] = useReducer(readReducer, initialReadState);

@@ -10,9 +10,52 @@ import (
 	"infradesktop/internal/modules/foundation"
 	"infradesktop/internal/modules/radio"
 	"infradesktop/internal/testsupport/sshfixture"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestEnlaceCreatesDeviceForLongSessionLogin(t *testing.T) {
+	f := newEnlaceFixtureWithRows(t, 1, func(row *equipment.PPRow) {
+		row.Login = strings.Repeat("cliente-", 12)
+	})
+	row := f.observation.Rows[0]
+	f.round()
+	links, code := f.j.st.RadioLinks(context.Background(), companyX, f.target.Device.ID, row.Login)
+	if code != equipment.OK || len(links) != 1 {
+		t.Fatalf("expected one link preserving the full session identity: code=%s links=%d", code, len(links))
+	}
+	d, code := f.j.st.ReadPPTarget(context.Background(), companyX, links[0].CPE, false)
+	if code != equipment.OK || d.Device.Name != "CPE "+row.Address {
+		t.Fatal("device name did not fall back to the session address", code)
+	}
+}
+
+func TestEnlaceReportsWhenTheAPIndexSawAnUnboundSession(t *testing.T) {
+	f := newEnlaceFixture(t, 1)
+	ctx := context.Background()
+	if _, err := f.j.st.unit.Exec("DELETE FROM radio_credential_defaults WHERE class=?", equipment.RoleCPE); err != nil {
+		t.Fatal(err)
+	}
+	before := time.Now()
+	f.round()
+	row := f.observation.Rows[0]
+	q := equipmentScope(f.j)
+	q.Op = "radio.enlace"
+	view, code := f.service.HandleRadio(ctx, q, equipment.RadioInput{
+		DeviceID: f.target.Device.ID, ObservationID: f.observation.ID, RowID: row.ID,
+	})
+	if code != equipment.OK || view.Enlace == nil || view.Enlace.Link != nil || len(view.Enlace.Choices) != 1 {
+		t.Fatal("unbound station sighting missing", code)
+	}
+	if view.Enlace.Reason != string(equipment.MissingCredential) || f.remote.reads[f.aps[0]] != 1 {
+		t.Fatal("expected direct AP index evidence without automatic CPE enrollment")
+	}
+	at, err := time.Parse(time.RFC3339Nano, view.Enlace.StationObservedAt)
+	if err != nil || at.Before(before) || at.After(time.Now()) {
+		t.Fatalf("expected the timestamp of the direct AP index read: %q", view.Enlace.StationObservedAt)
+	}
+}
 
 func TestEnlaceChoicePassesFromInteractiveServiceToTheRound(t *testing.T) {
 	f := newEnlaceFixture(t, 1)

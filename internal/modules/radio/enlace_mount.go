@@ -96,6 +96,7 @@ func (s *Service) mountNewEnlace(ctx context.Context, profile string, work enlac
 		v.State = string(match.State)
 		return nil, RadioCodeLinkUnconfirmed
 	}
+	v.StationObservedAt = choice.At
 	link, code := s.createEnlaceCPE(ctx, profile, work, choice)
 	if code != OK {
 		v.State, v.Reason = "failed", string(code)

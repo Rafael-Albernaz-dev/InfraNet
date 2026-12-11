@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '../../shared/ui/Button';
-import { equipmentMessage } from '../equipment/equipment-api';
+import { enlaceFailureMessage } from './enlace-failure-message';
 import type { EnlaceView } from '../equipment/radio-api';
 import type { RadioLinkPanelProps } from './radio-link-props';
 import type { EnlaceSessionState } from './enlace-session-state';
@@ -61,7 +61,7 @@ export function EnlaceSessionContent(p: {
         <p role="alert">
           {v.reason === 'LIMIT_EXCEEDED'
             ? 'Limite de 5.000 equipamentos'
-            : equipmentMessage(v.reason || '')}
+            : enlaceFailureMessage(v.reason || '')}
         </p>
       );
     default:

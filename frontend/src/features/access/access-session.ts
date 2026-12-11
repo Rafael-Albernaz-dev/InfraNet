@@ -128,6 +128,7 @@ function startStatusPoll(
   let timer: ReturnType<typeof setTimeout>;
   let responseDeadline: ReturnType<typeof setTimeout>;
   let failures = 0;
+  let pending = false;
   let failureEpoch = epoch.current;
   const recordFailure = () => {
     failures++;
@@ -160,15 +161,25 @@ function startStatusPoll(
     }
   };
   const poll = async () => {
+    pending = true;
     await request();
+    pending = false;
     if (!stopped)
       timer = setTimeout(() => void poll(), 1000 * 2 ** Math.min(failures, 2));
   };
   void poll();
-  return () => {
-    stopped = true;
-    clearTimeout(timer);
-    clearTimeout(responseDeadline);
+  return {
+    // The collector answers again: do not sit out the delay left by the failures.
+    wake: () => {
+      if (stopped || pending || !failures) return;
+      clearTimeout(timer);
+      void poll();
+    },
+    stop: () => {
+      stopped = true;
+      clearTimeout(timer);
+      clearTimeout(responseDeadline);
+    },
   };
 }
 
@@ -185,12 +196,15 @@ export function useStatusPoll(
     const stop = observeVisibleDocument(doc, () => {
       const refs = { working, epoch };
       const collector = trackCollectorContact(refs, setConnected);
-      collectorPulseRef.current = collector.pulse;
-      const stopPoll = startStatusPoll(refs, accept, setConnected, collector);
+      const status = startStatusPoll(refs, accept, setConnected, collector);
+      collectorPulseRef.current = () => {
+        collector.pulse();
+        status.wake();
+      };
       return () => {
         collectorPulseRef.current = () => {};
         collector.stop();
-        stopPoll();
+        status.stop();
       };
     });
     return () => {

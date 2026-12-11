@@ -30,11 +30,12 @@ func (s *Service) readEnlaceAP(ctx context.Context, profile string, d Device, ac
 	readCtx, cancel := context.WithTimeout(ctx, QueryBudget)
 	defer cancel()
 	entries, code := remote.ReadRadioIndex(readCtx, d, cr.Metadata.User, secret, guard)
+	at := PPTime(s.Now())
 	secret = ""
 	if guard() != OK {
 		return failed
 	}
-	seen := APSeen{AP: d.ID, Failed: code != OK}
+	seen := APSeen{AP: d.ID, At: at, Failed: code != OK}
 	for _, e := range entries {
 		signal := ""
 		if e.Signal != nil {

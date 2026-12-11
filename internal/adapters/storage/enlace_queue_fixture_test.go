@@ -87,6 +87,11 @@ type enlaceFixture struct {
 
 func newEnlaceFixture(t *testing.T, n int) *enlaceFixture {
 	t.Helper()
+	return newEnlaceFixtureWithRows(t, n, nil)
+}
+
+func newEnlaceFixtureWithRows(t *testing.T, n int, prepareRow func(*equipment.PPRow)) *enlaceFixture {
+	t.Helper()
 	j, target := ppStoreSetup(t)
 	target.Device.Role = equipment.RoleConcentrator
 	f := &enlaceFixture{j: j, target: target, aps: []string{uuid.NewString(), uuid.NewString()},
@@ -114,6 +119,9 @@ func newEnlaceFixture(t *testing.T, n int) *enlaceFixture {
 		row := equipment.PPRow{ID: uuid.NewString(), RemoteID: fmt.Sprint(i), SessionID: fmt.Sprint(i),
 			Login: fmt.Sprintf("client-%04d", i), Address: fmt.Sprintf("100.64.%d.%d", i/250, i%250+1), Caller: mac, State: "ONLINE",
 			Context: &equipment.PPContext{Association: "associated", Service: "server-north", Interface: "<pppoe-synthetic>"}}
+		if prepareRow != nil {
+			prepareRow(&row)
+		}
 		rows = append(rows, row)
 		id := f.aps[i%2]
 		f.remote.aps[id] = append(f.remote.aps[id], equipment.RadioIndexEntry{MAC: mac, Interface: "wlan1", BSSID: "02:00:00:ff:00:01"})

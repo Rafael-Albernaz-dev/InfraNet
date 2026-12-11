@@ -110,6 +110,7 @@ export type EnlaceView = {
   station_signal?: import('../../platform/wails/pppoe-types').APStationSignal;
   live_station_signal?: import('../../platform/wails/pppoe-types').APStationSignal;
   station?: RadioClient;
+  station_observed_at?: string;
   mac?: string;
   state: string;
   stage: number;

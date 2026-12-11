@@ -24,10 +24,15 @@ function resolveEnlaceReply(
   ) {
     return { key, error: 'PROFILE_CHANGED' };
   }
-  return { key, view: reply.data?.enlace };
+  const view = reply.data?.enlace;
+  return view ? { key, view } : { key, error: 'SERVICE_UNAVAILABLE' };
 }
 
-function useEnlaceReading(p: RadioLinkPanelProps, key: string) {
+function useEnlaceReading(
+  p: RadioLinkPanelProps,
+  key: string,
+  revision: number,
+) {
   const [result, setResult] = useState<EnlaceReading>();
   const { profile, activation, device, observation, row, enlaceEntry } = p;
   const login = p.identity?.login;
@@ -39,7 +44,7 @@ function useEnlaceReading(p: RadioLinkPanelProps, key: string) {
   const readStatus = useScreenRead({
     doc,
     enabled: Boolean(observation && row),
-    scope: key,
+    scope: JSON.stringify([key, activation, observation, row, revision]),
     cadence: 2000,
     read: async (accept) => {
       const r = await radioAPI
@@ -53,8 +58,12 @@ function useEnlaceReading(p: RadioLinkPanelProps, key: string) {
         })
         .catch(() => undefined);
       if (!accept()) return;
-      if (isTransientRead(r?.code)) return 'retry';
-      setResult(resolveEnlaceReply(key, p, r));
+      if (!r || isTransientRead(r.code) || r.code === 'SERVICE_UNAVAILABLE')
+        return 'retry';
+      const next = resolveEnlaceReply(key, p, r);
+      setResult((last) =>
+        next.error && last?.key === key && last.view ? last : next,
+      );
     },
   });
   return { result, setResult, mount, readStatus };
@@ -63,10 +72,17 @@ function useEnlaceReading(p: RadioLinkPanelProps, key: string) {
 export function useEnlaceSession(p: RadioLinkPanelProps) {
   const [revision, refresh] = useState(0);
   const { profile, activation, device, observation, row } = p;
-  const key = [profile, activation, device.id, observation, row, revision].join(
-    '|',
+  const key = JSON.stringify([
+    profile,
+    device.id,
+    p.identity?.login || row,
+    p.identity?.caller_id,
+  ]);
+  const { result, setResult, mount, readStatus } = useEnlaceReading(
+    p,
+    key,
+    revision,
   );
-  const { result, setResult, mount, readStatus } = useEnlaceReading(p, key);
   async function confirm(ap: string) {
     try {
       const r = await radioAPI.confirmEnlace(profile, activation, {

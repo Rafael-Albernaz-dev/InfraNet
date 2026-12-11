@@ -27,6 +27,7 @@ export const initialReadState = {
   firstStatus: undefined as number | undefined,
   deadlineReached: false,
   sampleAge: 0,
+  awaitingSample: false,
   stoppedTraffic: false,
   renewing: false,
 };
@@ -53,7 +54,14 @@ export function readReducer(s: ReadState, e: ReadEvent): ReadState {
         resultJob: e.job,
       };
     case 'amostra':
-      return { ...s, phase: e.type, result: e.result, next: e.next, error: '' };
+      return {
+        ...s,
+        phase: e.type,
+        result: e.result,
+        next: e.next,
+        error: '',
+        awaitingSample: false,
+      };
     case 'concluído':
       return {
         ...s,
@@ -117,6 +125,7 @@ function requested(
     statusLatency: undefined,
     firstStatus: undefined,
     result: e.preserve ? s.result : undefined,
+    awaitingSample: e.preserve && s.awaitingSample,
   };
 }
 

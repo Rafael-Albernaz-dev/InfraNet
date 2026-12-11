@@ -19,11 +19,7 @@ func OpenCollector(root string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	store, err := Open(dir)
-	if err == nil {
-		store.collector = true
-	}
-	return store, err
+	return openStoreMode(dir, nil, true)
 }
 
 func currentCollectorDirectory(root string) (string, error) {
@@ -183,6 +179,7 @@ func (s *Store) adoptCollector(staged *Store) {
 	s.db, s.lock, s.dir = staged.db, staged.lock, staged.dir
 	s.installation, s.unitID = staged.installation, staged.unitID
 	s.unit, s.unitInfo = staged.unit, staged.unitInfo
+	s.checkedUnits = staged.checkedUnits
 	s.presenceCache = nil
 	s.lastPulseGC = time.Time{}
 	s.lastSamplePrune = time.Time{}

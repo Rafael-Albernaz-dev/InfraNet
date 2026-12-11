@@ -105,11 +105,17 @@ async function readList(
     });
     if (!current()) return;
     if (isTransientRead(r.code)) return 'retry' as const;
+    if (r.code === 'SERVICE_UNAVAILABLE') {
+      p.setListError(equipmentMessage(r.code));
+      return 'retry' as const;
+    }
     if (r.code !== 'OK' || !r.data)
       return p.setListError(equipmentMessage(r.code));
     applyListData(p, r.data, publish);
   } catch {
-    if (current()) p.setListError(equipmentMessage('SERVICE_UNAVAILABLE'));
+    if (!current()) return;
+    p.setListError(equipmentMessage('SERVICE_UNAVAILABLE'));
+    return 'retry' as const;
   }
 }
 export function useDeviceListEffect(p: UseDeviceListEffectProps) {

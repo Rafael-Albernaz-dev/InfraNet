@@ -32,7 +32,9 @@ func EnlaceByMAC(caller string, sightings []APSighting, now time.Time) EnlaceRes
 	}
 	recent := make([]APSeen, 0, len(order))
 	for _, ap := range order {
-		recent = append(recent, latest[ap].Seen)
+		item := latest[ap]
+		item.Seen.At = PPTime(item.At)
+		recent = append(recent, item.Seen)
 	}
 	return EnlaceMatch(caller, recent)
 }

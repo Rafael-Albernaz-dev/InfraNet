@@ -36,6 +36,7 @@ type EnlaceView struct {
 	StationSignal     *APStationSignal `json:"station_signal,omitempty"`
 	LiveStationSignal *APStationSignal `json:"live_station_signal,omitempty"`
 	Station           *RadioClient     `json:"station,omitempty"`
+	StationObservedAt string           `json:"station_observed_at,omitempty"`
 	MAC               string           `json:"mac,omitempty"`
 	State             string           `json:"state"`
 	Stage             int              `json:"stage"`

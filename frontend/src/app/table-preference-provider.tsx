@@ -29,7 +29,7 @@ export function TablePreferenceProvider(p: {
     [p.profile, p.activation, p.account],
   );
   return (
-    <TablePreferences.Provider value={port} key={port?.scope}>
+    <TablePreferences.Provider value={port} key={p.profile}>
       {p.children}
     </TablePreferences.Provider>
   );

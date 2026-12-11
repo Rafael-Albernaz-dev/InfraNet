@@ -31,6 +31,7 @@ func (s *Service) mountMACEnlace(ctx context.Context, profile string, work enlac
 	if match.State == EnlaceTwo {
 		view.Choices = []equipment.EnlaceChoice{{AP: choice.AP, Signal: choice.Signal}}
 	}
+	view.StationObservedAt = choice.At
 	view.APs = []string{choice.AP}
 	view.State, view.Stage = "mounting", 3
 	s.setEnlaceView(key, view)
@@ -196,12 +197,11 @@ func automaticMACDevice(state State, row PPRow, operation string) (Device, bool,
 		return *d, true, OK
 	}
 	cr := state.CredentialDefaults[string(RoleCPE)]
-	if cr == "" {
+	if credential(&state, cr) == nil {
 		return Device{}, false, MissingCredential
 	}
-	d := Device{ID: operation, Name: "CPE " + row.Login, Address: row.Address, Port: 22,
-		Role: RoleCPE, CredentialID: cr, Transport: TransportSSH, Active: true, Revision: 1}
-	return d, false, ValidateDevice(d)
+	d, code := newEnlaceDevice(row, operation, cr)
+	return d, false, code
 }
 
 func automaticMACContactDue(d Device, revision uint64, now time.Time) bool {

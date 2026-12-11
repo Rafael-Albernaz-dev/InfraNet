@@ -10,6 +10,7 @@ import (
 	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
+	"log"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -75,6 +76,7 @@ const (
 )
 
 func DaemonWithMode(dir string, mode Mode) (*ipc.Server, error) {
+	start := time.Now()
 	instance, e := ipc.RandomID()
 	if e != nil {
 		return nil, e
@@ -92,6 +94,7 @@ func DaemonWithMode(dir string, mode Mode) (*ipc.Server, error) {
 	if e != nil {
 		return nil, e
 	}
+	stored := time.Now()
 	service := access.New(store, security.Crypto{}, time.Now, uid, activation, store)
 	status := foundation.Status{Instance: instance, Activation: activation}
 	server, e := ipc.ListenAccess(dir, uid, service, status, store.Close)
@@ -100,15 +103,19 @@ func DaemonWithMode(dir string, mode Mode) (*ipc.Server, error) {
 		return server, e
 	}
 	server.AttachCollectorTransfer(StatePath(), store, vault.New(vault.Systemd))
+	listening := time.Now()
 	if e = mountCapabilities(server, service, store, mode); e != nil {
 		server.Close()
 		return nil, e
 	}
 	if mode == ModeCollector {
+		mounted := time.Now()
 		if e = server.EnableCollectorRelay(StatePath()); e != nil {
 			server.Close()
 			return nil, e
 		}
+		log.Printf("collector startup storage=%s ipc=%s capabilities=%s relay_and_keys=%s total=%s",
+			stored.Sub(start), listening.Sub(stored), mounted.Sub(listening), time.Since(mounted), time.Since(start))
 	}
 	return server, nil
 }

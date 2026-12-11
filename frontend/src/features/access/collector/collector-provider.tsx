@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { collectorAPI } from '../../../platform/wails/collector';
 import { observeVisibleDocument } from '../../../shared/observe-visible-document';
 import { CollectorContext, localCollector } from './collector-context';
@@ -14,17 +14,22 @@ export function CollectorProvider(p: {
   const [status, setStatus] = useState(localCollector);
   const interval = p.settings ? 1000 : 5000;
   const { doc, onContact } = p;
+  const refreshLost = useRef(() => {});
   useEffect(() => {
     if (!doc) return;
     return observeVisibleDocument(doc, () => {
       let alive = true;
       let pending = false;
+      let lost = false;
       const update = async () => {
         if (pending) return;
         pending = true;
         try {
           const latest = await collectorAPI.status();
-          if (alive && latest?.code === 'OK') setStatus(latest);
+          if (alive && latest?.code === 'OK') {
+            lost = latest.selected && !latest.connected;
+            setStatus(latest);
+          }
         } catch {
           // The next poll refreshes the collector state.
         } finally {
@@ -33,8 +38,13 @@ export function CollectorProvider(p: {
       };
       void update();
       const timer = setInterval(() => void update(), interval);
+      // An answer clears the lost notice now, not on the next poll.
+      refreshLost.current = () => {
+        if (lost) void update();
+      };
       return () => {
         alive = false;
+        refreshLost.current = () => {};
         clearInterval(timer);
       };
     });
@@ -47,7 +57,10 @@ export function CollectorProvider(p: {
       const poll = async () => {
         try {
           const responding = await collectorAPI.contact();
-          if (active && responding) onContact();
+          if (active && responding) {
+            onContact();
+            refreshLost.current();
+          }
         } catch {
           // The connection deadline covers an unanswered probe.
         } finally {

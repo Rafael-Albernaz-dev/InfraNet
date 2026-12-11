@@ -82,7 +82,7 @@ func (s *Service) memoryEnlaceAP(profile, ap, stamp string) (APSeen, bool) {
 }
 
 func seenRadioAP(id string, r *RadioReading) APSeen {
-	seen := APSeen{AP: id, Failed: r.Perspective == "CPE"}
+	seen := APSeen{AP: id, At: equipment.APRegistrationAt(r), Failed: r.Perspective == "CPE"}
 	if seen.Failed {
 		return seen
 	}

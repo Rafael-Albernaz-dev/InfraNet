@@ -44,6 +44,7 @@ type ViewState = ReturnType<typeof usePPPoEViewState>;
 export type SharedCtx = ViewState &
   PPPoERefs & {
     context: string;
+    owner: string;
     profile: string;
     activation: string;
     device: Device;
@@ -235,6 +236,7 @@ function usePPPoEFocusAndSurface(p: SharedCtx) {
     selected,
     select,
     context,
+    owner,
     tab,
     query,
     cursor,
@@ -252,11 +254,19 @@ function usePPPoEFocusAndSurface(p: SharedCtx) {
   useLayoutEffect(() => {
     if (selected) detailHeadingRef.current?.focus();
   }, [selected, detailHeadingRef]);
-  const surface = [context, tab, JSON.stringify(query), cursor].join('|');
+  const surface = [owner, tab, JSON.stringify(query), cursor].join('|');
   const [acceptedSurface, setAcceptedSurface] = useState(surface);
   if (acceptedSurface !== surface) {
     setAcceptedSurface(surface);
     select(undefined);
+  }
+  // A restarted collector drops its jobs, and no late answer would free them.
+  const [acceptedContext, setAcceptedContext] = useState(context);
+  if (acceptedContext !== context) {
+    setAcceptedContext(context);
+    p.setBusy(false);
+    p.setJob('');
+    p.setStatusFailed(false);
   }
   useLayoutEffect(() => {
     ++detailIntentRef.current;
@@ -362,6 +372,8 @@ export function usePPPoEState(
 ) {
   const s = usePPPoEViewState(profile, activation, options.initialTab);
   const context = [profile, activation, device.id].join('|');
+  // The open session belongs to the device: a collector restart keeps it.
+  const owner = [profile, device.id].join('|');
   const valid = useCallback(
     (generation: number, r: PPResult) =>
       generation === refs.lifeRef.current.generation &&
@@ -373,6 +385,7 @@ export function usePPPoEState(
     ...s,
     ...refs,
     context,
+    owner,
     profile,
     activation,
     device,
@@ -407,6 +420,7 @@ export function usePPPoEState(
   return {
     ...s,
     context,
+    owner,
     doc: options.doc,
     profile,
     activation,

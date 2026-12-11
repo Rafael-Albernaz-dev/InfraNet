@@ -144,15 +144,7 @@ func (s *Store) catalogCandidate(st access.State) (*sql.DB, os.FileInfo, string,
 	if target == s.unitID || target == "" {
 		return nil, nil, target, nil
 	}
-	p, err := s.unitPath(target)
-	if err != nil {
-		return nil, nil, target, err
-	}
-	info, err := os.Lstat(p)
-	if err != nil {
-		return nil, nil, target, err
-	}
-	unit, err := s.openUnit(target)
+	unit, info, err := s.openVerifiedUnit(target)
 	return unit, info, target, err
 }
 

@@ -55,7 +55,7 @@ func enlaceStationTarget(v equipment.EnlaceView, row PPRow) (string, string) {
 }
 
 func (s *Service) enrichEnlaceStation(ctx context.Context, profile string, v *equipment.EnlaceView, ap, mac string) {
-	v.Station, v.StationSignal, v.LiveStationSignal = nil, nil, nil
+	resetEnlaceStation(v)
 	if ap == "" || mac == "" || v.State == "offline" {
 		return
 	}
@@ -65,8 +65,8 @@ func (s *Service) enrichEnlaceStation(ctx context.Context, profile string, v *eq
 	}
 	// ignored: this projection does not use AP display preferences.
 	reading, _, code := store.RadioCurrent(ctx, profile, ap)
-	if code == OK && reading != nil && reading.Compatible {
-		v.Station = enlaceStationByMAC(reading, mac)
+	if code == OK {
+		setSavedEnlaceStation(v, reading, mac)
 	}
 	station := equipment.APStation{AP: ap, MAC: mac}
 	if v.Link != nil {
@@ -84,6 +84,23 @@ func (s *Service) enrichEnlaceStation(ctx context.Context, profile string, v *eq
 		if len(samples) == 1 {
 			v.LiveStationSignal = &samples[0]
 		}
+	}
+}
+
+func resetEnlaceStation(v *equipment.EnlaceView) {
+	v.Station, v.StationSignal, v.LiveStationSignal = nil, nil, nil
+	if v.Link != nil || len(v.Choices) != 1 || v.State == "offline" {
+		v.StationObservedAt = ""
+	}
+}
+
+func setSavedEnlaceStation(v *equipment.EnlaceView, reading *RadioReading, mac string) {
+	if reading == nil || !reading.Compatible {
+		return
+	}
+	v.Station = enlaceStationByMAC(reading, mac)
+	if v.Station != nil && v.StationObservedAt == "" {
+		v.StationObservedAt = equipment.APRegistrationAt(reading)
 	}
 }
 

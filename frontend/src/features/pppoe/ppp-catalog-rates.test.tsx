@@ -96,6 +96,54 @@ function cellsByColumn() {
   );
 }
 
+it('keeps the Enlace VLAN list visible until the new activation returns its rows', async () => {
+  const catalog = (activation_id: string, name: string): PPResult => ({
+    code: 'OK',
+    ...scope,
+    activation_id,
+    data: {
+      total: 1,
+      entries: [
+        {
+          id: 'entry',
+          kind: 'server',
+          device_id: 'd',
+          concentrator: 'Lab',
+          name,
+          online: 1,
+          registrations: 0,
+        },
+      ],
+    },
+  });
+  const panel = (activation: string) => (
+    <PPPCatalogPanel
+      profile="p"
+      activation={activation}
+      device="d"
+      screen="servers"
+      linkageOnly
+    />
+  );
+  vi.mocked(pppCatalogAPI.list).mockResolvedValueOnce(
+    catalog('a', 'VLAN anterior'),
+  );
+  const view = render(panel('a'));
+  expect(await screen.findByText('VLAN anterior')).toBeVisible();
+  let resolve!: (result: PPResult) => void;
+  vi.mocked(pppCatalogAPI.list).mockReturnValue(
+    new Promise((done) => {
+      resolve = done;
+    }),
+  );
+  view.rerender(panel('after-restart'));
+  expect(screen.getByText('VLAN anterior')).toBeVisible();
+  expect(screen.queryByLabelText('Carregando')).toBeNull();
+  await act(async () => resolve(catalog('after-restart', 'VLAN atual')));
+  expect(screen.getByText('VLAN atual')).toBeVisible();
+  expect(screen.queryByText('VLAN anterior')).toBeNull();
+});
+
 it.each(['OBSERVATION_UNAVAILABLE', 'OBSERVATION_INCOMPATIBLE'])(
   'aligns visible PPP cells and applies new IPC rates after %s and rollover',
   async (code) => {

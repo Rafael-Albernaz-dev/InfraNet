@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"infradesktop/internal/modules/access"
+	"log"
 	_ "modernc.org/sqlite"
 	"os"
 	"path/filepath"
@@ -38,6 +39,7 @@ type Store struct {
 	dir, installation, unitID string
 	unit                      *sql.DB
 	companyUnits              map[string]*Store
+	checkedUnits              map[string]os.FileInfo
 	pppReads                  pppReadCache
 	unitInfo                  os.FileInfo
 	checkpoint                func(string)
@@ -58,6 +60,11 @@ type queryer interface {
 func Open(dir string) (*Store, error) { return openStore(dir, nil) }
 
 func openStore(dir string, checkpoint func(string)) (*Store, error) {
+	return openStoreMode(dir, checkpoint, false)
+}
+
+func openStoreMode(dir string, checkpoint func(string), collector bool) (*Store, error) {
+	start := time.Now()
 	if !filepath.IsAbs(dir) || filepath.Clean(dir) != dir {
 		return nil, errors.New("invalid state path")
 	}
@@ -84,20 +91,10 @@ func openStore(dir string, checkpoint func(string)) (*Store, error) {
 		return nil, e
 	}
 	fail := func(err error) (*Store, error) { db.Close(); return nil, err }
-	if _, e = db.Exec("PRAGMA journal_mode=WAL"); e != nil {
+	if e = prepareGlobalDB(db, dir, collector, start); e != nil {
 		return fail(e)
 	}
-	var check string
-	if e = db.QueryRow("PRAGMA quick_check").Scan(&check); e != nil || check != "ok" {
-		return fail(errors.New("invalid database"))
-	}
-	if e = backupBeforeSplit(db, dir); e != nil {
-		return fail(e)
-	}
-	if e = migrateStore(db); e != nil {
-		return fail(e)
-	}
-	s := &Store{mu: new(sync.Mutex), db: db, lock: lock, dir: dir, checkpoint: checkpoint,
+	s := &Store{mu: new(sync.Mutex), db: db, lock: lock, dir: dir, checkpoint: checkpoint, collector: collector,
 		atlasWake: make(chan struct{}, 1),
 		equipSeq:  nextEquipModSeq(), pppoeSeq: nextEquipModSeq()}
 	if e = s.initializeStore(); e != nil {
@@ -105,6 +102,30 @@ func openStore(dir string, checkpoint func(string)) (*Store, error) {
 	}
 	transfer = true
 	return s, nil
+}
+
+func prepareGlobalDB(db *sql.DB, dir string, collector bool, start time.Time) error {
+	// ignored: Exec has no result rows to consume.
+	if _, e := db.Exec("PRAGMA journal_mode=WAL"); e != nil {
+		return e
+	}
+	opened := time.Now()
+	var check string
+	if e := db.QueryRow("PRAGMA quick_check").Scan(&check); e != nil || check != "ok" {
+		return errors.New("invalid database")
+	}
+	checked := time.Now()
+	if e := backupBeforeSplit(db, dir); e != nil {
+		return e
+	}
+	if e := migrateStore(db); e != nil {
+		return e
+	}
+	if collector {
+		log.Printf("collector global database opened open_and_wal=%s quick_check=%s prepare=%s",
+			opened.Sub(start), checked.Sub(opened), time.Since(checked))
+	}
+	return nil
 }
 func (s *Store) initializeStore() error {
 	s.observe("global-migrated")
@@ -121,18 +142,8 @@ func (s *Store) initializeStore() error {
 	if st.Account == nil || st.Account.Profile == "" {
 		return nil
 	}
-	unit, err := s.openUnit(st.Account.Profile)
+	unit, info, err := s.openVerifiedUnit(st.Account.Profile)
 	if err != nil {
-		return err
-	}
-	path, err := s.unitPath(st.Account.Profile)
-	if err != nil {
-		unit.Close()
-		return err
-	}
-	info, err := os.Lstat(path)
-	if err != nil {
-		unit.Close()
 		return err
 	}
 	s.unit, s.unitID, s.unitInfo = unit, st.Account.Profile, info

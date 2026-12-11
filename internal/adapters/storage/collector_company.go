@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"os"
 	"sync"
 )
 
@@ -58,17 +57,8 @@ func (s *Store) collectorCompanyLocked(ctx context.Context, company string) (*St
 	if err := s.db.QueryRowContext(ctx, "SELECT id FROM companies WHERE id=?", company).Scan(&registered); err != nil {
 		return nil, err
 	}
-	path, err := s.unitPath(registered)
+	db, info, err := s.openVerifiedUnit(registered)
 	if err != nil {
-		return nil, err
-	}
-	db, err := s.openUnit(registered)
-	if err != nil {
-		return nil, err
-	}
-	info, err := os.Lstat(path)
-	if err != nil {
-		db.Close()
 		return nil, err
 	}
 	unit := &Store{mu: new(sync.Mutex), collector: true, dir: s.dir, installation: s.installation,

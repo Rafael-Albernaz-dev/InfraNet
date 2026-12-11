@@ -6,6 +6,8 @@ import type { DataState } from '../../shared/ui/DataBlock';
 import { InterfaceAPDialog } from '../equipment/interface-aps';
 import { equipmentMessage } from '../equipment/equipment-api';
 import { PPPCatalogPanel } from '../pppoe/ppp-catalog-panel';
+import { PPPReadingAge } from '../pppoe/ppp-reading-age';
+import { enlaceFailureMessage } from './enlace-failure-message';
 import type { RadioLinkPanelProps } from './radio-link-props';
 import {
   useEnlaceSession,
@@ -146,7 +148,11 @@ function CompactObservedEnlace({
     <DataBlock
       title="Enlace"
       source="local"
-      age="há 2 min"
+      age={
+        <PPPReadingAge
+          at={view.station_observed_at || view.station_signal?.at || undefined}
+        />
+      }
       data={{
         state: 'ready',
         content: (
@@ -166,7 +172,7 @@ function CompactObservedEnlace({
               pelo MAC · sem CPE vinculada.
             </p>
             {view.state === 'failed' && view.reason && (
-              <p role="alert">{equipmentMessage(view.reason)}</p>
+              <p role="alert">{enlaceFailureMessage(view.reason)}</p>
             )}
             <div className="actions">
               {view.state === 'mounting' ? (

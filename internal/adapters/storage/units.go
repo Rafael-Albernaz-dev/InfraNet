@@ -86,53 +86,70 @@ func (s *Store) unitPath(id string) (string, error) {
 }
 
 func openPrivateDB(path string, create bool) (*sql.DB, error) {
+	// ignored: callers that do not retain the handle do not need its inode.
+	db, _, err := openPrivateDBWithIdentity(path, create)
+	return db, err
+}
+
+func openPrivateDBWithIdentity(path string, create bool) (*sql.DB, os.FileInfo, error) {
 	flags := syscall.O_RDWR | syscall.O_CLOEXEC | syscall.O_NOFOLLOW
 	if create {
 		flags |= syscall.O_CREAT | syscall.O_EXCL
 	}
 	fd, e := syscall.Open(path, flags, 0600)
 	if e != nil {
-		return nil, e
+		return nil, nil, e
 	}
 	f := os.NewFile(uintptr(fd), path)
 	info, e := f.Stat()
 	f.Close()
 	if e != nil {
-		return nil, e
+		return nil, nil, e
 	}
 	if e = ownedPrivate(path, false); e != nil {
-		return nil, e
+		return nil, nil, e
 	}
 	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
 		if e = ownedPrivate(path+suffix, false); e != nil && !errors.Is(e, os.ErrNotExist) {
-			return nil, e
+			return nil, nil, e
 		}
 	}
 	u := url.URL{Scheme: "file", Path: path}
 	db, e := sql.Open("sqlite", u.String()+"?mode=rw&_pragma=foreign_keys(1)&_pragma=busy_timeout(1000)&_pragma=synchronous(FULL)")
 	if e != nil {
-		return nil, e
+		return nil, nil, e
 	}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
-	fail := func(e error) (*sql.DB, error) { db.Close(); return nil, e }
+	fail := func(e error) (*sql.DB, os.FileInfo, error) { db.Close(); return nil, nil, e }
 	if e = db.Ping(); e != nil {
 		return fail(e)
 	}
-	actual, e := os.Lstat(path)
-	if e != nil || !os.SameFile(info, actual) {
-		return fail(errors.New("database substituted"))
-	}
-	if e = ownedPrivate(path, false); e != nil {
+	if e = verifyOpenFile(path, info); e != nil {
 		return fail(e)
 	}
-	return db, nil
+	return db, info, nil
 }
 
-func (s *Store) validateUnit(db *sql.DB, id string) error {
+func verifyOpenFile(path string, info os.FileInfo) error {
+	actual, err := os.Lstat(path)
+	if err != nil || !os.SameFile(info, actual) {
+		return errors.New("database substituted")
+	}
+	return ownedPrivate(path, false)
+}
+
+func checkUnitIntegrity(db *sql.DB) error {
 	var check string
 	if e := db.QueryRow("PRAGMA quick_check").Scan(&check); e != nil || check != "ok" {
 		return errors.New("invalid company database")
+	}
+	return nil
+}
+
+func (s *Store) validateUnit(db *sql.DB, id string) error {
+	if err := checkUnitIntegrity(db); err != nil {
+		return err
 	}
 	return s.validateUnitIdentity(db, id)
 }
@@ -163,23 +180,9 @@ func (s *Store) validateUnitIdentity(db *sql.DB, id string) error {
 }
 
 func (s *Store) openUnit(id string) (*sql.DB, error) {
-	path, e := s.unitPath(id)
-	if e != nil {
-		return nil, e
-	}
-	db, e := openPrivateDB(path, false)
-	if e != nil {
-		return nil, e
-	}
-	if e = s.validateUnit(db, id); e != nil {
-		db.Close()
-		return nil, e
-	}
-	if _, e = db.Exec("PRAGMA journal_mode=WAL"); e != nil {
-		db.Close()
-		return nil, e
-	}
-	return db, nil
+	// ignored: the caller does not publish an active store using this handle.
+	db, _, err := s.openVerifiedUnit(id)
+	return db, err
 }
 
 func syncFile(path string) error {

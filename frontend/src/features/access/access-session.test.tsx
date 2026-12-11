@@ -115,6 +115,30 @@ it('uses responsive collector health through a queued status call and detects a 
   expect(setConnected).toHaveBeenLastCalledWith(true);
 });
 
+it('reads the session as soon as the collector answers after failures', async () => {
+  const refs = { working: { current: false }, epoch: { current: 0 } };
+  const accept = vi.fn();
+  const { result } = renderHook(() =>
+    useStatusPoll(refs, accept, noop, noop, doc),
+  );
+  await advance(0);
+  status.mockRejectedValue(new Error('collector stopped'));
+  await advance(3000);
+  status.mockClear();
+  accept.mockClear();
+
+  const back = { ...active, instance_id: 'restarted' };
+  status.mockResolvedValue(back);
+  act(() => result.current());
+  await advance(0);
+  expect(status).toHaveBeenCalledOnce();
+  expect(accept).toHaveBeenCalledExactlyOnceWith(back);
+
+  act(() => result.current());
+  await advance(0);
+  expect(status).toHaveBeenCalledOnce();
+});
+
 it('clears the authenticated session on an explicit unauthenticated response', async () => {
   const { result } = renderHook(() => useAccessSession(noop, noop, doc));
   await advance(0);

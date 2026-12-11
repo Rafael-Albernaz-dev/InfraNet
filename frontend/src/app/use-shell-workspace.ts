@@ -9,10 +9,10 @@ import {
 import { workspaceAPI } from '../platform/wails/presentation';
 import type { DeviceContextTarget } from '../shared/workspace-context';
 import {
-  detectSecondaryWindow,
   formatWorkspaceRoute,
   parseWorkspaceRoute,
   workspaceRouteLabel,
+  type SecondaryWindow,
 } from './workspace-route';
 import { useWorkspaceTabs } from './use-workspace-tabs';
 import { useWorkspaceController } from './workspace-controller';
@@ -84,7 +84,7 @@ function useWorkspaceDeviceOpening(
 }
 
 function useSecondaryWindowSync(
-  secondary: { isSecondary: boolean; initialRoute: string },
+  secondary: SecondaryWindow,
   view: { authenticated: boolean; profile_id: string },
   currentLabel: string,
   navigateWorkspaceRoute: (rawRoute: string) => void,
@@ -153,10 +153,9 @@ function useDeviceTargetRegistry() {
 }
 
 export function useShellWorkspace(props: AuthenticatedShellProps) {
-  const { route, setPage, session, inv } = props;
+  const { route, setPage, session, inv, secondary } = props;
   const { view, connected } = session;
   const nav = useContext(NavigationControlsContext);
-  const [secondary] = useState(() => detectSecondaryWindow());
   const [reloadTick, setReloadTick] = useState(0);
   const [editRequest, setEditRequest] = useState<{ id: string; seq: number }>();
   const [aiScope, setAIScope] = useState('');

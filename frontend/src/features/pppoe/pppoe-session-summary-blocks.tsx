@@ -328,7 +328,7 @@ export function SessionPPPLogBlock(p: {
     error?: string;
   }>();
   const [reload, bump] = useState(0);
-  const key = `${profile}|${activation}|${device.id}|${login}|${reload}`;
+  const key = JSON.stringify([profile, device.id, login]);
   useEffect(() => {
     if (!profile || !device.id || !login) return;
     let alive = true;
@@ -352,16 +352,23 @@ export function SessionPPPLogBlock(p: {
         ) {
           setState({ key, rows: res.data.rows || [], at: res.data.at });
         } else {
-          setState({ key, error: res.code });
+          setState((last) =>
+            last?.key === key && last.rows ? last : { key, error: res.code },
+          );
         }
       })
       .catch(() => {
-        if (alive) setState({ key, error: 'SERVICE_UNAVAILABLE' });
+        if (alive)
+          setState((last) =>
+            last?.key === key && last.rows
+              ? last
+              : { key, error: 'SERVICE_UNAVAILABLE' },
+          );
       });
     return () => {
       alive = false;
     };
-  }, [profile, activation, device.id, login, key]);
+  }, [profile, activation, device.id, login, key, reload]);
   const current = state?.key === key ? state : undefined;
   return (
     <DataBlock

@@ -126,8 +126,8 @@ function usePPPPage(
   });
   const { profile, activation, device, body } = target;
   const { screen } = JSON.parse(body) as PPPQuery;
-  const scope = JSON.stringify([profile, activation, device, screen]);
-  const cursorContext = JSON.stringify([scope, body]);
+  const scope = JSON.stringify([profile, device, screen]);
+  const cursorContext = JSON.stringify([scope, activation, body]);
   const queryKey = JSON.stringify([cursorContext, page]);
   const publish = (result: PPResult) => {
     const next = { scope, queryKey, result, failures: 0 };

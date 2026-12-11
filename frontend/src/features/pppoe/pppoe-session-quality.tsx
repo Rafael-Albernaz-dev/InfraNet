@@ -56,7 +56,7 @@ function useSessionDropHistory(
     rows?: PPSessionHistory[];
     at?: string;
   }>();
-  const key = `${profile}|${activation}|${deviceId}|${login}`;
+  const key = JSON.stringify([profile, deviceId, login]);
   useEffect(() => {
     let alive = true;
     void Promise.resolve()

@@ -88,7 +88,7 @@ export function PPPMenuSession(p: SessionProps) {
   return (
     <div ref={attach}>
       <PPPMenuSessionBody
-        key={JSON.stringify([p.profile, p.activation, deviceID])}
+        key={JSON.stringify([p.profile, deviceID])}
         props={p}
         deviceID={deviceID}
         back={navigation?.back}
@@ -165,10 +165,9 @@ function usePPPMenuDevice(
     error?: string;
     initialCurrent?: Promise<PPResult | undefined>;
   }>();
-  const loaded = result?.scope === scope ? result : undefined;
   const readStatus = useScreenRead({
     doc,
-    enabled: Boolean(deviceID && !loaded),
+    enabled: Boolean(deviceID && result?.scope !== scope),
     scope,
     cadence: 0,
     retryAfterTimeout: true,
@@ -204,5 +203,5 @@ function usePPPMenuDevice(
       });
     },
   });
-  return { loaded, readStatus };
+  return { loaded: result, readStatus };
 }

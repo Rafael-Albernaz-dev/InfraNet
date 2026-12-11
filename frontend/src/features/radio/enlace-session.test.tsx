@@ -10,8 +10,64 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { SessionEnlace } from './enlace-session';
 import { radioAPI, pppCatalogAPI } from '../../platform/wails/presentation';
 import { equipmentAPI, type Device } from '../equipment/equipment-api';
+import type { RadioLinkPanelProps } from './radio-link-props';
 const scope = { profile_id: 'synthetic', activation_id: 'active' };
 afterEach(() => vi.restoreAllMocks());
+it('preserves the observed AP while a newer session observation is pending', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.setSystemTime(new Date('2026-11-26T12:00:00Z'));
+    const enlace = vi
+      .spyOn(radioAPI, 'enlace')
+      .mockResolvedValueOnce({
+        ...scope,
+        code: 'OK',
+        data: {
+          total: 0,
+          more: false,
+          next_offset: 0,
+          enlace: {
+            state: 'failed',
+            stage: 3,
+            interface: '',
+            login: 'fixture',
+            address: '',
+            ap_ids: ['ap-fixture'],
+            station_observed_at: '2026-11-26T11:59:43Z',
+            reason: 'DEVICE_ADDRESS_INVALID',
+            choices: [
+              { ap_id: 'ap-fixture', name: 'AP sintético', signal: '' },
+            ],
+          },
+        },
+      })
+      .mockImplementation(() => new Promise(() => {}));
+    const panel: RadioLinkPanelProps = {
+      ...{ profile: scope.profile_id, activation: scope.activation_id },
+      device: { id: 'router', name: 'Sintético' } as Device,
+      observation: 'old',
+      row: 'old-row',
+      pppoeUptime: '',
+      blocked: false,
+      compact: true,
+      identity: { login: 'fixture', caller_id: '02:00:00:00:00:01' },
+    };
+    const view = render(<SessionEnlace {...panel} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByText(/há 17 s/)).toBeVisible();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Confira o endereço no concentrador',
+    );
+    view.rerender(<SessionEnlace {...panel} observation="new" row="new-row" />);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(enlace).toHaveBeenCalledTimes(2);
+    expect(screen.getByText(/Visto no AP sintético pelo MAC/)).toBeVisible();
+    expect(screen.getByText(/há 18 s/)).toBeVisible();
+    expect(screen.queryByText(/Carregando/)).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
 it('keeps the AP sighting in the summary when CPE access fails without a VLAN map', async () => {
   vi.spyOn(equipmentAPI, 'get').mockResolvedValue({
     ...scope,

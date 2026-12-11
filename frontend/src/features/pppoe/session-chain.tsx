@@ -18,9 +18,7 @@ export function SessionChain(p: {
   caller?: string;
   open?: (id: string) => void;
 }) {
-  const key = [p.profile, p.activation, p.device.id, p.login, p.caller].join(
-    '|',
-  );
+  const key = JSON.stringify([p.profile, p.device.id, p.login, p.caller]);
   const [state, setState] = useState<{
     key: string;
     link?: RadioLink;
@@ -31,7 +29,7 @@ export function SessionChain(p: {
   useScreenRead({
     doc,
     enabled: true,
-    scope: [key, observation, row].join('|'),
+    scope: JSON.stringify([key, activation, observation, row]),
     cadence: 10_000,
     keepFreshOnResume: true,
     read: async (current) => {

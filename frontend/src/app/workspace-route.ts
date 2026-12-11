@@ -25,10 +25,9 @@ export type ParsedWorkspaceRoute = {
   };
 };
 
-export function detectSecondaryWindow(): {
-  isSecondary: boolean;
-  initialRoute: string;
-} {
+export type SecondaryWindow = { isSecondary: boolean; initialRoute: string };
+
+export function detectSecondaryWindow(): SecondaryWindow {
   if (typeof location === 'undefined') {
     return { isSecondary: false, initialRoute: '' };
   }

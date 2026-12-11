@@ -57,18 +57,21 @@ export async function releaseRead(c: ReadContext, operator = false) {
   return true;
 }
 export async function cancelRead(c: ReadContext) {
-  c.life.current.operatorStopped = true;
+  const l = c.life.current;
+  l.operatorStopped = true;
   c.send({ type: 'metadata', values: { cancelling: true } });
   try {
     if (await releaseRead(c, true)) c.send({ type: 'parado' });
   } catch {
-    c.send({
-      type: 'falhou',
-      error:
-        'Cancelamento não confirmado; o prazo da leitura continua limitado.',
-    });
+    if (c.life.current === l && !l.disposed)
+      c.send({
+        type: 'falhou',
+        error:
+          'Cancelamento não confirmado; o prazo da leitura continua limitado.',
+      });
   } finally {
-    c.send({ type: 'metadata', values: { cancelling: false } });
+    if (c.life.current === l && !l.disposed)
+      c.send({ type: 'metadata', values: { cancelling: false } });
   }
 }
 export async function pageRead(c: ReadContext, cursor: string) {

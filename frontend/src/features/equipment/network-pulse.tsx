@@ -88,7 +88,8 @@ export function NetworkPulseProvider(p: {
     lastGoodAt?: number;
   }>({ key: '', value: emptyNetworkPulse });
   const [readers, setReaders] = useState(0);
-  const key = `${p.profile}|${p.activation}`;
+  // The last reading stays with its age until the restarted collector answers.
+  const key = p.profile;
   const publish = useCallback(
     (input: NetworkPulseInput) => {
       const value = normalizePulse(input);

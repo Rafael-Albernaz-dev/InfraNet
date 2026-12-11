@@ -12,7 +12,6 @@ import { parseWorkspaceRoute } from './workspace-route';
 import { PPPMenuNavigation } from '../features/pppoe/ppp-menu-navigation';
 
 export function renderInventory(p: {
-  brandKey: string;
   profileId: string;
   activationId: string;
   connected: boolean;
@@ -36,7 +35,6 @@ export function renderInventory(p: {
   initialDevice?: Device;
 }) {
   const {
-    brandKey,
     profileId,
     activationId,
     connected,
@@ -49,7 +47,7 @@ export function renderInventory(p: {
   const authority = equipmentSurfaceAuthority(p);
   return (
     <Equipment
-      key={brandKey}
+      key={inv.navigationPair}
       profile={profileId}
       activation={activationId}
       connected={connected}

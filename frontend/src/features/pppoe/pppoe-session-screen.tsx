@@ -210,15 +210,11 @@ function SessionDetailContent(
         onOpenEquipment={openEquipment}
       />
     );
-  const sample =
-    p.live.sampleAge < 6000 && !p.live.error
-      ? p.live.result?.rows[0]
-      : undefined;
   return (
     <SessionInformationTab
       selected={selected}
       current={current}
-      sample={sample}
+      sample={lastSessionSample(p.live)}
       profile={profile}
       activation={activation}
       device={device}
@@ -235,13 +231,24 @@ function SessionDetailContent(
     />
   );
 }
+function lastSessionSample(live: ReadState) {
+  if (live.awaitingSample || (live.sampleAge < 6000 && !live.error))
+    return live.result?.rows[0];
+}
+
 export function PPPoESessionDetail(p: PPPoESessionDetailProps) {
   // Only Traffic uses another read. The other tabs share the live one, so a tab
   // change keeps it open instead of cancelling and asking for it again.
   const read = p.detailTab === 'traffic' ? p.detailTab : RadioModes.live;
   return (
     <SessionDetailLive
-      key={[p.profile, p.activation, p.selected.row_id, read].join('|')}
+      key={JSON.stringify([
+        p.profile,
+        p.device.id,
+        p.selected.login,
+        p.selected.caller_id,
+        read,
+      ])}
       {...p}
     />
   );
@@ -278,11 +285,7 @@ function SessionDetailLive(p: PPPoESessionDetailProps) {
       <SessionHeader
         {...p}
         embedded={p.embedded}
-        sample={
-          live.sampleAge < 6000 && !live.error
-            ? live.result?.rows[0]
-            : undefined
-        }
+        sample={lastSessionSample(live)}
       />
       {p.reconnectNotice && (
         <p className="note" role="status">

@@ -20,7 +20,7 @@ import {
   type EventsSubPage,
   type SessionDetailTab,
 } from './navigation-controls';
-import type { PPPMenuScreen } from './workspace-route';
+import { detectSecondaryWindow, type PPPMenuScreen } from './workspace-route';
 import { CollectorInstall } from '../features/access/collector/collector-install';
 import { CollectorInvitation } from '../features/access/collector/collector-invitation';
 import {
@@ -315,6 +315,8 @@ function AppSurface({
   const [theme, setTheme] = useState('light');
   const [page, setPage] = useState<Page>('companies');
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  // The first navigation replaces the address that marks an extra window.
+  const [secondary] = useState(detectSecondaryWindow);
   const { attemptNavigation, registerNavigationGuard } =
     useNavigationAttempt(root);
   const route = normalizeRoute(page);
@@ -406,6 +408,7 @@ function AppSurface({
         }}
       >
         <AuthenticatedShell
+          secondary={secondary}
           registerNavigationGuard={registerNavigationGuard}
           attemptNavigation={attemptNavigation}
           root={root}

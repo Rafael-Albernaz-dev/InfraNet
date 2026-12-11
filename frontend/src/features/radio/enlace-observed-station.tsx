@@ -3,17 +3,14 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '../../shared/ui/Button';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { KeyValues } from '../../shared/ui/KeyValues';
-import {
-  equipmentAPI,
-  equipmentMessage,
-  type Device,
-} from '../equipment/equipment-api';
+import { equipmentAPI, type Device } from '../equipment/equipment-api';
 import type { EnlaceView } from '../equipment/radio-api';
 import { formatMetric } from '../equipment/network-format';
 import { radioMetric, radioRatePair } from './radio-table-format';
 import type { RadioLinkPanelProps } from './radio-link-props';
 import { DropCPELink } from './drop-cpe-link';
 import { SwitchCPELogin } from './cpe-switch-login';
+import { enlaceFailureMessage } from './enlace-failure-message';
 
 type Props = {
   view: EnlaceView;
@@ -115,7 +112,7 @@ function UnlinkedStation({
         ]}
       />
       {view.state === 'failed' && view.reason && (
-        <p role="alert">{equipmentMessage(view.reason)}</p>
+        <p role="alert">{enlaceFailureMessage(view.reason)}</p>
       )}
       <div className="actions">
         {children}

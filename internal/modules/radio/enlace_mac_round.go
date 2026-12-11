@@ -11,6 +11,7 @@ func (s *Service) prepareMACEnlaceWork(profile string, session equipment.EnlaceS
 	switch match.State {
 	case EnlaceFound:
 		view.State = "suggested"
+		view.StationObservedAt = match.Choices[0].At
 	case EnlaceTwo:
 		view.State = string(EnlaceTwo)
 	}

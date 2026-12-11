@@ -48,7 +48,7 @@ export async function startRead(
       target.rows,
       p.device.revision,
     );
-    await acceptStart(c, { r, g, mode });
+    await acceptStart(c, { r, g, mode, p });
   } catch {
     if (currentRead(c, g)) {
       c.send({
@@ -67,10 +67,19 @@ export async function startRead(
 
 async function acceptStart(
   c: ReadContext,
-  { r, g, mode }: { r: PPResult; g: number; mode: string },
+  {
+    r,
+    g,
+    mode,
+    p,
+  }: {
+    r: PPResult;
+    g: number;
+    mode: string;
+    p: ReadContext['latest']['current'];
+  },
 ) {
-  const l = c.life.current,
-    p = c.latest.current;
+  const l = c.life.current;
   if (!currentRead(c, g)) {
     if (validRead(p, r) && r.data?.job)
       void api.cancel(p.profile, p.activation, r.data.job.id).catch(() => {});

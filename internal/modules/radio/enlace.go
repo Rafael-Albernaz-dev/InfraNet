@@ -17,10 +17,11 @@ const (
 type APClient struct{ MAC, Signal, Interface, BSSID string }
 type APSeen struct {
 	AP      string
+	At      string
 	Failed  bool
 	Clients []APClient
 }
-type EnlaceChoice struct{ AP, Signal, MAC, Interface, BSSID string }
+type EnlaceChoice struct{ AP, Signal, MAC, Interface, BSSID, At string }
 type EnlaceResult struct {
 	State   EnlaceState
 	AP      string
@@ -46,7 +47,9 @@ func EnlaceMatch(caller string, aps []APSeen) EnlaceResult {
 		for _, client := range ap.Clients {
 			observed, ok := RadioMAC(client.MAC)
 			if ok && mac == observed {
-				result.Choices = append(result.Choices, EnlaceChoice{ap.AP, client.Signal, mac, client.Interface, client.BSSID})
+				result.Choices = append(result.Choices, EnlaceChoice{
+					AP: ap.AP, Signal: client.Signal, MAC: mac, Interface: client.Interface, BSSID: client.BSSID, At: ap.At,
+				})
 				break
 			}
 		}

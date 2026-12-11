@@ -113,7 +113,7 @@ function usePPPCatalogData(
   });
   const dates = pppReadingDates(p.screen, entries, data?.catalog_dates);
   const freshness = pppSessionFreshness(p.screen, data?.sources, data?.counts);
-  return { entries, sampled, dates, freshness };
+  return { sampled, dates, freshness };
 }
 
 export function PPPCatalogPanel(p: CatalogPanelInput) {
@@ -126,7 +126,7 @@ export function PPPCatalogPanel(p: CatalogPanelInput) {
     p.linkageOnly,
   );
   const navigation = useContext(SessionRoute);
-  const { entries, sampled, dates, freshness } = usePPPCatalogData(p, table);
+  const { sampled, dates, freshness } = usePPPCatalogData(p, table);
   const toggleRemoved = () => {
     table.setPage(1);
     setShowRemoved((v) => !v);
@@ -171,7 +171,7 @@ export function PPPCatalogPanel(p: CatalogPanelInput) {
         />
       }
       readStatus={table.readStatus}
-      data={tableData(table, content, entries.length > 0)}
+      data={tableData(table, content)}
     />
   );
 }
@@ -435,10 +435,12 @@ function PPPTableFooter({
 function tableData(
   table: ReturnType<typeof usePPPTable>,
   content: React.ReactNode,
-  present: boolean,
 ): DataState {
   if (!table.result)
-    return { state: present ? 'refreshing' : 'loading', content };
+    return {
+      state: table.previous?.data ? 'refreshing' : 'loading',
+      content,
+    };
   if (table.failed)
     return {
       state: 'failed',
