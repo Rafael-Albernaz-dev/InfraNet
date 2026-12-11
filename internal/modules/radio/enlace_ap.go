@@ -9,7 +9,7 @@ import (
 
 func (s *Service) enlaceAP(ctx context.Context, profile, id string, active func() bool, reading func()) APSeen {
 	failed := APSeen{AP: id, Failed: true}
-	state, code := s.Store.ReadEquipment(ctx, profile)
+	state, code := s.ContactDevice(ctx, profile, id)
 	if code != OK {
 		return failed
 	}
@@ -43,7 +43,7 @@ func (s *Service) prepareEnlaceAP(ctx context.Context, profile string, d Device,
 			return nil, code
 		}
 	}
-	state, code := s.Store.ReadEquipment(ctx, profile)
+	state, code := s.ContactDevice(ctx, profile, d.ID)
 	if code != OK {
 		return nil, code
 	}

@@ -38,14 +38,23 @@ func (s *Service) FollowEnlaceSessions(ctx context.Context, profile string, sess
 	if code != OK {
 		return code
 	}
-	by, ambiguous := uniqueEnlaceSessions(profile, sessions)
+	if len(links) == 0 {
+		return OK
+	}
 	state, code := s.Store.ReadEquipment(ctx, profile)
 	if code != OK {
 		return code
 	}
+	return s.followEnlaceAddresses(ctx, profile, sessions, links, &state)
+}
+
+func (s *Service) followEnlaceAddresses(ctx context.Context, profile string, sessions []equipment.EnlaceSession,
+	links map[string]RadioLink, state *State,
+) Code {
+	by, ambiguous := uniqueEnlaceSessions(profile, sessions)
 	addresses := map[string]string{}
 	for key, link := range links {
-		d := device(&state, link.CPE)
+		d := device(state, link.CPE)
 		session, exists := by[key]
 		if !followsEnlaceAddress(d, link) || !exists || ambiguous[key] ||
 			!currentMACAssociation(link, session.Row) || mismatchingCPESession(d.RadioSummary, link.MAC, session.Row) {
@@ -58,7 +67,17 @@ func (s *Service) FollowEnlaceSessions(ctx context.Context, profile string, sess
 	if len(addresses) == 0 {
 		return OK
 	}
-	return s.applyEnlaceAddresses(ctx, profile, state, addresses)
+	if code := s.applyEnlaceAddresses(ctx, profile, *state, addresses); code != OK {
+		return code
+	}
+	for i := range state.Devices {
+		d := &state.Devices[i]
+		if address, changed := addresses[d.ID]; changed {
+			d.Address = address
+			d.Revision++
+		}
+	}
+	return OK
 }
 
 func followsEnlaceAddress(d *Device, link RadioLink) bool {

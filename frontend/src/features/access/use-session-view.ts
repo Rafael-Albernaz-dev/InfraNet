@@ -6,6 +6,9 @@ import type { Intent } from './microcopy';
 import { message } from './microcopy';
 export function useSessionView(initial: Result) {
   const [view, setView] = useState(initial);
+  const [navigationActivation, setNavigationActivation] = useState(
+    initial.activation_id,
+  );
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState({
@@ -31,6 +34,8 @@ export function useSessionView(initial: Result) {
   return {
     view,
     setView,
+    navigationActivation,
+    setNavigationActivation,
     connected,
     setConnected,
     busy,

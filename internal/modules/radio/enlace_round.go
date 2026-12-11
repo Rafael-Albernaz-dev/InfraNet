@@ -14,10 +14,12 @@ type enlaceAPCache struct {
 	at    time.Time
 }
 type enlaceWork struct {
-	session equipment.EnlaceSession
-	seen    []APSeen
-	link    *RadioLink
-	mac     *enlaceMACReadings
+	inventory *State
+	blocks    []equipment.LinkBlock
+	session   equipment.EnlaceSession
+	seen      []APSeen
+	link      *RadioLink
+	mac       *enlaceMACReadings
 }
 
 func enlaceKey(profile, concentrator, login string) string {
@@ -63,9 +65,11 @@ func (idle enlaceIdleState) shouldSkip(profile string, mapRev, equipSeq, session
 
 func (s *Service) runEnlaceTick(ctx context.Context, profile string, active func() (string, bool), idle *enlaceIdleState) {
 	var mapRev, equipSeq, sessionSeq uint64
+	mapKnown := true
 	if maps, ok := s.Store.(equipment.APMapStore); ok {
-		// ignored: failure to read the optional map revision must not stop Enlace.
-		mapRev, _ = maps.InterfaceAPRevision(ctx, profile)
+		var code Code
+		mapRev, code = maps.InterfaceAPRevision(ctx, profile)
+		mapKnown = code == OK
 	}
 	seqStore, hasEquipSeq := s.Store.(equipmentSeqStore)
 	if hasEquipSeq {
@@ -76,12 +80,13 @@ func (s *Service) runEnlaceTick(ctx context.Context, profile string, active func
 		sessionSeq = sessStore.PPPoESessionsModSeq(profile)
 	}
 	now := s.Now()
-	if hasEquipSeq && hasSessionSeq && idle.shouldSkip(profile, mapRev, equipSeq, sessionSeq, now) {
+	canIdle := hasEquipSeq && hasSessionSeq && mapKnown
+	if canIdle && idle.shouldSkip(profile, mapRev, equipSeq, sessionSeq, now) {
 		return
 	}
 	guard := func() bool { current, ok := active(); return ok && current == profile && ctx.Err() == nil }
-	didWork := s.enlaceRoundWithResult(ctx, profile, guard)
-	if !didWork && hasEquipSeq && hasSessionSeq {
+	didWork, code := s.enlaceRoundWithResult(ctx, profile, guard)
+	if !didWork && code == OK && canIdle {
 		*idle = enlaceIdleState{
 			profile: profile, mapRev: mapRev, equipSeq: equipSeq,
 			sessionSeq: sessionSeq, nextCheck: now.Add(time.Minute),
@@ -92,13 +97,17 @@ func (s *Service) runEnlaceTick(ctx context.Context, profile string, active func
 }
 
 func (s *Service) EnlaceRound(ctx context.Context, profile string, active func() bool) {
+	// An explicit round has no idle timer to update.
 	s.enlaceRoundWithResult(ctx, profile, active)
 }
 
-func (s *Service) enlaceRoundWithResult(ctx context.Context, profile string, active func() bool) bool {
+func (s *Service) enlaceRoundWithResult(ctx context.Context, profile string, active func() bool) (bool, Code) {
 	store, ok := s.Store.(equipment.EnlaceStore)
-	if !ok || !active() {
-		return false
+	if !ok {
+		return false, Unavailable
+	}
+	if !active() {
+		return false, Changed
 	}
 	var revision uint64
 	if maps, ok := s.Store.(equipment.APMapStore); ok {
@@ -107,27 +116,29 @@ func (s *Service) enlaceRoundWithResult(ctx context.Context, profile string, act
 	}
 	bindings, code := store.InterfaceAPs(ctx, profile)
 	if code != OK {
-		return false
+		return false, code
 	}
 	sessions, code := store.EnlaceSessions(ctx, profile)
 	if code != OK {
-		return false
+		return false, code
 	}
 	s.pruneEnlaceViews(profile, sessions)
-	if code = s.FollowEnlaceSessions(ctx, profile, sessions); code != OK {
-		return false
-	}
 	if code = s.resolveEnlaceSessions(ctx, profile, sessions); code != OK {
-		return false
+		return false, code
 	}
 	s.recordAPMapDivergences(ctx, profile, revision, bindings, sessions)
 	if len(sessions) == 0 && len(bindings) == 0 {
-		return false
+		return false, OK
 	}
-	work := s.enlaceWork(ctx, profile, sessions, bindings, active)
-	if len(work) == 0 {
-		return false
+	work, code := s.enlaceWork(ctx, profile, sessions, bindings, active)
+	if code != OK || len(work) == 0 {
+		return false, code
 	}
+	s.runEnlaceWork(ctx, profile, work, active)
+	return true, OK
+}
+
+func (s *Service) runEnlaceWork(ctx context.Context, profile string, work []enlaceWork, active func() bool) {
 	var mu sync.Mutex
 	var workers sync.WaitGroup
 	limit := min(4, len(work))
@@ -147,14 +158,13 @@ func (s *Service) enlaceRoundWithResult(ctx context.Context, profile string, act
 		}()
 	}
 	workers.Wait()
-	return true
 }
 func (s *Service) nextEnlaceWork(profile string, work *[]enlaceWork) (enlaceWork, bool) {
 	if len(*work) == 0 {
 		return enlaceWork{}, false
 	}
 	s.enlaceMu.Lock()
-	priority := s.enlacePriority
+	priority := s.enlacePriority[profile]
 	s.enlaceMu.Unlock()
 	index := 0
 	for i, w := range *work {
@@ -168,18 +178,21 @@ func (s *Service) nextEnlaceWork(profile string, work *[]enlaceWork) (enlaceWork
 	return next, true
 }
 func (s *Service) enlaceWork(ctx context.Context, profile string, sessions []equipment.EnlaceSession,
-	bindings []equipment.InterfaceAPs, active func() bool) []enlaceWork {
+	bindings []equipment.InterfaceAPs, active func() bool) ([]enlaceWork, Code) {
 	by := map[string][]string{}
 	for _, b := range bindings {
 		by[b.Concentrator+"|"+b.Interface] = b.APs
 	}
 	links, code := s.enlaceLinks(ctx, profile, sessions)
 	if code != OK {
-		return nil
+		return nil, code
 	}
 	state, code := s.Store.ReadEquipment(ctx, profile)
 	if code != OK {
-		return nil
+		return nil, code
+	}
+	if code = s.followEnlaceAddresses(ctx, profile, sessions, links, &state); code != OK {
+		return nil, code
 	}
 	devices, revisions := enlaceDeviceDirectories(state)
 	if active() {
@@ -187,23 +200,29 @@ func (s *Service) enlaceWork(ctx context.Context, profile string, sessions []equ
 	}
 	blocks, code := s.enlaceLinkBlocks(ctx, profile)
 	if code != OK {
-		return nil
+		return nil, code
+	}
+	readings, code := s.macReadingsForRound(ctx, profile)
+	if code != OK {
+		return nil, code
 	}
 	plan := enlaceRoundPlan{
 		interfaces: by, links: links, devices: devices, revisions: revisions, blocks: blocks, inventory: state.Devices,
-		cache: map[string]APSeen{}, readings: s.macReadingsForRound(ctx, profile),
+		cache: map[string]APSeen{}, readings: readings,
 	}
 	s.saveVLANSuggestions(profile, enlaceVLANSuggestions(sessions, plan.readings, s.Now()), devices)
 	var work []enlaceWork
 	for _, session := range sessions {
 		if !active() {
-			return nil
+			return nil, Changed
 		}
 		if next, ready := s.enlaceWorkForSession(ctx, profile, session, plan, active); ready {
+			next.inventory = &state
+			next.blocks = blocks
 			work = append(work, next)
 		}
 	}
-	return work
+	return work, OK
 }
 
 type enlaceRoundPlan struct {
@@ -243,9 +262,11 @@ func (s *Service) enlaceWorkForSession(ctx context.Context, profile string, sess
 	return s.prepareEnlaceWork(ctx, profile, session, aps, plan.cache, active)
 }
 
-func (s *Service) macReadingsForRound(ctx context.Context, profile string) enlaceMACReadings {
-	if ledger, ok := s.Store.(enlaceMACStore); ok && ledger.PruneEnlaceMACAttempts(ctx, profile, s.Now()) != OK {
-		return enlaceMACReadings{}
+func (s *Service) macReadingsForRound(ctx context.Context, profile string) (enlaceMACReadings, Code) {
+	if ledger, ok := s.Store.(enlaceMACStore); ok {
+		if code := ledger.PruneEnlaceMACAttempts(ctx, profile, s.Now()); code != OK {
+			return enlaceMACReadings{}, code
+		}
 	}
 	return s.loadEnlaceMACReadings(ctx, profile)
 }
@@ -358,12 +379,13 @@ func (s *Service) pruneEnlaceViews(profile string, sessions []equipment.EnlaceSe
 	s.enlaceMu.Lock()
 	defer s.enlaceMu.Unlock()
 	for key := range s.enlaceViews {
-		if !present[key] {
+		if strings.HasPrefix(key, profile+"|") && !present[key] {
 			delete(s.enlaceViews, key)
 		}
 	}
-	for key := range s.enlaceCache {
-		if !strings.HasPrefix(key, profile+"|") {
+	now := s.Now()
+	for key, cached := range s.enlaceCache {
+		if strings.HasPrefix(key, profile+"|") && !freshEnlaceAP(cached.at, now) {
 			delete(s.enlaceCache, key)
 		}
 	}

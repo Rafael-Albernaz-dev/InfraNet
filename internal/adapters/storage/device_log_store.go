@@ -216,17 +216,28 @@ func maxStamp(a, b string) string {
 func (s *Store) ListDeviceLog(
 	ctx context.Context, company string, q equipment.LogQuery,
 ) ([]equipment.LogRow, int, equipment.Code) {
-	s, unlock := s.lockCompany(ctx, company)
-	defer unlock()
-	if s.unit == nil || s.unitID != company {
-		return nil, 0, equipment.Changed
+	path, code := s.resolveCompanyReadPath(ctx, company)
+	if code != equipment.OK {
+		return nil, 0, code
 	}
-	if s.checkActive() != nil {
+	db, err := openReadOnlyCompanyDB(path)
+	if err != nil {
 		return nil, 0, equipment.Unavailable
 	}
+	defer db.Close()
+	// WAL keeps the count and page consistent without holding the company lock.
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, 0, equipment.Unavailable
+	}
+	defer tx.Rollback()
+	return queryDeviceLogPage(ctx, tx, q)
+}
+
+func queryDeviceLogPage(ctx context.Context, tx *sql.Tx, q equipment.LogQuery) ([]equipment.LogRow, int, equipment.Code) {
 	where, args := buildDeviceLogWhere(q)
 	var total int
-	if err := s.unit.QueryRowContext(ctx, "SELECT COUNT(*) FROM device_log_lines l WHERE "+where, args...).Scan(&total); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM device_log_lines l WHERE "+where, args...).Scan(&total); err != nil {
 		return nil, 0, equipment.Unavailable
 	}
 	limit := q.Limit
@@ -238,7 +249,7 @@ func (s *Store) ListDeviceLog(
 		offset = 0
 	}
 	queryArgs := append(append([]any{}, args...), limit, offset)
-	rows, err := s.unit.QueryContext(ctx,
+	rows, err := tx.QueryContext(ctx,
 		"SELECT l.device_id,COALESCE(NULLIF(d.identity,''),NULLIF(d.name,''),d.address,''),"+
 			"l.at,l.last_at,l.category,l.severity,l.message,l.event,l.repeat,COALESCE(c.username,'') "+
 			"FROM device_log_lines l LEFT JOIN devices d ON d.id=l.device_id "+

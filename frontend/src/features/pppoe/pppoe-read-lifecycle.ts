@@ -23,6 +23,7 @@ export function createReadLifecycle() {
     renewalTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     pollTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     hidden: false,
+    releasing: false,
     operatorStopped: false,
     terminalStopped: false,
     retries: 0,

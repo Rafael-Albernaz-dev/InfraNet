@@ -16,6 +16,7 @@ import { BindCPE } from './cpe-bind-dialog';
 import { cpeBindTarget } from './cpe-bind-target';
 import { APClientSession, APClientTrafficSummary } from './ap-client-pppoe';
 import { useAPClientSession } from './use-ap-client-session';
+import { useOwnerDocument } from '../../shared/hooks/use-owner-document';
 import {
   radioClientName,
   radioMetric,
@@ -320,7 +321,8 @@ function APClientOverview({
   concentrator,
   showTraffic,
 }: TabProps & { showTraffic: () => void }) {
-  const detail = useAPClientSession(state, client.session);
+  const [doc, attach] = useOwnerDocument();
+  const detail = useAPClientSession(state, client.session, doc);
   const station: [string, React.ReactNode][] = [
     [
       'Interface',
@@ -362,7 +364,7 @@ function APClientOverview({
     ],
   ];
   return (
-    <div className="grid ap-client-grid">
+    <div className="grid ap-client-grid" ref={attach}>
       <DataBlock
         title="Visto pelo AP"
         source={`SSH (${state.device.name})`}

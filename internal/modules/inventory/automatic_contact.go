@@ -26,7 +26,7 @@ func ContactDue(device Device, credentialRevision uint64, now time.Time) bool {
 // AutomaticContact is a daemon-only capability; its active-company guard is
 // supplied by composition, never by the UI or a network IPC caller.
 func (s *Service) AutomaticContact(ctx context.Context, profile string, d Device, active func() bool) Code {
-	state, code := s.Store.ReadEquipment(ctx, profile)
+	state, code := s.ContactDevice(ctx, profile, d.ID)
 	if code != OK {
 		return code
 	}
@@ -54,7 +54,7 @@ func (s *Service) runScheduledContact(
 		if !active() {
 			return Changed
 		}
-		current, code := s.Store.ReadEquipment(ctx, profile)
+		current, code := s.ContactDevice(ctx, profile, d.ID)
 		if code != OK {
 			return code
 		}
@@ -74,7 +74,7 @@ func (s *Service) runScheduledContact(
 func (s *Service) publishContact(
 	ctx context.Context, profile string, d Device, credential uint64, result *equipment.ContactResult, outcome Code,
 ) Code {
-	return s.Store.UpdateEquipment(ctx, profile, func(current *State) Code {
+	return s.UpdateContactDevice(ctx, profile, d.ID, func(current *State) Code {
 		if code := matchingContactTarget(current, d, credential); code != OK {
 			return code
 		}

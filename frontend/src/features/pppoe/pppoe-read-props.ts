@@ -11,6 +11,7 @@ export type PPReadPanelProps = {
   health?: boolean;
   monitoring?: boolean;
   onRead?: () => void;
+  onObservationReplaced?: () => void;
   summaryOnly?: boolean;
   traffic?: boolean;
   automaticLive?: boolean;

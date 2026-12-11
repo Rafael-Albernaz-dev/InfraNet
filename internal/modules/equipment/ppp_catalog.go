@@ -80,6 +80,7 @@ type PPPCatalogStore interface {
 	PPPRadioLinks(context.Context, string, string) ([]RadioLink, Code)
 	SavePPPCatalog(context.Context, string, Device, uint64, *PPReadResult) Code
 	ReadPPPCatalog(context.Context, string, string) ([]PPPEntry, map[string]string, bool, Code)
+	// An empty observation ID reads the current publication, or nil before the first publication.
 	PPPCatalogObservation(context.Context, string, string, string) (*PPObservation, Code)
 	ReadPPPRemovals(context.Context, string, string) ([]PPPEntry, Code)
 	PPPDropsToday(context.Context, string, string, string) (int, Code)

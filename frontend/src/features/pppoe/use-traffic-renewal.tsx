@@ -1,8 +1,9 @@
 import { RadioModes } from '../equipment/radio-contract';
 import { useEffect } from 'react';
+import { useScreenActive } from '../../shared/screen-visibility';
 import type { ReadContext } from './pppoe-read-lifecycle';
 import { canResumeTraffic } from './pppoe-read-lifecycle';
-import { releaseRead } from './pppoe-read-cancel';
+import { cancelAbandoned, releaseRead } from './pppoe-read-cancel';
 const replacedObservation = new Set([
   'OBSERVATION_UNAVAILABLE',
   'OBSERVATION_INCOMPATIBLE',
@@ -27,17 +28,13 @@ export function scheduleTraffic(c: ReadContext, delay: number) {
 export async function trafficFailed(c: ReadContext, code: string) {
   const l = c.life.current,
     g = l.generation,
-    { traffic, automaticLive, rows } = c.latest.current;
+    { traffic, automaticLive } = c.latest.current;
   // The previous view may have cancelled its sampler while the daemon is still releasing it.
   const delays =
-    code === 'BUSY' &&
-    automaticLive &&
-    rows.length === 1 &&
-    !c.state.current.result
-      ? samplerHandoffDelays
-      : retryDelays;
+    code === 'BUSY' && automaticLive ? samplerHandoffDelays : retryDelays;
   if ((traffic || automaticLive) && replacedObservation.has(code)) {
     l.expiredObservation = l.targetObservation;
+    c.latest.current.onObservationReplaced?.();
   } else if (
     ![
       'BUSY',
@@ -62,16 +59,26 @@ export async function trafficFailed(c: ReadContext, code: string) {
   if (!canResumeTraffic(c)) return;
   scheduleTraffic(c, delays[l.retries++]);
 }
+function resumeTraffic(c: ReadContext) {
+  if (!canResumeTraffic(c)) return;
+  void c.start(
+    c.latest.current.automaticLive ? RadioModes.live : 'traffic',
+    true,
+  );
+}
 async function pauseTraffic(c: ReadContext) {
-  c.life.current.history = c.life.current.window || c.life.current.history;
+  const l = c.life.current;
+  l.history = l.window || l.history;
+  l.releasing = true;
+  const { profile, activation, device } = c.latest.current,
+    id = l.activeJob,
+    op = l.operation;
   try {
     if (await releaseRead(c)) {
+      l.releasing = false;
       c.send({ type: 'pausado' });
-      if (canResumeTraffic(c))
-        void c.start(
-          c.latest.current.automaticLive ? RadioModes.live : 'traffic',
-          true,
-        );
+      resumeTraffic(c);
+      return;
     }
   } catch {
     c.send({
@@ -79,27 +86,43 @@ async function pauseTraffic(c: ReadContext) {
       error: 'Falha na leitura; cancelamento não confirmado.',
     });
   }
+  if ((!id && !op) || l.activeJob !== id || l.operation !== op) return;
+  await cancelAbandoned({ profile, activation, deviceId: device.id }, id, op);
+  // The collector ends an abandoned read by itself, so this view lets it go.
+  if (l.disposed || l.activeJob !== id || l.operation !== op) return;
+  l.activeJob = '';
+  l.operation = '';
+  l.releasing = false;
+  c.send({ type: 'pausado' });
+  resumeTraffic(c);
 }
-function syncVisibility(c: ReadContext, doc: Document, resume: boolean) {
+function syncVisibility(
+  c: ReadContext,
+  doc: Document,
+  screenActive: boolean,
+  resume: boolean,
+) {
   const l = c.life.current;
-  l.hidden = doc.visibilityState === 'hidden';
-  if (l.hidden) void pauseTraffic(c);
-  else if (resume && canResumeTraffic(c))
-    void c.start(
-      c.latest.current.automaticLive ? RadioModes.live : 'traffic',
-      true,
-    );
+  const wasHidden = l.hidden;
+  l.hidden = !screenActive || doc.visibilityState === 'hidden';
+  if (wasHidden && !l.hidden) l.retries = 0;
+  // An unconfirmed release leaves the old read behind; release it again first.
+  if (l.hidden || (resume && l.releasing)) void pauseTraffic(c);
+  else if (resume) resumeTraffic(c);
 }
+// A screen kept behind another one counts as hidden: the collector admits one
+// live read per device, and the visible screen needs it.
 export function useTrafficRenewal(
   c: ReadContext,
   doc: Document | null,
   enabled: boolean,
 ) {
+  const screenActive = useScreenActive();
   useEffect(() => {
     if (!enabled || !doc) return;
-    const changed = () => syncVisibility(c, doc, true);
-    syncVisibility(c, doc, false);
+    const changed = () => syncVisibility(c, doc, screenActive, true);
+    syncVisibility(c, doc, screenActive, c.life.current.hidden);
     doc.addEventListener('visibilitychange', changed);
     return () => doc.removeEventListener('visibilitychange', changed);
-  }, [c, doc, enabled]);
+  }, [c, doc, enabled, screenActive]);
 }

@@ -82,17 +82,18 @@ export function NetworkPulseProvider(p: {
   doc?: Document;
   children: ReactNode;
 }) {
-  const [stored, setStored] = useState({ key: '', value: emptyNetworkPulse });
+  const [stored, setStored] = useState<{
+    key: string;
+    value: NetworkPulseReading;
+    lastGoodAt?: number;
+  }>({ key: '', value: emptyNetworkPulse });
   const [readers, setReaders] = useState(0);
   const key = `${p.profile}|${p.activation}`;
   const publish = useCallback(
     (input: NetworkPulseInput) => {
       const value = normalizePulse(input);
-      setStored((old) =>
-        old.key === key && JSON.stringify(old.value) === JSON.stringify(value)
-          ? old
-          : { key, value },
-      );
+      if (!Object.hasOwn(NETWORK_BADGES, value.network)) return;
+      setStored({ key, value, lastGoodAt: performance.now() });
     },
     [key],
   );
@@ -102,9 +103,10 @@ export function NetworkPulseProvider(p: {
   }, []);
   useNetworkPulseRead({ ...p, readers, publish });
   const reading = stored.key === key ? stored.value : emptyNetworkPulse;
+  const lastGoodAt = stored.key === key ? stored.lastGoodAt : undefined;
   const context = useMemo(
-    () => ({ pulse: reading.network, reading, publish, register }),
-    [reading, publish, register],
+    () => ({ pulse: reading.network, reading, publish, register, lastGoodAt }),
+    [reading, publish, register, lastGoodAt],
   );
   return (
     <NetworkPulse.Provider value={context}>{p.children}</NetworkPulse.Provider>
@@ -145,11 +147,32 @@ const NETWORK_BADGES: Record<
   },
 };
 
+function usePulseAge(lastGoodAt: number | undefined) {
+  const [now, setNow] = useState(() => performance.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(performance.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return lastGoodAt === undefined
+    ? undefined
+    : Math.max(0, Math.floor((now - lastGoodAt) / 1000));
+}
+
 export function NetworkBadge({ connected }: { connected: boolean }) {
-  const { pulse, reading } = useContext(NetworkPulse);
+  const { pulse, reading, lastGoodAt } = useContext(NetworkPulse);
+  const age = usePulseAge(lastGoodAt);
+  const stale = connected && (age === undefined || age > 15);
   const key = connected ? pulse : 'stopped';
-  const badge = NETWORK_BADGES[key] || NETWORK_BADGES.ok;
-  const reason = connected ? networkReasonText(reading, formatClock) : '';
+  const badge = stale
+    ? {
+        state: 'parado',
+        text:
+          age === undefined ? 'Sem atualização' : `Sem atualização há ${age} s`,
+        title: 'A leitura da rede ainda não foi atualizada.',
+      }
+    : NETWORK_BADGES[key] || NETWORK_BADGES.stopped;
+  const reason =
+    connected && !stale ? networkReasonText(reading, formatClock) : '';
   return (
     <span
       className={`selo-rede ${badge.state}`}

@@ -82,15 +82,15 @@ type enlaceMACReadings struct {
 	byAP  map[string]*RadioReading
 }
 
-func (s *Service) loadEnlaceMACReadings(ctx context.Context, profile string) enlaceMACReadings {
+func (s *Service) loadEnlaceMACReadings(ctx context.Context, profile string) (enlaceMACReadings, Code) {
 	out := enlaceMACReadings{byMAC: map[string][]APSighting{}, byAP: map[string]*RadioReading{}}
 	store, ok := s.Store.(RadioStore)
 	if !ok {
-		return out
+		return out, OK
 	}
 	readings, code := store.RadioAPReadings(ctx, profile)
 	if code != OK {
-		return out
+		return out, code
 	}
 	now := s.Now()
 	for i := range readings {
@@ -100,7 +100,7 @@ func (s *Service) loadEnlaceMACReadings(ctx context.Context, profile string) enl
 			out.add(r, at)
 		}
 	}
-	return out
+	return out, OK
 }
 
 func (r enlaceMACReadings) add(reading *RadioReading, at time.Time) {
@@ -154,5 +154,5 @@ func (s *Service) saveVLANSuggestions(profile string, suggestions map[string]equ
 	}
 	s.enlaceMu.Lock()
 	defer s.enlaceMu.Unlock()
-	s.enlaceVLANProfile, s.enlaceVLAN = profile, suggestions
+	s.enlaceVLAN[profile] = suggestions
 }

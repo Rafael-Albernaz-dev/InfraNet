@@ -35,7 +35,8 @@ func mountCapabilities(server *ipc.Server, service *access.Service, store *stora
 		pulseReader = rounds
 		server.SetCollectorPending(rounds.PendingCount)
 		inv.Pulse, inv.Live = rounds, collectorLive{rounds}
-		ipc.AttachEquipment(server, composeEquipmentHandler(service, store, inv, radio.New(inv)))
+		enlace := radio.NewEnlaceState()
+		ipc.AttachEquipment(server, composeEquipmentHandler(service, store, inv, radio.NewWithEnlaceState(inv, enlace)))
 		server.AttachConfig(newConfig(service, store, provider, registry))
 		atlasHistory := atlasclient.NewCallHistory()
 		ipc.AttachAtlas(server, &atlasclient.Service{
@@ -43,7 +44,7 @@ func mountCapabilities(server *ipc.Server, service *access.Service, store *stora
 		})
 		collection := companyCollection{
 			auth: service, provider: provider, registry: registry,
-			interactive: inv, limits: limits, atlasHistory: atlasHistory,
+			interactive: inv, limits: limits, atlasHistory: atlasHistory, enlace: enlace,
 		}
 		server.StartBackground(func(ctx context.Context) { rounds.run(ctx, store, collection.start) })
 	} else {

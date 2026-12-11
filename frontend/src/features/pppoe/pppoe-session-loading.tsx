@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { Tabs } from '../../shared/ui/Tabs';
+import { ScreenReadStatus } from '../../shared/ui/ScreenReadStatus';
+import type { ScreenReadStatus as ReadStatus } from '../../shared/read-deadline';
 
 type SessionTab = 'traffic' | 'information' | 'link' | 'history';
 export function SessionLoading(p: {
@@ -9,9 +11,11 @@ export function SessionLoading(p: {
   login?: string;
   device: string;
   error?: string;
+  readStatus?: ReadStatus;
   back: () => void;
 }) {
   const [tab, setTab] = useState<SessionTab>('information');
+  const status = p.readStatus;
   return (
     <section
       className="session-screen"
@@ -21,18 +25,10 @@ export function SessionLoading(p: {
       <div className="head">
         <div className="grow">
           <h1>{p.error ? 'Sessão' : p.login || 'Sessão'}</h1>
-          <div className="meta">
-            <span
-              className={p.error ? undefined : 'spin'}
-              role={p.error ? 'alert' : 'status'}
-            >
-              {p.error || 'Carregando sessão…'}
-            </span>
-            {!p.error && <span className="state">Abrindo…</span>}
-          </div>
+          <SessionOpeningStatus error={p.error} status={status} />
         </div>
       </div>
-      {!p.error && (
+      {!p.error && !status?.timedOut && (
         <>
           <Tabs
             label="Detalhes da sessão"
@@ -58,5 +54,27 @@ export function SessionLoading(p: {
         </>
       )}
     </section>
+  );
+}
+
+function SessionOpeningStatus({
+  error,
+  status,
+}: {
+  error?: string;
+  status?: ReadStatus;
+}) {
+  if (status && status.elapsed >= 3)
+    return <ScreenReadStatus status={status} operation="Abrir sessão" />;
+  return (
+    <div className="meta">
+      <span
+        className={error ? undefined : 'spin'}
+        role={error ? 'alert' : 'status'}
+      >
+        {error || 'Carregando sessão…'}
+      </span>
+      {!error && <span className="state">Abrindo…</span>}
+    </div>
   );
 }

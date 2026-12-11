@@ -92,7 +92,7 @@ export function AuthenticatedShell(props: AuthenticatedShellProps) {
   }
   return (
     <NetworkPulseProvider
-      key={`${view.profile_id}|${view.activation_id}`}
+      key={`${view.profile_id}|${props.session.navigationActivation}`}
       profile={view.profile_id}
       activation={view.activation_id}
       connected={connected}

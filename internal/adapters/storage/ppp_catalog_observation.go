@@ -18,6 +18,16 @@ func (s *Store) PPPCatalogObservation(ctx context.Context, company, device, id s
 	if s.checkActive() != nil {
 		return nil, equipment.Unavailable
 	}
+	if id == "" {
+		const current = "SELECT observation_id FROM pppoe_current WHERE device_id=? AND scope=?"
+		err := s.unit.QueryRowContext(ctx, current, device, equipment.PPScope).Scan(&id)
+		if err == sql.ErrNoRows {
+			return nil, equipment.OK
+		}
+		if err != nil {
+			return nil, equipment.Unavailable
+		}
+	}
 	o, code := ppMeta(ctx, s.unit, device, id)
 	if code != equipment.OK {
 		return nil, code

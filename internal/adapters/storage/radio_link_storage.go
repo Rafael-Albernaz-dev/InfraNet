@@ -86,9 +86,15 @@ func validateStoredRadioLinkEndpoints(ctx context.Context, tx *sql.Tx,
 	if address != row.Address && follows != 1 {
 		return equipment.ObservationIncompatible
 	}
-	for _, id := range []string{link.Concentrator, link.CPE, link.AP} {
-		var count int
-		if tx.QueryRowContext(ctx, "SELECT count(*) FROM devices WHERE id=? AND active=1", id).Scan(&count) != nil || count != 1 {
+	endpoints := [...]struct {
+		id       string
+		revision uint64
+	}{{link.Concentrator, 0}, {link.CPE, link.CPERevision}, {link.AP, link.APRevision}}
+	for _, endpoint := range endpoints {
+		var revision uint64
+		const activeRevision = "SELECT revision FROM devices WHERE id=? AND active=1"
+		if tx.QueryRowContext(ctx, activeRevision, endpoint.id).Scan(&revision) != nil ||
+			(endpoint.revision != 0 && revision != endpoint.revision) {
 			return equipment.Revision
 		}
 	}

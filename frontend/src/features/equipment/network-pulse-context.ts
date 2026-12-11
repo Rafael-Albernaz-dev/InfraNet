@@ -64,6 +64,7 @@ const noop = () => {};
 export const NetworkPulse = createContext<{
   pulse: string;
   reading: NetworkPulseReading;
+  lastGoodAt?: number;
   publish: (pulse: NetworkPulseInput) => void;
   register: () => () => void;
 }>({

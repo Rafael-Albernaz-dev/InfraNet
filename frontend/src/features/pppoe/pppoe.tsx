@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import type { Device } from '../equipment/equipment-api';
+import { SessionRoute } from '../equipment/session-navigation';
 import type { LinkedSessionTarget } from './linked-session-navigation';
 import { PPPoESessionDetail } from './pppoe-session-screen';
 import { usePPPoEState, type PPPoETab } from './pppoe-state';
@@ -22,6 +23,7 @@ export type PPPoEProps = {
   section?: 'sessions' | 'services';
   readBlockReason?: string;
   sessionTarget?: LinkedSessionTarget;
+  initialCurrent?: LinkedSessionTarget['initialCurrent'];
   onSessionConsumed?: () => void;
   openEquipment?: (id: string) => void;
 };
@@ -48,20 +50,26 @@ export function PPPoE(p: PPPoEProps) {
   const [node, setNode] = useState<HTMLDivElement | null>(null);
   return (
     <div ref={setNode}>
-      <PPPoEContent {...p} doc={node?.ownerDocument} />
+      <PPPoEContent
+        {...p}
+        doc={node?.ownerDocument}
+        initialCurrent={p.initialCurrent ?? p.sessionTarget?.initialCurrent}
+      />
     </div>
   );
 }
 
 function PPPoEContent(p: PPPoEProps & { doc?: Document }) {
   const { profile, activation, device, openEquipment } = p;
+  const listVisible = !useContext(SessionRoute)?.active;
   const section = p.section || 'sessions';
   const refs = usePPPoERefs(),
     { detailHeadingRef, detailTriggerRef, detailIntentRef } = refs;
   const s = usePPPoEState(profile, activation, device, refs, {
     initialTab: initialPPPoETab(p, section),
     doc: p.doc,
-    initialCurrent: p.sessionTarget?.initialCurrent,
+    initialCurrent: p.initialCurrent,
+    listVisible,
   });
   useEffect(() => {
     if (p.controlledTab && p.controlledTab !== s.tab) {
@@ -73,6 +81,7 @@ function PPPoEContent(p: PPPoEProps & { doc?: Document }) {
     active,
     view,
     waitingForObservation,
+    detailRead,
     openSession,
     rememberFocus,
   } = usePPPoESessionNavigation(s, refs, p);
@@ -92,6 +101,7 @@ function PPPoEContent(p: PPPoEProps & { doc?: Document }) {
         login={navigation?.target?.login}
         device={device.name}
         error={sessionOpeningError(s, waitingForObservation)}
+        readStatus={s.current ? detailRead : s.initialRead}
         back={navigation.back}
       />
     );
@@ -111,6 +121,7 @@ function PPPoEContent(p: PPPoEProps & { doc?: Document }) {
         disabled={
           disabled || view.current.observation_id !== s.current?.observation_id
         }
+        onObservationReplaced={() => s.bump((n) => n + 1)}
         openEquipment={(id) => {
           navigation?.leave();
           openEquipment?.(id);

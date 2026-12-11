@@ -2,6 +2,33 @@ import type { ReadContext } from './pppoe-read-lifecycle';
 import { currentRead, validRead } from './pppoe-read-lifecycle';
 import { ppReadMessage } from './pppoe-context-actions';
 import { pppoeReadAPI as api } from '../../platform/wails/presentation';
+const lostCodes = [
+  'DEADLINE_EXCEEDED',
+  'SERVICE_UNAVAILABLE',
+  'COLLECTOR_UNAVAILABLE',
+];
+// The collector keeps an abandoned read for a minute, and it admits one per
+// device. A view that is gone repeats a lost cancel once, after the burst that
+// delayed it, so the next one can start.
+export async function cancelAbandoned(
+  p: { profile: string; activation: string; deviceId: string },
+  id: string,
+  op: string,
+) {
+  for (let attempt = 1; ; attempt++) {
+    let code = 'SERVICE_UNAVAILABLE';
+    try {
+      const r = id
+        ? await api.cancel(p.profile, p.activation, id)
+        : await api.cancelOperation(p.profile, p.activation, p.deviceId, op);
+      code = r?.code;
+    } catch {
+      // ignored: the lost cancel is repeated below.
+    }
+    if (attempt === 2 || !lostCodes.includes(code)) return;
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+  }
+}
 export async function releaseRead(c: ReadContext, operator = false) {
   const l = c.life.current,
     p = c.latest.current,

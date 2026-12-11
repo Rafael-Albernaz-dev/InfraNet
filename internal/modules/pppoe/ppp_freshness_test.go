@@ -42,6 +42,9 @@ func (s *freshnessStore) PPObservation(_ context.Context, _, deviceID, _ string)
 	return &copyObs, OK
 }
 func (s *freshnessStore) PPPCatalogObservation(_ context.Context, _, deviceID, _ string) (*PPObservation, Code) {
+	if s.obs[deviceID] == nil {
+		return nil, OK
+	}
 	o := *s.obs[deviceID]
 	o.Rows = append([]PPRow(nil), s.rows[deviceID]...)
 	return &o, OK

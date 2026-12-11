@@ -1,9 +1,6 @@
 import type { PPRow } from '../../platform/wails/presentation';
-import {
-  useScreenActive,
-  useScreenPreload,
-} from '../../shared/screen-visibility';
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
+import { useEffect, useRef } from 'react';
 import type { usePPPoEState } from './pppoe-state';
 import { pppoeAPI, type PPResult } from '../../platform/wails/presentation';
 import { sessionsForLogin } from './session-by-login';
@@ -15,16 +12,14 @@ export function useOpenLinkedSession(
   target: LinkedSessionTarget | undefined,
   onOpen: (row: PPRow, refreshed: boolean) => void,
 ) {
-  const active = useScreenActive();
-  const preload = useScreenPreload();
   const consumed = useRef('');
-  const open = useEffectEvent(() => {
+  async function open(accept: () => boolean) {
     const observation = s.current?.observation_id;
     if (!target || !observation || target.deviceID !== s.device.id) return;
     const refreshed = observation !== target.observation || !target.row;
     if (refreshed && !target.login) return;
     if (!refreshed) s.setDetailTab('information');
-    void s.runDetail(
+    return s.runDetail(
       (accept) =>
         refreshed
           ? refreshLinkedSession(s, target, observation, accept)
@@ -40,8 +35,9 @@ export function useOpenLinkedSession(
         if (row) onOpen(row, refreshed);
         else s.setError('O login solicitado não apareceu na leitura atual.');
       },
+      accept,
     );
-  });
+  }
   const { context, current, loading } = s;
   const key = target
     ? [
@@ -55,17 +51,19 @@ export function useOpenLinkedSession(
     : '';
   useEffect(() => {
     if (!key) consumed.current = '';
-    if (
-      (!active && !preload) ||
-      !key ||
-      !current ||
-      loading ||
-      consumed.current === key
-    )
-      return;
-    consumed.current = key;
-    open();
-  }, [active, preload, key, current, loading]);
+  }, [key]);
+  return useScreenRead({
+    doc: s.doc,
+    enabled: Boolean(key && current && !loading),
+    scope: key,
+    cadence: 0,
+    retryAfterTimeout: true,
+    read: async (accept) => {
+      if (consumed.current === key) return;
+      if ((await open(accept)) === 'retry') return 'retry';
+      if (accept()) consumed.current = key;
+    },
+  });
 }
 
 async function refreshLinkedSession(

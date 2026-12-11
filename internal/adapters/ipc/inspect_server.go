@@ -181,10 +181,11 @@ func (s *Server) dispatchInspect(ctx context.Context, uid uint32, q Request, pee
 		r.Code = foundation.Unauthenticated
 		return r
 	}
+	if q.Op == "inspect.status" {
+		return s.handleInspectStatus(ctx, uid, q)
+	}
 	s.reapSessions()
 	switch q.Op {
-	case "inspect.status":
-		return s.handleInspectStatus(ctx, uid, q)
 	case "inspect.login":
 		return s.handleInspectLogin(ctx, uid, q)
 	case "inspect.resume":
@@ -212,6 +213,7 @@ func (s *Server) dispatchInspect(ctx context.Context, uid uint32, q Request, pee
 }
 
 func (s *Server) handleInspectStatus(ctx context.Context, uid uint32, q Request) Response {
+	s.account.TryReap(s.isOwnerAlive)
 	if q.machineID != "" {
 		return s.collectorInspectStatus(ctx, uid, q)
 	}
@@ -282,7 +284,7 @@ func (s *Server) inspectSessionUsable(
 	if companyID != "" {
 		scope := access.Command{
 			Owner: owner, Session: sessionID, Profile: companyID, Activation: activation,
-			ExpectedProfile: companyID, ExpectedActivation: activation,
+			ExpectedProfile: companyID, ExpectedActivation: activation, ReadOnly: true,
 		}
 		return s.account.WithAuthorization(ctx, uid, scope, func(uint64) access.Code { return access.OK }) == access.OK
 	}

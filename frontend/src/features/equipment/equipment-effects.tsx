@@ -1,9 +1,9 @@
 import { useJobCompletionSyncEffect } from './equipment-completion-sync';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Device, Job } from './equipment-api';
 import { equipmentAPI as api, equipmentMessage } from './equipment-api';
 import { clearPendingStartsForJob } from './equipment-pending-revisions';
-import { useScreenActive } from '../../shared/screen-visibility';
+import { isTransientRead } from '../../shared/read-retry';
 import { useScreenRead } from '../../shared/hooks/use-screen-read';
 import { useLatestRef } from '../../shared/hooks/use-latest-ref';
 export { useDeviceListEffect } from './inventory-list-effect';
@@ -74,50 +74,6 @@ export function useJobPollEffect(p: UseJobPollEffectProps) {
   ]);
 }
 
-function fetchTargetDetail(
-  profile: string,
-  activation: string,
-  requested: string,
-  openOnSuccess: boolean,
-  detailReadRef: React.MutableRefObject<number>,
-  surfaceRef: React.MutableRefObject<number>,
-  setSelected: (d: Device | undefined) => void,
-  setDetailOpen: (v: boolean) => void,
-  setError: (v: string) => void,
-) {
-  let cancelled = false;
-  const read = ++detailReadRef.current;
-  const intent = surfaceRef.current;
-  void api
-    .get(profile, activation, requested)
-    .then((r) => {
-      if (
-        cancelled ||
-        read !== detailReadRef.current ||
-        intent !== surfaceRef.current
-      )
-        return;
-      if (r.code === 'OK' && r.data?.device?.id === requested) {
-        setSelected(r.data.device);
-        if (openOnSuccess) setDetailOpen(true);
-      } else
-        setError(
-          equipmentMessage(r.code === 'OK' ? 'REVISION_CONFLICT' : r.code),
-        );
-    })
-    .catch(() => {
-      if (
-        !cancelled &&
-        read === detailReadRef.current &&
-        intent === surfaceRef.current
-      )
-        setError(equipmentMessage('SERVICE_UNAVAILABLE'));
-    });
-  return () => {
-    cancelled = true;
-  };
-}
-
 type UseDetailDeviceSyncEffectsProps = {
   targetID?: string;
   workspaceOwned?: boolean;
@@ -135,100 +91,52 @@ type UseDetailDeviceSyncEffectsProps = {
   setDetailOpen: (v: boolean) => void;
   setError: (v: string) => void;
 };
-function useWorkspaceDetailRead(p: UseDetailDeviceSyncEffectsProps) {
+export function useDetailDeviceSyncEffects(p: UseDetailDeviceSyncEffectsProps) {
+  const { detailReadRef } = p;
+  const requested =
+    p.targetID ||
+    (!p.workspaceOwned && p.detailOpen ? p.selected?.id : undefined);
+  const completed = useRef('');
+  const revision =
+    p.targetID || p.workspaceOwned ? undefined : p.selected?.revision;
+  const scope = JSON.stringify([p.profile, p.activation, requested, revision]);
+  useEffect(() => {
+    if (!requested) completed.current = '';
+  }, [requested]);
+  useJobCompletionSyncEffect(p);
   return useScreenRead({
     doc: p.doc,
-    enabled: Boolean(p.workspaceOwned && p.targetID && p.connected),
-    scope: JSON.stringify([p.profile, p.activation, p.targetID]),
-    cadence: 5000,
+    enabled: Boolean(requested && p.connected),
+    scope,
+    cadence: p.workspaceOwned ? 5000 : 0,
+    retryAfterTimeout: true,
     read: async (current) => {
-      const requested = p.targetID!;
+      if (!requested || (!p.workspaceOwned && completed.current === scope))
+        return;
+      const read = ++detailReadRef.current;
       const intent = p.surfaceRef.current;
-      try {
-        const result = await api.get(p.profile, p.activation, requested);
-        if (!current() || intent !== p.surfaceRef.current) return;
-        if (result.code === 'OK' && result.data?.device?.id === requested) {
-          p.setSelected(result.data.device);
-          p.setDetailOpen(true);
-        } else {
-          p.setError(
-            equipmentMessage(
-              result.code === 'OK' ? 'REVISION_CONFLICT' : result.code,
-            ),
-          );
-        }
-      } catch {
-        if (current() && intent === p.surfaceRef.current)
-          p.setError(equipmentMessage('SERVICE_UNAVAILABLE'));
+      const owns = () =>
+        current() &&
+        intent === p.surfaceRef.current &&
+        read === detailReadRef.current;
+      const result = await api
+        .get(p.profile, p.activation, requested)
+        .catch(() => undefined);
+      if (!owns()) return;
+      if (isTransientRead(result?.code)) return 'retry';
+      completed.current = scope;
+      if (result?.code === 'OK' && result.data?.device?.id === requested) {
+        p.setSelected(result.data.device);
+        p.setDetailOpen(true);
+      } else {
+        p.setError(
+          equipmentMessage(
+            result?.code === 'OK'
+              ? 'REVISION_CONFLICT'
+              : result?.code || 'SERVICE_UNAVAILABLE',
+          ),
+        );
       }
     },
   });
-}
-
-export function useDetailDeviceSyncEffects(p: UseDetailDeviceSyncEffectsProps) {
-  const active = useScreenActive();
-  const readStatus = useWorkspaceDetailRead(p);
-  useEffect(() => {
-    if (!active || p.workspaceOwned || !p.targetID || !p.connected) return;
-    return fetchTargetDetail(
-      p.profile,
-      p.activation,
-      p.targetID,
-      true,
-      p.detailReadRef,
-      p.surfaceRef,
-      p.setSelected,
-      p.setDetailOpen,
-      p.setError,
-    );
-  }, [
-    active,
-    p.workspaceOwned,
-    p.targetID,
-    p.profile,
-    p.activation,
-    p.connected,
-    p.detailReadRef,
-    p.surfaceRef,
-    p.setSelected,
-    p.setDetailOpen,
-    p.setError,
-  ]);
-  useEffect(() => {
-    if (
-      !active ||
-      p.workspaceOwned ||
-      !p.detailOpen ||
-      !p.selected?.id ||
-      !p.connected
-    )
-      return;
-    return fetchTargetDetail(
-      p.profile,
-      p.activation,
-      p.selected.id,
-      false,
-      p.detailReadRef,
-      p.surfaceRef,
-      p.setSelected,
-      p.setDetailOpen,
-      p.setError,
-    );
-  }, [
-    active,
-    p.workspaceOwned,
-    p.detailOpen,
-    p.selected?.id,
-    p.selected?.revision,
-    p.profile,
-    p.activation,
-    p.connected,
-    p.detailReadRef,
-    p.surfaceRef,
-    p.setSelected,
-    p.setDetailOpen,
-    p.setError,
-  ]);
-  useJobCompletionSyncEffect(p);
-  return readStatus;
 }

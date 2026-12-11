@@ -13,6 +13,7 @@ import {
 import type { PPResult } from '../../platform/wails/pppoe-types';
 import { useLocalTablePreference } from '../../shared/ui/use-local-table-preference';
 import { shareInFlight } from '../../shared/in-flight';
+import { isTransientRead } from '../../shared/read-retry';
 import { pppColumns } from './ppp-columns';
 export type PPPTableInput = {
   profile: string;
@@ -155,7 +156,9 @@ function usePPPPage(
           cursorsRef.current.map,
           current,
         );
-        if (current() && result) publish(result);
+        if (!current() || !result) return;
+        if (isTransientRead(result.code)) return 'retry';
+        publish(result);
       } catch {
         if (current()) fail('UNAVAILABLE');
       }

@@ -166,7 +166,8 @@ func enforcePPObservationQuota(
 	if !ppWithinBudget(o) {
 		return equipment.Limit
 	}
-	existing, err := ppTotalBytes(ctx, tx)
+	var existing int64
+	err := tx.QueryRowContext(ctx, "SELECT "+ppBaseBytesExpression).Scan(&existing)
 	if err != nil {
 		return equipment.Unavailable
 	}
@@ -178,6 +179,15 @@ func enforcePPObservationQuota(
 		if tx.QueryRowContext(ctx, query, previousID).Scan(&reclaim) != nil {
 			return equipment.Unavailable
 		}
+	}
+	// Most companies are far from the total quota. The monitoring cap bounds
+	// this term, and the exact joint usage is checked before commit.
+	if existing-reclaim+int64(o.Bytes)+monitoringBytesLimit <= equipment.PPCompanyBytes {
+		return equipment.OK
+	}
+	existing, err = ppTotalBytes(ctx, tx)
+	if err != nil {
+		return equipment.Unavailable
 	}
 	if existing-reclaim+int64(o.Bytes) > equipment.PPCompanyBytes {
 		target := equipment.PPCompanyBytes + reclaim - int64(o.Bytes)
@@ -278,25 +288,14 @@ func finalizePPObservationCascade(
 	if ppGC(ctx, tx) != nil {
 		return equipment.Unavailable
 	}
-	bytes, err := ppTotalBytes(ctx, tx)
-	if err != nil {
+	if err := recordSessionMonitoring(ctx, tx, previous, o); err != nil {
 		return equipment.Unavailable
 	}
-	if bytes > equipment.PPCompanyBytes {
-		return equipment.Limit
-	}
-	if err = recordSessionMonitoring(ctx, tx, previous, o); err != nil {
+	if err := trimMonitoring(ctx, tx, equipment.PPCompanyBytes, time.Now().Unix()); err != nil {
 		if errors.Is(err, errMonitoringQuota) {
 			return equipment.Limit
 		}
 		return equipment.Unavailable
-	}
-	finalBytes, err := ppTotalBytes(ctx, tx)
-	if err != nil {
-		return equipment.Unavailable
-	}
-	if finalBytes > equipment.PPCompanyBytes {
-		return equipment.Limit
 	}
 	return equipment.OK
 }

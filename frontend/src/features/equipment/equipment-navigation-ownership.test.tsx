@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { equipmentAPI } from './equipment-api';
 import { useEquipmentNavigator } from './equipment-navigator';
@@ -22,8 +22,10 @@ it('resposta de navegação não atravessa ativação nem substitui uma escolha 
     mounted: { current: true },
   };
   const open = vi.fn();
+  const doc = render(<div />).container.ownerDocument;
   const navigation = renderHook(() =>
     useEquipmentNavigator({
+      doc,
       profile: 'company',
       activation: 'active',
       scopeRef: refs.scope,
@@ -33,7 +35,8 @@ it('resposta de navegação não atravessa ativação nem substitui uma escolha 
       error: vi.fn(),
     }),
   );
-  const navigate = navigation.result.current;
+  const navigate = (id: string) =>
+    act(() => navigation.result.current.openById(id));
   const response = {
     code: 'OK',
     profile_id: 'company',
@@ -48,22 +51,18 @@ it('resposta de navegação não atravessa ativação nem substitui uma escolha 
   };
   navigate('concentrator');
   refs.scope.current = 'company|new-activation';
-  resolve(response);
-  await Promise.resolve();
+  await act(async () => resolve(response));
   expect(open).not.toHaveBeenCalled();
   refs.scope.current = 'company|active';
   navigate('concentrator');
   refs.surface.current++;
-  resolve(response);
-  await Promise.resolve();
+  await act(async () => resolve(response));
   expect(open).not.toHaveBeenCalled();
   navigate('concentrator');
-  resolve(response);
-  await Promise.resolve();
+  await act(async () => resolve(response));
   expect(open).toHaveBeenCalledOnce();
   navigate('concentrator');
   refs.mounted.current = false;
-  resolve(response);
-  await Promise.resolve();
+  await act(async () => resolve(response));
   expect(open).toHaveBeenCalledOnce();
 });

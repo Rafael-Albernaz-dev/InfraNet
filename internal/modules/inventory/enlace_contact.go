@@ -9,7 +9,7 @@ import (
 // BasicContact keeps the same pin and guarded first-contact adapter on later
 // rounds. The Enlace retry keeps the same configured credential.
 func (s *Service) BasicContact(ctx context.Context, profile string, d Device, active func() bool) Code {
-	state, code := s.Store.ReadEquipment(ctx, profile)
+	state, code := s.ContactDevice(ctx, profile, d.ID)
 	if code != OK {
 		return code
 	}

@@ -294,7 +294,8 @@ export function useEquipmentState(props: UseEquipmentStateProps) {
     workspaceOwned: props.workspaceOwned,
     targetID,
   });
-  const openById = useEquipmentNavigator({
+  const { openById, navigatorRead } = useEquipmentNavigator({
+    doc: props.inventoryNode?.ownerDocument,
     profile,
     activation,
     scopeRef: defaultContextRef,
@@ -308,6 +309,7 @@ export function useEquipmentState(props: UseEquipmentStateProps) {
     ...actions,
     inventoryRead,
     detailRead,
+    navigatorRead,
     openById,
     openSession: (target: LinkedSessionTarget) =>
       openById(target.deviceID, { ...target, originDevice: s.selected?.id }),

@@ -72,6 +72,54 @@ func (s *Store) savePPPCatalogTx(ctx context.Context, tx *sql.Tx, save pppCatalo
 	return equipment.OK
 }
 
+// ReadPPPCatalogDevices loads the labels and collection state shared by PPP catalog screens.
+func (s *Store) ReadPPPCatalogDevices(ctx context.Context, company string) ([]equipment.Device, equipment.Code) {
+	s, unlock := s.lockCompany(ctx, company)
+	defer unlock()
+	if s.unit == nil || s.unitID != company {
+		return nil, equipment.Changed
+	}
+	if s.checkActive() != nil {
+		return nil, equipment.Unavailable
+	}
+	const query = `SELECT d.id,d.identity,d.address,d.active,d.trashed_at,COALESCE(extra.role,radio.role,d.role),
+	 o.id IS NOT NULL,COALESCE(json_extract(o.meta_json,'$.online'),0),
+	 COALESCE(json_extract(o.meta_json,'$.offline'),0),COALESCE(json_extract(o.meta_json,'$.count'),0)
+	 FROM devices d LEFT JOIN device_inventory_roles extra ON extra.device_id=d.id
+	 LEFT JOIN device_radio_roles radio ON radio.device_id=d.id
+	 LEFT JOIN pppoe_current c ON c.device_id=d.id AND c.scope=?
+	 LEFT JOIN pppoe_observations o ON o.id=c.observation_id
+	 WHERE d.purged_at='' ORDER BY d.rowid`
+	rows, err := s.unit.QueryContext(ctx, query, equipment.PPScope)
+	if err != nil {
+		return nil, equipment.Unavailable
+	}
+	defer rows.Close()
+	var devices []equipment.Device
+	for rows.Next() {
+		var device equipment.Device
+		var published bool
+		var summary equipment.PPSummary
+		var count int
+		err := rows.Scan(&device.ID, &device.Identity, &device.Address, &device.Active, &device.TrashedAt, &device.Role,
+			&published, &summary.Online, &summary.Offline, &count)
+		if err != nil {
+			return nil, equipment.Unavailable
+		}
+		if published && device.Role == equipment.RoleConcentrator {
+			if summary.Online == 0 && summary.Offline == 0 {
+				summary.Online = count
+			}
+			device.PPPoE = &summary
+		}
+		devices = append(devices, device)
+	}
+	if rows.Err() != nil {
+		return nil, equipment.Unavailable
+	}
+	return devices, equipment.OK
+}
+
 func (s *Store) ReadPPPCatalog(
 	ctx context.Context, company, device string,
 ) ([]equipment.PPPEntry, map[string]string, bool, equipment.Code) {

@@ -105,10 +105,14 @@ func (s *Store) companySamplingStatus(ctx context.Context, now time.Time) (int, 
 	}
 	var devices int
 	var last sql.NullInt64
-	if err := s.unit.QueryRowContext(ctx,
-		"SELECT count(DISTINCT device_id),max(at_bucket) FROM collector_samples WHERE kind='ping' AND at_bucket>?",
-		now.Add(-time.Minute).Unix()).Scan(&devices, &last); err != nil || !last.Valid {
+	if err := s.unit.QueryRowContext(ctx, collectorSamplingStatusSQL, now.Add(-time.Minute).Unix()).
+		Scan(&devices, &last); err != nil || !last.Valid {
 		return 0, -1
 	}
 	return devices, max(0, now.Unix()-last.Int64)
 }
+
+// The primary key starts with kind. Use the covering time index to visit
+// only the latest minute while holding the company lock.
+const collectorSamplingStatusSQL = `SELECT count(DISTINCT device_id),max(at_bucket)
+ FROM collector_samples INDEXED BY collector_samples_retention WHERE kind='ping' AND at_bucket>?`

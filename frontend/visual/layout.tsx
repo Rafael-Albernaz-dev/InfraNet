@@ -13,6 +13,10 @@ import {
   type EventsSubPage,
   type SessionDetailTab,
 } from '../src/app/navigation-controls';
+import {
+  NetworkPulse,
+  emptyNetworkPulse,
+} from '../src/features/equipment/network-pulse-context';
 import { Equipment } from '../src/app/pages/equipment';
 import { EventsPage } from '../src/app/pages/events-page';
 import {
@@ -426,6 +430,14 @@ function Scene() {
     </div>
   );
 }
+// The reference shows a network that has just answered.
+const networkPulse = {
+  pulse: 'ok',
+  reading: { ...emptyNetworkPulse, network: 'ok' },
+  lastGoodAt: performance.now(),
+  publish: () => {},
+  register: () => () => {},
+};
 createRoot(document.getElementById('root')!).render(
   workspaceLoad || menuLayout ? (
     <div data-layout-ready>
@@ -435,7 +447,9 @@ createRoot(document.getElementById('root')!).render(
     <ConsoleWorkspaceContext.Provider
       value={signalDeviceScene ? signalConsole : undefined}
     >
-      <Scene />
+      <NetworkPulse.Provider value={networkPulse}>
+        <Scene />
+      </NetworkPulse.Provider>
     </ConsoleWorkspaceContext.Provider>
   ),
 );

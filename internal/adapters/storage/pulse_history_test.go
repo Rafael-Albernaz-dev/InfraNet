@@ -230,6 +230,37 @@ func TestPulseHistoryRetentionRemovesOnlyExpiredClosedRecords(t *testing.T) {
 	}
 }
 
+func TestPublishingSessionsLeavesExpiredEventsForPeriodicRetention(t *testing.T) {
+	t.Parallel()
+	j, target := ppStoreSetup(t)
+	ctx := context.Background()
+	now := time.Now().UTC()
+	expired := equipment.PPTime(now.Add(-pulse.HistoryRetention - time.Hour))
+	// ignored: the inserted row's identity is not used by the retention check.
+	if _, err := j.st.unit.Exec("INSERT INTO device_pulse_events(device_id,kind,started_at,ended_at) VALUES(?,'firmware',?,?)",
+		target.Device.ID, expired, expired); err != nil {
+		t.Fatal(err)
+	}
+	checkEvents := func(want int) {
+		t.Helper()
+		var got int
+		err := j.st.unit.QueryRow("SELECT count(*) FROM device_pulse_events WHERE started_at=?", expired).Scan(&got)
+		if err != nil || got != want {
+			t.Fatalf("expired events = %d, want %d: %v", got, want, err)
+		}
+	}
+	elsewherePublish(t, j, target, now, "synthetic")
+	history, code := j.st.PPSessionHistory(ctx, companyX, equipment.PPInput{DeviceID: target.Device.ID, Login: "synthetic"})
+	if code != equipment.OK || len(history.History) != 1 || history.History[0].Disconnected != "" {
+		t.Fatalf("publication did not record the current session: %s, %v", code, history.History)
+	}
+	checkEvents(1)
+	if err := j.st.SavePresence(ctx, companyX, pulse.Snapshot{Network: pulse.NetworkOK}, now); err != nil {
+		t.Fatal(err)
+	}
+	checkEvents(0)
+}
+
 func TestPingOutageRecordsOneIntervalFromLastReply(t *testing.T) {
 	t.Parallel()
 	j, target := ppStoreSetup(t)

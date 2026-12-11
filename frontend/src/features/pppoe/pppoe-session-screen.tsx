@@ -236,9 +236,12 @@ function SessionDetailContent(
   );
 }
 export function PPPoESessionDetail(p: PPPoESessionDetailProps) {
+  // Only Traffic uses another read. The other tabs share the live one, so a tab
+  // change keeps it open instead of cancelling and asking for it again.
+  const read = p.detailTab === 'traffic' ? p.detailTab : RadioModes.live;
   return (
     <SessionDetailLive
-      key={[p.profile, p.activation, p.selected.row_id, p.detailTab].join('|')}
+      key={[p.profile, p.activation, p.selected.row_id, read].join('|')}
       {...p}
     />
   );
@@ -263,6 +266,7 @@ function SessionDetailLive(p: PPPoESessionDetailProps) {
     traffic: detailTab === 'traffic',
     automaticLive: detailTab !== 'traffic',
     blocked: p.disabled || selected.state === 'OFFLINE',
+    onObservationReplaced: p.onObservationReplaced,
   });
   return (
     <section

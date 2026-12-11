@@ -286,8 +286,8 @@ export const defaultColumns = [
 ];
 export const columnById = (id: string) => columns.find((c) => c.id === id);
 
-function pulseCell({ device }: Context) {
-  return <InventoryPulseCell device={device} />;
+function pulseCell({ device, now }: Context) {
+  return <InventoryPulseCell device={device} now={now} />;
 }
 
 // Values are typed per metric; IPs, versions and names always keep text ordering.

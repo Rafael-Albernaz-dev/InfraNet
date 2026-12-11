@@ -9,7 +9,7 @@ import (
 // Only the first assembled link reads radio details. Later automatic rounds use
 // BasicContact; opening the client keeps the existing full/live use case.
 func (s *Service) readInitialEnlace(ctx context.Context, profile string, work enlaceWork, active func() bool) Code {
-	state, code := s.Store.ReadEquipment(ctx, profile)
+	state, code := s.ContactDevice(ctx, profile, work.link.CPE)
 	if code != OK {
 		return code
 	}
@@ -75,7 +75,7 @@ func (s *Service) saveInitialEnlace(ctx context.Context, profile string, d Devic
 }
 
 func (s *Service) recordEnlaceReadFailure(ctx context.Context, profile string, d Device, revision uint64, outcome Code) Code {
-	code := s.Store.UpdateEquipment(ctx, profile, func(state *State) Code {
+	code := s.UpdateContactDevice(ctx, profile, d.ID, func(state *State) Code {
 		current := device(state, d.ID)
 		cr := credential(state, d.CredentialID)
 		if !sameRadioTarget(current, d) || cr == nil || cr.Metadata.Revision != revision {

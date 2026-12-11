@@ -45,20 +45,46 @@ func bumpMonitoring(ctx context.Context, tx *sql.Tx) error {
 	return e
 }
 func trimMonitoring(ctx context.Context, tx *sql.Tx, totalLimit int64, now int64) error {
-	ops, e := monitoringBytes(ctx, tx)
-	if e != nil {
-		return e
-	}
-	total, e := ppTotalBytes(ctx, tx)
-	if e != nil {
-		return e
+	ops, total, err := monitoringQuotaUsage(ctx, tx)
+	if err != nil {
+		return err
 	}
 	need := max(ops-monitoringBytesLimit, total-totalLimit)
 	if need <= 0 {
 		return nil
 	}
-	// Account and order once per transaction. Re-scanning the entire series for
-	// each removed point would let auxiliary history exhaust the base write's3s.
+	selected, err := monitoringPruneCandidates(ctx, tx, need)
+	if err != nil {
+		return err
+	}
+	for _, candidate := range selected {
+		if err := deleteMonitoringCandidate(ctx, tx, candidate); err != nil {
+			return err
+		}
+	}
+	if len(selected) > 0 {
+		if err := markMonitoringPruned(ctx, tx, now); err != nil {
+			return err
+		}
+	}
+	ops, total, err = monitoringQuotaUsage(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if ops > monitoringBytesLimit || total > totalLimit {
+		return errMonitoringQuota
+	}
+	return nil
+}
+
+type monitoringCandidate struct {
+	kind, device, observation, login string
+	bucket, resolution, bytes        int64
+}
+
+func monitoringPruneCandidates(ctx context.Context, tx *sql.Tx, need int64) ([]monitoringCandidate, error) {
+	// Sort only after a quota check found an excess. Deleting one sample at a time
+	// must not trigger repeated full accounting scans.
 	rows, e := tx.QueryContext(ctx, `SELECT kind,device_id,stamp,resolution,observation_id,login,bytes FROM (
  SELECT 'point' AS kind,device_id,bucket AS stamp,resolution,'' AS observation_id,'' AS login,
  length(CAST(health_json AS BLOB))+length(device_id)+128 AS bytes FROM device_monitoring_points
@@ -73,19 +99,15 @@ func trimMonitoring(ctx context.Context, tx *sql.Tx, totalLimit int64, now int64
  UNION ALL SELECT 'context_sample',device_id,at,vlan,observation_id,service,length(device_id)+length(observation_id)+length(CAST(service AS BLOB))+length(context)+32 FROM device_context_samples
  ) ORDER BY stamp,kind,device_id,resolution,observation_id,login`)
 	if e != nil {
-		return e
+		return nil, e
 	}
-	type candidate struct {
-		kind, device, observation, login string
-		bucket, resolution, bytes        int64
-	}
-	var selected []candidate
+	var selected []monitoringCandidate
 	var reclaimed int64
 	for rows.Next() {
-		var c candidate
+		var c monitoringCandidate
 		if e = rows.Scan(&c.kind, &c.device, &c.bucket, &c.resolution, &c.observation, &c.login, &c.bytes); e != nil {
 			rows.Close()
-			return e
+			return nil, e
 		}
 		selected = append(selected, c)
 		reclaimed += c.bytes
@@ -96,55 +118,59 @@ func trimMonitoring(ctx context.Context, tx *sql.Tx, totalLimit int64, now int64
 	e = rows.Err()
 	closeErr := rows.Close()
 	if e != nil {
-		return e
+		return nil, e
 	}
 	if closeErr != nil {
-		return closeErr
+		return nil, closeErr
 	}
-	for _, c := range selected {
-		switch c.kind {
-		case "context_sample":
-			_, e = tx.ExecContext(ctx, "DELETE FROM device_context_samples WHERE device_id=? AND observation_id=? AND service=? AND vlan=?", c.device, c.observation, c.login, c.resolution)
-		case "equipment_snapshot":
-			_, e = tx.ExecContext(ctx, "DELETE FROM device_equipment_snapshot WHERE device_id=?", c.device)
-		case "equipment_event":
-			_, e = tx.ExecContext(ctx, "DELETE FROM device_equipment_events WHERE device_id=? AND stamp=? AND name=?", c.device, c.observation, c.login)
-		case "point":
-			_, e = tx.ExecContext(ctx, "DELETE FROM device_monitoring_points WHERE device_id=? AND bucket=? AND resolution=?", c.device, c.bucket, c.resolution)
-		case "edge":
-			_, e = tx.ExecContext(ctx, "DELETE FROM device_session_transitions WHERE device_id=? AND observation_id=? AND login=?", c.device, c.observation, c.login)
-		case "packages":
-			if _, e = tx.ExecContext(ctx, "DELETE FROM device_monitoring_packages WHERE device_id=?", c.device); e == nil {
-				_, e = tx.ExecContext(ctx, "DELETE FROM device_monitoring_package_status WHERE device_id=?", c.device)
-			}
-		case "checkpoint":
-			_, e = tx.ExecContext(ctx, "DELETE FROM device_monitoring_checkpoint WHERE device_id=?", c.device)
+	return selected, nil
+}
+
+func deleteMonitoringCandidate(ctx context.Context, tx *sql.Tx, c monitoringCandidate) error {
+	exec := func(query string, args ...any) error {
+		// ignored: only the error is needed for a quota deletion.
+		_, err := tx.ExecContext(ctx, query, args...)
+		return err
+	}
+	switch c.kind {
+	case "context_sample":
+		return exec("DELETE FROM device_context_samples WHERE device_id=? AND observation_id=? AND service=? AND vlan=?",
+			c.device, c.observation, c.login, c.resolution)
+	case "equipment_snapshot":
+		return exec("DELETE FROM device_equipment_snapshot WHERE device_id=?", c.device)
+	case "equipment_event":
+		return exec("DELETE FROM device_equipment_events WHERE device_id=? AND stamp=? AND name=?", c.device, c.observation, c.login)
+	case "point":
+		return exec("DELETE FROM device_monitoring_points WHERE device_id=? AND bucket=? AND resolution=?", c.device, c.bucket, c.resolution)
+	case "edge":
+		return exec("DELETE FROM device_session_transitions WHERE device_id=? AND observation_id=? AND login=?", c.device, c.observation, c.login)
+	case "packages":
+		if err := exec("DELETE FROM device_monitoring_packages WHERE device_id=?", c.device); err != nil {
+			return err
 		}
-		if e != nil {
-			return e
-		}
-	}
-	if len(selected) > 0 {
-		if e = bumpMonitoring(ctx, tx); e != nil {
-			return e
-		}
-		if _, e = tx.ExecContext(ctx, "INSERT INTO device_monitoring_limits VALUES(1,?) ON CONFLICT(singleton) DO UPDATE SET pruned_at=excluded.pruned_at", now); e != nil {
-			return e
-		}
-	}
-	// Reconcile actual accounting once, including package groups and metadata.
-	ops, e = monitoringBytes(ctx, tx)
-	if e != nil {
-		return e
-	}
-	total, e = ppTotalBytes(ctx, tx)
-	if e != nil {
-		return e
-	}
-	if ops > monitoringBytesLimit || total > totalLimit {
-		return errMonitoringQuota
+		return exec("DELETE FROM device_monitoring_package_status WHERE device_id=?", c.device)
+	case "checkpoint":
+		return exec("DELETE FROM device_monitoring_checkpoint WHERE device_id=?", c.device)
 	}
 	return nil
+}
+
+func markMonitoringPruned(ctx context.Context, tx *sql.Tx, now int64) error {
+	if err := bumpMonitoring(ctx, tx); err != nil {
+		return err
+	}
+	const statement = "INSERT INTO device_monitoring_limits VALUES(1,?) " +
+		"ON CONFLICT(singleton) DO UPDATE SET pruned_at=excluded.pruned_at"
+	// ignored: only the error matters for the pruning marker.
+	_, err := tx.ExecContext(ctx, statement, now)
+	return err
+}
+
+func monitoringQuotaUsage(ctx context.Context, tx *sql.Tx) (monitoring, total int64, err error) {
+	const query = "WITH ops(bytes) AS MATERIALIZED (SELECT " + monitoringBytesExpression +
+		") SELECT bytes, bytes+" + ppBaseBytesExpression + " FROM ops"
+	err = tx.QueryRowContext(ctx, query).Scan(&monitoring, &total)
+	return
 }
 func monitoringGC(ctx context.Context, tx *sql.Tx, at time.Time) error {
 	minuteCut, hourCut, edgeCut := equipment.MonitoringRetention(at)
@@ -195,37 +221,9 @@ func recordSessionMonitoring(ctx context.Context, tx *sql.Tx, previous, next *eq
 	}
 	continuous := valid && previous != nil && known == previous.ID && equipment.PPMonitoringContinuous(previous, next)
 	drop := continuous && equipment.PPMonitoringDrop(previous.Online, next.Online)
-	states := func(rows []equipment.PPRow) map[string]string {
-		counts := map[string]int{}
-		out := map[string]string{}
-		for _, r := range rows {
-			if r.Login != "" {
-				counts[r.Login]++
-				out[r.Login] = r.State
-			}
-		}
-		for login, n := range counts {
-			if n != 1 {
-				delete(out, login)
-			}
-		}
-		return out
-	}
 	if continuous {
-		before, after := states(previous.Rows), states(next.Rows)
-		keys := make([]string, 0, len(after))
-		for login := range after {
-			keys = append(keys, login)
-		}
-		sort.Strings(keys)
-		for _, login := range keys {
-			old, exists := before[login]
-			now := after[login]
-			if exists && old != now && (old == "ONLINE" || old == "OFFLINE") && (now == "ONLINE" || now == "OFFLINE") {
-				if _, e = tx.ExecContext(ctx, "INSERT INTO device_session_transitions VALUES(?,?,?,?,?,?)", next.DeviceID, next.ID, login, at.Unix(), old, now); e != nil {
-					return e
-				}
-			}
+		if e := recordMonitoringTransitions(ctx, tx, previous, next, at); e != nil {
+			return e
 		}
 	}
 	_, e = tx.ExecContext(ctx, "INSERT INTO device_monitoring_points ("+monitoringColumns+") VALUES(?,?,60,?,?,?,?,?,?,'',NULL,?,?,1)"+monitoringMerge, next.DeviceID, at.Unix()/60*60, at.Unix(), at.Unix(), at.Unix(), next.Online, next.Online, next.Online, !continuous, drop)
@@ -235,11 +233,51 @@ func recordSessionMonitoring(ctx context.Context, tx *sql.Tx, previous, next *eq
 	if _, e = tx.ExecContext(ctx, "INSERT INTO device_monitoring_checkpoint VALUES(?,?,1) ON CONFLICT(device_id) DO UPDATE SET observation_id=excluded.observation_id,continuous=1", next.DeviceID, next.ID); e != nil {
 		return e
 	}
-	if e = monitoringGC(ctx, tx, at); e != nil {
-		return e
-	}
 	return bumpMonitoring(ctx, tx)
 }
+
+func uniqueMonitoringStates(rows []equipment.PPRow) map[string]string {
+	counts := map[string]int{}
+	out := map[string]string{}
+	for _, r := range rows {
+		if r.Login != "" {
+			counts[r.Login]++
+			out[r.Login] = r.State
+		}
+	}
+	for login, n := range counts {
+		if n != 1 {
+			delete(out, login)
+		}
+	}
+	return out
+}
+
+func recordMonitoringTransitions(ctx context.Context, tx *sql.Tx, previous, next *equipment.PPObservation, at time.Time) error {
+	before, after := uniqueMonitoringStates(previous.Rows), uniqueMonitoringStates(next.Rows)
+	keys := make([]string, 0, len(after))
+	for login := range after {
+		keys = append(keys, login)
+	}
+	sort.Strings(keys)
+	for _, login := range keys {
+		old, current := before[login], after[login]
+		if !monitoringTransition(old, current) {
+			continue
+		}
+		const insert = "INSERT INTO device_session_transitions VALUES(?,?,?,?,?,?)"
+		// ignored: only the error matters to the publishing transaction.
+		if _, err := tx.ExecContext(ctx, insert, next.DeviceID, next.ID, login, at.Unix(), old, current); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func monitoringTransition(before, after string) bool {
+	return before == "ONLINE" && after == "OFFLINE" || before == "OFFLINE" && after == "ONLINE"
+}
+
 func (s *Store) SaveDeviceMonitoring(
 	ctx context.Context,
 	company string,
@@ -261,7 +299,7 @@ func (s *Store) SaveDeviceMonitoring(
 		if code = persistMonitoringPointAndPackages(ctx, tx, d.ID, at, health, result); code != equipment.OK {
 			return code
 		}
-		if err := monitoringGC(ctx, tx, at); err != nil {
+		if err := trimMonitoring(ctx, tx, equipment.PPCompanyBytes, at.Unix()); err != nil {
 			if errors.Is(err, errMonitoringQuota) {
 				return equipment.Limit
 			}

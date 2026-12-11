@@ -1,6 +1,7 @@
 package composition
 
 import (
+	"context"
 	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/adapters/routerssh"
 	"infradesktop/internal/adapters/storage"
@@ -18,5 +19,6 @@ func composeLiveEquipment(
 		reg = registry[0]
 	}
 	ping := composePulse(server.StartBackground, service, store)
+	server.StartBackground(func(ctx context.Context) { store.MaintainMonitoring(ctx, service.ActiveProfile) })
 	return composeEquipment(service, store, provider, ping, nil, equipmentHost{start: server.StartBackground, registry: reg})
 }

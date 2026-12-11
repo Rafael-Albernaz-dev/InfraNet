@@ -68,6 +68,26 @@ it('renews the shell badge after five seconds and service loss overrides the las
   expect(screen.getByText('Serviço parado')).toBeVisible();
   expect(screen.queryByText('Conectado à rede')).not.toBeInTheDocument();
 });
+it('keeps the badge neutral without a good sample and ages the last known pulse', async () => {
+  vi.mocked(equipmentAPI.counters).mockResolvedValue({
+    ...result(''),
+    code: 'BUSY',
+  });
+  render(<Badge />);
+  await flush();
+  expect(screen.getByText('Sem atualização')).toBeVisible();
+  expect(screen.queryByText('Conectado à rede')).not.toBeInTheDocument();
+  vi.mocked(equipmentAPI.counters).mockResolvedValue(result('ok'));
+  await act(async () => vi.advanceTimersByTimeAsync(20000));
+  expect(screen.getByText('Conectado à rede')).toBeVisible();
+  vi.mocked(equipmentAPI.counters).mockResolvedValue({
+    ...result(''),
+    code: 'BUSY',
+  });
+  await act(async () => vi.advanceTimersByTimeAsync(16000));
+  expect(screen.getByText('Sem atualização há 16 s')).toBeVisible();
+});
+
 it('does not poll hidden windows or accept a late reading from the previous company', async () => {
   let finish: (r: EquipmentResult) => void = () => {};
   vi.mocked(equipmentAPI.counters).mockImplementationOnce(

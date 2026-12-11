@@ -150,3 +150,28 @@ func TestPPPoETrafficRetentionDoesNotExpandOtherScopes(t *testing.T) {
 		t.Fatal("traffic cache unbounded")
 	}
 }
+
+func TestAbandonedLiveReadsLeaveTheJobLimitEarly(t *testing.T) {
+	now := time.Now()
+	s := inventory.Service{Now: func() time.Time { return now }, Jobs: map[string]*RunningJob{}}
+	add := func(name, scope, state string, retained bool) {
+		j := &RunningJob{Released: true, Finished: now, PPInput: PPInput{Scope: scope}, RetainTraffic: retained}
+		j.Command.Op = "pppoe.read-start"
+		j.View.State = state
+		s.Jobs[name] = j
+	}
+	add("live", "live", "CANCELLED", false)
+	add("traffic", "traffic", "CANCELLED", false)
+	add("stopped traffic", "traffic", "CANCELLED", true)
+	add("finished live", "live", "SUCCEEDED", false)
+	add("cancelled secret", "secret", "CANCELLED", false)
+	s.PruneLocked()
+	if len(s.Jobs) != 5 {
+		t.Fatal("a cancelled read vanished before its caller could confirm it")
+	}
+	now = now.Add(6 * time.Second)
+	s.PruneLocked()
+	if len(s.Jobs) != 3 || s.Jobs["live"] != nil || s.Jobs["traffic"] != nil {
+		t.Fatalf("%d jobs left; abandoned live reads must leave and the others stay", len(s.Jobs))
+	}
+}

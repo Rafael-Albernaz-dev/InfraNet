@@ -177,10 +177,8 @@ it('shows how to link the VLAN in the session summary when the daemon returns nu
   ).not.toBeInTheDocument();
 });
 
-it('keeps the first Enlace read loading through contention and shows a real failure', async () => {
-  vi.useFakeTimers({
-    toFake: ['setInterval', 'clearInterval', 'setTimeout', 'clearTimeout'],
-  });
+it('counts Enlace contention across retries and offers recovery after the total deadline', async () => {
+  vi.useFakeTimers();
   try {
     vi.spyOn(pppCatalogAPI, 'list').mockResolvedValue({
       ...scope,
@@ -208,9 +206,17 @@ it('keeps the first Enlace read loading through contention and shows a real fail
     expect(region.getAllByRole('status').length).toBeGreaterThan(0);
     expect(region.queryByText('Motivo: BUSY')).toBeNull();
     expect(region.queryByRole('alert')).toBeNull();
-    await act(async () => vi.advanceTimersByTimeAsync(2000));
-    expect(region.getByText('Motivo: DEADLINE_EXCEEDED')).toBeInTheDocument();
-    expect(region.getByRole('alert')).toBeVisible();
+    await act(async () => vi.advanceTimersByTimeAsync(4000));
+    expect(enlace.mock.calls.length).toBeGreaterThan(1);
+    expect(region.getByText('Ainda carregando · 4 s')).toBeVisible();
+    await act(async () => vi.advanceTimersByTimeAsync(11000));
+    expect(region.getByRole('alert')).toHaveTextContent(
+      'Não carregou em 15 s.',
+    );
+    const calls = enlace.mock.calls.length;
+    fireEvent.click(region.getByRole('button', { name: 'Tentar de novo' }));
+    await act(async () => vi.advanceTimersByTimeAsync(0));
+    expect(enlace.mock.calls.length).toBeGreaterThan(calls);
   } finally {
     vi.useRealTimers();
   }

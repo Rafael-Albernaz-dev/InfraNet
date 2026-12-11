@@ -105,6 +105,7 @@ function CollectorOfflineLayout(p: {
   theme: string;
   inventory: ReactNode;
 }) {
+  const [lastGoodAt] = useState(() => performance.now());
   const reading = {
     ...emptyNetworkPulse,
     network: 'no_response',
@@ -116,6 +117,7 @@ function CollectorOfflineLayout(p: {
       value={{
         pulse: reading.network,
         reading,
+        lastGoodAt,
         publish: noop,
         register: () => noop,
       }}

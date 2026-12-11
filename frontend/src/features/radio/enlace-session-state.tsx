@@ -1,8 +1,6 @@
 import { useCallback, useState } from 'react';
-import {
-  SCREEN_READ_DEADLINE_MS,
-  useScreenRead,
-} from '../../shared/hooks/use-screen-read';
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
+import { isTransientRead } from '../../shared/read-retry';
 import { radioAPI } from '../equipment/radio-api';
 import type { EnlaceView } from '../equipment/radio-api';
 import type { RadioLinkPanelProps } from './radio-link-props';
@@ -10,21 +8,7 @@ type EnlaceReading = {
   key: string;
   view?: EnlaceView;
   error?: string;
-  waitingSince?: number;
 };
-
-function deferredEnlaceReading(
-  previous: EnlaceReading | undefined,
-  key: string,
-): EnlaceReading {
-  const current = previous?.key === key ? previous : undefined;
-  if (current?.view || current?.error) return current;
-  const now = performance.now();
-  const waitingSince = current?.waitingSince ?? now;
-  return now - waitingSince < SCREEN_READ_DEADLINE_MS
-    ? { key, waitingSince }
-    : { key, error: 'DEADLINE_EXCEEDED' };
-}
 
 function resolveEnlaceReply(
   key: string,
@@ -69,11 +53,8 @@ function useEnlaceReading(p: RadioLinkPanelProps, key: string) {
         })
         .catch(() => undefined);
       if (!accept()) return;
-      if (r?.code === 'BUSY') {
-        setResult((previous) => deferredEnlaceReading(previous, key));
-      } else {
-        setResult(resolveEnlaceReply(key, p, r));
-      }
+      if (isTransientRead(r?.code)) return 'retry';
+      setResult(resolveEnlaceReply(key, p, r));
     },
   });
   return { result, setResult, mount, readStatus };

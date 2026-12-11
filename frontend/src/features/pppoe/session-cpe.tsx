@@ -1,14 +1,29 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { radioAPI, equipmentAPI } from '../../platform/wails/presentation';
 import { DeviceLink } from '../../shared/ui/ResourceLink';
-export function SessionCPE(p: {
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
+import { useOwnerDocument } from '../../shared/hooks/use-owner-document';
+import { isTransientRead, readMatchesScope } from '../../shared/read-retry';
+import { ScreenReadStatus } from '../../shared/ui/ScreenReadStatus';
+type Props = {
   profile: string;
   activation: string;
   deviceId: string;
   observation: string;
   row: string;
   open?: (id: string) => void;
-}) {
+};
+
+export function SessionCPE(p: Props) {
+  const [doc, attach] = useOwnerDocument();
+  return (
+    <span ref={attach}>
+      <SessionCPERead {...p} doc={doc} />
+    </span>
+  );
+}
+
+function SessionCPERead(p: Props & { doc?: Document }) {
   const key = [p.profile, p.activation, p.deviceId, p.observation, p.row].join(
     '|',
   );
@@ -18,10 +33,14 @@ export function SessionCPE(p: {
     name?: string;
     failed?: boolean;
   }>();
-  useEffect(() => {
-    let alive = true;
-    void Promise.resolve()
-      .then(async () => {
+  const status = useScreenRead({
+    doc: p.doc,
+    enabled: Boolean(p.observation && p.row),
+    scope: key,
+    cadence: 0,
+    retryAfterTimeout: true,
+    read: async (current) => {
+      try {
         const r = await radioAPI.link(
           p.profile,
           p.activation,
@@ -29,12 +48,9 @@ export function SessionCPE(p: {
           p.observation,
           p.row,
         );
-        if (!alive) return;
-        if (
-          r.code !== 'OK' ||
-          r.profile_id !== p.profile ||
-          r.activation_id !== p.activation
-        )
+        if (!current()) return;
+        if (isTransientRead(r.code)) return 'retry';
+        if (!readMatchesScope(r, p.profile, p.activation))
           throw Error('link unavailable');
         const id = r.data?.link?.cpe_id;
         if (!id) {
@@ -42,23 +58,21 @@ export function SessionCPE(p: {
           return;
         }
         const d = await equipmentAPI.get(p.profile, p.activation, id);
-        if (!alive) return;
+        if (!current()) return;
+        if (isTransientRead(d.code)) return 'retry';
         if (
-          d.code !== 'OK' ||
-          d.profile_id !== p.profile ||
-          d.activation_id !== p.activation ||
+          !readMatchesScope(d, p.profile, p.activation) ||
           d.data?.device?.id !== id
         )
           throw Error('device unavailable');
         setState({ key, id, name: d.data.device.name });
-      })
-      .catch(() => {
-        if (alive) setState({ key, failed: true });
-      });
-    return () => {
-      alive = false;
-    };
-  }, [key, p.profile, p.activation, p.deviceId, p.observation, p.row]);
+      } catch {
+        if (current()) setState({ key, failed: true });
+      }
+    },
+  });
+  if (state?.key !== key && status.elapsed >= 3)
+    return <ScreenReadStatus status={status} operation="CPE da sessão" />;
   if (state?.key !== key) return <span className="muted">Lendo vínculo…</span>;
   if (state.failed) return <span>Não informado nesta leitura</span>;
   return state.id ? (

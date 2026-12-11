@@ -10,6 +10,30 @@ import (
 	"time"
 )
 
+func TestHourlyContextCompactionKeepsTheWinningSampleTime(t *testing.T) {
+	j, target := ppStoreSetup(t)
+	ctx := context.Background()
+	hour := time.Now().UTC().Truncate(time.Hour)
+	now := hour.Add(50 * time.Minute)
+	for i, value := range []int{2, 8, 4} {
+		if _, err := j.st.unit.Exec("INSERT INTO device_context_samples VALUES(?,?,?,?,?,?,?)",
+			target.Device.ID, fmt.Sprintf("%064d", 0), uuid.NewString(),
+			hour.Add(time.Duration(i+1)*time.Minute).Unix(), "synthetic", 100, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	j.st.maintainMonitoringBatch(ctx, companyX, now)
+	var count, peak int
+	var at int64
+	const query = "SELECT count(*),max(sessions),max(at) FROM device_context_samples WHERE device_id=?"
+	if err := j.st.unit.QueryRow(query, target.Device.ID).Scan(&count, &peak, &at); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 || peak != 8 || at != hour.Add(2*time.Minute).Unix() {
+		t.Fatal("hourly peak changed or was moved to the bucket boundary", count, peak, at)
+	}
+}
+
 func TestL06T3ContextPeakSevenDaysZeroUnknownAndQuota(t *testing.T) {
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()

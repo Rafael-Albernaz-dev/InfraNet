@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import { useScreenRead } from '../../shared/hooks/use-screen-read';
+import { isTransientRead } from '../../shared/read-retry';
 import { equipmentMessage } from '../equipment/equipment-api';
 import { pppoeErrorMessage } from './pppoe-context-actions';
 import type { SharedCtx } from './pppoe-state';
@@ -29,7 +30,8 @@ function formatAttemptStatus(r: PPResult): string {
 }
 export function usePPPoEInitialLoad(
   p: SharedCtx,
-  initialCurrent?: Promise<PPResult | undefined>,
+  initialCurrent: Promise<PPResult | undefined> | undefined,
+  listVisible: boolean,
 ) {
   const usedCurrent = useRef<typeof initialCurrent>(undefined);
   const { context, refresh, profile, activation, device, valid, lifeRef } = p;
@@ -38,6 +40,7 @@ export function usePPPoEInitialLoad(
     enabled: Boolean(profile && activation && device.id),
     scope: JSON.stringify([context, refresh]),
     cadence: 5000,
+    onTimeout: () => p.setInitialFailed(true),
     read: async (current) => {
       const generation = lifeRef.current.generation;
       const owns = () => current() && generation === lifeRef.current.generation;
@@ -52,6 +55,7 @@ export function usePPPoEInitialLoad(
             ? first
             : await api.current(profile, activation, device.id);
         if (!owns()) return;
+        if (isTransientRead(r.code)) return 'retry';
         if (!valid(generation, r) || r.code !== 'OK' || !r.data) {
           p.setError(
             r.code === 'OK'
@@ -59,6 +63,7 @@ export function usePPPoEInitialLoad(
               : pppoeErrorMessage(r),
           );
           p.setInitialFailed(true);
+          p.setLoading(false);
           return;
         }
         p.setCurrent((old) =>
@@ -69,22 +74,27 @@ export function usePPPoEInitialLoad(
         );
         p.setLastAttempt(r.data.attempt);
         p.setAttempt(formatAttemptStatus(r));
+        if (p.initialFailed) p.setError('');
         p.setInitialFailed(false);
         p.setLoading(false);
-        await loadBlockedCount(p, owns);
+        await loadBlockedCount(p, owns, listVisible);
       } catch {
         if (current()) {
           p.setError('Serviço indisponível. Tente abrir novamente.');
           p.setInitialFailed(true);
+          p.setLoading(false);
         }
-      } finally {
-        if (current()) p.setLoading(false);
       }
     },
   });
 }
 
-async function loadBlockedCount(p: SharedCtx, owns: () => boolean) {
+async function loadBlockedCount(
+  p: SharedCtx,
+  owns: () => boolean,
+  listVisible: boolean,
+) {
+  if (!listVisible) return;
   try {
     const r = await pppCatalogAPI.summary(p.profile, p.activation, p.device.id);
     if (owns() && r.code === 'OK') p.setBlockedCount(r.data?.summary?.blocked);

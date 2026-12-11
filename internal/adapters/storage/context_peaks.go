@@ -47,13 +47,22 @@ func recordContextGroups(ctx context.Context, tx *sql.Tx, o *equipment.PPObserva
 		return e
 	}
 	key := groupContextKey(o.Provenance)
+	hour := fmt.Sprintf("hour:%s:%d", key, at.Unix()/3600)
 	for _, g := range groups {
-		if _, e = tx.ExecContext(ctx, "INSERT OR IGNORE INTO device_context_samples VALUES(?,?,?,?,?,?,?)", o.DeviceID, key, o.ID, at.Unix(), g.Service, *g.VLAN, g.Count); e != nil {
+		// ignored: the transaction only needs the error from the peak upsert.
+		if _, e = tx.ExecContext(ctx, "INSERT INTO device_context_samples VALUES(?,?,?,?,?,?,?)"+mergeContextPeak,
+			o.DeviceID, key, hour, at.Unix(), g.Service, *g.VLAN, g.Count); e != nil {
 			return e
 		}
 	}
 	return nil
 }
+
+const mergeContextPeak = ` ON CONFLICT(device_id,observation_id,service,vlan) DO UPDATE SET
+	at=excluded.at, sessions=excluded.sessions
+	WHERE excluded.sessions>device_context_samples.sessions OR
+		(excluded.sessions=device_context_samples.sessions AND excluded.at>device_context_samples.at)`
+
 func contextPeakGroups(ctx context.Context, db *sql.DB, o *equipment.PPObservation, now time.Time) ([]equipment.PPGroup, bool, error) {
 	current, known := knownOnlineGroups(o)
 	if !known {

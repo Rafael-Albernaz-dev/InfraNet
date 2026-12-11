@@ -3,10 +3,13 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
-  useRef,
   useState,
   type ReactNode,
 } from 'react';
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
+import { useOwnerDocument } from '../../shared/hooks/use-owner-document';
+import { isTransientRead } from '../../shared/read-retry';
+import { ScreenReadStatus } from '../../shared/ui/ScreenReadStatus';
 import {
   APClientRoute,
   type APClientTarget,
@@ -74,6 +77,8 @@ async function loadAPClient(
     equipmentAPI.get(profile, activation, target.ap),
     radioAPI.current(profile, activation, target.ap),
   ]);
+  const transient = [ap, reply].find((r) => isTransientRead(r.code));
+  if (transient) throw Error(transient.code);
   if (
     [ap, reply].some(
       (r) =>
@@ -97,35 +102,45 @@ async function loadAPClient(
   return { client: observed, device, profile, activation, interfaceSSID };
 }
 
-function useAPClient(scope: Scope, target: APClientTarget) {
+function useAPClient(scope: Scope, target: APClientTarget, doc?: Document) {
   const [view, setView] = useState<APClientView>();
   const [error, setError] = useState('');
   const { profile, activation } = scope;
-  useEffect(() => {
-    let alive = true;
-    void loadAPClient({ profile, activation }, target)
-      .then((value) => {
-        if (alive) setView(value);
-      })
-      .catch((reason: unknown) => {
-        if (alive)
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : 'Não foi possível abrir Cliente no AP.',
-          );
-      });
-    return () => {
-      alive = false;
-    };
-  }, [profile, activation, target]);
-  return { view, error };
+  const readStatus = useScreenRead({
+    doc,
+    enabled: Boolean(profile && activation),
+    scope: JSON.stringify([
+      profile,
+      activation,
+      target.ap,
+      target.interface,
+      target.mac,
+    ]),
+    cadence: 5000,
+    read: async (current) => {
+      try {
+        const value = await loadAPClient({ profile, activation }, target);
+        if (!current()) return;
+        setError('');
+        setView(value);
+      } catch (reason) {
+        if (!current()) return;
+        const message =
+          reason instanceof Error
+            ? reason.message
+            : 'Não foi possível abrir Cliente no AP.';
+        if (isTransientRead(message)) return 'retry';
+        setError(message);
+      }
+    },
+  });
+  return { view, error, readStatus };
 }
 
 function useClientRouteLabel(
   label: string,
   route: string,
-  root: React.RefObject<HTMLDivElement | null>,
+  doc: Document | undefined,
   parentName: string | undefined,
   back: () => void,
 ) {
@@ -135,7 +150,7 @@ function useClientRouteLabel(
     return () => title('');
   }, [title, label, parentName, back]);
   useEffect(() => {
-    const win = root.current?.ownerDocument.defaultView;
+    const win = doc?.defaultView;
     if (!win) return;
     const previous = win.location.hash;
     const hash = '#cliente/' + encodeURIComponent(route);
@@ -144,26 +159,27 @@ function useClientRouteLabel(
       if (win.location.hash === hash)
         win.history.replaceState(null, '', previous || '#equipamentos');
     };
-  }, [route, root]);
+  }, [route, doc]);
 }
 
 function ClientOutlet(
   p: Props & { target: APClientTarget; close: () => void },
 ) {
-  const { view, error } = useAPClient(p, p.target);
-  const root = useRef<HTMLDivElement>(null);
+  const [doc, attach] = useOwnerDocument();
+  const { view, error, readStatus } = useAPClient(p, p.target, doc);
   const observed = view?.client || p.target.observed;
   const label = observed ? radioClientName(observed) : 'Cliente no AP';
   useClientRouteLabel(
     observed?.login || label,
     observed?.login || p.target.mac,
-    root,
+    doc,
     view?.device.name,
     p.close,
   );
   return (
-    <div ref={root} data-route="cliente">
+    <div ref={attach} data-route="cliente">
       <WorkspaceTitle title={observed?.login || label} />
+      <ScreenReadStatus status={readStatus} operation="Abrir Cliente no AP" />
       {view ? (
         <RadioAPClient
           client={view.client}
@@ -179,9 +195,8 @@ function ClientOutlet(
         />
       ) : (
         <>
-          {error ? (
-            <p role="alert">{error}</p>
-          ) : (
+          {error && <p role="alert">{error}</p>}
+          {!error && readStatus.elapsed < 3 && (
             <p role="status">Abrindo Cliente no AP…</p>
           )}
         </>

@@ -146,6 +146,7 @@ type companyCollection struct {
 	interactive  *inventory.Service
 	limits       collectionLimits
 	atlasHistory *atlasclient.CallHistory
+	enlace       *radio.SharedEnlaceState
 }
 
 func (c companyCollection) start(ctx context.Context, store *storage.Store, profile collectorCompany) companyRounds {
@@ -153,12 +154,14 @@ func (c companyCollection) start(ctx context.Context, store *storage.Store, prof
 	var workers sync.WaitGroup
 	var jobs []func(context.Context)
 	start := func(run func(context.Context)) { jobs = append(jobs, run) }
+	start(func(ctx context.Context) { store.MaintainMonitoring(ctx, profile.ActiveProfile) })
 	inv := newInventory(c.auth, store, c.provider, c.registry)
 	inv.Epoch, inv.Origin = c.interactive.Epoch, c.interactive.Origin
 	ping := composePulseWithProber(start, profile, store, limitedCollectorPing{slots: c.limits.ping})
 	inv.Pulse = ping
 	host := equipmentHost{start: start, registry: c.registry, limits: c.limits}
-	live := startEquipmentRounds(host, liveInventory{access: profile, store: store}, vault.New(c.provider), ping, inv, radio.New(inv))
+	rad := radio.NewWithEnlaceState(inv, c.enlace)
+	live := startEquipmentRounds(host, liveInventory{access: profile, store: store}, vault.New(c.provider), ping, inv, rad)
 	inv.Live = live
 	config := newConfig(c.auth, store, c.provider, c.registry)
 	start(func(ctx context.Context) {

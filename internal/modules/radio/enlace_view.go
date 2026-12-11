@@ -16,9 +16,7 @@ func (s *Service) handleEnlace(ctx context.Context, q Command, in RadioInput, v 
 		var code Code
 		v.InterfaceAPs, code = store.InterfaceAPs(ctx, q.Scope.Profile)
 		s.enlaceMu.Lock()
-		if s.enlaceVLANProfile == q.Scope.Profile {
-			v.VLANSuggestions = s.enlaceVLAN
-		}
+		v.VLANSuggestions = s.enlaceVLAN[q.Scope.Profile]
 		s.enlaceMu.Unlock()
 		return code
 	}
@@ -35,7 +33,7 @@ func (s *Service) handleEnlace(ctx context.Context, q Command, in RadioInput, v 
 	key := enlaceKey(q.Scope.Profile, in.DeviceID, row.Login)
 	s.enlaceMu.Lock()
 	saved := s.enlaceViews[key]
-	s.enlacePriority = key
+	s.enlacePriority[q.Scope.Profile] = key
 	if q.Op == "radio.enlace-confirm" {
 		if !validEnlaceConfirmation(row, saved, in.ConfirmAP) {
 			s.enlaceMu.Unlock()
@@ -71,10 +69,7 @@ func (s *Service) setInterfaceAPs(ctx context.Context, q Command, in RadioInput,
 	if code := store.SetInterfaceAPs(ctx, q.Scope.Profile, binding); code != OK {
 		return code
 	}
-	s.enlaceMu.Lock()
-	s.enlaceViews = map[string]equipment.EnlaceView{}
-	s.enlaceChoice = map[string]string{}
-	s.enlaceMu.Unlock()
+	s.resetMap(q.Scope.Profile)
 	v.InterfaceAPs, code = store.InterfaceAPs(ctx, q.Scope.Profile)
 	return code
 }

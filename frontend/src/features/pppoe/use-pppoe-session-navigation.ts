@@ -148,7 +148,7 @@ function useSessionSnapshot(
     display,
     fallback,
   );
-  useOpenLinkedSession(s, target, (row, refreshed) => {
+  const detailRead = useOpenLinkedSession(s, target, (row, refreshed) => {
     if (!acceptedRow(row, target, refreshed)) {
       s.setError('A sessão retornada não corresponde ao alvo solicitado.');
       return;
@@ -191,7 +191,7 @@ function useSessionSnapshot(
     (matches && s.selected && s.current
       ? { key, current: s.current, selected: s.selected }
       : undefined);
-  return { view, waitingForObservation };
+  return { view, waitingForObservation, detailRead };
 }
 
 function sessionViewKey(context: string, target?: SessionRouteTarget) {

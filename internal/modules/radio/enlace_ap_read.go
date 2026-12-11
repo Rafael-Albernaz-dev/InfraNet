@@ -7,7 +7,7 @@ import (
 
 func (s *Service) readEnlaceAP(ctx context.Context, profile string, d Device, active func() bool) APSeen {
 	failed := APSeen{AP: d.ID, Failed: true}
-	state, code := s.Store.ReadEquipment(ctx, profile)
+	state, code := s.ContactDevice(ctx, profile, d.ID)
 	if code != OK || !s.VaultReady(&state) {
 		return failed
 	}
@@ -48,7 +48,7 @@ func (s *Service) guardEnlaceAP(ctx context.Context, profile string, d Device, r
 	if !active() {
 		return Changed
 	}
-	current, code := s.Store.ReadEquipment(ctx, profile)
+	current, code := s.ContactDevice(ctx, profile, d.ID)
 	if code != OK {
 		return code
 	}

@@ -174,21 +174,21 @@ function useAppNavigation(p: {
   const { sub, setSub, setEventsSub, setPPPScreen, setSessionTab } =
     useSubScreenState();
   const selectedSession =
-    sessionTarget?.scope === inv.contextPair ? sessionTarget.target : undefined;
+    sessionTarget?.scope === inv.navigationPair
+      ? sessionTarget.target
+      : undefined;
   const sessionActive = isSessionRouteActive(
     route,
     selectedSession,
     inv.inventoryDetail,
   );
   const activeDevice =
-    (route === 'equipment' || sessionActive) &&
-    inv.inventoryDetail &&
-    inv.inventoryTarget.key === inv.contextPair
+    (route === 'equipment' || sessionActive) && inv.inventoryDetail
       ? inv.inventoryTarget.id
       : '';
   const history = useNavigationHistory({
     root,
-    scope: inv.contextPair,
+    scope: inv.navigationPair,
     authenticated: session.view.authenticated,
     step: {
       route,
@@ -211,7 +211,7 @@ function useAppNavigation(p: {
       inv.selectInventory(step.device);
       setSessionTarget(
         step.session
-          ? { scope: inv.contextPair, target: step.session }
+          ? { scope: inv.navigationPair, target: step.session }
           : undefined,
       );
       setSub((prev) => nextSubAfterRestore(prev, step));
@@ -247,19 +247,19 @@ function useAppNavigation(p: {
       }));
       if (insideConcentrator) {
         setSessionTarget({
-          scope: inv.contextPair,
+          scope: inv.navigationPair,
           target: { ...target, inSheet: true },
         });
         return;
       }
-      setSessionTarget({ scope: inv.contextPair, target });
+      setSessionTarget({ scope: inv.navigationPair, target });
       setPage('sessao');
     },
     [
       route,
       inv.inventoryDetail,
       inv.inventoryTarget.id,
-      inv.contextPair,
+      inv.navigationPair,
       setPage,
       setSub,
     ],
@@ -327,6 +327,7 @@ function AppSurface({
   const inv = useInventoryNavigation(
     session.view.profile_id,
     session.view.activation_id,
+    session.navigationActivation,
   );
   const nav = useAppNavigation({
     root,

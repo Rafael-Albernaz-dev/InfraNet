@@ -9,12 +9,44 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/pulse"
 )
+
+func TestCollectorSamplingStatusUsesTheRecentTimeRange(t *testing.T) {
+	j, target := ppStoreSetup(t)
+	ctx := context.Background()
+	now := time.Unix(1000, 0)
+	if _, err := j.st.unit.ExecContext(ctx, `INSERT INTO collector_samples VALUES
+	 ('ping',?,940,1),('ping',?,950,0),('ping',?,980,1),('metric',?,990,1)`,
+		"expired", target.Device.ID, target.Device.ID, "metric-only"); err != nil {
+		t.Fatal(err)
+	}
+	if got, age := j.st.companySamplingStatus(ctx, now); got != 1 || age != 20 {
+		t.Fatalf("sampling status = %d devices, age %d; want 1 device, age 20", got, age)
+	}
+	rows, err := j.st.unit.QueryContext(ctx, "EXPLAIN QUERY PLAN "+collectorSamplingStatusSQL, now.Unix()-60)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var recentRange bool
+	for rows.Next() {
+		var id, parent, auxiliary int
+		var detail string
+		if err = rows.Scan(&id, &parent, &auxiliary, &detail); err != nil {
+			t.Fatal(err)
+		}
+		recentRange = recentRange || strings.Contains(detail, "collector_samples_retention (at_bucket>?)")
+	}
+	if rows.Err() != nil || !recentRange {
+		t.Fatalf("sampling query must seek to the start of the recent time range: %v", rows.Err())
+	}
+}
 
 func TestReadFailuresOpenSingleEventAndUpdateCount(t *testing.T) {
 	j, target := ppStoreSetup(t)

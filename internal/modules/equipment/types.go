@@ -37,6 +37,7 @@ const (
 	MaxOperations                = 2048
 	QueryBudget                  = 20 * time.Second
 	JobRetention                 = 2 * time.Minute
+	AbandonedReadRetention       = 5 * time.Second
 )
 
 // Safe projections have no secret, key or ciphertext fields.

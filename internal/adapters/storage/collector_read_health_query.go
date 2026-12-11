@@ -15,11 +15,11 @@ import (
 )
 
 func (s *Store) ReadCollectorHealth(ctx context.Context, company string, now time.Time) (pulse.CollectorHealth, equipment.Code) {
-	path, ok := s.resolveHealthDBPath(ctx, company)
-	if !ok {
+	path, code := s.resolveCompanyReadPath(ctx, company)
+	if code != equipment.OK {
 		return pulse.CollectorHealth{}, equipment.Unavailable
 	}
-	roDB, err := openReadOnlyHealthDB(path)
+	roDB, err := openReadOnlyCompanyDB(path)
 	if err != nil {
 		return pulse.CollectorHealth{}, equipment.Unavailable
 	}
@@ -53,20 +53,23 @@ func (s *Store) ReadCollectorHealth(ctx context.Context, company string, now tim
 	return out, equipment.OK
 }
 
-func (s *Store) resolveHealthDBPath(ctx context.Context, company string) (string, bool) {
+func (s *Store) resolveCompanyReadPath(ctx context.Context, company string) (string, equipment.Code) {
 	unit, unlock := s.lockCompany(ctx, company)
 	defer unlock()
-	if unit.unit == nil || unit.unitID != company || unit.checkActive() != nil {
-		return "", false
+	if unit.unit == nil || unit.unitID != company {
+		return "", equipment.Changed
+	}
+	if unit.checkActive() != nil {
+		return "", equipment.Unavailable
 	}
 	path, err := s.unitPath(company)
 	if err != nil {
-		return "", false
+		return "", equipment.Unavailable
 	}
-	return path, true
+	return path, equipment.OK
 }
 
-func openReadOnlyHealthDB(path string) (*sql.DB, error) {
+func openReadOnlyCompanyDB(path string) (*sql.DB, error) {
 	u := url.URL{Scheme: "file", Path: path}
 	db, err := sql.Open("sqlite", u.String()+"?mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(1)")
 	if err != nil {

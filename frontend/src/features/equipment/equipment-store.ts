@@ -120,7 +120,7 @@ export function useEquipmentStore(
   initialSession?: LinkedSessionTarget,
 ) {
   const inventoryFilters = useInventoryFilterState();
-  const displayNow = useDisplayNow();
+  const displayNow = useDisplayNow(1000);
   return {
     ...inventoryFilters,
     displayNow,

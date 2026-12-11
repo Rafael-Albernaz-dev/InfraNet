@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"infradesktop/internal/modules/devicelog"
 	"infradesktop/internal/modules/equipment"
@@ -171,6 +172,43 @@ func TestDeviceLogListAllDevicesAndLoginFilterRespectsProfile(t *testing.T) {
 	_, _, wrongProfile := j.st.ListDeviceLog(context.Background(), "other-company", equipment.LogQuery{})
 	if wrongProfile != equipment.Changed {
 		t.Fatalf("expected PROFILE_CHANGED for another profile, got %s", wrongProfile)
+	}
+}
+
+func TestDeviceLogPageKeepsItsReadSnapshotWhileAWriterPublishes(t *testing.T) {
+	j, target := ppStoreSetup(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	at := time.Now().UTC().Truncate(time.Second)
+	line := equipment.LogLine{ID: 1, At: at, Topics: "system,info,account", Message: "first observation"}
+	aceiteLogSave(t, j, target, line)
+	path, code := j.st.resolveCompanyReadPath(ctx, companyX)
+	if code != equipment.OK {
+		t.Fatal(code)
+	}
+	db, err := openReadOnlyCompanyDB(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	q := equipment.LogQuery{DeviceID: target.Device.ID}
+	if rows, count, code := queryDeviceLogPage(ctx, tx, q); code != equipment.OK || count != 1 || len(rows) != 1 {
+		t.Fatalf("initial read snapshot: rows=%d count=%d code=%s", len(rows), count, code)
+	}
+	line.ID, line.At, line.Message = 2, at.Add(time.Second), "second observation"
+	if code := j.st.SaveDeviceLog(ctx, companyX, target, equipment.DeviceLog{Lines: []equipment.LogLine{line}}); code != equipment.OK {
+		t.Fatalf("writer waited for the read snapshot: %s", code)
+	}
+	if rows, count, code := queryDeviceLogPage(ctx, tx, q); code != equipment.OK || count != 1 || len(rows) != 1 {
+		t.Fatalf("existing snapshot changed: rows=%d count=%d code=%s", len(rows), count, code)
+	}
+	if rows, count, code := j.st.ListDeviceLog(ctx, companyX, q); code != equipment.OK || count != 2 || len(rows) != 2 {
+		t.Fatalf("new snapshot missed published row: rows=%d count=%d code=%s", len(rows), count, code)
 	}
 }
 

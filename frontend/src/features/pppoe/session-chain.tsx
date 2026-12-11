@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useOwnerDocument } from '../../shared/hooks/use-owner-document';
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
 import { equipmentAPI, radioAPI } from '../../platform/wails/presentation';
 import type { Device } from '../equipment/equipment-api';
 import type { EnlaceView, RadioLink } from '../equipment/radio-api';
@@ -16,7 +18,7 @@ export function SessionChain(p: {
   caller?: string;
   open?: (id: string) => void;
 }) {
-  const key = [p.profile, p.activation, p.device.id, p.observation, p.row].join(
+  const key = [p.profile, p.activation, p.device.id, p.login, p.caller].join(
     '|',
   );
   const [state, setState] = useState<{
@@ -25,54 +27,60 @@ export function SessionChain(p: {
     devices: Device[];
   }>();
   const { profile, activation, device, observation, row, login, caller } = p;
-  useEffect(() => {
-    let alive = true;
-    void Promise.resolve()
-      .then(async () => {
-        const loaded = await loadSessionChain({
-          profile,
-          activation,
-          device,
-          observation,
-          row,
-          login,
-          caller,
-        });
-        if (!alive || !loaded) return;
-        const { link, ids } = loaded;
-        const results = await Promise.all(
-          ids.map((id) => equipmentAPI.get(profile, activation, id)),
-        );
-        if (
-          !alive ||
-          results.some(
-            (item, index) =>
-              item.code !== 'OK' ||
-              item.profile_id !== profile ||
-              item.activation_id !== activation ||
-              item.data?.device?.id !== ids[index],
-          )
+  const [doc, attach] = useOwnerDocument();
+  useScreenRead({
+    doc,
+    enabled: true,
+    scope: [key, observation, row].join('|'),
+    cadence: 10_000,
+    keepFreshOnResume: true,
+    read: async (current) => {
+      const loaded = await loadSessionChain({
+        profile,
+        activation,
+        device,
+        observation,
+        row,
+        login,
+        caller,
+      });
+      if (!current() || !loaded) return;
+      const { link, ids } = loaded;
+      const results = await Promise.all(
+        ids.map((id) => equipmentAPI.get(profile, activation, id)),
+      );
+      if (
+        !current() ||
+        results.some(
+          (item, index) =>
+            item.code !== 'OK' ||
+            item.profile_id !== profile ||
+            item.activation_id !== activation ||
+            item.data?.device?.id !== ids[index],
         )
-          return;
-        setState({
-          key,
-          link,
-          devices: results.map((item) => item.data!.device!),
-        });
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [key, profile, activation, device, observation, row, login, caller]);
+      )
+        return;
+      setState({
+        key,
+        link,
+        devices: results.map((item) => item.data!.device!),
+      });
+    },
+  });
   if (state?.key !== key)
     return (
-      <DirectSessionChain device={p.device} login={p.login} open={p.open} />
+      <DirectSessionChain
+        rootRef={attach}
+        device={p.device}
+        login={p.login}
+        open={p.open}
+      />
     );
   const link = state.link;
   if (!link)
     return (
       <DirectSessionChain
+        rootRef={attach}
         device={p.device}
         login={p.login}
         open={p.open}
@@ -82,7 +90,7 @@ export function SessionChain(p: {
   const cpe = state.devices.find((item) => item.id === link.cpe_id);
   if (!cpe) return null;
   return (
-    <div className="chain">
+    <div ref={attach} className="chain">
       <EquipmentChain
         device={cpe}
         devices={[p.device, ...state.devices]}
@@ -146,15 +154,17 @@ function sessionChainReplyMatches(
 }
 
 function DirectSessionChain({
+  rootRef,
   device,
   login,
   open,
   ap,
 }: Pick<Parameters<typeof SessionChain>[0], 'device' | 'login' | 'open'> & {
+  rootRef: (node: HTMLElement | null) => void;
   ap?: Device;
 }) {
   return (
-    <div className="chain">
+    <div ref={rootRef} className="chain">
       <span>Cadeia:</span>{' '}
       <DeviceLink
         className="elo"

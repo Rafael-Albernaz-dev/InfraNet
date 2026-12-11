@@ -18,9 +18,9 @@ func (a *App) radioCall(op, p, act string, in equipment.RadioInput) RadioResult 
 }
 
 func (a *App) radioRequest(q ipcRequest) RadioResult {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return radioBindingResult(q, a.callClientLocked(q))
+	ctx, cancel := context.WithTimeout(context.Background(), ipc.RequestBudget(q.Op))
+	defer cancel()
+	return radioBindingResult(q, a.callBinding(ctx, q))
 }
 func radioBindingResult(q ipcRequest, r ipcResponse) RadioResult {
 	v := RadioResult{Code: string(r.Code), Profile: q.ExpectedProfile, Activation: q.ExpectedActivation}
@@ -33,11 +33,7 @@ func (a *App) GetRadio(p, act, device, reading string, offset int) RadioResult {
 	return a.radioCall("radio.current", p, act, equipment.RadioInput{DeviceID: device, ReadingID: reading, Offset: offset})
 }
 func (a *App) GetAPStationSignals(p, act string, stations []equipment.APStation) RadioResult {
-	ctx, cancel := context.WithTimeout(context.Background(), ipc.Budget)
-	defer cancel()
-	in := equipment.RadioInput{Stations: stations}
-	q := ipcRequest{Op: "radio.ap-station-signals", ExpectedProfile: p, ExpectedActivation: act, Radio: &in}
-	return radioBindingResult(q, a.callBinding(ctx, q))
+	return a.radioCall("radio.ap-station-signals", p, act, equipment.RadioInput{Stations: stations})
 }
 func (a *App) StartRadio(p, act string, in equipment.RadioInput) RadioResult {
 	return a.radioCall("radio.start", p, act, in)

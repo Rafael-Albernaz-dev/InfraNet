@@ -96,7 +96,7 @@ func (s *Service) mountNewEnlace(ctx context.Context, profile string, work enlac
 		v.State = string(match.State)
 		return nil, RadioCodeLinkUnconfirmed
 	}
-	link, code := s.createEnlaceCPE(ctx, profile, session, choice)
+	link, code := s.createEnlaceCPE(ctx, profile, work, choice)
 	if code != OK {
 		v.State, v.Reason = "failed", string(code)
 	}
@@ -105,7 +105,7 @@ func (s *Service) mountNewEnlace(ctx context.Context, profile string, work enlac
 func (s *Service) readEnlaceRonda(ctx context.Context, profile string, work enlaceWork, v *equipment.EnlaceView, active func() bool) {
 	session, link := work.session, v.Link
 	key := enlaceKey(profile, session.Concentrator, session.Row.Login)
-	state, code := s.Store.ReadEquipment(ctx, profile)
+	state, code := s.ContactDevice(ctx, profile, link.CPE)
 	if code != OK {
 		return
 	}
@@ -138,7 +138,7 @@ func (s *Service) readEnlaceRonda(ctx context.Context, profile string, work enla
 		v.Reason = string(code)
 	} else {
 		v.State, v.Stage = "ready", 5
-		state, code = s.Store.ReadEquipment(ctx, profile)
+		state, code = s.ContactDevice(ctx, profile, link.CPE)
 		if code == OK {
 			if current := device(&state, link.CPE); current != nil && current.LastAttempt != nil && current.LastAttempt.Code != OK {
 				v.State, v.Reason = "failed", string(current.LastAttempt.Code)

@@ -2,6 +2,7 @@ import { useEffect, useReducer, useRef, useState } from 'react';
 import { useScreenActive, useScreenPreload } from '../screen-visibility';
 import { observeVisibleDocument } from '../observe-visible-document';
 import { useLatestRef } from './use-latest-ref';
+import { waitForReadRetry } from '../read-retry';
 
 import {
   screenReadProgress,
@@ -13,7 +14,7 @@ export {
   type ScreenReadStatus,
 } from '../read-deadline';
 
-type Read = (current: () => boolean) => Promise<void>;
+type Read = (current: () => boolean) => Promise<void | 'retry'>;
 type Options = {
   doc?: Document;
   enabled: boolean;
@@ -23,11 +24,31 @@ type Options = {
   onFocus?: boolean;
   onTimeout?: () => void;
   keepFreshOnResume?: boolean;
+  retryAfterTimeout?: boolean;
 };
+
+type Timing = {
+  cadence: number;
+  delay: number;
+  onFocus: boolean;
+  retryAfterTimeout: boolean;
+};
+
+async function runReadAttempt(
+  read: Read,
+  signal: AbortSignal,
+  cadence: number,
+) {
+  const current = () => !signal.aborted;
+  while (current()) {
+    if ((await read(current)) !== 'retry') return;
+    await waitForReadRetry(Math.min(cadence || 2000, 2000), signal);
+  }
+}
 
 function poll(
   doc: Document,
-  timing: { cadence: number; delay: number; onFocus: boolean },
+  timing: Timing,
   read: Read,
   update: (elapsed: number) => void,
 ) {
@@ -40,7 +61,7 @@ function poll(
     const start = () => {
       if (pending || doc.hidden || doc.visibilityState === 'hidden') return;
       const attempt = startScreenRead(
-        (signal) => read(() => !signal.aborted),
+        (signal) => runReadAttempt(read, signal, cadence),
         update,
       );
       pending = attempt.stop;
@@ -52,6 +73,8 @@ function poll(
         } else if (cadence > 0) {
           clearInterval(timer);
           timer = setInterval(start, cadence);
+        } else if (timing.retryAfterTimeout) {
+          first = setTimeout(start, 2000);
         }
       };
       void attempt.result.then(finish, finish);
@@ -84,6 +107,7 @@ export function useScreenRead({
   onFocus = false,
   onTimeout,
   keepFreshOnResume = false,
+  retryAfterTimeout = false,
 }: Options): ScreenReadStatus {
   const active = useScreenActive();
   const preload = useScreenPreload();
@@ -105,12 +129,18 @@ export function useScreenRead({
         : 0;
     return poll(
       doc,
-      { cadence: effectiveCadence, delay, onFocus: active && onFocus },
+      {
+        cadence: effectiveCadence,
+        delay,
+        onFocus: active && onFocus,
+        retryAfterTimeout: active && retryAfterTimeout,
+      },
       async (current) => {
         const at = performance.now();
-        await latest.current(current);
-        if (keepFreshOnResume && current())
+        const result = await latest.current(current);
+        if (result !== 'retry' && keepFreshOnResume && current())
           completed.current = { scope, attempt, at };
+        return result;
       },
       (elapsed) => {
         if (screenReadProgress(elapsed).timedOut) latestTimeout.current?.();
@@ -135,6 +165,7 @@ export function useScreenRead({
     latestTimeout,
     onFocus,
     keepFreshOnResume,
+    retryAfterTimeout,
   ]);
   const elapsed =
     progress.scope === scope && progress.attempt === attempt

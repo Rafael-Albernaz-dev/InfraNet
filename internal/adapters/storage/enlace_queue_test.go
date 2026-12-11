@@ -8,10 +8,36 @@ import (
 	"infradesktop/internal/adapters/vault"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
+	"infradesktop/internal/modules/radio"
 	"infradesktop/internal/testsupport/sshfixture"
 	"testing"
 	"time"
 )
+
+func TestEnlaceChoicePassesFromInteractiveServiceToTheRound(t *testing.T) {
+	f := newEnlaceFixture(t, 1)
+	f.remote.aps[f.aps[1]] = append(f.remote.aps[f.aps[1]], f.remote.aps[f.aps[0]][0])
+	interactive := radio.NewWithEnlaceState(f.service.Service, f.service.SharedEnlaceState)
+	ctx := context.Background()
+	f.round()
+	q := equipmentScope(f.j)
+	q.Op = "radio.enlace"
+	row := f.observation.Rows[0]
+	input := equipment.RadioInput{DeviceID: f.target.Device.ID, ObservationID: f.observation.ID, RowID: row.ID}
+	view, code := interactive.HandleRadio(ctx, q, input)
+	if code != equipment.OK || view.Enlace == nil || len(view.Enlace.Choices) != 2 {
+		t.Fatal("interactive service lost the two choices", code)
+	}
+	q.Op, input.ConfirmAP = "radio.enlace-confirm", f.aps[0]
+	if _, code = interactive.HandleRadio(ctx, q, input); code != equipment.OK {
+		t.Fatal("interactive service rejected the saved choice", code)
+	}
+	f.round()
+	links, code := f.j.st.RadioLinks(ctx, companyX, f.target.Device.ID, row.Login)
+	if code != equipment.OK || len(links) != 1 || links[0].AP != f.aps[0] {
+		t.Fatal("the round failed to persist the confirmed choice", code)
+	}
+}
 
 func TestLinkedInterfaceQueuesThirtyCPEsWithFourWorkersAndOneReadPerAP(t *testing.T) {
 	t.Parallel()

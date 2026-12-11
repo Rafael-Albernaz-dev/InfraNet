@@ -19,6 +19,7 @@ export type PPPoESessionDetailProps = {
   detailIntentRef: React.MutableRefObject<number>;
   select: (r: PPRow | undefined) => void;
   detailTriggerRef: React.MutableRefObject<HTMLElement | null>;
+  onObservationReplaced?: () => void;
   openEquipment?: (id: string) => void;
   back: () => void;
 };

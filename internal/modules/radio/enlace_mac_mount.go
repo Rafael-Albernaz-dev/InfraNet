@@ -34,7 +34,7 @@ func (s *Service) mountMACEnlace(ctx context.Context, profile string, work enlac
 	view.APs = []string{choice.AP}
 	view.State, view.Stage = "mounting", 3
 	s.setEnlaceView(key, view)
-	link, code := s.verifyMACEnlace(ctx, profile, session, work.mac.byAP[choice.AP], choice, active)
+	link, code := s.verifyMACEnlace(ctx, profile, work, choice, active)
 	switch code {
 	case OK:
 		view.State, view.Stage, view.Link = "ready", 5, link
@@ -47,20 +47,27 @@ func (s *Service) mountMACEnlace(ctx context.Context, profile string, work enlac
 	s.setEnlaceView(key, view)
 }
 
-func (s *Service) verifyMACEnlace(ctx context.Context, profile string, session equipment.EnlaceSession,
-	ap *RadioReading, choice EnlaceChoice, active func() bool,
+func (s *Service) verifyMACEnlace(ctx context.Context, profile string, work enlaceWork,
+	choice EnlaceChoice, active func() bool,
 ) (*RadioLink, Code) {
 	store, ok := s.Store.(enlaceMACStore)
 	if !ok {
 		return nil, Unavailable
 	}
-	plan, known, code := s.prepareMACEnlace(ctx, profile, session, ap, choice)
+	session := work.session
+	plan, known, code := s.prepareMACEnlace(ctx, profile, work, choice)
 	if code != OK {
 		return nil, code
 	}
+	target := plan
 	guard := func() Code {
 		if !active() {
 			return Changed
+		}
+		if known {
+			if code := s.guardMACEnlaceTarget(ctx, profile, target); code != OK {
+				return code
+			}
 		}
 		// ignored: the resolver validates current online login, address and caller-id.
 		_, code := s.currentBindSession(ctx, profile, session.Concentrator, 0, *plan.Source.Session)
@@ -78,6 +85,22 @@ func (s *Service) verifyMACEnlace(ctx context.Context, profile string, session e
 	plan.Link.At = PPTime(s.Now())
 	code = store.SaveEnlaceMACLink(ctx, profile, plan.CPEBindEffect)
 	return &plan.Link, code
+}
+
+func (s *Service) guardMACEnlaceTarget(ctx context.Context, profile string, plan cpeBindPlan) Code {
+	state, code := s.ContactDevice(ctx, profile, plan.Device.ID)
+	if code != OK {
+		return code
+	}
+	d := device(&state, plan.Device.ID)
+	cr := credential(&state, plan.Device.CredentialID)
+	if !sameRadioTarget(d, plan.Device) || cr == nil || cr.Metadata.Revision != plan.CredentialRevision {
+		return Revision
+	}
+	if refusedCPERevision(d, cr) {
+		return RadioCodeRemoteAuthFailed
+	}
+	return OK
 }
 
 func (s *Service) attemptMACEnlace(ctx context.Context, profile string, plan *cpeBindPlan,
@@ -109,10 +132,10 @@ func (s *Service) attemptMACEnlace(ctx context.Context, profile string, plan *cp
 	return OK
 }
 
-func (s *Service) prepareMACEnlace(ctx context.Context, profile string, session equipment.EnlaceSession,
-	ap *RadioReading, choice EnlaceChoice,
+func (s *Service) prepareMACEnlace(ctx context.Context, profile string, work enlaceWork, choice EnlaceChoice,
 ) (cpeBindPlan, bool, Code) {
 	var plan cpeBindPlan
+	session, ap := work.session, work.mac.byAP[choice.AP]
 	row := session.Row
 	if ap == nil || choice.Interface == "" || !equipment.AutoTrustConfirmed(choice.MAC, row.Caller) {
 		return plan, false, RadioCodeLinkUnconfirmed
@@ -125,7 +148,7 @@ func (s *Service) prepareMACEnlace(ctx context.Context, profile string, session 
 	if err != nil || !freshEnlaceMAC(at, s.Now()) {
 		return plan, false, RadioCodeLinkUnconfirmed
 	}
-	state, code := s.Store.ReadEquipment(ctx, profile)
+	state, code := s.enlaceInventory(ctx, profile, work)
 	if code != OK {
 		return plan, false, code
 	}
@@ -155,6 +178,13 @@ func (s *Service) prepareMACEnlace(ctx context.Context, profile string, session 
 			Login: row.Login, Concentrator: session.Concentrator, PPPInterface: enlaceInterface(row), MAC: choice.MAC,
 			BSSID: bssid, Interface: choice.Interface},
 	}, row: row}, known, OK
+}
+
+func (s *Service) enlaceInventory(ctx context.Context, profile string, work enlaceWork) (State, Code) {
+	if work.inventory != nil {
+		return *work.inventory, OK
+	}
+	return s.Store.ReadEquipment(ctx, profile)
 }
 
 func automaticMACDevice(state State, row PPRow, operation string) (Device, bool, Code) {

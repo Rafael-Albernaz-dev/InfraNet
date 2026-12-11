@@ -1,7 +1,11 @@
 import { PPPMenuNavigation } from './ppp-menu-navigation';
 import { DetailTitle } from '../../shared/ui/DetailTitle';
 import { WorkspaceTitle } from '../../shared/ui/WorkspaceTitle';
-import { useContext, useEffect, useLayoutEffect, useState } from 'react';
+import { useContext, useLayoutEffect, useRef, useState } from 'react';
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
+import { useOwnerDocument } from '../../shared/hooks/use-owner-document';
+import { ScreenReadStatus } from '../../shared/ui/ScreenReadStatus';
+import { isTransientRead, readMatchesScope } from '../../shared/read-retry';
 import { PPP_SCREENS } from './ppp-columns';
 import { PPPCatalogPanel } from './ppp-catalog-panel';
 import { usePPPCatalogRefresh } from './use-ppp-catalog-refresh';
@@ -13,6 +17,7 @@ import {
 } from '../equipment/equipment-api';
 import { PPPoE } from './pppoe';
 import { Button } from '../../shared/ui/Button';
+import { pppoeAPI, type PPResult } from '../../platform/wails/presentation';
 import './ppp-menu.css';
 type Props = {
   profile: string;
@@ -79,13 +84,17 @@ type SessionProps = Pick<
 export function PPPMenuSession(p: SessionProps) {
   const navigation = useContext(SessionRoute);
   const deviceID = navigation?.target?.device;
+  const [doc, attach] = useOwnerDocument();
   return (
-    <PPPMenuSessionBody
-      key={JSON.stringify([p.profile, p.activation, deviceID])}
-      props={p}
-      deviceID={deviceID}
-      back={navigation?.back}
-    />
+    <div ref={attach}>
+      <PPPMenuSessionBody
+        key={JSON.stringify([p.profile, p.activation, deviceID])}
+        props={p}
+        deviceID={deviceID}
+        back={navigation?.back}
+        doc={doc}
+      />
+    </div>
   );
 }
 
@@ -93,14 +102,22 @@ function PPPMenuSessionBody({
   props: p,
   deviceID,
   back,
+  doc,
 }: {
   props: SessionProps;
   deviceID?: string;
   back?: () => void;
+  doc?: Document;
 }) {
   const setTitle = useContext(DetailTitle);
-  const loaded = usePPPMenuDevice(p.profile, p.activation, deviceID);
   const listed = p.devices?.find((device) => device.id === deviceID);
+  const { loaded, readStatus } = usePPPMenuDevice(
+    p.profile,
+    p.activation,
+    !listed,
+    deviceID,
+    doc,
+  );
   const device =
     loaded?.device && loaded.device.revision >= (listed?.revision ?? 0)
       ? loaded.device
@@ -110,9 +127,11 @@ function PPPMenuSessionBody({
     if (name) setTitle(name);
     return () => setTitle('');
   }, [setTitle, name]);
-  if (loaded?.error) return <p role="alert">{loaded.error}</p>;
+  if (loaded?.error && !device) return <p role="alert">{loaded.error}</p>;
   if (!device)
-    return (
+    return readStatus.elapsed >= 3 ? (
+      <ScreenReadStatus status={readStatus} operation="Equipamento da sessão" />
+    ) : (
       <p role="status" className="spin">
         Abrindo…
       </p>
@@ -122,6 +141,7 @@ function PPPMenuSessionBody({
       profile={p.profile}
       activation={p.activation}
       device={device}
+      initialCurrent={loaded?.initialCurrent}
       back={() => back?.()}
       openEquipment={p.openEquipment}
       controlledDetailTab={p.sessionTab}
@@ -133,35 +153,56 @@ function PPPMenuSessionBody({
 function usePPPMenuDevice(
   profile: string,
   activation: string,
+  prefetchCurrent: boolean,
   deviceID?: string,
+  doc?: Document,
 ) {
-  const [loaded, setLoaded] = useState<{ device?: Device; error?: string }>();
-  useEffect(() => {
-    let alive = true;
-    if (deviceID)
-      void equipmentAPI
+  const scope = JSON.stringify([profile, activation, deviceID]);
+  const initialCurrent = useRef<Promise<PPResult | undefined>>(undefined);
+  const [result, setResult] = useState<{
+    scope: string;
+    device?: Device;
+    error?: string;
+    initialCurrent?: Promise<PPResult | undefined>;
+  }>();
+  const loaded = result?.scope === scope ? result : undefined;
+  const readStatus = useScreenRead({
+    doc,
+    enabled: Boolean(deviceID && !loaded),
+    scope,
+    cadence: 0,
+    retryAfterTimeout: true,
+    read: async (current) => {
+      if (!deviceID) return;
+      if (prefetchCurrent)
+        initialCurrent.current ??= pppoeAPI
+          .current(profile, activation, deviceID)
+          .catch(() => undefined);
+      const r = await equipmentAPI
         .get(profile, activation, deviceID)
-        .then((r) => {
-          if (!alive) return;
-          if (
-            r.code !== 'OK' ||
-            r.profile_id !== profile ||
-            r.activation_id !== activation ||
-            r.data?.device?.id !== deviceID
-          )
-            setLoaded({
-              error: equipmentMessage(
-                r.code === 'OK' ? 'PROFILE_CHANGED' : r.code,
-              ),
-            });
-          else setLoaded({ device: r.data.device });
-        })
-        .catch(() => {
-          if (alive) setLoaded({ error: 'Serviço indisponível' });
+        .catch(() => undefined);
+      if (!current()) return;
+      if (isTransientRead(r?.code)) return 'retry';
+      if (
+        readMatchesScope(r, profile, activation) &&
+        r.data?.device?.id === deviceID
+      ) {
+        setResult({
+          scope,
+          device: r.data.device,
+          initialCurrent: initialCurrent.current,
         });
-    return () => {
-      alive = false;
-    };
-  }, [profile, activation, deviceID]);
-  return loaded;
+        return;
+      }
+      setResult({
+        scope,
+        error: equipmentMessage(
+          r?.code === 'OK'
+            ? 'PROFILE_CHANGED'
+            : r?.code || 'SERVICE_UNAVAILABLE',
+        ),
+      });
+    },
+  });
+  return { loaded, readStatus };
 }

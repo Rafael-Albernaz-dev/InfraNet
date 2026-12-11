@@ -4,7 +4,9 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 
+	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/foundation"
 )
 
@@ -46,5 +48,39 @@ func TestAceiteInspectorStatusMatchesUsableSession(t *testing.T) {
 	_, devCode := cli.Devices(ctx, "", "", false)
 	if st.Authenticated != (devCode == foundation.OK) {
 		t.Fatalf("status authenticated=%v but devices returned %s", st.Authenticated, devCode)
+	}
+}
+
+func TestInspectorStatusDoesNotWaitForAnAuthorizedRead(t *testing.T) {
+	f := newInspectFixture(t)
+	if code := f.inspector.Login(t.Context(), "isolated-inspect-password"); code != foundation.OK {
+		t.Fatalf("inspector login: %s", code)
+	}
+	id := f.inspector.session
+	session, activation, ok := f.server.lookupInspectSession(f.server.ensureInspect(), id)
+	if !ok {
+		t.Fatal("missing inspector session")
+	}
+	scope := access.Command{Owner: session.owner, Session: id, Profile: f.companyID, Activation: activation,
+		ExpectedProfile: f.companyID, ExpectedActivation: activation, ReadOnly: true}
+	started, release, finished := make(chan struct{}), make(chan struct{}), make(chan access.Code, 1)
+	defer close(release)
+	go func() {
+		finished <- f.server.account.WithAuthorization(t.Context(), uint32(os.Getuid()), scope, func(uint64) access.Code {
+			close(started)
+			<-release
+			return access.OK
+		})
+	}()
+	select {
+	case <-started:
+	case code := <-finished:
+		t.Fatalf("read authorization did not start: %s", code)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+	defer cancel()
+	status, code := f.inspector.Status(ctx)
+	if code != foundation.OK || !status.Authenticated {
+		t.Fatalf("status waited for another read: %s", code)
 	}
 }

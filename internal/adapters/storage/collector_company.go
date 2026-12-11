@@ -36,6 +36,9 @@ func (s *Store) lockCompanyWithCatalog(ctx context.Context, company string) (*St
 	s.mu.Lock()
 	catalog := s.db
 	if !s.collector || catalog == nil {
+		if s.collector {
+			return s, catalog, observedCompanyUnlock(s.mu)
+		}
 		return s, catalog, s.mu.Unlock
 	}
 	unit, err := s.collectorCompanyLocked(ctx, company)
@@ -44,7 +47,7 @@ func (s *Store) lockCompanyWithCatalog(ctx context.Context, company string) (*St
 		return &Store{}, nil, func() {}
 	}
 	unit.mu.Lock()
-	return unit, catalog, unit.mu.Unlock
+	return unit, catalog, observedCompanyUnlock(unit.mu)
 }
 
 func (s *Store) collectorCompanyLocked(ctx context.Context, company string) (*Store, error) {

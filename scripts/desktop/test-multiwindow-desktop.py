@@ -2,7 +2,7 @@
 """Native multi-window proof for L-WORKSPACE-A (Wails 3 OpenWindow binding):
 - Secondary window via right-click context menu ("Abrir em nova janela")
 - Secondary window shows ONLY the screen (no sidebar, no tab bar), title "<nome> — InfraNet"
-- Shared daemon session & dark theme, focus-based visibility pause (R2)
+- Shared daemon session & dark theme, visible windows stay live across focus changes (R2)
 - 6-window limit: 7th attempt shows "Limite de janelas" dialog and never opens a 7th window
 - Switching company closes all secondary windows
 - Closing secondary keeps main alive; closing main closes all and exits 0."""
@@ -321,17 +321,17 @@ def main():
                 budget=12,
             )
 
-            # 3. Verify R2 focus visibility pause
+            # 3. Focus changes between mapped windows must not mark either hidden.
             wins_two = native.wait_for("two x11 windows", lambda: x11_windows() if len(x11_windows()) >= 2 else None)
             sec_xid = next(wid for wid in wins_two if wid != main_xid)
             focus_x11_window(sec_xid)
-            time.sleep(0.25)
+            time.sleep(0.6)
             focus_x11_window(main_xid)
-            native.wait_for(
-                "unfocused window pauses live reads",
-                lambda: any("mw:visibility window=" in l and "state=hidden" in l for l in stderr_lines),
-                budget=8,
-            )
+            time.sleep(0.6)
+            assert not any(
+                "mw:visibility window=" in line and ("hidden=true" in line or "state=hidden" in line)
+                for line in stderr_lines
+            ), "changing focus marked a mapped window hidden"
 
             # 4. Open 5 more secondary windows (total 6 secondary = 7 frames) and verify 7th triggers "Limite de janelas"
             for expected_total in range(3, 8):
@@ -373,7 +373,7 @@ def main():
             send_wm_delete(main_xid)
             rc = ui.wait(timeout=10)
             assert rc == 0, f"expected clean exit 0 when main window closes, got {rc}"
-            print("MULTIWINDOW NATIVE PROOF: PASS (OpenWindow binding, sheet-only window, R2 focus pause, 6-window limit dialog, company switch closes all, main close exits 0)")
+            print("MULTIWINDOW NATIVE PROOF: PASS (OpenWindow binding, sheet-only window, R2 stays live across focus changes, 6-window limit dialog, company switch closes all, main close exits 0)")
         finally:
             if ui is not None and ui.poll() is None:
                 native.terminate_ui(ui)

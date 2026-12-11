@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"os"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -58,45 +60,46 @@ func defaultWindowTitle(route string) string {
 }
 
 func visibilityJS(hidden bool) string {
-	state := "visible"
-	flag := "false"
-	if hidden {
-		state = "hidden"
-		flag = "true"
+	if !hidden {
+		return "delete document.visibilityState; delete document.hidden;" +
+			"document.dispatchEvent(new Event('visibilitychange'));"
 	}
-	return fmt.Sprintf(
-		"Object.defineProperty(document,'visibilityState',{value:%q,configurable:true});"+
-			"Object.defineProperty(document,'hidden',{value:%s,configurable:true});"+
-			"document.dispatchEvent(new Event('visibilitychange'));",
-		state, flag,
-	)
+	return "Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true});" +
+		"Object.defineProperty(document,'hidden',{value:true,configurable:true});" +
+		"document.dispatchEvent(new Event('visibilitychange'));"
 }
 
-func (m *windowManager) hasMultipleWindows() bool {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return len(m.secondary) > 0
+func wireVisibility(win *application.WebviewWindow) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var ready sync.Once
+	win.OnWindowEvent(events.Common.WindowClosing, func(_ *application.WindowEvent) { cancel() })
+	win.OnWindowEvent(events.Common.WindowRuntimeReady, func(_ *application.WindowEvent) {
+		ready.Do(func() { go followWindowVisibility(ctx, win) })
+	})
 }
 
-func (m *windowManager) wireVisibility(win *application.WebviewWindow) {
+func followWindowVisibility(ctx context.Context, win *application.WebviewWindow) {
+	// GTK3 does not expose a complete minimize/restore event pair through Wails.
+	tick := time.NewTicker(500 * time.Millisecond)
+	defer tick.Stop()
 	trace := os.Getenv("INFRADESKTOP_TRACE_VISIBILITY") == "1"
-	var seenFocus bool
-	win.OnWindowEvent(events.Common.WindowLostFocus, func(_ *application.WindowEvent) {
-		if !seenFocus && !m.hasMultipleWindows() {
+	previous := false
+	for {
+		select {
+		case <-ctx.Done():
 			return
+		case <-tick.C:
+			hidden := !win.IsVisible() || win.IsMinimised()
+			if hidden == previous || ctx.Err() != nil {
+				continue
+			}
+			previous = hidden
+			win.ExecJS(visibilityJS(hidden))
+			if trace {
+				fmt.Fprintf(os.Stderr, "mw:visibility window=%s hidden=%t\n", win.Name(), hidden)
+			}
 		}
-		win.ExecJS(visibilityJS(true))
-		if trace {
-			fmt.Fprintf(os.Stderr, "mw:visibility window=%s state=hidden\n", win.Name())
-		}
-	})
-	win.OnWindowEvent(events.Common.WindowFocus, func(_ *application.WindowEvent) {
-		seenFocus = true
-		win.ExecJS(visibilityJS(false))
-		if trace {
-			fmt.Fprintf(os.Stderr, "mw:visibility window=%s state=visible\n", win.Name())
-		}
-	})
+	}
 }
 
 func fitWindowToScreen(wailsApp *application.App, win *application.WebviewWindow) {
@@ -152,7 +155,7 @@ func (m *windowManager) OpenWindow(route string) string {
 		},
 	})
 	entry := &trackedWindow{win: win, exempt: exempt, routePath: clean}
-	m.wireVisibility(win)
+	wireVisibility(win)
 	win.RegisterHook(events.Common.WindowClosing, func(_ *application.WindowEvent) {
 		m.removeSecondary(win)
 		m.releaseConsoleRoute(clean)

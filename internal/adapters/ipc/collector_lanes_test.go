@@ -125,6 +125,35 @@ func TestCollectorRelayCompletesTenReadsWithinTwoRTTs(t *testing.T) {
 	}
 }
 
+func TestCollectorReadsReuseAvailableRelaysBetweenBursts(t *testing.T) {
+	const burst = collectorRelayInFlight + 2
+	var opened atomic.Int32
+	connect := delayedRelay(t, func(Request) (time.Duration, Response) {
+		return relayFixtureRTT, Response{Code: foundation.OK}
+	})
+	c := newCollectorClient(CollectorEndpoint{}, func(ctx context.Context) (*relayProcess, error) {
+		opened.Add(1)
+		return connect(ctx)
+	})
+	t.Cleanup(c.close)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	replies := make(chan timedRelayReply, burst)
+	for run := range 2 {
+		for _, op := range relayTabOperations[:burst] {
+			submitRelay(t, ctx, c, op, replies)
+		}
+		for range burst {
+			if r := <-replies; r.err != nil || r.response.Code != foundation.OK {
+				t.Fatalf("read in burst %d: %v, %s", run, r.err, r.response.Code)
+			}
+		}
+		if got := opened.Load(); got != 2 {
+			t.Fatalf("burst %d opened %d relays; two have enough slots", run, got)
+		}
+	}
+}
+
 func TestCollectorStatusAndTrafficDoNotQueueBehindSlowReads(t *testing.T) {
 	slow := make(chan struct{}, 10)
 	connect := delayedRelay(t, func(q Request) (time.Duration, Response) {

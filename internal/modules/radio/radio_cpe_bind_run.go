@@ -108,7 +108,7 @@ func (s *Service) readVerifiedCPE(ctx context.Context, profile, readingID string
 	if !ok {
 		return Unavailable
 	}
-	state, code := s.Store.ReadEquipment(ctx, profile)
+	state, code := s.ContactCredential(ctx, profile, plan.Device.CredentialID)
 	if code != OK {
 		return code
 	}

@@ -14,6 +14,7 @@ import type { Device } from './equipment-api';
 import { equipmentAPI as api, equipmentMessage } from './equipment-api';
 import { useScreenActive } from '../../shared/screen-visibility';
 import { useScreenRead } from '../../shared/hooks/use-screen-read';
+import { isTransientRead } from '../../shared/read-retry';
 type UseDeviceListEffectProps = {
   inventoryNode: HTMLElement | null;
   profile: string;
@@ -103,6 +104,7 @@ async function readList(
       model: '',
     });
     if (!current()) return;
+    if (isTransientRead(r.code)) return 'retry' as const;
     if (r.code !== 'OK' || !r.data)
       return p.setListError(equipmentMessage(r.code));
     applyListData(p, r.data, publish);

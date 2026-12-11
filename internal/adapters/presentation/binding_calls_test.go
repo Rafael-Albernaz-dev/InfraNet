@@ -110,3 +110,20 @@ func TestDesktopBindingDeadlineCoversLockAdmission(t *testing.T) {
 		t.Fatal(r.Code)
 	}
 }
+
+func TestEnlaceBindingDeadlineCoversLockAdmission(t *testing.T) {
+	app := newApp(delayedBindingClient{})
+	AttachContext(app, t.Context())
+	app.mu.Lock()
+	defer app.mu.Unlock()
+	reply := make(chan RadioResult, 1)
+	go func() { reply <- app.GetEnlace("profile", "activation", equipment.RadioInput{}, "") }()
+	select {
+	case r := <-reply:
+		if r.Code != string(foundation.Deadline) {
+			t.Fatal(r.Code)
+		}
+	case <-time.After(ipc.Budget + time.Second):
+		t.Fatal("Enlace waited past the IPC deadline for the application lock")
+	}
+}

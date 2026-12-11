@@ -6,17 +6,10 @@ import (
 )
 
 func (s *Service) createEnlaceCPE(ctx context.Context, profile string,
-	session equipment.EnlaceSession, choice EnlaceChoice,
+	work enlaceWork, choice EnlaceChoice,
 ) (*RadioLink, Code) {
-	state, code := s.Store.ReadEquipment(ctx, profile)
-	if code != OK {
-		return nil, code
-	}
-	blocks, code := s.enlaceLinkBlocks(ctx, profile)
-	if code != OK {
-		return nil, code
-	}
-	if blockedEnlaceTarget(blocks, session, state.Devices) {
+	state, session := work.inventory, work.session
+	if blockedEnlaceTarget(work.blocks, session, state.Devices) {
 		return nil, RadioCodeLinkUnconfirmed
 	}
 	row := session.Row
@@ -28,9 +21,16 @@ func (s *Service) createEnlaceCPE(ctx context.Context, profile string,
 	if !valid || link.Interface == "" {
 		return nil, RadioCodeLinkUnconfirmed
 	}
-	link.CPE, code = adoptEnlaceCPE(state.Devices, row)
+	cpe, code := adoptEnlaceCPE(state.Devices, row)
 	if code != OK {
 		return nil, code
+	}
+	link.CPE = cpe
+	if ap := device(state, choice.AP); ap != nil {
+		link.APRevision = ap.Revision
+	}
+	if cpe := device(state, link.CPE); cpe != nil {
+		link.CPERevision = cpe.Revision
 	}
 	operation, code := s.IDs.ID()
 	if code != OK {
@@ -41,7 +41,7 @@ func (s *Service) createEnlaceCPE(ctx context.Context, profile string,
 			return nil, Limit
 		}
 		cr := state.CredentialDefaults[string(RoleCPE)]
-		if credential(&state, cr) == nil {
+		if credential(state, cr) == nil {
 			return nil, MissingCredential
 		}
 		link.CPE = operation

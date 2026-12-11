@@ -13,6 +13,7 @@ function acceptSample(c: ReadContext, r: PPResult) {
   if (l.lastSample !== read.ended_at) {
     l.lastSample = read.ended_at;
     l.sampleClock = performance.now();
+    l.retries = 0;
     c.send({ type: 'metadata', values: { sampleAge: 0 } });
   }
   const result =

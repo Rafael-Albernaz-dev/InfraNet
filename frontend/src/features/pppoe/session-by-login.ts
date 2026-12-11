@@ -1,5 +1,6 @@
 import { pppoeAPI, type PPRow } from '../../platform/wails/presentation';
 import { FRESH_QUERY } from './pppoe-context-actions';
+import { isTransientRead } from '../../shared/read-retry';
 
 export type SessionLookup = {
   profile: string;
@@ -65,6 +66,7 @@ function checkLookupReply(
   result: Awaited<ReturnType<typeof pppoeAPI.list>>,
   { profile, activation }: SessionLookup,
 ) {
+  if (isTransientRead(result.code)) throw Error(result.code);
   if (result.profile_id !== profile || result.activation_id !== activation)
     throw Error('PROFILE_CHANGED');
   if (result.code !== 'OK') throw Error(result.code);

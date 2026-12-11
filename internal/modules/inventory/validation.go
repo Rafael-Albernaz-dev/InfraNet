@@ -68,6 +68,7 @@ const (
 	MaxOperations           = equipment.MaxOperations
 	QueryBudget             = equipment.QueryBudget
 	JobRetention            = equipment.JobRetention
+	AbandonedReadRetention  = equipment.AbandonedReadRetention
 	TrafficRetention        = equipment.TrafficRetention
 	RoleAP                  = equipment.RoleAP
 	RoleCPE                 = equipment.RoleCPE

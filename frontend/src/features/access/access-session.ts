@@ -239,6 +239,7 @@ export type SessionRefs = {
   setDialog: (v: string) => void;
   setRecoveryUncertain: (v: boolean) => void;
   setView: (v: Result) => void;
+  setNavigationActivation: (activation: string) => void;
   setConnected: (v: boolean) => void;
 };
 
@@ -260,6 +261,7 @@ export function applySessionResult(
   if (refs.contextKeyRef.current && refs.contextKeyRef.current !== key)
     refs.epochRef.current++;
   if (hasScopeChanged(previous, r)) {
+    refs.setNavigationActivation(r.authenticated ? r.activation_id : '');
     refs.setError('');
     refs.surfaceRef.current++;
     if (!r.authenticated && previous.authenticated) {

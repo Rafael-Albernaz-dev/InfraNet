@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"time"
 )
+
+// relayWriteGrace separates a stuck pipe from a request that merely expired.
+const relayWriteGrace = 100 * time.Millisecond
 
 func newRelayProcess(cancel context.CancelFunc, r io.ReadCloser, w io.WriteCloser, wait func() error) *relayProcess {
 	p := &relayProcess{collectorStream: collectorStream{cancel: cancel, reader: r, writer: w, wait: wait}, done: make(chan struct{}),
@@ -172,13 +176,25 @@ func (p *relayProcess) send(ctx context.Context, q Request) (<-chan relayReply, 
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	waiter := make(chan relayReply, 1)
 	p.mu.Lock()
 	p.pending[q.RequestID] = waiter
 	p.mu.Unlock()
 	// Pipe writes can block when the peer stops reading. Closing this process
-	// unblocks the writer and leaves all other relays available.
-	stop := context.AfterFunc(ctx, p.cancel)
+	// unblocks the writer and leaves all other relays available. A deadline that
+	// expires during a healthy write must not close it: the frame is on its way.
+	written := make(chan struct{})
+	defer close(written)
+	stop := context.AfterFunc(ctx, func() {
+		select {
+		case <-written:
+		case <-time.After(relayWriteGrace):
+			p.cancel()
+		}
+	})
 	defer stop()
 	return waiter, writeFrameLimit(p.writer, q, clientFrameLimit(q.Op, false))
 }

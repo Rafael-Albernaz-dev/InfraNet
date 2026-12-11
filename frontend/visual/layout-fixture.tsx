@@ -361,7 +361,10 @@ export function installFixture() {
               })),
             }),
           EquipmentCounters: async () =>
-            result({ trashed_count: trashedFixtureDevices.length }),
+            result({
+              trashed_count: trashedFixtureDevices.length,
+              pulse_network: 'ok',
+            }),
           ListCredentials: async () =>
             result({
               credentials,

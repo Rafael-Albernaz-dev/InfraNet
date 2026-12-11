@@ -175,6 +175,8 @@ type RadioProfile struct {
 type RadioLink struct {
 	PPPInterface string  `json:"ppp_interface,omitempty"`
 	NewCPE       *Device `json:"-"`
+	APRevision   uint64  `json:"-"`
+	CPERevision  uint64  `json:"-"`
 	Concentrator string  `json:"concentrator_id"`
 	Scope        string  `json:"scope"`
 	Login        string  `json:"login"`

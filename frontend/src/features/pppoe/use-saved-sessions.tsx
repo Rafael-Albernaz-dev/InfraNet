@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useLatestRef } from '../../shared/hooks/use-latest-ref';
+import { useScreenActive } from '../../shared/screen-visibility';
 import {
   pppoeAPI,
   type PPObservation,
@@ -85,19 +86,19 @@ async function refreshSaved(c: SharedCtx, scope: ReadScope) {
   else await refreshPage(c, current, scope);
 }
 // Only local projections are refreshed here; the daemon owns SSH scheduling.
-export function useSavedSessions(p: SharedCtx) {
+export function useSavedSessions(p: SharedCtx, listVisible: boolean) {
   const latest = useLatestRef(p);
-  const enabled = p.tab === 'sessions';
-  const { workspaceRef } = p;
+  const active = useScreenActive();
+  const enabled = active && listVisible && p.tab === 'sessions';
+  const { doc } = p;
   useEffect(() => {
-    if (!enabled) return;
-    const doc = workspaceRef.current?.ownerDocument;
+    if (!enabled || !doc) return;
     let stopped = false;
     let pending = false;
     let timer: ReturnType<typeof setTimeout>;
     const scope = { current: () => latest.current, accept: () => !stopped };
     const refresh = async () => {
-      if (stopped || pending || doc?.hidden) return;
+      if (stopped || pending || doc.hidden) return;
       pending = true;
       try {
         await refreshSaved(latest.current, scope);
@@ -111,17 +112,17 @@ export function useSavedSessions(p: SharedCtx) {
     };
     timer = setTimeout(() => void refresh(), 5000);
     const resume = () => {
-      if (doc?.hidden || pending) return;
+      if (doc.hidden || pending) return;
       clearTimeout(timer);
       void refresh();
     };
-    doc?.defaultView?.addEventListener('focus', resume);
-    doc?.addEventListener('visibilitychange', resume);
+    doc.defaultView?.addEventListener('focus', resume);
+    doc.addEventListener('visibilitychange', resume);
     return () => {
       stopped = true;
       clearTimeout(timer);
-      doc?.defaultView?.removeEventListener('focus', resume);
-      doc?.removeEventListener('visibilitychange', resume);
+      doc.defaultView?.removeEventListener('focus', resume);
+      doc.removeEventListener('visibilitychange', resume);
     };
-  }, [latest, enabled, p.profile, p.activation, p.device.id, workspaceRef]);
+  }, [latest, enabled, p.profile, p.activation, p.device.id, doc]);
 }

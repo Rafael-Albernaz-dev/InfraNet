@@ -29,12 +29,12 @@ func (s *Service) pppSnapshot(ctx context.Context, company string, in PPInput, v
 	if code != OK {
 		return nil, code
 	}
-	state, code := s.inv.Store.ReadEquipment(ctx, company)
+	inventory, code := s.catalogDeviceDirectory(ctx, company)
 	if code != OK {
 		return nil, code
 	}
-	names := equipment.DisplayNames(state.Devices)
-	devices := pppDevices(state.Devices, in.DeviceID)
+	names := equipment.DisplayNames(inventory)
+	devices := pppDevices(inventory, in.DeviceID)
 	v.CatalogDates, v.CatalogLimited = dates, limited
 	if in.PPPQuery != nil && in.PPPQuery.Screen == "l2tp" {
 		v.Sources, code = s.pppCatalogSources(ctx, company, devices, names)
@@ -66,6 +66,16 @@ func (s *Service) pppSnapshot(ctx context.Context, company string, in PPInput, v
 	}
 	v.Sources = sessions.sources
 	return pppSnapshotEntries(in.PPPQuery, filtered, removed, sessions), OK
+}
+
+func (s *Service) catalogDeviceDirectory(ctx context.Context, company string) ([]Device, Code) {
+	if store, ok := s.inv.Store.(interface {
+		ReadPPPCatalogDevices(context.Context, string) ([]Device, Code)
+	}); ok {
+		return store.ReadPPPCatalogDevices(ctx, company)
+	}
+	state, code := s.inv.Store.ReadEquipment(ctx, company)
+	return state.Devices, code
 }
 
 func pppL2TPCatalog(entries []equipment.PPPEntry, devices map[string]Device, names map[string]string) []equipment.PPPEntry {
@@ -241,16 +251,8 @@ func (s *Service) pppDeviceSessions(
 	ctx context.Context, company string, d Device, name string, catalog []equipment.PPPEntry, now time.Time,
 ) ([]equipment.PPPEntry, equipment.PPPSource, *equipment.PPObservation, Code) {
 	source := equipment.PPPSource{DeviceID: d.ID, Name: name}
-	store := s.inv.Store.(PPStore)
-	current, code := store.PPCurrent(ctx, company, d.ID)
-	if code != OK {
-		return nil, source, nil, code
-	}
-	if current.Current == nil {
-		return nil, source, nil, OK
-	}
-	o, code := s.inv.Store.(equipment.PPPCatalogStore).PPPCatalogObservation(ctx, company, d.ID, current.Current.ID)
-	if code != OK {
+	o, code := s.inv.Store.(equipment.PPPCatalogStore).PPPCatalogObservation(ctx, company, d.ID, "")
+	if code != OK || o == nil {
 		return nil, source, nil, code
 	}
 	MarkBlocked(o.Rows, catalog)

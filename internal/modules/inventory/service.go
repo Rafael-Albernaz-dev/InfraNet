@@ -307,11 +307,21 @@ func (s *Service) listDevices(st *State, q Command, v *View) Code {
 	return OK
 }
 
+// A live read left by its screen has no result to serve. Keeping it as long as
+// the others would fill the job limit while the operator browses clients.
+func abandonedLiveRead(j *RunningJob) bool {
+	return j.Command.Op == "pppoe.read-start" && j.View.State == "CANCELLED" && !j.RetainTraffic &&
+		(j.PPInput.Scope == "live" || j.PPInput.Scope == "traffic")
+}
+
 func (s *Service) PruneLocked() {
 	for id, j := range s.Jobs {
 		retention := JobRetention
 		if j.PPInput.Scope == "traffic" {
 			retention = TrafficRetention
+		}
+		if abandonedLiveRead(j) {
+			retention = AbandonedReadRetention
 		}
 		if j.Released && !j.Finished.IsZero() && s.Now().Sub(j.Finished) >= retention {
 			delete(s.Jobs, id)

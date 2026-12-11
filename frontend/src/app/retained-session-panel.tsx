@@ -45,13 +45,16 @@ export function RetainedSessionPanel(p: {
     }),
     [target, parentSession],
   );
+  // The route omits the Summary tab. A hidden session must not follow the tab
+  // of the visible one, since every change remounts and reads the tab again.
+  const ownTab = p.session.tab ?? 'information';
   return (
     <SessionRoute.Provider value={sessionValue}>
       <PPPMenuSession
         profile={view.profile_id}
         activation={view.activation_id}
         openEquipment={p.openEquipment}
-        sessionTab={active ? nav?.sessionTab : p.session.tab}
+        sessionTab={active ? nav?.sessionTab : ownTab}
         onSessionTabChange={active ? nav?.setSessionTab : undefined}
       />
     </SessionRoute.Provider>

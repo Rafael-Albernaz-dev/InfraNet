@@ -145,16 +145,20 @@ it('opens the linked equipment and gates live behind load testing from the sessi
   });
 });
 it('reopens an unavailable stored link from the session', async () => {
-  vi.mocked(radioAPI.link)
-    .mockResolvedValueOnce({
-      ...response(),
-      code: 'SERVICE_UNAVAILABLE',
-    } as never)
-    .mockResolvedValue(response({ link }) as never);
-  renderLink();
-  fireEvent.click(
-    await screen.findByRole('button', { name: 'Reabrir vínculo armazenado' }),
+  // The chain and the panel both read the link, in either order.
+  let available = false;
+  vi.mocked(radioAPI.link).mockImplementation(
+    async () =>
+      (available
+        ? response({ link })
+        : { ...response(), code: 'SERVICE_UNAVAILABLE' }) as never,
   );
+  renderLink();
+  const reopen = await screen.findByRole('button', {
+    name: 'Reabrir vínculo armazenado',
+  });
+  available = true;
+  fireEvent.click(reopen);
   await waitFor(() => expect(radioAPI.link).toHaveBeenCalledTimes(3));
   expect(
     await screen.findByRole('button', { name: 'Revisar vínculo' }),

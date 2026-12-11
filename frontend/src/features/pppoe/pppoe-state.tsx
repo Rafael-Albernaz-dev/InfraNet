@@ -1,5 +1,6 @@
 import { savedReadFailed } from './saved-ppp-read';
 import { useScreenRead } from '../../shared/hooks/use-screen-read';
+import { isTransientRead } from '../../shared/read-retry';
 import { useSavedSessions } from './use-saved-sessions';
 import { useLatestRef } from '../../shared/hooks/use-latest-ref';
 import {
@@ -82,9 +83,14 @@ async function loadPPPoEPageData(
     query,
     cursor,
   );
-  if (alive() && p.valid(generation, r)) return r;
+  if (
+    alive() &&
+    generation === p.lifeRef.current.generation &&
+    (isTransientRead(r.code) || p.valid(generation, r))
+  )
+    return r;
 }
-function usePPPoEPageLoad(p: SharedCtx) {
+function usePPPoEPageLoad(p: SharedCtx, listVisible: boolean) {
   const { context, current, query, cursor, tab, lifeRef } = p;
   const scopeRef = useRef('');
   const [completedContext, setCompletedContext] = useState('');
@@ -101,7 +107,7 @@ function usePPPoEPageLoad(p: SharedCtx) {
   };
   const readStatus = useScreenRead({
     doc: p.doc,
-    enabled: Boolean(current && tab === 'sessions'),
+    enabled: listVisible && Boolean(current && tab === 'sessions'),
     scope: JSON.stringify([scopeKey, current?.observation_id]),
     cadence: 5000,
     onTimeout: () => failed('DEADLINE_EXCEEDED'),
@@ -117,6 +123,7 @@ function usePPPoEPageLoad(p: SharedCtx) {
           generation,
         );
         if (!result) return;
+        if (isTransientRead(result.code)) return 'retry';
         if (result.code !== 'OK') {
           failed(result.code);
           return;
@@ -262,6 +269,14 @@ function usePPPoEFocusAndSurface(p: SharedCtx) {
     };
   }, [context, lifeRef]);
 }
+function retryableSessionDetail(code: string) {
+  return (
+    isTransientRead(code) ||
+    code === 'OBSERVATION_UNAVAILABLE' ||
+    code === 'CURSOR_INVALID'
+  );
+}
+
 function usePPPoERunners(p: SharedCtx) {
   const { lifeRef, focusedControlRef, detailIntentRef, valid } = p;
   async function run(
@@ -303,19 +318,30 @@ function usePPPoERunners(p: SharedCtx) {
   async function runDetail(
     action: (accept: () => boolean) => Promise<PPResult>,
     done: (r: PPResult) => void,
+    current: () => boolean,
   ) {
     const generation = lifeRef.current.generation;
     const intent = ++detailIntentRef.current;
     const accept = () =>
+      current() &&
       generation === lifeRef.current.generation &&
       intent === detailIntentRef.current;
     p.setError('');
     try {
       const r = await action(accept);
-      if (!accept() || !valid(generation, r)) return;
+      if (!accept()) return;
+      if (r.code === 'OBSERVATION_UNAVAILABLE') p.bump((n) => n + 1);
+      if (retryableSessionDetail(r.code)) return 'retry';
+      if (!valid(generation, r)) return;
       if (r.code !== 'OK') p.setError(pppoeErrorMessage(r));
       else done(r);
-    } catch {
+    } catch (error) {
+      if (
+        accept() &&
+        error instanceof Error &&
+        retryableSessionDetail(error.message)
+      )
+        return 'retry';
       if (accept())
         p.setError('Não foi possível carregar o detalhe. Tente novamente.');
     }
@@ -331,6 +357,7 @@ export function usePPPoEState(
     initialTab: PPPoETab;
     doc?: Document;
     initialCurrent?: Promise<PPResult | undefined>;
+    listVisible: boolean;
   },
 ) {
   const s = usePPPoEViewState(profile, activation, options.initialTab);
@@ -362,9 +389,13 @@ export function usePPPoEState(
   const fastTrack = operationalSnapshot?.rows.find((r) => r.kind === 'resource')
     ?.health?.fasttrack_rules;
   usePPPoEFocusAndSurface(ctx);
-  const initialRead = usePPPoEInitialLoad(ctx, options.initialCurrent);
-  const pageRead = usePPPoEPageLoad(ctx);
-  useSavedSessions(ctx);
+  const initialRead = usePPPoEInitialLoad(
+    ctx,
+    options.initialCurrent,
+    options.listVisible,
+  );
+  const pageRead = usePPPoEPageLoad(ctx, options.listVisible);
+  useSavedSessions(ctx, options.listVisible);
   usePPPoEJobPoll(ctx);
   const { run, runDetail } = usePPPoERunners(ctx);
   function change(q: Partial<PPQuery>) {
@@ -376,6 +407,7 @@ export function usePPPoEState(
   return {
     ...s,
     context,
+    doc: options.doc,
     profile,
     activation,
     device,

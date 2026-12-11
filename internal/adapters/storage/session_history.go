@@ -48,7 +48,7 @@ func recordSessionHistory(ctx context.Context, tx *sql.Tx, o *equipment.PPObserv
 			return err
 		}
 	}
-	return pulseHistoryGC(ctx, tx, at)
+	return nil
 }
 
 func closeCollectionGap(ctx context.Context, tx *sql.Tx, device string, at time.Time) (bool, error) {

@@ -9,6 +9,7 @@ import { queryFailureOwnsDetail } from './equipment-query-failure';
 import type { useEquipmentState } from './equipment-state';
 import { RadioCodes } from './radio-contract';
 import { Button } from '../../shared/ui/Button';
+import { ScreenReadStatus } from '../../shared/ui/ScreenReadStatus';
 export function EquipmentBanners(p: {
   s: ReturnType<typeof useEquipmentState>;
   locked: boolean;
@@ -20,6 +21,10 @@ export function EquipmentBanners(p: {
     !s.shownForm && !s.credentialForm && !trustOpen && !s.resetTrust;
   return (
     <>
+      <ScreenReadStatus
+        status={s.navigatorRead}
+        operation="Abrir equipamento"
+      />
       {s.credentialError && (
         <p role="alert">
           {s.credentialError}{' '}

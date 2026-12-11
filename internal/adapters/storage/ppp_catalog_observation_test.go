@@ -4,16 +4,55 @@ import (
 	"context"
 	"fmt"
 	"infradesktop/internal/modules/equipment"
+	"maps"
 	"testing"
 
 	"github.com/google/uuid"
 )
+
+func TestPPPCatalogDeviceDirectoryPreservesLabelsAndCollectionState(t *testing.T) {
+	t.Parallel()
+	j, target := ppStoreSetup(t)
+	ctx := context.Background()
+	peer := elsewherePeer(t, j, target)
+	ppSynthetic(t, j, target, 2)
+	// ignored: Only the final device state is relevant.
+	if _, err := j.st.unit.Exec("UPDATE devices SET identity='nome compartilhado',active=CASE WHEN id=? THEN 0 ELSE active END",
+		peer.Device.ID); err != nil {
+		t.Fatal(err)
+	}
+	full, code := j.st.ReadEquipment(ctx, companyX)
+	if code != equipment.OK {
+		t.Fatal(code)
+	}
+	devices, code := j.st.ReadPPPCatalogDevices(ctx, companyX)
+	if code != equipment.OK || len(devices) != len(full.Devices) {
+		t.Fatal(code, len(devices), len(full.Devices))
+	}
+	if !maps.Equal(equipment.DisplayNames(devices), equipment.DisplayNames(full.Devices)) {
+		t.Fatal("catalog lost the disambiguated labels")
+	}
+	for i, actual := range devices {
+		expected := full.Devices[i]
+		if actual.ID != expected.ID || actual.Role != expected.Role ||
+			actual.Active != expected.Active || actual.TrashedAt != expected.TrashedAt {
+			t.Fatal("catalog returned a different device or collection state")
+		}
+		if expected.PPPoE != nil && (actual.PPPoE == nil ||
+			actual.PPPoE.Online != expected.PPPoE.Online || actual.PPPoE.Offline != expected.PPPoE.Offline) {
+			t.Fatal("catalog returned a different capacity hint")
+		}
+	}
+}
 
 func TestPPPCatalogObservationKeepsCachedRowsIsolatedAndLinksFresh(t *testing.T) {
 	t.Parallel()
 	j, target := ppStoreSetup(t)
 	ctx := context.Background()
 	device := target.Device.ID
+	if empty, code := j.st.PPPCatalogObservation(ctx, companyX, device, ""); code != equipment.OK || empty != nil {
+		t.Fatalf("current observation before the first publication: %s, %v", code, empty)
+	}
 	observation := ppSynthetic(t, j, target, 1, "cliente-sintetico")
 	seedCatalogObservationLink(t, j, observation)
 	read := func(id string) equipment.PPRow {
@@ -35,6 +74,9 @@ func TestPPPCatalogObservationKeepsCachedRowsIsolatedAndLinksFresh(t *testing.T)
 	next := ppSynthetic(t, j, target, 1, "novo-cliente-sintetico")
 	if row := read(next.ID); row.Login != "novo-cliente-sintetico" || row.LinkedAPName != "" {
 		t.Fatal("the new observation retained the previous reading")
+	}
+	if row := read(""); row.Login != "novo-cliente-sintetico" {
+		t.Fatal("the current catalog read returned a superseded observation")
 	}
 	if _, code := j.st.PPPCatalogObservation(ctx, companyX, device, observation.ID); code != equipment.ObservationMissing {
 		t.Fatal("the cache served an observation removed from storage", code)

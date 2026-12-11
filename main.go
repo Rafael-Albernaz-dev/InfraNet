@@ -51,7 +51,7 @@ func main() {
 			Icon: icon,
 		},
 	})
-	manager.wireVisibility(mainWindow)
+	wireVisibility(mainWindow)
 	mainWindow.OnWindowEvent(events.Common.WindowRuntimeReady, func(_ *application.WindowEvent) {
 		fitWindowToScreen(wailsApp, mainWindow)
 	})

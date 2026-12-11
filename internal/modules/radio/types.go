@@ -5,7 +5,6 @@ import (
 	"context"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/inventory"
-	"sync"
 	"time"
 )
 
@@ -140,23 +139,19 @@ type Service struct {
 	radioIndexes      map[string]RadioIndex
 	radioCosts        map[string]RadioCost
 	registrationModes map[string]apRegistrationMode
-	enlaceMu          sync.Mutex
-	enlaceViews       map[string]equipment.EnlaceView
-	enlaceChoice      map[string]string
-	enlacePriority    string
-	enlaceCache       map[string]enlaceAPCache
-	enlaceVLANProfile string
-	enlaceVLAN        map[string]equipment.VLANSuggestion
+	*SharedEnlaceState
 }
 
 func New(inv *inventory.Service) *Service {
+	return NewWithEnlaceState(inv, NewEnlaceState())
+}
+
+func NewWithEnlaceState(inv *inventory.Service, state *SharedEnlaceState) *Service {
 	return &Service{
-		Service:      inv,
-		radioIndexes: map[string]RadioIndex{},
-		radioCosts:   map[string]RadioCost{},
-		enlaceViews:  map[string]equipment.EnlaceView{},
-		enlaceChoice: map[string]string{},
-		enlaceCache:  map[string]enlaceAPCache{},
+		Service:           inv,
+		radioIndexes:      map[string]RadioIndex{},
+		radioCosts:        map[string]RadioCost{},
+		SharedEnlaceState: state,
 	}
 }
 

@@ -61,7 +61,13 @@ beforeEach(() => {
   vi.mocked(pppoeReadAPI.cancelOperation).mockResolvedValue(sessionPP());
 });
 
-function OpenSession({ menu = false }: { menu?: boolean }) {
+function OpenSession({
+  menu = false,
+  listed = true,
+}: {
+  menu?: boolean;
+  listed?: boolean;
+}) {
   const target = {
     device: device.id,
     observation: 'obs',
@@ -82,7 +88,7 @@ function OpenSession({ menu = false }: { menu?: boolean }) {
         <PPPMenu
           profile="company"
           activation="activation"
-          devices={[device]}
+          devices={listed ? [device] : []}
           available={false}
           openEquipment={() => {}}
         />
@@ -105,6 +111,15 @@ it('uses the same Enlace panel for a session opened by the PPP menu', async () =
   expect(
     await screen.findByRole('region', { name: 'Enlace rádio' }),
   ).toBeVisible();
+});
+
+it('loads the active session without requesting the hidden list or its counts', async () => {
+  render(<OpenSession menu />);
+  await waitForSessionReady();
+  expect(pppoeAPI.current).toHaveBeenCalled();
+  expect(pppoeAPI.detail).toHaveBeenCalled();
+  expect(pppoeAPI.list).not.toHaveBeenCalled();
+  expect(pppCatalogAPI.summary).not.toHaveBeenCalled();
 });
 
 it('opens the PPP session while equipment details and blocked counts are pending', async () => {
@@ -136,6 +151,78 @@ it('opens the PPP session while equipment details and blocked counts are pending
     row.row_id,
   );
 });
+
+it('starts the PPP observation read before the equipment lookup finishes', async () => {
+  let resolve!: (value: typeof sessionEquipment) => void;
+  vi.mocked(equipmentAPI.get).mockImplementation(
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  );
+  render(<OpenSession menu listed={false} />);
+  await waitFor(() => expect(pppoeAPI.current).toHaveBeenCalledOnce());
+  await act(async () => resolve(sessionEquipment));
+  expect(await waitForSessionReady()).toBeVisible();
+  expect(pppoeAPI.current).toHaveBeenCalledOnce();
+});
+
+it.each([false, true])(
+  'retries an unscoped BUSY when opening a session (observation renewed: %s)',
+  async (renewed) => {
+    const busy = { code: 'BUSY', profile_id: '', activation_id: '' };
+    const ready = sessionPP({ rows: [row], total: 1 });
+    let attempts = 0;
+    const reply = () => (++attempts === 1 ? busy : ready);
+    if (renewed) {
+      vi.mocked(pppoeAPI.current).mockResolvedValue(observation('new-obs'));
+      vi.mocked(pppoeAPI.list).mockImplementation(
+        async (_p, _a, _d, _obs, query) =>
+          query?.search === row.login ? reply() : ready,
+      );
+    } else {
+      vi.mocked(pppoeAPI.detail).mockImplementation(async () => reply());
+    }
+    render(<OpenSession menu />);
+    await waitFor(
+      () => {
+        const session = screen.getByRole('region', {
+          name: 'Detalhes da sessão',
+          busy: false,
+        });
+        expect(
+          within(session).getByRole('heading', { name: row.login }),
+        ).toBeVisible();
+      },
+      { timeout: 4000 },
+    );
+    expect(attempts).toBe(2);
+  },
+);
+
+it.each(['OBSERVATION_UNAVAILABLE', 'CURSOR_INVALID'])(
+  'recovers a linked session when its observation is replaced (%s)',
+  async (expiredCode) => {
+    vi.mocked(pppoeAPI.current).mockResolvedValue(observation('obs-atual'));
+    vi.mocked(pppoeAPI.list)
+      .mockResolvedValueOnce({
+        code: expiredCode,
+        profile_id: 'company',
+        activation_id: 'activation',
+      })
+      .mockResolvedValue(sessionPP({ rows: [row], total: 1 }));
+    render(<OpenSession menu />);
+    const session = await screen.findByRole(
+      'region',
+      { name: 'Detalhes da sessão', busy: false },
+      { timeout: 4000 },
+    );
+    expect(
+      within(session).getByRole('heading', { name: row.login }),
+    ).toBeVisible();
+    expect(pppoeAPI.list).toHaveBeenCalledTimes(2);
+  },
+);
 
 it('keeps the session on the selected tab when its login reconnects', async () => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });

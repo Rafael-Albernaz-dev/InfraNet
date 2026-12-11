@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import type { ReadContext } from './pppoe-read-lifecycle';
 import type { PPReadPanelProps } from './pppoe-read-props';
-import { pppoeReadAPI as api } from '../../platform/wails/presentation';
+import { cancelAbandoned } from './pppoe-read-cancel';
 function readLifetime(
   c: ReadContext,
   profile: string,
@@ -22,11 +22,8 @@ function readLifetime(
     l.activeJob = '';
     l.privateJob = '';
     l.operation = '';
-    // Dispatch before returning cleanup; the bridge can throw before returning a promise.
-    void (async () => {
-      if (id) await api.cancel(profile, activation, id);
-      else if (op) await api.cancelOperation(profile, activation, deviceId, op);
-    })().catch(() => {});
+    if (id || op)
+      void cancelAbandoned({ profile, activation, deviceId }, id, op);
   };
 }
 export function useReadLifetime(c: ReadContext, p: PPReadPanelProps) {

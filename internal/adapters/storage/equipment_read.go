@@ -45,10 +45,10 @@ func loadEquipmentCredentials(ctx context.Context, q queryer, st *equipment.Stat
 	return defaults.Err()
 }
 
-const equipmentDeviceQuery = `SELECT d.id,d.name,d.address,d.port,d.transport,COALESCE(d.credential_id,''),
+const equipmentDeviceSelect = `SELECT d.id,d.name,d.address,d.port,d.transport,COALESCE(d.credential_id,''),
  d.revision,d.active,d.fingerprint,d.trust_origin,d.observation,d.trust_acceptance,d.last_attempt,
  COALESCE(extra.role,radio.role,d.role),d.block,d.group_id,d.identity,d.note,d.maintenance_until,d.maintenance_reason,d.trashed_at,
- h.health_json,h.stamp,o.meta_json,r.body,
+ h.health_json,h.stamp,o.meta_json,` + inventoryRadioProjection + `,
  (SELECT json_object('state',
 '',
 'since',
@@ -65,14 +65,15 @@ p.last_online_at,
  LEFT JOIN pppoe_current current ON current.device_id=d.id
  LEFT JOIN pppoe_observations o ON o.id=current.observation_id
  LEFT JOIN radio_current r ON r.device_id=d.id
- WHERE d.purged_at=''
- ORDER BY d.rowid`
+ WHERE d.purged_at=''`
+
+const equipmentDeviceQuery = equipmentDeviceSelect + " ORDER BY d.rowid"
 
 type deviceJSONFields struct {
 	observation, acceptance, attempt, health, healthAt, pppoe, radio, presence sql.NullString
 }
 
-func scanEquipmentDevice(rows *sql.Rows) (equipment.Device, error) {
+func scanEquipmentDevice(rows interface{ Scan(...any) error }) (equipment.Device, error) {
 	var d equipment.Device
 	var raw deviceJSONFields
 	var maintUntil, maintReason string

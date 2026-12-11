@@ -83,10 +83,7 @@ func (s *Service) correctAPMap(ctx context.Context, q Command, move equipment.In
 	}
 	code := store.CorrectInterfaceAP(ctx, q.Scope.Profile, move)
 	if code == OK {
-		s.enlaceMu.Lock()
-		s.enlaceViews = map[string]equipment.EnlaceView{}
-		s.enlaceChoice = map[string]string{}
-		s.enlaceMu.Unlock()
+		s.resetMap(q.Scope.Profile)
 	}
 	return code
 }
