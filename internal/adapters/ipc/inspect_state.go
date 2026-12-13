@@ -3,13 +3,17 @@ package ipc
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"infradesktop/internal/adapters/routerssh"
+	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/modules/equipment"
+	"infradesktop/internal/modules/foundation"
 )
 
 type InspectHooks struct {
+	DBStats           func(context.Context, string) (*storage.DBStats, foundation.Code)
 	RadioCurrent      func(context.Context, string, string) (*equipment.RadioReading, *equipment.RadioProfile, equipment.Code)
 	ProbeStore        InspectProbeStore
 	ProbeVault        equipment.Vault
@@ -29,6 +33,7 @@ type inspectSession struct {
 }
 
 type inspectState struct {
+	dbStatsRunning    atomic.Bool
 	probeTasks        chan inspectProbeTask
 	probeJobs         map[string]inspectProbeJob
 	mu                sync.Mutex

@@ -79,6 +79,7 @@ func startMCPAtlasTestDaemon(t *testing.T, ctx context.Context) (string, string,
 
 func attachMCPAtlasHooks(srv *ipc.Server, store *storage.Store) {
 	ipc.AttachInspect(srv, ipc.InspectHooks{
+		DBStats: store.InspectDBStats,
 		AccountName: func(ctx context.Context) string {
 			st, code := store.Read(ctx)
 			if code == access.OK && st.Account != nil {

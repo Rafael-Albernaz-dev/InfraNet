@@ -13,7 +13,7 @@ import (
 	"infradesktop/internal/modules/terminal"
 )
 
-const inspectCommandBlocked equipment.Code = "BLOCKED"
+const InspectCommandBlocked equipment.Code = "BLOCKED"
 
 func (s *Server) runInspectOperation(ctx context.Context, uid uint32, q Request, scope access.Command,
 	hooks InspectHooks, accepted time.Time,
@@ -44,7 +44,7 @@ func (s *Server) inspectReadOnlyCommand(ctx context.Context, uid uint32, in *Ins
 	}
 	dialect := routerssh.TerminalDialect(t.Device)
 	if !terminal.AgentAllowed(dialect, in.Command) {
-		return routerssh.ProbeResult{Code: inspectCommandBlocked}
+		return routerssh.ProbeResult{Code: InspectCommandBlocked}
 	}
 	check := func() equipment.Code {
 		if auth := s.authorizeInspect(ctx, uid, scope); auth != foundation.OK {

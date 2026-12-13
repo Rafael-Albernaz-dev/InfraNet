@@ -191,6 +191,8 @@ func runCLI(ctx context.Context, uid uint32, opts cliOptions) int {
 	cmd := opts.args[0]
 	rest := opts.args[1:]
 	switch cmd {
+	case "db-stats":
+		return runDBStatsCmd(ctx, client, rest, opts)
 	case "status":
 		return runStatusCmd(ctx, client, opts)
 	case "login":
@@ -226,7 +228,7 @@ func validateCLIOptions(opts cliOptions) bool {
 		return false
 	}
 	if len(opts.args) == 0 {
-		fmt.Fprintln(opts.stderr, "usage: infranet-inspect <status|login|logout|devices|device|conns|events|log|read|"+
+		fmt.Fprintln(opts.stderr, "usage: infranet-inspect <status|login|logout|devices|device|conns|events|log|read|db-stats|"+
 			"probe|exec|ssh|view|smoke|atlas-preview> [flags]")
 		return false
 	}

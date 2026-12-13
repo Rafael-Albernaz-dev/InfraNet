@@ -27,7 +27,7 @@ var (
 	inspectResourceBuild = regexp.MustCompile(
 		`^(?:[A-Z][a-z]{2}/[0-9]{2}/[0-9]{4}|[0-9]{4}-[0-9]{2}-[0-9]{2}) [0-9]{2}:[0-9]{2}:[0-9]{2}$`,
 	)
-	inspectAssignments = regexp.MustCompile(`(?:^|[ \t,])([A-Za-z0-9_.-]+)=("(?:\\.|[^"\\])*"|[^ \t,]+)`)
+	inspectAssignments = regexp.MustCompile(`(?:^|[ \t,])([A-Za-z0-9_.-]+)=("(?:\\.|[^"\\])*"|[^" \t,]*)`)
 )
 
 type inspectAliases struct {
@@ -114,8 +114,12 @@ func (a inspectAliases) assignments(line, delimiter, prefix string) string {
 }
 
 func (a inspectAliases) field(key, raw, separator string) string {
-	if value := a.value(strings.ToLower(key), raw); value != "" {
+	canonical := strings.ToLower(key)
+	if value := a.value(canonical, raw); value != "" {
 		return key + separator + value
+	}
+	if inspectKnownField(canonical) {
+		return key + separator + "[anonimizado]"
 	}
 	return ""
 }
@@ -271,6 +275,7 @@ func (a inspectAliases) stations(raw string) string {
 		fields := map[string]string{}
 		for _, key := range []string{"mac", "name", "signal", "noise", "txrate", "rxrate", "ccq", "uptime"} {
 			if rawValue, ok := row[key]; ok {
+				fields[key] = "[anonimizado]"
 				if value := a.value(key, string(rawValue)); value != "" {
 					fields[key] = value
 				}

@@ -39,7 +39,7 @@ func TestMCPStdioListsReadOnlyToolsAndIgnoresNotifications(t *testing.T) {
 	var listed struct {
 		Result struct{ Tools []tool }
 	}
-	if err := json.Unmarshal([]byte(resp[1]), &listed); err != nil || len(listed.Result.Tools) != 12 {
+	if err := json.Unmarshal([]byte(resp[1]), &listed); err != nil || len(listed.Result.Tools) != 13 {
 		t.Fatal("invalid read-only MCP catalog", err)
 	}
 	hasExec, hasAtlas := false, false

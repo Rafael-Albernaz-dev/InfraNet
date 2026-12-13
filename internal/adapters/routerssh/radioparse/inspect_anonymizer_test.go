@@ -98,3 +98,21 @@ func TestInspectConcentratorProbesKeepPublicResourceFieldsAndMaskUserComments(t 
 		t.Fatal("user comments must retain only their presence, and confidential values must be removed")
 	}
 }
+
+func TestPPPProbeRetainsPresentIPv6AndMasksValues(t *testing.T) {
+	raw := "0 name=assinante-fixture address=192.0.2.7 caller-id=AA:BB:CC:DD:EE:42 " +
+		"ipv6-address=2001:db8::7 delegated-ipv6-prefix=2001:db8:feed::/56 ipv6-prefix=\"\"\n" +
+		"1 comment=\"site privado local-ipv6-address=2001:db8::12\" service=pppoe"
+	for _, got := range []string{AnonymizeInspectProbe("ppp-active", raw), AnonymizeInspectProbe("", raw)} {
+		for _, field := range []string{"ipv6-address", "delegated-ipv6-prefix", "ipv6-prefix"} {
+			if !strings.Contains(got, field+"=[anonimizado]") {
+				t.Errorf("lost field presence: %s", field)
+			}
+		}
+		for _, value := range []string{"2001:db8", "assinante-fixture", "192.0.2.7", "AA:BB:CC:DD:EE:42", "local-ipv6-address"} {
+			if strings.Contains(got, value) {
+				t.Errorf("raw value or field imitated by a value leaked: %s", value)
+			}
+		}
+	}
+}

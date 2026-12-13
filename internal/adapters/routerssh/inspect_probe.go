@@ -46,6 +46,8 @@ func IsInspectProbe(name string) bool {
 	return command != ""
 }
 
+const InspectReasonConnect = "ssh-connect"
+
 type ProbeResult struct {
 	Code        equipment.Code `json:"code"`
 	TotalMS     int64          `json:"total_ms"`
@@ -81,7 +83,7 @@ func (r *Registry) InspectProbe(ctx context.Context, target equipment.PPTarget, 
 	mc, _, code := r.acquire(ctx, d, target.Credential.Metadata.User, secret, check, equipment.QueryBudget)
 	secret = ""
 	if code != equipment.OK {
-		return ProbeResult{Code: code}
+		return ProbeResult{Code: code, Reason: InspectReasonConnect}
 	}
 	if code = check(); code != equipment.OK {
 		return ProbeResult{Code: code}

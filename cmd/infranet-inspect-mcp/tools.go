@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"infradesktop/internal/adapters/ipc"
@@ -32,19 +34,31 @@ type schema struct {
 }
 
 var inspectTools = []tool{
-	newTool("status", "Estado do daemon e da sessão"),
-	newTool("devices", "IDs opacos, papéis e estados dos equipamentos"),
-	newTool("device", "Detalhe operacional anonimizado", "target"),
-	newTool("view", "Resumo e idade das fontes da ficha", "target"),
-	newTool("events", "Linha do tempo de equipamento e rede", "target?", "network?", "since_seconds?", "kind?"),
-	newTool("log", "Categorias, níveis e recorrências do log local do equipamento", "target", "since_seconds?", "category?", "problems?"),
-	newTool("exec", "Executa um comando de diagnóstico autorizado pelo daemon", "target", "command"),
-	newTool("probe", "Executa uma sonda fixa pelo daemon", "target", "probe"),
-	newTool(string(equipment.TransportSSH), "Metadados da última tentativa SSH registrada", "target"),
-	newTool("smoke", "Regressão real com resultados automáticos e etapas manuais"),
-	newTool("read", "Leitura local gravada, sem comando no equipamento: "+
-		"monitoring (séries de 24 h) ou ppp-context (motivo do túnel e plano por contagem)", "target", "scope"),
-	newTool("atlas_preview", "Resumo da prévia de envio para o Atlas (v1), sem enviar nem expor logins ou MACs"),
+	newTool("status", "Lê prontidão, versão e sessão do inspetor. Use para verificar o acesso antes do diagnóstico."),
+	newTool("devices", "Lista IDs opacos, papéis e estados do inventário ativo. Use para escolher um alvo sem nome ou endereço."),
+	newTool("device", "Lê estado, papel e contagens de um equipamento, omitindo seus identificadores sensíveis. "+
+		"Use para conferir o alvo.", "target"),
+	newTool("view", "Lê o resumo e a idade das fontes salvas de um equipamento. Use para verificar a atualidade dos dados da ficha.",
+		"target"),
+	newTool("events", "Lê até 500 eventos da janela pedida, com nomes e logins omitidos. Use para investigar a cronologia.",
+		"target?", "network?", "since_seconds?", "kind?"),
+	newTool("log", "Lê até 500 ocorrências do log local com categorias e níveis, omitindo as mensagens. Use para encontrar recorrências.",
+		"target", "since_seconds?", "category?", "problems?"),
+	newTool("exec", "Executa uma leitura da lista fechada do daemon, até 64 KiB brutos e com projeção mascarada. "+
+		"Use para diagnóstico pontual.",
+		"target", "command"),
+	newTool("probe", "Executa uma sonda fixa com saída sanitizada e limitada pelo daemon. "+
+		"Use para medir campos, tempo e resposta do equipamento.",
+		"target", "probe"),
+	newTool(string(equipment.TransportSSH), "Lê os metadados da última tentativa SSH registrada. Use para investigar falhas de conexão.",
+		"target"),
+	newTool("smoke", "Roda a regressão real predefinida e lista as etapas manuais pendentes. "+
+		"Use para conferir os resultados de uma rodada de QA autorizada."),
+	newTool("read", "Lê dados gravados sem consultar o equipamento: monitoring (resumo de 24 h) ou ppp-context (contagens). "+
+		"Use para verificar coleta e contexto do PPP.", "target", "scope"),
+	newTool("atlas_preview", "Lê somente o resumo da prévia de envio Atlas v1. Use para conferir contagens e tamanhos sem enviar dados."),
+	newTool("db_stats", "Lê linhas e páginas da empresa ativa, tamanho do arquivo e WAL, eventos e buckets por tipo. "+
+		"Use para medir armazenamento. A varredura tem teto de 2 s e retorna somente nomes de tabela ou tipo e contagens."),
 }
 
 func newTool(name, description string, fields ...string) tool {
@@ -64,6 +78,7 @@ func newTool(name, description string, fields ...string) tool {
 		}
 		input.Properties[key] = map[string]string{"type": kind}
 	}
+	description = fmt.Sprintf("%s Prazo da chamada de até %s.", description, toolBudget(name))
 	return tool{Name: name, Description: description, InputSchema: input,
 		Annotations: map[string]bool{"readOnlyHint": true, "openWorldHint": name == "probe" || name == "exec"}}
 }
@@ -93,11 +108,13 @@ func (s inspectServer) call(ctx context.Context, raw json.RawMessage) toolResult
 	if !valid {
 		return resultText("Ferramenta ou argumentos indisponíveis", true)
 	}
+	ctx, cancel := context.WithTimeout(ctx, toolBudget(in.Name))
+	defer cancel()
 	client := s.client()
 	defer client.Close()
 	status, code := client.Status(ctx)
 	if code != foundation.OK {
-		return resultCode(code)
+		return statusFailure(code)
 	}
 	if !status.Authenticated {
 		return resultText(loginMessage, true)
@@ -178,6 +195,9 @@ func inspectTool(ctx context.Context, c *ipc.InspectClient, name string, args ar
 		return reply(view, code)
 	case "atlas_preview":
 		return atlasPreviewTool(ctx, c)
+	case "db_stats":
+		stats, code := c.DBStats(ctx)
+		return reply(stats, code)
 	case "read":
 		return localReadTool(ctx, c, args)
 	case string(equipment.TransportSSH):
@@ -214,10 +234,10 @@ func localReadTool(ctx context.Context, c *ipc.InspectClient, args arguments) to
 
 func probeTool(ctx context.Context, c *ipc.InspectClient, args arguments) toolResult {
 	report, code := c.Probe(ctx, args.Target, args.Probe)
-	if len(report.Available) != 0 || report.ProbeResult != nil {
-		return resultJSON(report, report.ProbeResult == nil || foundation.Code(report.Code) != foundation.OK)
+	if len(report.Available) != 0 {
+		return resultText("Sonda fora da lista permitida. Use: "+strings.Join(report.Available, ", "), true)
 	}
-	return reply(report, code)
+	return deviceReadResult(report, code)
 }
 
 func atlasPreviewTool(ctx context.Context, c *ipc.InspectClient) toolResult {
@@ -281,8 +301,5 @@ func runSmoke(ctx context.Context) (json.RawMessage, error) {
 
 func execTool(ctx context.Context, c *ipc.InspectClient, args arguments) toolResult {
 	report, code := c.Exec(ctx, args.Target, args.Command)
-	if report.ProbeResult != nil {
-		return resultJSON(report, foundation.Code(report.Code) != foundation.OK)
-	}
-	return reply(report, code)
+	return deviceReadResult(report, code)
 }

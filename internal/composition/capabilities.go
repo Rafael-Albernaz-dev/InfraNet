@@ -104,6 +104,7 @@ func composeInspect(
 			return st.Account.Profile, ""
 		},
 		AtlasPreview: atlasPreviewHook(store, pulseReader),
+		DBStats:      store.InspectDBStats,
 	}
 	ipc.AttachInspect(server, hooks)
 	return ipc.AttachConsole(server, hooks, store.RecordTerminal)

@@ -52,6 +52,8 @@ func (s *Server) dispatchInspectDiagnostics(ctx context.Context, uid uint32, q R
 		return s.inspectProbeStatus(ctx, uid, q, owner)
 	case "inspect.ssh", "inspect.view":
 		return s.inspectDeviceDiagnostics(ctx, uid, q, owner)
+	case inspectDBStatsOp:
+		return s.inspectDBStats(ctx, uid, q, owner)
 	case "inspect.atlas-preview":
 		return s.inspectAtlasPreview(ctx, uid, q, owner)
 	default:

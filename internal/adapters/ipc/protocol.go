@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"infradesktop/internal/adapters/storage"
 	"infradesktop/internal/modules/atlassync"
 	"infradesktop/internal/modules/cfgbackup"
 	"infradesktop/internal/modules/equipment"
@@ -100,6 +101,7 @@ type Company struct {
 	Name string `json:"name"`
 }
 type Data struct {
+	InspectDBStats   *storage.DBStats      `json:"inspect_db_stats,omitempty"`
 	Collector        *CollectorResult      `json:"collector,omitempty"`
 	CollectorAccess  *CollectorAccessView  `json:"collector_access,omitempty"`
 	DeviceLog        *equipment.LogView    `json:"device_log,omitempty"`

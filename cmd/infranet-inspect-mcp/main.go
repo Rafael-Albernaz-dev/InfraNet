@@ -10,7 +10,6 @@ import (
 
 	"infradesktop/internal/adapters/ipc"
 	"infradesktop/internal/composition"
-	"infradesktop/internal/modules/foundation"
 )
 
 const loginMessage = "Faça login no terminal: `infranet-inspect login`"
@@ -141,11 +140,4 @@ func resultJSON(value any, failed bool) toolResult {
 		return resultText("Falha ao codificar o resultado", true)
 	}
 	return resultText(string(body), failed)
-}
-
-func resultCode(code foundation.Code) toolResult {
-	if code == foundation.Unauthenticated {
-		return resultText(loginMessage, true)
-	}
-	return resultJSON(map[string]foundation.Code{"code": code}, true)
 }
