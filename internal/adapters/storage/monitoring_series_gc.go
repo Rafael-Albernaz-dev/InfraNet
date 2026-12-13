@@ -233,18 +233,17 @@ func trimMonitoringSeriesQuota(ctx context.Context, tx *sql.Tx, at time.Time) er
 }
 
 func recordStorageLimitEvent(ctx context.Context, tx *sql.Tx, at time.Time, removed int64) {
-	var devID string
-	if err := tx.QueryRowContext(ctx, "SELECT id FROM devices WHERE active=1 ORDER BY id LIMIT 1").Scan(&devID); err != nil {
-		return
-	}
-	dayStamp := at.UTC().Truncate(24 * time.Hour)
-	// ignored: Deduplicated daily storage limit event; never fails collection.
-	_, _ = tx.ExecContext(ctx,
-		`INSERT OR IGNORE INTO device_events(device_id,kind,subject,at,before_value,after_value,source)
-		 VALUES(?,?,?,?,?,?,?)`,
-		devID, "STORAGE_LIMIT", "limite de armazenamento", equipment.PPTime(dayStamp),
-		"", fmt.Sprintf("%d pontos antigos removidos", removed), "collector",
-	)
+	stamp := equipment.PPTime(at.UTC().Truncate(24 * time.Hour))
+	key := "storage_limit:" + stamp
+	// ignored: The quota receipt is best-effort and aggregates pruning across the day.
+	_, _ = tx.ExecContext(ctx, `
+		INSERT INTO event_records(event_id,type,legacy_kind,severity,severity_reason,
+		 subject_kind,subject,started_at,last_seen_at,ended_at,state,after_json,source,source_key)
+		VALUES(?,'storage.limit','STORAGE_LIMIT','medium','Impacto operacional',
+		 'resource','limite de armazenamento',?,?,?,'point',json_quote(?),'collector',?)
+		ON CONFLICT(source_key) DO UPDATE SET after_json=excluded.after_json,
+		 last_seen_at=excluded.last_seen_at, count=event_records.count+1,revision=event_records.revision+1`,
+		key, stamp, equipment.PPTime(at), stamp, fmt.Sprintf("%d pontos antigos removidos", removed), key)
 }
 
 func computeInterfaceDeltas(

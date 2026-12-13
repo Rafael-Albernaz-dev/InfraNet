@@ -118,7 +118,18 @@ func TestPreparationHidesOnlyLegacyEmptyLogGap(t *testing.T) {
 		t.Fatalf("expected only real LOG_GAP with interval in ListEvents, got code=%s events=%+v", code, listed)
 	}
 	text := networkContext(preparationSnapshot{devices: []equipment.Device{dev}, events: reader.Events})
-	if !strings.Contains(text, "alertas_abertos=1") {
-		t.Fatalf("only the gap with an interval should reach AI context: %s", text)
+	if strings.Contains(text, "alertas_abertos=") {
+		t.Fatalf("historical log gaps must not count as open: %s", text)
+	}
+}
+
+func TestPreparationCountsOnlyEventsExplicitlyOpen(t *testing.T) {
+	events := []domaidiag.StoredEvent{
+		{Kind: "PORT_DOWN", State: equipment.EventClosed, DeviceID: "fixture"},
+		{Kind: "PORT_DOWN", State: equipment.EventOpen, DeviceID: "fixture"},
+		{Kind: "LOG_GAP", State: equipment.EventPoint, DeviceID: "fixture", Reason: "Lacuna anterior"},
+	}
+	if got := eventSummary(events, map[string]string{"fixture": "Roteador"}); len(got) != 1 || got[0] != "Roteador alertas_abertos=1\n" {
+		t.Fatalf("open alerts: %v", got)
 	}
 }

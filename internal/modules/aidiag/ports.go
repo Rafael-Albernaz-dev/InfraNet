@@ -24,6 +24,7 @@ type LiveRateLimiter interface {
 }
 
 type StoredEvent struct {
+	State    equipment.EventState
 	Kind     string
 	DeviceID string
 	At       string

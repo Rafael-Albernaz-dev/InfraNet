@@ -93,3 +93,16 @@ func (c *AccountClient) AIDiagnosticLocalScope(ctx context.Context) (string, str
 	}
 	return "", "", foundation.Unauthenticated
 }
+
+func (c *InspectClient) AIDiagnosticEvent(ctx context.Context, id string) (*equipment.EventRow, foundation.Code) {
+	res := c.authCall(ctx, Request{
+		Op: "events.list", Events: &equipment.EventsInput{EventID: id, Limit: 1},
+	})
+	if res.Code != foundation.OK {
+		return nil, res.Code
+	}
+	if res.Data == nil || res.Data.Events == nil || len(res.Data.Events.Rows) == 0 {
+		return nil, foundation.Invalid
+	}
+	return &res.Data.Events.Rows[0], foundation.OK
+}

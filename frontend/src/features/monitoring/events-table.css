@@ -1,0 +1,66 @@
+.event-list .rolavel table {
+  min-width: 0;
+}
+
+.event-list .rolavel td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.event-detail-text {
+  display: block;
+  max-width: 275px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.event-open-filter {
+  margin-left: 12px;
+}
+
+tr[data-event-menu-open] > td,
+tr[data-event-log-mark] > td {
+  background: var(--acento-suave);
+}
+
+.ctx.ctx-wrap {
+  max-width: 300px;
+}
+
+.dd.ctx.ctx-wrap .ctx-rot {
+  white-space: normal;
+  max-width: none;
+  overflow: visible;
+  font: inherit;
+  font-size: 12px;
+  margin: 0;
+  border: 0;
+}
+
+.dd.ctx.ctx-wrap .mi .grow {
+  flex: 0 0 0;
+}
+
+.subtabs:has(+ .event-log-context) button {
+  font-size: 14px;
+}
+
+.event-log-window {
+  margin-bottom: 10px;
+}
+
+.event-list-general {
+  margin-top: 4px;
+}
+
+.event-list-ask {
+  margin-right: 8px;
+}
+
+.event-list select[aria-label='Tipo'] {
+  min-inline-size: 219px;
+}
+
+.event-list select[aria-label='Equipamento'] {
+  min-inline-size: 167px;
+}

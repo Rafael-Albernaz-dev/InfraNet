@@ -283,47 +283,39 @@ func pulseHistoryGC(ctx context.Context, tx *sql.Tx, at time.Time) error {
 			return err
 		}
 	}
-	// ignored: Only the statement error is relevant to retention.
-	if _, err = tx.ExecContext(ctx, "DELETE FROM device_pulse_events WHERE started_at<? AND ended_at<>''", cut); err != nil {
-		return err
-	}
-	// ignored: Only the statement error is relevant to retention.
-	if _, err = tx.ExecContext(ctx, "DELETE FROM network_events WHERE started_at<? AND ended_at<>''", cut); err != nil {
-		return err
-	}
-	// ignored: Only the statement error is relevant to retention.
-	if _, err = tx.ExecContext(ctx, "DELETE FROM collector_connectivity_events WHERE started_at<? AND ended_at<>''", cut); err != nil {
-		return err
-	}
-	// ignored: Only the statement error is relevant to retention.
-	if _, err = tx.ExecContext(ctx, "DELETE FROM ppp_secret_removals WHERE removed_at IS NOT NULL AND removed_at<?", cut); err != nil {
-		return err
-	}
-	// ignored: Only the statement error is relevant to retention.
-	if _, err = tx.ExecContext(ctx, "DELETE FROM ppp_log_reasons WHERE at<?", equipment.PPTime(at.Add(-logReasonRetention))); err != nil {
-		return err
-	}
-	// ignored: Only the statement error is relevant to retention.
-	if _, err = tx.ExecContext(ctx, "DELETE FROM device_events WHERE at<?", cut); err != nil {
-		return err
-	}
-	// ignored: Only the statement error is relevant to retention.
-	if _, err = tx.ExecContext(ctx, "DELETE FROM ap_client_samples WHERE at<?", equipment.PPTime(at.Add(-apSampleRetention))); err != nil {
-		return err
-	}
-	logCut := equipment.PPTime(at.Add(-deviceLogRetention))
-	// ignored: Only the statement error is relevant to retention.
-	if _, err = tx.ExecContext(ctx, "DELETE FROM device_log_lines WHERE last_at<?", logCut); err != nil {
-		return err
-	}
-	// ignored: Only the statement error is relevant to retention.
-	if _, err = tx.ExecContext(ctx, "DELETE FROM device_equipment_events WHERE at<?", at.Add(-pulse.HistoryRetention).Unix()); err != nil {
+	if err = prunePulseEvents(ctx, tx, at, cut); err != nil {
 		return err
 	}
 	if err = pruneCollectorHealthHistory(ctx, tx, at); err != nil {
 		return err
 	}
 	return purgeExpiredTrashSQL(ctx, tx, at)
+}
+
+func prunePulseEvents(ctx context.Context, tx *sql.Tx, at time.Time, cut string) error {
+	statements := []struct {
+		query string
+		cut   any
+	}{
+		{"DELETE FROM device_pulse_events WHERE ended_at<>'' AND ended_at<?", cut},
+		{"DELETE FROM network_events WHERE ended_at<>'' AND ended_at<?", cut},
+		{"DELETE FROM collector_connectivity_events WHERE ended_at<>'' AND ended_at<?", cut},
+		{"DELETE FROM ppp_secret_removals WHERE removed_at IS NOT NULL AND removed_at<?", cut},
+		{"DELETE FROM ppp_log_reasons WHERE at<?", equipment.PPTime(at.Add(-logReasonRetention))},
+		{`DELETE FROM device_events AS d WHERE COALESCE(NULLIF(last_at,''),at)<? AND
+		 (kind<>'PORT_DOWN' OR EXISTS (SELECT 1 FROM event_backfill WHERE stream='device_events' AND done=1))`, cut},
+		{"DELETE FROM ap_client_samples WHERE at<?", equipment.PPTime(at.Add(-apSampleRetention))},
+		{"DELETE FROM device_log_lines WHERE last_at<?", equipment.PPTime(at.Add(-deviceLogRetention))},
+		{"DELETE FROM device_equipment_events WHERE at<?", at.Add(-pulse.HistoryRetention).Unix()},
+		{"DELETE FROM event_records WHERE state<>'open' AND sort_at<?", cut},
+	}
+	for _, statement := range statements {
+		// ignored: Only the statement error is relevant to retention.
+		if _, err := tx.ExecContext(ctx, statement.query, statement.cut); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func pruneCollectorHealthHistory(ctx context.Context, tx *sql.Tx, at time.Time) error {

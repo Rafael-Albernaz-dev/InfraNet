@@ -211,6 +211,7 @@ function useContextMenuLifecycle(p: {
 export function ContextMenu({
   label,
   header,
+  wrapHeader,
   x,
   y,
   items,
@@ -218,6 +219,7 @@ export function ContextMenu({
 }: {
   label: string;
   header?: string;
+  wrapHeader?: boolean;
   x: number;
   y: number;
   items: ContextMenuEntry[];
@@ -263,7 +265,12 @@ export function ContextMenu({
 
   return (
     <>
-      <div ref={ref} className="dd ctx" role="menu" aria-label={label}>
+      <div
+        ref={ref}
+        className={wrapHeader ? 'dd ctx ctx-wrap' : 'dd ctx'}
+        role="menu"
+        aria-label={label}
+      >
         {header && <p className="muted ctx-rot">{header}</p>}
         <MenuButtons
           items={items}

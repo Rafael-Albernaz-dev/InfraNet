@@ -7,11 +7,14 @@ export const AI_SUGGESTIONS = [
 ] as const;
 
 export function scopeDisplayLabel(scope: string): string {
+  if (scope.startsWith('evento:')) return scope.split('|', 2)[1] || 'Evento';
   if (scope === 'eventos') return 'Eventos das últimas 24 h';
   return scope || 'Toda a empresa';
 }
 
 export function defaultQuestionForScope(scope: string): string {
+  if (scope.startsWith('evento:'))
+    return 'Por que isto aconteceu e o que devo conferir?';
   if (scope === 'eventos') {
     return 'Tem alguma coisa ligando os eventos das últimas 24 h?';
   }

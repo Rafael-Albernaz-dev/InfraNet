@@ -4,6 +4,8 @@ const EVENTS_SHOW_GROUPS: Record<string, Set<string>> = {
   quedas: new Set([
     'OFFLINE',
     'MASS_OUTAGE',
+    'BURST',
+    'CLIENT_FLAPPING',
     'VPN_DOWN',
     'PPP_SESSION',
     'EDGE_NO_RESPONSE',
@@ -13,6 +15,7 @@ const EVENTS_SHOW_GROUPS: Record<string, Set<string>> = {
   ]),
   saude: new Set([
     'ANOMALY',
+    'CPU_HIGH',
     'PORT_COLLISION',
     'PORT_DOWN',
     'PORT_UP',
@@ -35,7 +38,6 @@ const EVENTS_SHOW_GROUPS: Record<string, Set<string>> = {
     'FIRMWARE',
     'IDENTITY',
     'MODEL',
-    'REPLACED',
   ]),
 };
 
@@ -45,6 +47,7 @@ const EVENTS_SHOW_GROUPS: Record<string, Set<string>> = {
 export function eventsShowConfig(key: string): TableShowConfig {
   return {
     key,
+    density: 'compact',
     items: [
       {
         id: 'quedas',

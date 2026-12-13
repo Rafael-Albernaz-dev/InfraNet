@@ -3,6 +3,7 @@ import { useScreenRead } from '../../shared/hooks/use-screen-read';
 import {
   eventsAPI,
   type EventPeriod,
+  type EventSeverity,
   type EventsQueryInput,
   type EventsResult,
 } from '../../platform/wails/presentation';
@@ -18,8 +19,9 @@ export type EventsDataInput = {
   period: EventPeriod;
   deviceId: string;
   kind: string;
-  source: string;
   offset: number;
+  priority?: EventSeverity[];
+  openOnly?: boolean;
   container: HTMLDivElement | null;
 };
 
@@ -31,7 +33,7 @@ type StoredResponse = {
 
 type QueryFields = Pick<
   EventsDataInput,
-  'period' | 'deviceId' | 'kind' | 'source' | 'offset'
+  'period' | 'deviceId' | 'kind' | 'offset' | 'priority' | 'openOnly'
 >;
 
 function buildEventsQuery(p: QueryFields): EventsQueryInput {
@@ -41,7 +43,8 @@ function buildEventsQuery(p: QueryFields): EventsQueryInput {
   };
   if (p.deviceId) input.device_id = p.deviceId;
   if (p.kind) input.kind = p.kind;
-  if (p.source) input.source = p.source;
+  if (p.priority?.length) input.priority = p.priority;
+  if (p.openOnly) input.open_only = true;
   if (p.offset > 0) input.offset = p.offset;
   return input;
 }
@@ -64,8 +67,9 @@ export function useEventsData(p: EventsDataInput) {
     p.period,
     p.deviceId,
     p.kind,
-    p.source,
     p.offset,
+    p.priority?.join(','),
+    p.openOnly,
   ].join('|');
   const readStatus = useScreenRead({
     doc: p.container?.ownerDocument,

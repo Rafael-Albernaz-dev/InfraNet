@@ -146,7 +146,7 @@ func TestMonitoringSeriesQuotaPruneNeverFailsCollection(t *testing.T) {
 	if prunedAt == 0 || oldestKept == 0 {
 		t.Fatalf("expected monitoring_series_limits updated, got prunedAt=%d oldestKept=%d", prunedAt, oldestKept)
 	}
-	const evQ = "SELECT count(*) FROM device_events WHERE kind='STORAGE_LIMIT' AND subject='limite de armazenamento'"
+	const evQ = "SELECT count(*) FROM events WHERE kind='STORAGE_LIMIT' AND device_id='' AND subject='limite de armazenamento'"
 	_ = j.st.unit.QueryRow(evQ).Scan(&evCount)
 	if evCount != 1 {
 		t.Fatalf("expected 1 STORAGE_LIMIT event, got %d", evCount)

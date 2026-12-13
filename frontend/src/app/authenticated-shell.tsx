@@ -208,7 +208,12 @@ function buildWorkspacePages(
   };
   return {
     inventory: renderInventory(inventoryProps),
-    events: renderEvents(props, openEquipment, ws.eventsDeviceId),
+    events: renderEvents(
+      props,
+      openEquipment,
+      ws.eventsDeviceId,
+      ws.eventTarget,
+    ),
     ...renderSidePages(props, ws, openEquipment),
     workspaceCache: buildWorkspaceCache(
       props,

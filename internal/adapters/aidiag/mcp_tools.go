@@ -199,13 +199,14 @@ func (s *MCPServer) toolEvents(
 		return errorToolResult(code, "Falha ao ler eventos"), targets, code, "falha ao ler eventos"
 	}
 	type outEvent struct {
-		Tipo        string `json:"tipo"`
-		Equipamento string `json:"equipamento,omitempty"`
-		Em          string `json:"em"`
-		Fim         string `json:"fim,omitempty"`
-		Cliente     string `json:"cliente,omitempty"`
-		Motivo      string `json:"motivo,omitempty"`
-		Contagem    uint64 `json:"contagem,omitempty"`
+		Tipo        string               `json:"tipo"`
+		Equipamento string               `json:"equipamento,omitempty"`
+		Em          string               `json:"em"`
+		Fim         string               `json:"fim,omitempty"`
+		Estado      equipment.EventState `json:"estado,omitempty"`
+		Cliente     string               `json:"cliente,omitempty"`
+		Motivo      string               `json:"motivo,omitempty"`
+		Contagem    uint64               `json:"contagem,omitempty"`
 	}
 	rows := make([]outEvent, 0, len(events))
 	for _, ev := range events {
@@ -218,7 +219,7 @@ func (s *MCPServer) toolEvents(
 		}
 		rows = append(rows, outEvent{
 			Tipo: FilterSecrets(ev.Kind), Equipamento: equip, Em: ev.At,
-			Fim: ev.EndedAt, Cliente: FilterSecrets(ev.Login), Motivo: FilterSecrets(ev.Reason), Contagem: ev.Count,
+			Fim: ev.EndedAt, Estado: ev.State, Cliente: FilterSecrets(ev.Login), Motivo: FilterSecrets(ev.Reason), Contagem: ev.Count,
 		})
 	}
 	payload := map[string]any{"aviso_dados_nao_confiaveis": untrustedNotice, "eventos": rows}

@@ -12,7 +12,11 @@ import (
 )
 
 var eventsFields = map[string][]string{
-	"events.list": {"period", "device_id", "kind", "source", "offset", "limit"},
+	"events.list": {"period", "device_id", "kind", "source", "priority", "open_only", "event_id", "offset", "limit"},
+}
+
+type eventPageLister interface {
+	ListEventPage(context.Context, string, equipment.EventQuery) ([]equipment.EventRow, int, equipment.EventCounts, equipment.Code)
 }
 
 type eventDeviceLister interface {
@@ -58,10 +62,24 @@ func validEventsInput(in equipment.EventsInput) bool {
 	if in.DeviceID != "" && !access.ValidCompanyID(in.DeviceID) {
 		return false
 	}
-	if in.Kind != "" && !validEventKinds(in.Kind) {
+	if !validEventSelection(in) {
 		return false
 	}
 	return in.Offset >= 0 && in.Limit >= 0 && in.Limit <= equipment.EventMaxLimit
+}
+
+func validEventSelection(in equipment.EventsInput) bool {
+	if in.Kind != "" && !validEventKinds(in.Kind) || len(in.Priority) > 3 || len(in.EventID) > 128 {
+		return false
+	}
+	for _, value := range in.Priority {
+		switch value {
+		case equipment.EventCritical, equipment.EventMedium, equipment.EventLow:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 func validEventPeriod(period string) bool {
@@ -153,19 +171,21 @@ func (s *Server) loadEventsView(
 	if limit <= 0 || limit > equipment.EventMaxLimit {
 		limit = equipment.EventMaxLimit
 	}
-	rows, total, code := s.events.ListEvents(ctx, company, equipment.EventQuery{
+	query := equipment.EventQuery{
 		From:     equipment.PPTime(eventsPeriodFrom(now, in.Period)),
-		DeviceID: in.DeviceID,
-		Kind:     in.Kind,
-		Source:   in.Source,
-		Offset:   in.Offset,
-		Limit:    limit,
-	})
+		DeviceID: in.DeviceID, Kind: in.Kind, Source: in.Source,
+		Priority: in.Priority, OpenOnly: in.OpenOnly, EventID: in.EventID,
+		Offset: in.Offset, Limit: limit,
+	}
+	if query.EventID != "" {
+		query.From = ""
+	}
+	rows, total, counts, code := readEventPage(ctx, s.events, company, query)
 	if code != equipment.OK {
 		return access.Code(code)
 	}
 	var devices []equipment.EventDevice
-	if lister, ok := s.events.(eventDeviceLister); ok {
+	if lister, ok := s.events.(eventDeviceLister); ok && in.EventID == "" {
 		listed, dcode := lister.ListEventDevices(ctx, company)
 		if dcode == equipment.OK {
 			devices = listed
@@ -177,6 +197,18 @@ func (s *Server) loadEventsView(
 		More:    in.Offset+len(rows) < total,
 		At:      equipment.PPTime(now),
 		Devices: devices,
+		Counts:  counts,
 	}
 	return access.OK
+}
+
+func readEventPage(ctx context.Context, store equipment.EventsStore, company string, q equipment.EventQuery) (
+	[]equipment.EventRow, int, *equipment.EventCounts, equipment.Code,
+) {
+	if lister, ok := store.(eventPageLister); ok {
+		rows, total, counts, code := lister.ListEventPage(ctx, company, q)
+		return rows, total, &counts, code
+	}
+	rows, total, code := store.ListEvents(ctx, company, q)
+	return rows, total, nil, code
 }

@@ -35,13 +35,26 @@ export type DeviceLogTabProps = {
   connected: boolean;
 };
 
-function renderLogRow(row: LogRow, index: number) {
+type LogEventContext = { matches: (row: LogRow) => boolean; title: string };
+
+function logTableEvent(row: LogRow, context?: LogEventContext) {
+  if (context?.matches(row)) return context.title;
+  return row.event ? <a href="#eventos">{logEventLabel(row.event)}</a> : '—';
+}
+
+function renderLogRow(row: LogRow, index: number, context?: LogEventContext) {
+  const marked = Boolean(context?.matches(row));
   const key = logRowKey(row, index);
   const stamp = logWhenStamp(row);
   const stampMs = stamp ? Date.parse(stamp) : NaN;
   const sevLabel = logSeverityLabel(row.severity);
   return (
-    <tr key={key} data-row-id={key} {...logShowRowAttrs(row)}>
+    <tr
+      key={key}
+      data-row-id={key}
+      {...logShowRowAttrs(row)}
+      data-event-log-mark={marked || undefined}
+    >
       <td data-number={Number.isFinite(stampMs) ? stampMs : ''}>
         {logWhenText(row)}
       </td>
@@ -56,9 +69,7 @@ function renderLogRow(row: LogRow, index: number) {
       <td>
         <span className="mono">{row.message}</span>
       </td>
-      <td>
-        {row.event ? <a href="#eventos">{logEventLabel(row.event)}</a> : '—'}
-      </td>
+      <td>{logTableEvent(row, context)}</td>
       <td data-number={row.repeat > 1 ? row.repeat : ''}>
         {logRepeatText(row.repeat)}
       </td>
@@ -165,9 +176,11 @@ function LogControls(p: {
   );
 }
 
-function LogTableSection(p: {
+export function LogTableSection(p: {
   deviceId: string;
   data: DeviceLogView;
+  eventContext?: LogEventContext;
+  emptyText?: string;
   offset: number;
   busy: boolean;
   onOffset: (next: number) => void;
@@ -184,11 +197,11 @@ function LogTableSection(p: {
         onOffset={p.onOffset}
       />
       <DataTable
-        tableId={`log-${p.deviceId}`}
+        tableId={`${p.eventContext ? 'event-log' : 'log'}-${p.deviceId}`}
         aria-label="Log do equipamento"
-        showConfig={LOG_SHOW_CONFIG}
+        showConfig={p.eventContext ? undefined : LOG_SHOW_CONFIG}
         ready={!p.busy}
-        emptyMessage={() => 'Nenhuma linha de log encontrada'}
+        emptyMessage={() => p.emptyText || 'Nenhuma linha de log encontrada'}
       >
         <thead>
           <tr>
@@ -200,9 +213,17 @@ function LogTableSection(p: {
             <th data-column="repeat">Repetida</th>
           </tr>
         </thead>
-        <tbody>{rows.map((row, index) => renderLogRow(row, index))}</tbody>
+        <tbody>
+          {rows.map((row, index) => renderLogRow(row, index, p.eventContext))}
+        </tbody>
       </DataTable>
-      <p className="muted">{DEVICE_LOG_FOOTER}</p>
+      {(!p.eventContext || rows.some(p.eventContext.matches)) && (
+        <p className="muted">
+          {p.eventContext
+            ? 'As linhas marcadas são as deste evento.'
+            : DEVICE_LOG_FOOTER}
+        </p>
+      )}
     </>
   );
 }

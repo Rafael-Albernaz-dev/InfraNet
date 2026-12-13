@@ -162,7 +162,11 @@ export function AIDiagPage({
   const submit = () => {
     if (selected && question.trim() && !running) {
       setSelectedHistory(undefined);
-      void ask(selected, scopeDisplayLabel(scope), question.trim());
+      void ask(
+        selected,
+        scope.startsWith('evento:') ? scope : scopeDisplayLabel(scope),
+        question.trim(),
+      );
     }
   };
   const liveAnswer = job?.state === 'SUCCEEDED' ? job : undefined;

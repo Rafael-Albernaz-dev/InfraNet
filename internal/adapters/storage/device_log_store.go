@@ -304,6 +304,10 @@ func buildDeviceLogWhere(q equipment.LogQuery) (string, []any) {
 		clauses = append(clauses, "l.last_at>=?")
 		args = append(args, q.From)
 	}
+	if q.To != "" {
+		clauses = append(clauses, "l.at<=?")
+		args = append(args, q.To)
+	}
 	return strings.Join(clauses, " AND "), args
 }
 

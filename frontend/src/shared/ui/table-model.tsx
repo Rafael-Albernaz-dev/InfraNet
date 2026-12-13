@@ -46,6 +46,7 @@ export type TableShowItem = {
 };
 export type TableShowConfig = {
   key: string;
+  density?: 'compact';
   items: TableShowItem[];
 };
 export function elements(

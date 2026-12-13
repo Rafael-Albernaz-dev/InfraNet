@@ -1,3 +1,4 @@
+import { useContext } from 'react';
 import { ConcentratorRead } from '../../features/pppoe/pppoe-diag-concentrator-read';
 import {
   FirewallAddressLists,
@@ -28,6 +29,8 @@ import {
   ConcentratorHealth,
   ConcentratorUsers,
 } from '../../features/concentrator/concentrator-system';
+import { EventLogContext } from './event-log-context';
+import { EventDetailPage } from './event-detail-page';
 import { DeviceLogTab } from '../../features/equipment/device-log-tab';
 import { EquipmentReading } from '../../features/equipment/equipment-reading';
 import { EventsView } from '../../features/monitoring/events-view';
@@ -399,6 +402,7 @@ export function EquipmentLogSection({
   onSubTab: (next: string) => void;
 }) {
   const sub = resolveSub(LOG_SUBS, subTab);
+  const focus = useContext(EventLogContext);
   return (
     <TabNavContext.Provider
       value={(tabId, tabTitle) => ({
@@ -424,13 +428,33 @@ export function EquipmentLogSection({
           openEquipment={p.openById}
         />
       ) : (
-        <DeviceLogTab
+        <EquipmentLogContent
+          device={p.selected}
           profile={p.profile}
           activation={p.activation}
-          device={p.selected}
           connected={p.connected}
+          focus={focus}
         />
       )}
     </TabNavContext.Provider>
   );
+}
+
+function EquipmentLogContent(
+  p: Parameters<typeof DeviceLogTab>[0] & {
+    focus?: React.ContextType<typeof EventLogContext>;
+  },
+) {
+  if (p.focus?.deviceId === p.device.id) {
+    return (
+      <EventDetailPage
+        target={p.focus}
+        profile={p.profile}
+        activation={p.activation}
+        connected={p.connected}
+        embeddedLog
+      />
+    );
+  }
+  return <DeviceLogTab {...p} />;
 }

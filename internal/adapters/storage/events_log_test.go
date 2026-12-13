@@ -127,8 +127,8 @@ func TestListEventsExpandsPortKindAndPaginates(t *testing.T) {
 		t.Fatal(c)
 	}
 	rows, total, code := j.st.ListEvents(ctx, companyX, equipment.EventQuery{Kind: "PORT", Limit: 2, Offset: 0})
-	if code != equipment.OK || total != 4 || len(rows) != 2 {
-		t.Fatalf("expected 4 PORT events with page size 2, got code=%s total=%d len=%d", code, total, len(rows))
+	if code != equipment.OK || total != 3 || len(rows) != 2 {
+		t.Fatalf("expected 3 distinct port events with page size 2, got code=%s total=%d len=%d", code, total, len(rows))
 	}
 	if n := aceiteEvCount(t, j, "SELECT COUNT(*) FROM events WHERE kind='LOG_GAP' AND source='router_log'"); n != 0 {
 		t.Fatalf("expected 0 LOG_GAP events on first read, got %d", n)

@@ -8,18 +8,12 @@ import {
 } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  access,
-  equipmentAPI,
   eventsAPI,
   type EventRow,
   type EventsResult,
-  type Result,
 } from '../../platform/wails/presentation';
 import { EventsView } from './events-view';
 import { EVENT_KIND_OPTIONS, EVENTS_FOOTER } from './events-format';
-import App from '../../app/App';
-import { RadioTransports } from '../equipment/radio-contract';
-import type { Device } from '../equipment/equipment-api';
 
 vi.mock('../../platform/wails/presentation', async () =>
   (await import('../../shared/testing/presentation-mock')).presentationMock(),
@@ -193,32 +187,6 @@ const LOG_EVENT_ROWS: EventRow[] = [
   logRow('POWER_REBOOT'),
 ];
 
-const accountSnapshot: Result = {
-  code: 'OK',
-  request_id: 'req-1',
-  instance_id: 'inst-1',
-  activation_id: 'act-1',
-  profile_id: 'company-1',
-  heartbeat: 1,
-  setup: false,
-  authenticated: true,
-  name: 'Operador',
-  theme: 'light',
-  recovery: '',
-  companies: [{ id: 'company-1', name: 'Empresa Exemplo' }],
-};
-
-const sampleDevice = {
-  id: 'dev-ccr',
-  name: 'CCR-CENTRO',
-  role: 'concentrator',
-  address: '192.0.2.10',
-  port: 22,
-  transport: RadioTransports.ssh,
-  revision: 1,
-  active: true,
-} as Device;
-
 beforeEach(() => {
   vi.resetAllMocks();
 });
@@ -228,7 +196,7 @@ afterEach(() => {
 });
 
 describe('EventsView formatting and actions', () => {
-  it('renders all event kinds with exact labels, details, sources, durations, red OFFLINE and equipment links', async () => {
+  it('renders event labels, details, durations, red OFFLINE and equipment links', async () => {
     vi.mocked(eventsAPI.list).mockResolvedValue(okEvents(ALL_KIND_ROWS));
     const openEquipment = vi.fn();
     renderEvents(openEquipment);
@@ -255,19 +223,20 @@ describe('EventsView formatting and actions', () => {
       'Número de série mudou',
       'Lacuna de coleta',
       'Log incompleto',
-      'inferido',
     ]) {
       expect(table.getByText(expected)).toBeVisible();
     }
     expect(screen.getByText(EVENTS_FOOTER)).toBeVisible();
-    expect(table.getAllByText('log do roteador').length).toBeGreaterThan(0);
-    fireEvent.click(table.getAllByRole('button', { name: 'AP-SUL' })[0]);
+    expect(
+      table.queryByRole('columnheader', { name: 'Fonte' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(table.getByRole('link', { name: 'AP-SUL' }));
     expect(openEquipment).toHaveBeenCalledWith('dev-ap');
   });
 });
 
 describe('EventsView router log kinds', () => {
-  it('renders the 8 router log event kinds with repeat counts and excludes Queda massiva and Anomalia', async () => {
+  it('renders router log details and offers the collected event types', async () => {
     vi.mocked(eventsAPI.list).mockResolvedValue(okEvents(LOG_EVENT_ROWS));
     renderEvents();
     expect(
@@ -297,11 +266,44 @@ describe('EventsView router log kinds', () => {
     expect(table.getByText(/Senha recusada · 546 vezes desde /)).toBeVisible();
     const labels = EVENT_KIND_OPTIONS.map((o) => o.label);
     const values = EVENT_KIND_OPTIONS.map((o) => o.value);
-    expect(labels).not.toContain('Queda massiva');
-    expect(labels).not.toContain('Anomalia');
+    expect(labels).toContain('Queda massiva');
+    expect(values).toContain('BURST');
     expect(values).not.toContain('MASS_OUTAGE');
-    expect(values).not.toContain('ANOMALY');
+    expect(values).toContain('ANOMALY');
     expect(EVENTS_FOOTER).not.toMatch(/Queda massiva|Anomalia/i);
+  });
+});
+
+describe('Eventos gerais · Mostrar', () => {
+  it('filtra quedas, CPU alta e substituição nos grupos da lista', async () => {
+    vi.mocked(eventsAPI.list).mockResolvedValue(
+      okEvents([
+        makeRow({ kind: 'BURST' }),
+        makeRow({ kind: 'CLIENT_FLAPPING' }),
+        makeRow({ kind: 'CPU_HIGH' }),
+        makeRow({ kind: 'REPLACED' }),
+      ]),
+    );
+    renderEvents();
+    await screen.findByRole('cell', { name: 'Queda massiva' });
+    fireEvent.click(screen.getByRole('button', { name: 'Mostrar' }));
+    const menu = within(screen.getByRole('menu', { name: 'Mostrar' }));
+    const groups = [
+      ['Quedas e voltas', ['Queda massiva', 'Cliente caiu várias vezes']],
+      ['Saúde e anomalias', ['CPU alta']],
+      ['Outros', ['Equipamento substituído']],
+    ] as const;
+    for (const [name, labels] of groups) {
+      const checkbox = menu.getByRole('checkbox', { name });
+      fireEvent.click(checkbox);
+      for (const label of labels)
+        expect(
+          screen.queryByRole('cell', { name: label }),
+        ).not.toBeInTheDocument();
+      fireEvent.click(checkbox);
+      for (const label of labels)
+        expect(screen.getByRole('cell', { name: label })).toBeVisible();
+    }
   });
 });
 
@@ -323,6 +325,7 @@ describe('EventsView period, filters and 600-event pagination', () => {
     expect(eventsAPI.list).toHaveBeenLastCalledWith('company-1', 'act-1', {
       period: '24h',
       limit: 500,
+      priority: ['critical', 'medium'],
     });
     fireEvent.change(screen.getByRole('combobox', { name: 'Período' }), {
       target: { value: '30d' },
@@ -331,6 +334,7 @@ describe('EventsView period, filters and 600-event pagination', () => {
       expect(eventsAPI.list).toHaveBeenLastCalledWith('company-1', 'act-1', {
         period: '30d',
         limit: 500,
+        priority: ['critical', 'medium'],
       }),
     );
     fireEvent.change(screen.getByRole('combobox', { name: 'Tipo' }), {
@@ -339,16 +343,16 @@ describe('EventsView period, filters and 600-event pagination', () => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Equipamento' }), {
       target: { value: 'dev-ap' },
     });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Fonte' }), {
-      target: { value: 'router_log' },
-    });
+    expect(
+      screen.queryByRole('combobox', { name: 'Fonte' }),
+    ).not.toBeInTheDocument();
     await waitFor(() =>
       expect(eventsAPI.list).toHaveBeenLastCalledWith('company-1', 'act-1', {
         period: '30d',
         kind: 'PORT',
         device_id: 'dev-ap',
-        source: 'router_log',
         limit: 500,
+        priority: ['critical', 'medium'],
       }),
     );
   });
@@ -405,6 +409,7 @@ describe('EventsView period, filters and 600-event pagination', () => {
       period: '24h',
       kind: 'OFFLINE',
       limit: 500,
+      priority: ['critical', 'medium'],
     });
   });
 });
@@ -455,62 +460,9 @@ describe('EventsView live refresh, empty and error states', () => {
     ).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
     expect(
-      await screen.findByText('Nenhum evento encontrado neste período.'),
-    ).toBeVisible();
-  });
-});
-
-describe('App navigation to Eventos', () => {
-  it('navigates via sidebar and #eventos hash and opens the equipment sheet from a row', async () => {
-    vi.mocked(access.status).mockResolvedValue(accountSnapshot);
-    vi.mocked(access.selectCompany).mockResolvedValue(accountSnapshot);
-    vi.mocked(access.getBrand).mockResolvedValue({
-      ...accountSnapshot,
-      brand: { name: '', logo: '', accent: 'teal' },
-    });
-    const eqReply = {
-      code: 'OK',
-      profile_id: 'company-1',
-      activation_id: 'act-1',
-      data: {
-        devices: [sampleDevice],
-        device: sampleDevice,
-        credentials: [],
-        next_cursor: 0,
-        total_devices: 1,
-        vault_available: true,
-      },
-    };
-    vi.mocked(equipmentAPI.list).mockResolvedValue(eqReply);
-    vi.mocked(equipmentAPI.get).mockResolvedValue(eqReply);
-    vi.mocked(eventsAPI.list).mockResolvedValue(
-      okEvents([
-        makeRow({
-          device_id: 'dev-ccr',
-          device: 'CCR-CENTRO',
-          kind: 'OFFLINE',
-        }),
-      ]),
-    );
-    render(<App />);
-    fireEvent.doubleClick(await screen.findByText('Empresa Exemplo'));
-    await screen.findByRole('heading', { name: 'Visão geral' });
-    const menu = screen.getByRole('navigation', { name: 'Menu' });
-    fireEvent.click(within(menu).getByRole('link', { name: 'Eventos' }));
-    expect(
-      await screen.findByRole('heading', { name: 'Eventos gerais' }),
-    ).toBeVisible();
-    const win = screen.getByRole('main').ownerDocument.defaultView!;
-    expect(win.location.hash).toBe('#eventos');
-    expect(screen.getByRole('navigation', { name: 'Navegação' })).toBeVisible();
-    fireEvent.click(await screen.findByRole('button', { name: 'CCR-CENTRO' }));
-    expect(
-      await screen.findByRole('region', { name: 'Ficha do equipamento' }),
-    ).toBeVisible();
-    win.location.hash = '#eventos';
-    fireEvent(win, new Event('hashchange'));
-    expect(
-      await screen.findByRole('heading', { name: 'Eventos gerais' }),
+      await screen.findByText(
+        'Nenhum evento Crítico ou Médio nas últimas 24 h.',
+      ),
     ).toBeVisible();
   });
 });

@@ -1,8 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import {
+  equipmentAPI,
   equipmentMessage,
   type Device,
 } from '../features/equipment/equipment-api';
+import {
+  DeviceConsoleContext,
+  type DeviceConsoleTarget,
+} from '../shared/device-console-context';
 import { ConsoleWorkspaceContext } from '../features/terminal/console-context';
 import { TerminalPicker } from '../features/terminal/terminal-picker';
 import type { PingScreenTarget } from '../features/terminal/ping-screen';
@@ -79,6 +84,31 @@ async function launchPing(
   }
 }
 
+async function pingWorkspaceDevice(
+  scope: Props['scope'],
+  device: DeviceConsoleTarget,
+  report: (message: string) => void,
+) {
+  try {
+    const target = device.address
+      ? device
+      : (await equipmentAPI.get(scope.profile, scope.activation, device.id))
+          .data?.device;
+    if (target?.id !== device.id || !target.address) {
+      report('Não foi possível localizar o equipamento para o ping.');
+      return;
+    }
+    await launchPing(
+      scope,
+      { target: { device: device.id }, address: target.address },
+      undefined,
+      report,
+    );
+  } catch {
+    report(equipmentMessage('SERVICE_UNAVAILABLE'));
+  }
+}
+
 export function ConsoleWorkspace({ scope, theme, selected, children }: Props) {
   const [picker, setPicker] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
@@ -118,7 +148,14 @@ export function ConsoleWorkspace({ scope, theme, selected, children }: Props) {
           void launchPing(scope, target, afterClose, setNotice, measurement),
       }}
     >
-      {children}
+      <DeviceConsoleContext.Provider
+        value={{
+          terminal: (device) => void terminal(device),
+          ping: (device) => void pingWorkspaceDevice(scope, device, setNotice),
+        }}
+      >
+        {children}
+      </DeviceConsoleContext.Provider>
       {notice && !picker && <p role="alert">{notice}</p>}
       {picker && (
         <div data-theme={theme}>

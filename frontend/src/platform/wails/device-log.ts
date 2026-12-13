@@ -13,6 +13,8 @@ export type DeviceLogInput = {
   problems?: boolean;
   login?: string;
   period?: LogPeriod;
+  from?: string;
+  to?: string;
   offset?: number;
   limit?: number;
 };

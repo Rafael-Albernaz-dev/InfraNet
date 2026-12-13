@@ -314,7 +314,19 @@
     "reference": "collector-events",
     "route": "eventos",
     "themes": ["claro"],
-    "fullPage": false
+    "fullPage": false,
+    "now": "2026-11-19T17:20:40Z",
+    "referenceScene": "r1213-01-eventos",
+    "fixtureScene": "r1213-01-eventos",
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#eventos\"]"
+      },
+      {
+        "selector": "tr[data-row-id=\"fixture-port\"] td:first-child",
+        "action": "ready"
+      }
+    ]
   },
   {
     "id": "collector-1b-welcome",
@@ -1347,10 +1359,10 @@
   },
   {
     "id": "r1210-18-eventos-mostrar",
-    "referenceDir": "frontend/visual/reference/rev1210",
-    "reference": "r1210-18-eventos-mostrar",
+    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "reference": "r1213-25-eventos-mostrar",
     "route": "eventos",
-    "fixtureScene": "collector-events",
+    "fixtureScene": "r1213-01-eventos",
     "themes": ["claro", "escuro"],
     "fullPage": false,
     "menuActions": [
@@ -1358,15 +1370,12 @@
         "selector": "nav a[href=\"#eventos\"]"
       },
       {
-        "role": "button",
-        "name": "Mostrar",
-        "exact": false
+        "selector": "tr[data-row-id=\"fixture-port\"] td:first-child",
+        "action": "ready"
       },
-      {
-        "selector": ".most1210",
-        "action": "counts"
-      }
-    ]
+      { "role": "button", "name": "Mostrar", "exact": false }
+    ],
+    "now": "2026-11-19T17:20:40Z"
   },
   {
     "id": "r1210-19-equipamentos-mostrar",
@@ -1766,5 +1775,210 @@
       { "role": "button", "name": "Ligar", "dialog": true }
     ],
     "ready": "Ligar outra VLAN"
+  },
+  {
+    "id": "r1213-01-eventos",
+    "reference": "r1213-01-eventos",
+    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "route": "eventos",
+    "themes": ["claro", "escuro"],
+    "fullPage": false,
+    "now": "2026-11-19T17:20:40Z",
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#eventos\"]"
+      },
+      {
+        "selector": "tr[data-row-id=\"fixture-port\"]",
+        "action": "ready"
+      }
+    ]
+  },
+  {
+    "id": "r1213-02-eventos-com-baixo",
+    "reference": "r1213-02-eventos-com-baixo",
+    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "route": "eventos",
+    "themes": ["claro"],
+    "fullPage": false,
+    "now": "2026-11-19T17:20:40Z",
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#eventos\"]"
+      },
+      {
+        "role": "button",
+        "name": "Baixo ·",
+        "exact": false
+      },
+      {
+        "selector": "tr[data-row-id=\"fixture-wireless\"] td:first-child",
+        "action": "ready"
+      }
+    ]
+  },
+  {
+    "id": "r1213-03-so-em-curso",
+    "reference": "r1213-03-so-em-curso",
+    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "route": "eventos",
+    "themes": ["claro"],
+    "fullPage": false,
+    "now": "2026-11-19T17:20:40Z",
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#eventos\"]"
+      },
+      {
+        "role": "button",
+        "name": "Só em curso",
+        "exact": false
+      },
+      {
+        "selector": "tr[data-row-id=\"fixture-port\"]",
+        "action": "ready"
+      }
+    ]
+  },
+  {
+    "id": "r1213-04-sem-evento-grave",
+    "reference": "r1213-04-sem-evento-grave",
+    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "route": "eventos",
+    "themes": ["claro"],
+    "fullPage": false,
+    "now": "2026-11-19T17:20:40Z",
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#eventos\"]"
+      },
+      {
+        "role": "button",
+        "name": "Crítico ·",
+        "exact": false,
+        "action": "ready"
+      }
+    ]
+  },
+  {
+    "id": "r1213-05-ficha-porta",
+    "reference": "r1213-05-ficha-porta",
+    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "route": "eventos",
+    "themes": ["claro", "escuro"],
+    "fullPage": true,
+    "now": "2026-11-19T17:20:40Z",
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#eventos\"]"
+      },
+      {
+        "selector": "tr[data-row-id=\"fixture-port\"] td:first-child",
+        "action": "double"
+      },
+      {
+        "selector": ".event-details",
+        "action": "ready"
+      }
+    ]
+  },
+  {
+    "id": "r1213-08-ficha-simples",
+    "reference": "r1213-08-ficha-simples",
+    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "route": "eventos",
+    "themes": ["claro"],
+    "fullPage": true,
+    "now": "2026-11-19T17:20:40Z",
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#eventos\"]"
+      },
+      {
+        "selector": "tr[data-row-id=\"fixture-login\"] td:first-child",
+        "action": "double"
+      },
+      {
+        "selector": ".event-details",
+        "action": "ready"
+      }
+    ]
+  },
+  {
+    "id": "r1213-11-botao-direito",
+    "reference": "r1213-11-botao-direito",
+    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "route": "eventos",
+    "themes": ["claro", "escuro"],
+    "fullPage": false,
+    "now": "2026-11-19T17:20:40Z",
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#eventos\"]"
+      },
+      {
+        "selector": "tr[data-row-id=\"fixture-port\"] td:first-child",
+        "action": "context"
+      },
+      {
+        "role": "menuitem",
+        "name": "Ver no log do equipamento",
+        "action": "ready"
+      }
+    ]
+  },
+  {
+    "id": "r1213-17-log-no-horario",
+    "reference": "r1213-17-log-no-horario",
+    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "route": "eventos",
+    "themes": ["claro", "escuro"],
+    "fullPage": false,
+    "now": "2026-11-19T17:20:40Z",
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#eventos\"]"
+      },
+      {
+        "selector": "tr[data-row-id=\"fixture-port\"] td:first-child",
+        "action": "context"
+      },
+      {
+        "role": "menuitem",
+        "name": "Ver no log do equipamento"
+      },
+      {
+        "selector": "[data-event-log-mark=\"true\"]",
+        "action": "ready"
+      }
+    ]
+  },
+  {
+    "id": "r1213-18-log-sem-linha",
+    "reference": "r1213-18-log-sem-linha",
+    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "route": "eventos",
+    "themes": ["claro"],
+    "fullPage": false,
+    "now": "2026-11-19T17:20:40Z",
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#eventos\"]"
+      },
+      {
+        "selector": "tr[data-row-id=\"fixture-cpu\"] td:first-child",
+        "action": "context"
+      },
+      {
+        "role": "menuitem",
+        "name": "Ver no log do equipamento"
+      },
+      {
+        "role": "button",
+        "name": "Ver o log inteiro",
+        "exact": false,
+        "action": "ready"
+      }
+    ]
   }
 ]

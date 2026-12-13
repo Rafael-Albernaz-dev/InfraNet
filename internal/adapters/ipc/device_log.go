@@ -12,7 +12,7 @@ import (
 )
 
 var deviceLogFields = map[string][]string{
-	"log.list": {"device_id", "category", "problems", "login", "period", "offset", "limit"},
+	"log.list": {"device_id", "category", "problems", "login", "period", "from", "to", "offset", "limit"},
 	"log.read": {"device_id"},
 }
 
@@ -58,10 +58,19 @@ func validDeviceLogInput(op string, in equipment.LogInput) bool {
 	if in.DeviceID != "" && !access.ValidCompanyID(in.DeviceID) {
 		return false
 	}
-	if !validLogPeriod(in.Period) || !validLogCategory(in.Category) || !validLogLogin(in.Login) {
+	if !validLogPeriod(in.Period) || !validLogCategory(in.Category) || !validLogLogin(in.Login) || !validLogWindow(in) {
 		return false
 	}
 	return in.Offset >= 0 && in.Limit >= 0 && in.Limit <= equipment.LogMaxLimit
+}
+
+func validLogWindow(in equipment.LogInput) bool {
+	if in.From == "" && in.To == "" {
+		return true
+	}
+	from, fromErr := time.Parse(time.RFC3339Nano, in.From)
+	to, toErr := time.Parse(time.RFC3339Nano, in.To)
+	return in.DeviceID != "" && fromErr == nil && toErr == nil && to.After(from) && to.Sub(from) <= time.Hour
 }
 
 func validLogLogin(login string) bool {
@@ -186,12 +195,21 @@ func (s *Server) loadDeviceLogView(
 	if limit <= 0 || limit > equipment.LogMaxLimit {
 		limit = equipment.LogMaxLimit
 	}
+	from, to := equipment.PPTime(logPeriodFrom(now, in.Period)), ""
+	if in.From != "" {
+		// ignored: input timestamps have already passed IPC validation.
+		start, _ := time.Parse(time.RFC3339Nano, in.From)
+		// ignored: input timestamps have already passed IPC validation.
+		end, _ := time.Parse(time.RFC3339Nano, in.To)
+		from, to = equipment.PPTime(start), equipment.PPTime(end)
+	}
 	rows, total, code := s.deviceLog.ListDeviceLog(ctx, company, equipment.LogQuery{
 		DeviceID: in.DeviceID,
 		Category: in.Category,
 		Problems: in.Problems,
 		Login:    in.Login,
-		From:     equipment.PPTime(logPeriodFrom(now, in.Period)),
+		From:     from,
+		To:       to,
 		Offset:   in.Offset,
 		Limit:    limit,
 	})

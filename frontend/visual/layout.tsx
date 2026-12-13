@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from '../src/app/App';
 import { prepareMenuLayout } from './menu-layout-fixture';
+import { prepareEventLayout } from './event-layout-fixture';
 import { prepareWorkspaceLoad } from './workspace-load-fixture';
 import { AccessScreen } from '../src/features/access/access-screen';
 import type { Page } from '../src/app/desktop';
@@ -36,9 +37,11 @@ import { Cfg129LayoutScene } from './network-service-fixture';
 const query = new URLSearchParams(location.search);
 const requestedScene = query.get('scene') || 'login';
 const signalDeviceScene = ['r1212-02', 'r1212-03'].includes(requestedScene);
-const scene = requestedScene.startsWith('r1212-')
-  ? query.get('fixtureScene') || requestedScene
-  : requestedScene;
+const scene =
+  requestedScene.startsWith('r1212-') ||
+  query.get('fixtureScene')?.startsWith('r1213-')
+    ? query.get('fixtureScene') || requestedScene
+    : requestedScene;
 installFixture();
 const workspaceLoad =
   scene.startsWith('carga-') || scene === 'ws-load-benchmark';
@@ -46,6 +49,8 @@ const menuLayout = scene.startsWith('r1210-') || scene === 'ws-group-benchmark';
 const fixtureTheme = query.get('theme') || 'light';
 if (workspaceLoad) prepareWorkspaceLoad(scene, fixtureTheme);
 if (menuLayout) prepareMenuLayout(scene, fixtureTheme);
+const eventLayout = scene.startsWith('r1213-');
+if (eventLayout) prepareEventLayout(scene, fixtureTheme);
 const noop = () => {};
 const signalConsole = { pick: noop, terminal: noop, ping: noop };
 const diagWorkspace: WorkspaceActions = {
@@ -439,7 +444,7 @@ const networkPulse = {
   register: () => () => {},
 };
 createRoot(document.getElementById('root')!).render(
-  workspaceLoad || menuLayout ? (
+  workspaceLoad || menuLayout || eventLayout ? (
     <div data-layout-ready>
       <App />
     </div>

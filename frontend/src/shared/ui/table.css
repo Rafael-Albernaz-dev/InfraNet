@@ -90,6 +90,24 @@ button.most-on {
   gap: 8px;
   padding: 6px 10px;
 }
+.inventory-menu.most-compact {
+  min-width: 320px;
+}
+.most-compact .col-item {
+  display: block;
+  padding: 3px 6px;
+}
+.most-compact .most-nota {
+  display: block;
+}
+.most-compact .most-actions {
+  gap: 6px;
+  margin: 4px 8px;
+  padding: 0;
+}
+.most-compact .most-actions button {
+  white-space: nowrap;
+}
 .most-rod {
   margin: 6px 0 0;
 }

@@ -42,8 +42,8 @@ func TestEventsListReadOnlyFiltersAndPagination(t *testing.T) {
 		}
 		return resp.Data.Events
 	}
-	recent := call(equipment.EventsInput{Period: equipment.EventPeriod24h, Kind: "PORT", Limit: 2})
-	if recent.Total != 3 || len(recent.Rows) != 2 || !recent.More || len(recent.Devices) < 2 {
+	recent := call(equipment.EventsInput{Period: equipment.EventPeriod24h, Kind: "PORT", Limit: 1})
+	if recent.Total != 2 || len(recent.Rows) != 1 || !recent.More || len(recent.Devices) < 2 {
 		t.Fatalf("24h PORT page: total=%d len=%d more=%v devices=%d",
 			recent.Total, len(recent.Rows), recent.More, len(recent.Devices))
 	}
@@ -53,8 +53,8 @@ func TestEventsListReadOnlyFiltersAndPagination(t *testing.T) {
 	month := call(equipment.EventsInput{
 		Period: equipment.EventPeriod30d, DeviceID: fx.concID, Source: equipment.EventSourceRouterLog,
 	})
-	if month.Total != 4 {
-		t.Fatalf("30d router_log expected 4 events (PORT_UP old + PORT_DOWN + PORT_SPEED + PORT_UP), got %d", month.Total)
+	if month.Total != 3 {
+		t.Fatalf("30d router_log expected 3 distinct port events (PORT_UP old + PORT_DOWN + PORT_SPEED), got %d", month.Total)
 	}
 }
 

@@ -22,6 +22,7 @@ import {
 import { PageHeader } from '../../shared/ui/PageHeader';
 import { useWorkspace } from '../../shared/workspace-context';
 
+import { EventLogContext } from './event-log-context';
 import type { Props } from './equipment-detail';
 
 type HeaderProps = {
@@ -75,6 +76,8 @@ export function EquipmentSheetHeader(props: HeaderProps) {
   const { p } = props,
     device = p.selected,
     role = device.role || 'other';
+  const focus = useContext(EventLogContext);
+  const eventLog = props.tab === 'Log' && focus?.deviceId === device.id;
   const concentrator = role === 'concentrator';
   const sampledNow = useDisplayNow(concentrator ? 1000 : 0);
   const now = concentrator ? sampledNow : undefined;
@@ -86,10 +89,11 @@ export function EquipmentSheetHeader(props: HeaderProps) {
       title={device.name}
       meta={
         <>
-          {role !== RadioRoles.ap && device.name + ' · '}
+          {!eventLog && role !== RadioRoles.ap && device.name + ' · '}
           {equipmentType(role)}
           {device.group_path && ` · ${device.group_path}`} ·{' '}
-          {(role === RadioRoles.ap ||
+          {(eventLog ||
+            role === RadioRoles.ap ||
             state === noAccessState ||
             state === searchingState) && (
             <>
@@ -101,7 +105,11 @@ export function EquipmentSheetHeader(props: HeaderProps) {
         </>
       }
     >
-      <EquipmentConsoleActions device={device} locked={p.locked} />
+      <EquipmentConsoleActions
+        device={device}
+        locked={p.locked}
+        showPing={!eventLog}
+      />
       <EquipmentHeaderActions {...props} />
     </PageHeader>
   );
@@ -110,9 +118,11 @@ export function EquipmentSheetHeader(props: HeaderProps) {
 function EquipmentConsoleActions({
   device,
   locked,
+  showPing,
 }: {
   device: Props['selected'];
   locked: boolean;
+  showPing: boolean;
 }) {
   const console = useContext(ConsoleWorkspaceContext);
   const ws = useWorkspace();
@@ -139,7 +149,7 @@ function EquipmentConsoleActions({
           Terminal
         </Button>
       )}
-      {console && (
+      {console && showPing && (
         <Button
           disabled={locked || !device.active || !device.address}
           onClick={() =>

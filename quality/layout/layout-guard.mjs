@@ -11,11 +11,19 @@ export function validateSceneCoverage(scenes, referenceDir) {
     throw Error('Cenas ou referências duplicadas');
   }
   for (const scene of scenes) {
+    const ref = sceneReference(scene, scenes);
     for (const suffix of scene.themes || ['claro', 'escuro']) {
-      const target = path.join(scene.referenceDir || referenceDir, `${scene.reference}-${suffix}.png`);
+      const target = path.join(ref.referenceDir || referenceDir, `${ref.reference}-${suffix}.png`);
       if (!fs.existsSync(target)) throw Error(`Referência ausente: ${target}`);
     }
   }
+}
+
+export function sceneReference(scene, scenes) {
+  if (!scene.referenceScene) return scene;
+  const ref = scenes.find((item) => item.id === scene.referenceScene && !item.referenceScene);
+  if (!ref) throw new Error(`Referência de cena inválida: ${scene.referenceScene}`);
+  return ref;
 }
 
 export function checkLayoutGuard() {

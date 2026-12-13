@@ -205,5 +205,41 @@ func (s *Store) loadAtlasEvents(ctx context.Context, company string, since time.
 			break
 		}
 	}
-	return all, equipment.OK
+	gaps, code := s.loadAtlasSessionGaps(ctx, company, from)
+	if code != equipment.OK {
+		return nil, code
+	}
+	return append(all, gaps...), equipment.OK
+}
+
+// Atlas v1 already publishes collection gaps. They remain a projection of
+// session history for the receiver, independent of the user event ledger.
+func (s *Store) loadAtlasSessionGaps(ctx context.Context, company, from string) ([]equipment.EventRow, equipment.Code) {
+	path, code := s.resolveCompanyReadPath(ctx, company)
+	if code != equipment.OK {
+		return nil, code
+	}
+	db, err := openReadOnlyCompanyDB(path)
+	if err != nil {
+		return nil, equipment.Unavailable
+	}
+	defer db.Close()
+	rows, err := db.QueryContext(ctx, `SELECT device_id,login,connected_at,disconnected_at,reason
+		FROM session_history WHERE kind='gap' AND COALESCE(NULLIF(disconnected_at,''),connected_at)>=?`, from)
+	if err != nil {
+		return nil, equipment.Unavailable
+	}
+	defer rows.Close()
+	var out []equipment.EventRow
+	for rows.Next() {
+		row := equipment.EventRow{Kind: string(atlassync.EventCollectionGap), Source: equipment.EventSourceCollector, Count: 1}
+		if err := rows.Scan(&row.DeviceID, &row.Subject, &row.Started, &row.Ended, &row.Reason); err != nil {
+			return nil, equipment.Unavailable
+		}
+		out = append(out, row)
+	}
+	if rows.Err() != nil {
+		return nil, equipment.Unavailable
+	}
+	return out, equipment.OK
 }

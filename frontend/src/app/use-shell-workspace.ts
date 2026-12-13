@@ -7,6 +7,7 @@ import {
   type NavigationControls,
 } from './navigation-controls';
 import { workspaceAPI } from '../platform/wails/presentation';
+import type { EventDestination } from '../shared/event-navigation';
 import type { DeviceContextTarget } from '../shared/workspace-context';
 import {
   formatWorkspaceRoute,
@@ -24,10 +25,12 @@ function createWorkspaceRouteNavigator(
   setSettingsTab: (tab: SettingsTab) => void,
   nav: NavigationControls | undefined,
   setAIScope: (scope: string) => void,
+  setEventTarget: (target?: EventDestination) => void,
 ) {
   const { inv, setPage, openSession, leaveSession, setEventsSub } = props;
   return (rawRoute: string) => {
     const parsed = parseWorkspaceRoute(rawRoute);
+    setEventTarget(parsed.eventTarget);
     if (parsed.session) {
       openSession({
         device: parsed.session.device || '',
@@ -152,27 +155,61 @@ function useDeviceTargetRegistry() {
   };
 }
 
+function useWorkspaceRouteNavigation(
+  props: AuthenticatedShellProps,
+  setSettingsTab: (tab: SettingsTab) => void,
+  nav: NavigationControls | undefined,
+) {
+  const { view } = props.session;
+  const [aiScope, setAIScope] = useState('');
+  const [eventSelection, setEventSelection] = useState<{
+    profile: string;
+    target: EventDestination;
+  }>();
+  const eventTarget =
+    eventSelection?.profile === view.profile_id
+      ? eventSelection.target
+      : undefined;
+  const navigateWorkspaceRoute = useCallback(
+    (rawRoute: string) =>
+      createWorkspaceRouteNavigator(
+        props,
+        setSettingsTab,
+        nav,
+        setAIScope,
+        (target) =>
+          setEventSelection(
+            target ? { profile: view.profile_id, target } : undefined,
+          ),
+      )(rawRoute),
+    [props, setSettingsTab, nav, view.profile_id],
+  );
+  const openAI = useCallback(
+    (scope = '') => {
+      setAIScope(scope);
+      props.setPage('ai');
+    },
+    [props],
+  );
+  return { aiScope, eventTarget, navigateWorkspaceRoute, openAI, setAIScope };
+}
+
 export function useShellWorkspace(props: AuthenticatedShellProps) {
   const { route, setPage, session, inv, secondary } = props;
   const { view, connected } = session;
   const nav = useContext(NavigationControlsContext);
   const [reloadTick, setReloadTick] = useState(0);
   const [editRequest, setEditRequest] = useState<{ id: string; seq: number }>();
-  const [aiScope, setAIScope] = useState('');
   const settings = useSettingsTabState(route, setPage);
   const opening = useWorkspaceDeviceOpening(inv, setPage, nav?.setSheetTab);
   const targets = useDeviceTargetRegistry();
   const { eventsDeviceId, openDeviceEvents } = useDeviceEventsLink(props);
-  const navigateWorkspaceRoute = useCallback(
-    (rawRoute: string) =>
-      createWorkspaceRouteNavigator(
-        props,
-        settings.setSettingsTab,
-        nav,
-        setAIScope,
-      )(rawRoute),
-    [props, settings.setSettingsTab, nav],
+  const router = useWorkspaceRouteNavigation(
+    props,
+    settings.setSettingsTab,
+    nav,
   );
+  const { aiScope, eventTarget, navigateWorkspaceRoute, openAI } = router;
   const activeDeviceId =
     route === 'equipment' &&
     inv.inventoryTarget.key === inv.contextPair &&
@@ -186,6 +223,7 @@ export function useShellWorkspace(props: AuthenticatedShellProps) {
     sheetSubTab: nav?.sheetSubTab,
     aiScope,
     eventsSub: props.eventsSub,
+    eventTarget,
     settingsTab: settings.settingsTab,
     pppScreen: nav?.pppScreen,
     sessionLogin: props.selectedSession?.login,
@@ -205,13 +243,6 @@ export function useShellWorkspace(props: AuthenticatedShellProps) {
     navigateRoute: navigateWorkspaceRoute,
     doc,
   });
-  const openAI = useCallback(
-    (scope = '') => {
-      setAIScope(scope);
-      setPage('ai');
-    },
-    [setPage],
-  );
   const controller = useWorkspaceController({
     profile: view.profile_id,
     activation: view.activation_id,
@@ -232,7 +263,6 @@ export function useShellWorkspace(props: AuthenticatedShellProps) {
   return {
     secondary,
     currentRoute,
-    navigateWorkspaceRoute,
     deviceId: activeDeviceId,
     ...opening,
     reloadTick,
@@ -242,9 +272,7 @@ export function useShellWorkspace(props: AuthenticatedShellProps) {
     ...targets,
     wsTabs,
     controller,
-    aiScope,
-    setAIScope,
-    openAI,
+    ...router,
     settingsTab: settings.settingsTab,
     openSettingsTab: settings.openSettingsTab,
   };

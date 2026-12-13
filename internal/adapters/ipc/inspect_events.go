@@ -269,6 +269,7 @@ func (s *Server) collectUnifiedInspectEvents(
 	for _, row := range rows {
 		ev := InspectEvent{
 			Kind:     row.Kind,
+			State:    row.State,
 			DeviceID: row.DeviceID,
 			At:       row.Started,
 			Reason:   devicelog.Mask(inspectEventReason(row)),

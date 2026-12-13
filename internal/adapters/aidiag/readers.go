@@ -147,7 +147,7 @@ func (r *IPCReader) ListEvents(
 	out := make([]domaidiag.StoredEvent, 0, len(rows))
 	for _, ev := range rows {
 		stored := domaidiag.StoredEvent{
-			Kind: ev.Kind, DeviceID: ev.DeviceID, At: ev.At, EndedAt: ev.EndedAt,
+			Kind: ev.Kind, State: ev.State, DeviceID: ev.DeviceID, At: ev.At, EndedAt: ev.EndedAt,
 			Login: ev.Login, Reason: ev.Reason, Count: ev.Count,
 		}
 		if isLegacyEmptyLogGap(stored) {
@@ -246,4 +246,9 @@ func mapFoundationCode(code foundation.Code) domaidiag.Code {
 	default:
 		return domaidiag.CodeUnavailable
 	}
+}
+
+func (r *IPCReader) ReadEvent(ctx context.Context, id string) (*equipment.EventRow, domaidiag.Code) {
+	event, code := r.client.AIDiagnosticEvent(ctx, id)
+	return event, mapFoundationCode(code)
 }

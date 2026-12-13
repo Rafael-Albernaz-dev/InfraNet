@@ -1,3 +1,4 @@
+import type { EventDestination } from '../shared/event-navigation';
 import type { Device } from '../features/equipment/equipment-api';
 import type { AuthenticatedShellProps } from './authenticated-shell';
 import type { Page, RouteName } from '../features/access/desktop-model';
@@ -6,6 +7,8 @@ import type { LinkedSessionTarget } from '../features/equipment/session-navigati
 import type { PPPMenuScreen } from './workspace-route';
 import { Equipment } from './pages/equipment';
 import { EventsPage } from './pages/events-page';
+import { EventDetailPage } from './pages/event-detail-page';
+import { EventLogContext } from './pages/event-log-context';
 import { RetainedSessionPanel } from './retained-session-panel';
 import { renderSidePages } from './shell-side-pages';
 import { parseWorkspaceRoute } from './workspace-route';
@@ -25,6 +28,7 @@ export function renderInventory(p: {
     deviceId?: string;
     sheetTab?: string;
     sheetSubTab?: string;
+    eventTarget?: EventDestination;
   };
   linkedTarget?: LinkedSessionTarget;
   navigateDevice?: (
@@ -46,27 +50,29 @@ export function renderInventory(p: {
   } = p;
   const authority = equipmentSurfaceAuthority(p);
   return (
-    <Equipment
-      key={inv.navigationPair}
-      profile={profileId}
-      activation={activationId}
-      connected={connected}
-      primaryInHeader
-      credentialsPage={route === 'credentials'}
-      groupsPage={route === 'grupos'}
-      trashPage={route === 'lixeira'}
-      pppPage={route === 'pppoe'}
-      addPage={route === 'adicionar'}
-      reloadTick={reloadTick}
-      editRequest={p.retained?.active === false ? undefined : editRequest}
-      onAdd={() => setPage('adicionar')}
-      onAddBack={() => setPage('equipment')}
-      retainedTab={p.retained?.sheetTab}
-      retainedSubTab={p.retained?.sheetSubTab}
-      retainedActive={p.retained?.active}
-      {...authority}
-      onTotal={inv.reportInventory}
-    />
+    <EventLogContext.Provider value={p.retained?.eventTarget}>
+      <Equipment
+        key={inv.navigationPair}
+        profile={profileId}
+        activation={activationId}
+        connected={connected}
+        primaryInHeader
+        credentialsPage={route === 'credentials'}
+        groupsPage={route === 'grupos'}
+        trashPage={route === 'lixeira'}
+        pppPage={route === 'pppoe'}
+        addPage={route === 'adicionar'}
+        reloadTick={reloadTick}
+        editRequest={p.retained?.active === false ? undefined : editRequest}
+        onAdd={() => setPage('adicionar')}
+        onAddBack={() => setPage('equipment')}
+        retainedTab={p.retained?.sheetTab}
+        retainedSubTab={p.retained?.sheetSubTab}
+        retainedActive={p.retained?.active}
+        {...authority}
+        onTotal={inv.reportInventory}
+      />
+    </EventLogContext.Provider>
   );
 }
 function equipmentSurfaceAuthority(p: Parameters<typeof renderInventory>[0]) {
@@ -96,9 +102,20 @@ export function renderEvents(
   props: AuthenticatedShellProps,
   openEquipment: (id: string) => void,
   initialDeviceId: string,
+  eventTarget?: EventDestination,
 ) {
   if (props.route !== 'events') return undefined;
   const { view, connected } = props.session;
+  if (eventTarget)
+    return (
+      <EventDetailPage
+        key={eventTarget.id}
+        profile={view.profile_id}
+        activation={view.activation_id}
+        connected={connected}
+        target={eventTarget}
+      />
+    );
   return (
     <EventsPage
       key={`${view.profile_id}|${view.activation_id}`}
@@ -125,6 +142,7 @@ export function renderRetainedWorkspace(p: {
     sheetTab,
     sheetSubTab,
     eventsSub,
+    eventTarget,
     pppScreen,
     session,
   } = parseWorkspaceRoute(p.key);
@@ -146,11 +164,18 @@ export function renderRetainedWorkspace(p: {
       { ...props, eventsSub: eventsSub ?? 'general' },
       p.openEquipment,
       p.ws.eventsDeviceId,
+      eventTarget,
     );
   const inv = renderInventory({
     ...p.inventoryProps,
     route: page,
-    retained: { active: p.active, deviceId, sheetTab, sheetSubTab },
+    retained: {
+      active: p.active,
+      deviceId,
+      sheetTab,
+      sheetSubTab,
+      eventTarget,
+    },
   });
   if (page === 'pppoe' && pppScreen && !p.active) {
     return (

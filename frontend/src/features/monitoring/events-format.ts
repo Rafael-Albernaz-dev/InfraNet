@@ -26,37 +26,6 @@ export const PORT_KINDS = new Set([
   'PORT_CHANGE',
 ]);
 
-export const EVENT_KIND_OPTIONS: { value: string; label: string }[] = [
-  { value: 'OFFLINE', label: 'OFFLINE' },
-  { value: 'PPP_SESSION', label: 'Queda PPPoE' },
-  { value: 'PORT', label: 'Porta' },
-  { value: 'PORT_COLLISION', label: 'Porta com colisão' },
-  { value: 'LOGIN_FAILURE', label: 'Falha de login' },
-  { value: 'DEVICE_ACCESS', label: 'Acesso ao equipamento' },
-  { value: 'TERMINAL_ACTIVITY', label: 'Terminal' },
-  { value: 'CONFIG_CHANGE', label: 'Mudança de configuração' },
-  { value: 'RADIUS_FALLBACK', label: 'Contingência do RADIUS' },
-  { value: 'SCRIPT_ERROR', label: 'Erro de script' },
-  { value: 'VPN_DOWN', label: 'VPN caiu' },
-  { value: 'WIRELESS_DROP', label: 'CPE caiu do rádio' },
-  { value: 'POWER_REBOOT', label: 'Reinício por falta de energia' },
-  { value: 'AP_CLIENTS_LOST', label: 'AP perdeu clientes' },
-  { value: 'AP_CHANGED', label: 'Cliente trocou de AP' },
-  { value: 'NO_NETWORK', label: 'Coletor sem rede' },
-  { value: 'NO_EDGE_ACCESS', label: 'Sem acesso pela borda' },
-  { value: 'EDGE_NO_RESPONSE', label: 'Borda sem resposta' },
-  { value: 'GATEWAY_NO_RESPONSE', label: 'Gateway do servidor sem resposta' },
-  { value: 'WALLET_REMOVED', label: 'Saiu da carteira' },
-  { value: 'FIRMWARE', label: 'Firmware' },
-  { value: 'IDENTITY', label: 'Nome' },
-  { value: 'MODEL', label: 'Modelo' },
-  { value: 'REBOOT', label: 'Reinício' },
-  { value: 'REPLACED', label: 'Equipamento substituído' },
-  { value: 'COLLECTION_GAP', label: 'Lacuna de coleta' },
-  { value: 'READ_FAILING', label: 'Leitura falhando' },
-  { value: 'LOG_GAP', label: 'Log incompleto' },
-];
-
 export const EVENT_SOURCE_OPTIONS: { value: string; label: string }[] = [
   { value: 'collector', label: 'coletor' },
   { value: 'router_log', label: 'log do roteador' },
@@ -65,17 +34,30 @@ export const EVENT_SOURCE_OPTIONS: { value: string; label: string }[] = [
 ];
 
 export const EVENTS_FOOTER =
-  'Formato único para todo evento: quem, o quê, quando, antes/depois, motivo e fonte. ' +
-  'Guardados por 1 ano. "Coletor sem rede" é um evento só: nenhum equipamento conta queda nesse período. ' +
-  'A queda do cliente traz o motivo do log do concentrador.';
+  'Duplo clique numa linha mostra o que aconteceu, quem foi afetado e a prova. ' +
+  'A lista abre com Crítico e Médio. Baixo fica guardado e aparece com um clique. Guardados por 1 ano.';
 
 const KIND_LABELS: Record<string, string> = {
   OFFLINE: 'OFFLINE',
+  ONLINE: 'Voltou a responder',
+  BURST: 'Queda massiva',
+  STORAGE_LIMIT: 'Limite de armazenamento',
+  CPU_HIGH: 'CPU alta',
+  CLIENT_FLAPPING: 'Cliente caiu várias vezes',
+  ANOMALY: 'Anomalia',
+  HEALTH_SPIKE: 'Pico de uso',
+  LIVE_READ_REQUEST: 'Pedido de leitura ao vivo',
+  CPE_IP_CHANGED: 'IP da CPE mudou',
+  CPE_LINK_CORRECTED: 'Vínculo da CPE corrigido',
+  CPE_KEY_ACCEPTED: 'Chave da CPE aceita',
+  CPE_AUTH_REFUSED: 'Senha da CPE recusada',
+  LIVE_READ_COMPLETED: 'Leitura ao vivo concluída',
+  LIVE_READ_FAILED: 'Falha na leitura ao vivo',
   PPP_SESSION: 'Queda PPPoE',
-  PORT_DOWN: 'Porta',
-  PORT_UP: 'Porta',
-  PORT_SPEED: 'Porta',
-  PORT_CHANGE: 'Porta',
+  PORT_DOWN: 'Link da porta caiu',
+  PORT_UP: 'Link da porta voltou',
+  PORT_SPEED: 'Velocidade da porta mudou',
+  PORT_CHANGE: 'Porta mudou',
   PORT_COLLISION: 'Porta com colisão',
   LOGIN_FAILURE: 'Falha de login',
   DEVICE_ACCESS: 'Acesso ao equipamento',
@@ -104,8 +86,14 @@ const KIND_LABELS: Record<string, string> = {
   LOG_GAP: 'Log incompleto',
 };
 
+export const EVENT_KIND_OPTIONS = [
+  { value: 'PORT', label: 'Porta' },
+  ...Object.entries(KIND_LABELS).map(([value, label]) => ({ value, label })),
+];
+
 const SOURCE_LABELS: Record<string, string> = {
   collector: 'coletor',
+  port_reading: 'leitura da porta',
   router_log: 'log do roteador',
   terminal: 'terminal',
   inferred: 'inferido',
@@ -119,7 +107,6 @@ const STATIC_DETAILS: Record<string, string> = {
   WALLET_REMOVED: 'Cadastro removido do roteador',
   REBOOT: 'Tempo ligado voltou a zero',
   REPLACED: 'Número de série mudou',
-  PORT_CHANGE: '—',
   COLLECTION_GAP: '—',
 };
 
@@ -144,7 +131,26 @@ const WIRELESS_REASONS: Record<string, string> = {
 const ARROW_KINDS = new Set(['AP_CHANGED', 'FIRMWARE', 'IDENTITY', 'MODEL']);
 
 export function eventKindLabel(kind: string): string {
-  return KIND_LABELS[kind] || kind || '—';
+  return KIND_LABELS[kind] || 'Outro evento';
+}
+
+function portSpeedBps(value: string): number {
+  const match = /^([0-9]+(?:[.,][0-9]+)?)\s*([kmg])(?:bps)?(?:\s|$)/i.exec(
+    value.trim(),
+  );
+  if (!match) return NaN;
+  const scale: Record<string, number> = { k: 1e3, m: 1e6, g: 1e9 };
+  return Number(match[1].replace(',', '.')) * scale[match[2].toLowerCase()];
+}
+
+export function eventTitle(row: EventRow): string {
+  if (
+    row.kind === 'PORT_SPEED' &&
+    portSpeedBps(row.after) < portSpeedBps(row.before)
+  ) {
+    return 'Velocidade da porta caiu';
+  }
+  return eventKindLabel(row.kind);
 }
 
 export function eventSourceLabel(source: string): string {
@@ -343,6 +349,18 @@ const LOG_DETAIL_FORMATTERS: Record<string, (row: EventRow) => string> = {
   LOG_GAP: formatLogGap,
 };
 
+function formatPortSpeedChange(row: EventRow): string {
+  const transition = formatArrow(row.before, row.after);
+  if (transition === '—') return 'Velocidade alterada';
+  if (
+    row.state === 'open' &&
+    portSpeedBps(row.after) < portSpeedBps(row.before)
+  ) {
+    return transition;
+  }
+  return `Velocidade ${transition}`;
+}
+
 function baseEventDetail(row: EventRow): string {
   if (row.kind === 'OFFLINE' && row.reason === 'in_maintenance') {
     return 'Em manutenção';
@@ -355,11 +373,8 @@ function baseEventDetail(row: EventRow): string {
     const speed = row.after.trim();
     return speed ? `Link subiu (${speed})` : 'Link subiu';
   }
-  if (row.kind === 'PORT_SPEED') {
-    const transition = formatArrow(row.before, row.after);
-    return transition === '—'
-      ? 'Velocidade alterada'
-      : `Velocidade ${transition}`;
+  if (row.kind === 'PORT_SPEED' || row.kind === 'PORT_CHANGE') {
+    return formatPortSpeedChange(row);
   }
   if (row.kind === 'AP_CLIENTS_LOST') {
     return formatClientsLost(row.before, row.after);
@@ -397,6 +412,7 @@ const NETWORK_DETAILS: Record<string, (row: EventRow) => string> = {
 };
 
 export function eventDetailText(row: EventRow): string {
+  if (row.details?.summary) return row.details.summary;
   const formatter =
     LOG_DETAIL_FORMATTERS[row.kind] || NETWORK_DETAILS[row.kind];
   if (formatter) return formatter(row);
@@ -427,20 +443,27 @@ export function eventDurationSeconds(row: EventRow): number | undefined {
 }
 
 export function eventDurationText(row: EventRow): string {
-  if (row.kind === 'READ_FAILING' && !row.ended_at) return 'em curso';
+  if (
+    row.state === 'open' ||
+    (!row.state && row.kind === 'READ_FAILING' && !row.ended_at)
+  )
+    return 'em curso';
   const seconds = eventDurationSeconds(row);
   return seconds === undefined ? '—' : formatDuration(seconds);
 }
 
 export function eventRowKey(row: EventRow, index: number): string {
-  return [
-    row.kind,
-    row.device_id,
-    row.subject,
-    row.started_at,
-    row.ended_at,
-    index,
-  ].join('|');
+  return (
+    row.event_id ||
+    [
+      row.kind,
+      row.device_id,
+      row.subject,
+      row.started_at,
+      row.ended_at,
+      index,
+    ].join('|')
+  );
 }
 
 const nameCollator = new Intl.Collator('pt-BR', { sensitivity: 'base' });

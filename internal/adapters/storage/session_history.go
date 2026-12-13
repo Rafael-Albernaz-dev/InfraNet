@@ -137,30 +137,53 @@ func applySessionHistoryPlan(ctx context.Context, tx *sql.Tx, o *equipment.PPObs
 			return err
 		}
 	}
-	for _, r := range plan.Connect {
-		key := pppoe.SessionKey(r)
-		body, err := json.Marshal(r)
+	if err := connectSessionHistory(ctx, tx, o.DeviceID, at, plan.Connect); err != nil {
+		return err
+	}
+	return disconnectSessionHistory(ctx, tx, o.DeviceID, at, plan.Disconnect)
+}
+
+func connectSessionHistory(ctx context.Context, tx *sql.Tx, deviceID string, at time.Time, rows []equipment.PPRow) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	// Prepare once per snapshot, including the event projection on session writes.
+	stmt, err := tx.PrepareContext(ctx, `
+		INSERT INTO session_history(device_id,login,session_key,kind,connected_at,row_json)
+		VALUES(?,?,?,'session',?,?)`)
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, row := range rows {
+		body, err := json.Marshal(row)
 		if err != nil {
 			return err
 		}
-		// ignored: Only the SQL error is consumed; the result carries no required domain value.
-		// ignored: Only the SQL error is needed; no result value is consumed.
-		_, err = tx.ExecContext(ctx, "INSERT INTO session_history(device_id,login,session_key,kind,connected_at,row_js"+
-			"on) VALUES(?,?,?,'session',?,?)",
-			o.DeviceID, r.Login, key, pppoe.ConnectedAt(r, at), string(body))
-		if err != nil {
+		// ignored: Only the SQL error is consumed.
+		if _, err = stmt.ExecContext(ctx, deviceID, row.Login, pppoe.SessionKey(row), pppoe.ConnectedAt(row, at), string(body)); err != nil {
 			return err
 		}
 	}
-	for _, id := range plan.Disconnect {
-		reason, disconnectedAt, err := sessionLogReason(ctx, tx, o.DeviceID, id, at)
+	return nil
+}
+
+func disconnectSessionHistory(ctx context.Context, tx *sql.Tx, deviceID string, at time.Time, ids []int64) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	stmt, err := tx.PrepareContext(ctx, "UPDATE session_history SET disconnected_at=?,reason=? WHERE id=?")
+	if err != nil {
+		return err
+	}
+	defer stmt.Close()
+	for _, id := range ids {
+		reason, disconnectedAt, err := sessionLogReason(ctx, tx, deviceID, id, at)
 		if err != nil {
 			return err
 		}
-		// ignored: Only the SQL error is needed; no result value is consumed.
-		if _, err = tx.ExecContext(ctx,
-			"UPDATE session_history SET disconnected_at=?,reason=? WHERE id=?",
-			disconnectedAt, reason, id); err != nil {
+		// ignored: Only the SQL error is consumed.
+		if _, err = stmt.ExecContext(ctx, disconnectedAt, reason, id); err != nil {
 			return err
 		}
 	}

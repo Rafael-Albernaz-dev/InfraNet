@@ -5,7 +5,7 @@ import { chromium } from '../../frontend/node_modules/@playwright/test/index.mjs
 import { createServer } from '../../frontend/node_modules/vite/dist/node/index.js';
 import { prepareMenuScene } from './menu-scenes.mjs';
 import { measureGroupedInventory, measureWorkspaceSwitch, prepareLoadingScene } from './workspace-switch.mjs';
-import { checkLayoutGuard, validateSceneCoverage } from '../../quality/layout/layout-guard.mjs';
+import { checkLayoutGuard, sceneReference, validateSceneCoverage } from '../../quality/layout/layout-guard.mjs';
 
 checkLayoutGuard();
 const read = (name) => JSON.parse(fs.readFileSync(name, 'utf8'));
@@ -116,9 +116,10 @@ try {
       const capture = path.join(out, id + '.png');
       if (scene.clipCard) await page.locator(scene.clipCard.selector).screenshot({ path: capture });
       else await page.screenshot({ path: capture, fullPage: scene.fullPage ?? true });
+      const ref = sceneReference(scene, scenes);
       const compare = [
         'scripts/visual/compare-layout.py',
-        `${scene.referenceDir || reference}/${scene.reference}-${suffix}.png`,
+        `${ref.referenceDir || reference}/${ref.reference}-${suffix}.png`,
         capture,
         path.join(out, id),
       ];

@@ -41,12 +41,14 @@ func assertGatewayInterval(t *testing.T, j *journey, start, end time.Time) {
 func TestConnectivityMigrationPreservesHistoricalEventsAndIsAtomic(t *testing.T) {
 	j := newJourneyWithCompany(t)
 	db := j.st.unit
-	_, oldView, found := strings.Cut(companyWorkspaceDeviceSchema, "DROP VIEW")
+	_, oldView, found := strings.Cut(companyWorkspaceDeviceSchema, "CREATE VIEW")
 	if !found {
 		t.Fatal("previous events view missing")
 	}
+	aceiteC2Exec(t, j, "DROP VIEW events")
+	dropEventRecordsFixtureSchema(t, j)
 	rewind := "DROP TABLE collector_connectivity_events; DELETE FROM schema_migrations WHERE version>=32;"
-	if _, err := db.Exec(rewind + " DROP VIEW" + oldView); err != nil {
+	if _, err := db.Exec(rewind + " CREATE VIEW" + oldView); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec("INSERT INTO network_events(kind,started_at,ended_at) VALUES('NO_EDGE_ACCESS','a','b')"); err != nil {

@@ -155,6 +155,7 @@ func (c companyCollection) start(ctx context.Context, store *storage.Store, prof
 	var jobs []func(context.Context)
 	start := func(run func(context.Context)) { jobs = append(jobs, run) }
 	start(func(ctx context.Context) { store.MaintainMonitoring(ctx, profile.ActiveProfile) })
+	start(func(ctx context.Context) { store.MaintainEventRecords(ctx, profile.ActiveProfile) })
 	inv := newInventory(c.auth, store, c.provider, c.registry)
 	inv.Epoch, inv.Origin = c.interactive.Epoch, c.interactive.Origin
 	ping := composePulseWithProber(start, profile, store, limitedCollectorPing{slots: c.limits.ping})

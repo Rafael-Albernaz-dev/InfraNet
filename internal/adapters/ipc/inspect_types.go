@@ -79,13 +79,14 @@ type InspectConn struct {
 }
 
 type InspectEvent struct {
-	Kind     string `json:"kind"`
-	DeviceID string `json:"device_id"`
-	At       string `json:"at"`
-	EndedAt  string `json:"ended_at,omitempty"`
-	Login    string `json:"login,omitempty"`
-	Reason   string `json:"reason,omitempty"`
-	Count    uint64 `json:"count,omitempty"`
+	State    equipment.EventState `json:"state,omitempty"`
+	Kind     string               `json:"kind"`
+	DeviceID string               `json:"device_id"`
+	At       string               `json:"at"`
+	EndedAt  string               `json:"ended_at,omitempty"`
+	Login    string               `json:"login,omitempty"`
+	Reason   string               `json:"reason,omitempty"`
+	Count    uint64               `json:"count,omitempty"`
 }
 
 type InspectDeviceError struct {

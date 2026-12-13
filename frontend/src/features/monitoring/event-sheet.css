@@ -1,0 +1,45 @@
+.event-sheet {
+  margin-top: 5px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.event-sheet-column {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+}
+
+.event-sheet .event-details {
+  display: grid;
+  grid-template-columns: 170px 1fr;
+  gap: 4px 10px;
+}
+
+.event-details dd {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .event-sheet {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.event-sheet td {
+  white-space: normal;
+}
+
+.event-sheet td:first-child {
+  white-space: nowrap;
+}
+
+.event-sheet a {
+  color: inherit;
+}
+
+.event-cause-checks ul {
+  margin: 4px 0 0;
+  padding-left: 20px;
+}

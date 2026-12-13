@@ -31,8 +31,8 @@ const monitoringBytesExpression = `(SELECT COALESCE(sum(length(CAST(health_json 
  (SELECT COALESCE(sum(length(device_id)+length(observation_id)+8),0) FROM device_monitoring_checkpoint)+
  (SELECT COALESCE(sum(length(device_id)+length(CAST(name AS BLOB))+length(CAST(version AS BLOB))+16),0) FROM device_monitoring_packages)+
  (SELECT COALESCE(sum(length(device_id)+24),0) FROM device_monitoring_package_status)+
- (SELECT COALESCE(sum(length(CAST(health_json AS BLOB))+length(CAST(ports_json AS BLOB))+length(connection)+length(device_id)+length(stamp)+64),0) FROM device_equipment_snapshot)+
- (SELECT COALESCE(sum(length(CAST(row_json AS BLOB))+length(device_id)+length(name)+length(stamp)+32),0) FROM device_equipment_events)+
+ (SELECT COALESCE(sum(length(CAST(health_json AS BLOB))+length(CAST(ports_json AS BLOB))
+  +length(connection)+length(device_id)+length(stamp)+64),0) FROM device_equipment_snapshot)+
  (SELECT COALESCE(sum(length(device_id)+length(observation_id)+length(CAST(service AS BLOB))+length(context)+32),0) FROM device_context_samples)`
 
 func monitoringBytes(ctx context.Context, tx *sql.Tx) (int64, error) {
@@ -94,8 +94,9 @@ func monitoringPruneCandidates(ctx context.Context, tx *sql.Tx, need int64) ([]m
  COALESCE((SELECT sum(length(p.device_id)+length(CAST(p.name AS BLOB))+length(CAST(p.version AS BLOB))+16)
  FROM device_monitoring_packages p WHERE p.device_id=s.device_id),0) FROM device_monitoring_package_status s
  UNION ALL SELECT 'checkpoint',device_id,9223372036854775807,0,observation_id,'',length(device_id)+length(observation_id)+8 FROM device_monitoring_checkpoint
- UNION ALL SELECT 'equipment_snapshot',device_id,at,0,'','',length(CAST(health_json AS BLOB))+length(CAST(ports_json AS BLOB))+length(connection)+length(device_id)+length(stamp)+64 FROM device_equipment_snapshot
- UNION ALL SELECT 'equipment_event',device_id,at,0,stamp,name,length(CAST(row_json AS BLOB))+length(device_id)+length(name)+length(stamp)+32 FROM device_equipment_events
+ UNION ALL SELECT 'equipment_snapshot',device_id,at,0,'','',
+  length(CAST(health_json AS BLOB))+length(CAST(ports_json AS BLOB))+length(connection)+length(device_id)+length(stamp)+64
+  FROM device_equipment_snapshot
  UNION ALL SELECT 'context_sample',device_id,at,vlan,observation_id,service,length(device_id)+length(observation_id)+length(CAST(service AS BLOB))+length(context)+32 FROM device_context_samples
  ) ORDER BY stamp,kind,device_id,resolution,observation_id,login`)
 	if e != nil {
@@ -138,8 +139,6 @@ func deleteMonitoringCandidate(ctx context.Context, tx *sql.Tx, c monitoringCand
 			c.device, c.observation, c.login, c.resolution)
 	case "equipment_snapshot":
 		return exec("DELETE FROM device_equipment_snapshot WHERE device_id=?", c.device)
-	case "equipment_event":
-		return exec("DELETE FROM device_equipment_events WHERE device_id=? AND stamp=? AND name=?", c.device, c.observation, c.login)
 	case "point":
 		return exec("DELETE FROM device_monitoring_points WHERE device_id=? AND bucket=? AND resolution=?", c.device, c.bucket, c.resolution)
 	case "edge":
@@ -192,7 +191,6 @@ func monitoringGC(ctx context.Context, tx *sql.Tx, at time.Time) error {
 		{"DELETE FROM device_monitoring_points WHERE resolution=60 AND bucket<?", minuteCut},
 		{"DELETE FROM device_monitoring_points WHERE bucket<?", hourCut},
 		{"DELETE FROM device_session_transitions WHERE at<?", edgeCut},
-		{"DELETE FROM device_equipment_events WHERE at<?", at.Add(-90 * 24 * time.Hour).Unix()},
 		{"DELETE FROM device_equipment_snapshot WHERE at<?", at.Add(-30 * 24 * time.Hour).Unix()},
 		{"DELETE FROM device_context_samples WHERE at<?", at.Add(-7 * 24 * time.Hour).Unix()},
 	} {

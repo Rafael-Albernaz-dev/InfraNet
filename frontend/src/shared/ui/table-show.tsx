@@ -22,7 +22,9 @@ export function TableShowControl({
       label="Mostrar"
       triggerLabel={trigger}
       buttonClassName={n > 0 ? 'most-on' : undefined}
-      menuClassName="most1210"
+      menuClassName={
+        config.density === 'compact' ? 'most1210 most-compact' : 'most1210'
+      }
     >
       {(close) => (
         <>
@@ -34,7 +36,7 @@ export function TableShowControl({
                   onChange={(e) => show.setItemShown(item.id, e.target.checked)}
                 />{' '}
                 {item.label}
-              </label>
+              </label>{' '}
               <span className="muted">{show.counts[item.id] ?? 0}</span>
               {item.note && (
                 <small className="muted most-nota">{item.note}</small>

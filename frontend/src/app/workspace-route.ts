@@ -1,3 +1,4 @@
+import { eventRoute, type EventDestination } from '../shared/event-navigation';
 import type { RouteName } from '../features/access/desktop-model';
 import {
   parseSettingsTab,
@@ -15,6 +16,7 @@ export type ParsedWorkspaceRoute = {
   sheetSubTab?: string;
   aiScope?: string;
   eventsSub?: EventsSubPage;
+  eventTarget?: EventDestination;
   settingsTab?: SettingsTab;
   pppScreen?: PPPMenuScreen;
   session?: {
@@ -125,11 +127,20 @@ function parseSessionRoute(
 
 function parseSheetRoute(decoded: string, query: string): ParsedWorkspaceRoute {
   const params = new URLSearchParams(query);
+  const id = params.get('evento');
   return {
     page: 'equipment',
     deviceId: decoded,
     sheetTab: params.get('aba') || undefined,
     sheetSubTab: params.get('sub') || undefined,
+    eventTarget: id
+      ? {
+          id,
+          label: params.get('titulo') || 'Evento',
+          log: true,
+          deviceId: decoded,
+        }
+      : undefined,
   };
 }
 
@@ -139,8 +150,18 @@ type HeadParser = (
   query: string,
 ) => ParsedWorkspaceRoute;
 
+function parseEventRoute(arg: string, query: string): ParsedWorkspaceRoute {
+  const params = new URLSearchParams(query);
+  const id = params.get('id');
+  const eventTarget =
+    id && (arg === 'ficha' || arg === 'log')
+      ? { id, label: params.get('titulo') || 'Evento', log: arg === 'log' }
+      : undefined;
+  return { page: 'events', eventsSub: parseEventsSub(arg), eventTarget };
+}
+
 const HEAD_PARSERS: Record<string, HeadParser> = {
-  eventos: (arg) => ({ page: 'events', eventsSub: parseEventsSub(arg) }),
+  eventos: (arg, _decoded, query) => parseEventRoute(arg, query),
   ppp: (arg) => ({
     page: 'pppoe',
     pppScreen: PPP_SLUG_TO_SCREEN[arg] || 'sessions',
@@ -191,6 +212,27 @@ function formatDeviceWorkspaceRoute(
   return `ficha/${encodeURIComponent(deviceId)}${qs ? '?' + qs : ''}`;
 }
 
+function formatSheetDestination(p: {
+  deviceId?: string;
+  sheetTab?: string;
+  sheetSubTab?: string;
+  eventTarget?: EventDestination;
+}) {
+  if (
+    p.eventTarget?.deviceId === p.deviceId &&
+    p.eventTarget?.log &&
+    p.sheetTab === 'Log' &&
+    p.sheetSubTab !== 'Histórico'
+  ) {
+    return eventRoute(p.eventTarget);
+  }
+  return formatDeviceWorkspaceRoute(
+    p.deviceId || '',
+    p.sheetTab,
+    p.sheetSubTab,
+  );
+}
+
 const ROUTE_TO_SLUG: Partial<Record<RouteName, string>> = {
   companies: 'empresas',
   overview: 'visao',
@@ -210,6 +252,7 @@ export function formatWorkspaceRoute(p: {
   sheetSubTab?: string;
   aiScope?: string;
   eventsSub?: EventsSubPage;
+  eventTarget?: EventDestination;
   settingsTab?: SettingsTab;
   pppScreen?: PPPMenuScreen;
   sessionLogin?: string;
@@ -226,9 +269,10 @@ export function formatWorkspaceRoute(p: {
     });
   }
   if (p.route === 'equipment' && p.deviceId) {
-    return formatDeviceWorkspaceRoute(p.deviceId, p.sheetTab, p.sheetSubTab);
+    return formatSheetDestination(p);
   }
   if (p.route === 'events') {
+    if (p.eventTarget) return eventRoute(p.eventTarget);
     const ev: Record<EventsSubPage, string> = {
       general: 'eventos',
       drops: 'eventos/quedas',
@@ -258,7 +302,9 @@ const STATIC_ROUTE_LABELS: Record<string, string> = {
   ia: 'Perguntar à IA',
 };
 
-function eventsRouteLabel(arg: string): string {
+function eventsRouteLabel(arg: string, query: string): string {
+  const label = parseEventRoute(arg, query).eventTarget?.label;
+  if (label) return label;
   if (arg === 'quedas') return 'Eventos · Quedas PPP';
   if (arg === 'logs') return 'Eventos · Logs';
   return 'Eventos';
@@ -277,7 +323,7 @@ function dynamicRouteLabel(
   if (head === 'ficha') {
     const suffix = sub || aba;
     const base = deviceLabels[decoded] || decoded || 'Ficha';
-    return suffix ? `${base} · ${suffix}` : base;
+    return suffix && !params.has('evento') ? `${base} · ${suffix}` : base;
   }
   if (head === 'sessao') {
     const base = decoded || 'Sessão PPPoE';
@@ -285,7 +331,7 @@ function dynamicRouteLabel(
   }
   if (head === 'ppp')
     return PPP_SCREEN_LABELS[PPP_SLUG_TO_SCREEN[arg] || 'sessions'];
-  if (head === 'eventos') return eventsRouteLabel(arg);
+  if (head === 'eventos') return eventsRouteLabel(arg, query);
   return null;
 }
 

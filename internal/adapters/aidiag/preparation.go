@@ -56,7 +56,7 @@ func (c *CLIConnector) prepareQuestion(
 func (c *CLIConnector) loadQuestion(
 	ctx context.Context, req AskRequest, prepared preparedQuestion,
 ) (preparedQuestion, error) {
-	scope := strings.TrimSpace(req.ScopeLabel)
+	scope, id := diagnosticEventScope(req.ScopeLabel)
 	if scope == "" {
 		scope = "Toda a empresa"
 	}
@@ -80,7 +80,11 @@ func (c *CLIConnector) loadQuestion(
 		}
 		network = networkContext(snapshot)
 	}
-	prepared.prompt = FilterSecrets(buildDiagnosticPrompt(scope, question) + network)
+	event, err := diagnosticEventContext(ctx, reader, id)
+	if err != nil {
+		return prepared, err
+	}
+	prepared.prompt = FilterSecrets(buildDiagnosticPrompt(scope, question) + event + network)
 	return prepared, nil
 }
 
@@ -243,7 +247,7 @@ func eventSummary(events []domaidiag.StoredEvent, names map[string]string) []str
 		if strings.EqualFold(event.Kind, "PPP_SESSION") || strings.EqualFold(event.Kind, "session_drop") {
 			drops[target] += max(1, event.Count)
 		}
-		if event.EndedAt == "" && openAlertKind(event.Kind) {
+		if event.State == equipment.EventOpen && !strings.EqualFold(event.Kind, "ONLINE") {
 			open[target]++
 		}
 	}
@@ -260,15 +264,6 @@ func eventSummary(events []domaidiag.StoredEvent, names map[string]string) []str
 
 func isLegacyEmptyLogGap(ev domaidiag.StoredEvent) bool {
 	return strings.EqualFold(ev.Kind, "LOG_GAP") && strings.TrimSpace(ev.Reason) == ""
-}
-
-func openAlertKind(kind string) bool {
-	switch strings.ToUpper(kind) {
-	case "OFFLINE", "COLLECTION_GAP", "LOG_GAP", "PORT_DOWN", "NO_NETWORK", "NO_EDGE_ACCESS", "VPN_DOWN", "ROUTE_DOWN":
-		return true
-	default:
-		return false
-	}
 }
 
 func fitNetworkContext(lines, summary []string) string {
