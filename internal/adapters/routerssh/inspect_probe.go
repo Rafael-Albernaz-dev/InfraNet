@@ -19,14 +19,32 @@ var inspectCommands = map[string]string{
 	"wireless":     "/interface wireless print detail without-paging",
 	"wireless-monitor": `:foreach w in=[/interface wireless find] do={` +
 		`:put ("L07-INTERFACE=" . [/interface wireless get $w name]); /interface wireless monitor $w once}`,
-	"interfaces":   "/interface print detail without-paging",
-	"ppp-active":   "/ppp active print detail without-paging",
-	"pppoe-server": "/interface pppoe-server server print detail without-paging",
-	"ap-complete":  radioparse.RadioAPCommand,
-	"status":       radioparse.RadioAirOSCommand,
-	"wstalist":     "wstalist",
-	"wom":          radioparse.RadioWOMCommand,
+	// L-RADIO-CFG sonda: read-only projections of the AP configuration fields.
+	"wireless-advanced": "/interface wireless print advanced detail without-paging",
+	"wireless-config":   radioConfigProbe,
+	// Security profiles are read field by field: never print the menu, which shows the keys.
+	"wireless-security": radioSecurityProbe,
+	"interfaces":        "/interface print detail without-paging",
+	"ppp-active":        "/ppp active print detail without-paging",
+	"pppoe-server":      "/interface pppoe-server server print detail without-paging",
+	"ap-complete":       radioparse.RadioAPCommand,
+	"status":            radioparse.RadioAirOSCommand,
+	"wstalist":          "wstalist",
+	"wom":               radioparse.RadioWOMCommand,
 }
+
+const radioConfigProbe = `:foreach w in=[/interface wireless find] do={:do {:put ("L07-CFG name=\"" . ` +
+	`[/interface wireless get $w name] . "\" country=\"" . [/interface wireless get $w country] . ` +
+	`"\" distance=\"" . [/interface wireless get $w distance] . "\" max-station-count=\"" . ` +
+	`[/interface wireless get $w max-station-count] . "\" antenna-gain=\"" . [/interface wireless get $w antenna-gain] . ` +
+	`"\" security-profile=\"" . [/interface wireless get $w security-profile] . "\" wds-mode=\"" . ` +
+	`[/interface wireless get $w wds-mode] . "\"")} on-error={:put ("L07-CFG name=\"" . ` +
+	`[/interface wireless get $w name] . "\" error=\"yes\"")}}`
+
+const radioSecurityProbe = `:foreach p in=[/interface wireless security-profiles find] do={:put ("L07-SEC name=\"" . ` +
+	`[/interface wireless security-profiles get $p name] . "\" mode=\"" . ` +
+	`[/interface wireless security-profiles get $p mode] . "\" authentication-types=\"" . ` +
+	`[/interface wireless security-profiles get $p authentication-types] . "\"")}`
 
 func InspectProbeNames() []string {
 	names := make([]string, 0, len(inspectCommands)+len(inspectInventoryCommands))

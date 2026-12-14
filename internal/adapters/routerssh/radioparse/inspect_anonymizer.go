@@ -129,7 +129,7 @@ func (a inspectAliases) value(key, raw string) string {
 	var kind string
 	switch key {
 	case "name", "user", "login", "username", "radio-name", "identity", "devicename", "device name", "ssid", "essid",
-		"interface", "master-interface", "service-name", "default-name", "ap-name":
+		"interface", "master-interface", "service-name", "default-name", "ap-name", "security-profile":
 		kind = "nome"
 	case "mac", "mac-address", "caller-id", "bssid", "apmac", "deviceid":
 		kind = "mac"
@@ -142,6 +142,8 @@ func (a inspectAliases) value(key, raw string) string {
 			return value
 		}
 		return ""
+	case "country", "authentication-types", "wds-mode", "max-station-count", "antenna-gain", "distance":
+		return inspectRadioConfigValue(key, value)
 	default:
 		return inspectPublicValue(key, value)
 	}
@@ -189,7 +191,7 @@ func inspectPublicValue(key, value string) string {
 	case "memtotal", "memfree", "cpu-load", "cpu-count", "cpu-frequency", "free-memory", "total-memory", "free-hdd-space",
 		"total-hdd-space", "bad-blocks", "voltage", "temperature", "signal-strength", "tx-signal-strength", "signal",
 		"noise", "noise-floor", "ccq", "tx-ccq", "rx-ccq", "tx-rate", "rx-rate", "signalstrength",
-		"txrate", "rxrate", "cpuusage", "frequency", "mtu", "actual-mtu", "distance", "connected",
+		"txrate", "rxrate", "cpuusage", "frequency", "mtu", "actual-mtu", "connected",
 		"max-mtu", "max-mru", "registered-clients", "overall-tx-ccq", "chains", "chain0signal", "chain1signal", "freq", "chanbw",
 		"wlantxrate", "wlanrxrate", "rx bytes", "tx bytes", "rx packets", "tx packets", "tx retries", "tx failed":
 		if inspectNum.MatchString(value) {
@@ -255,11 +257,46 @@ var inspectModel = regexp.MustCompile(
 		`[Rr]outer[Bb][Oo][Aa][Rr][Dd]|[xX][mMwW]|[Ww][Oo][Mm])$`,
 )
 
+var (
+	inspectCountry   = regexp.MustCompile(`^[a-z0-9][a-z0-9 ._-]{1,39}$`)
+	inspectAuthTypes = regexp.MustCompile(`^(?:(?:wpa2?-(?:psk|eap))(?:[;,](?:wpa2?-(?:psk|eap)))*)?$`)
+)
+
+// inspectRadioConfigValue keeps only public configuration values of the AP
+// (L-RADIO-CFG); anything else, including any key material, is dropped.
+func inspectRadioConfigValue(key, value string) string {
+	switch key {
+	case "country":
+		if inspectCountry.MatchString(value) {
+			return value
+		}
+	case "authentication-types":
+		if value != "" && inspectAuthTypes.MatchString(value) {
+			return value
+		}
+	case "wds-mode":
+		switch value {
+		case "disabled", "static", "dynamic", "static-mesh", "dynamic-mesh":
+			return value
+		}
+	case "distance":
+		if value == "dynamic" || value == "indoors" || inspectNum.MatchString(value) {
+			return value
+		}
+	case "max-station-count", "antenna-gain":
+		if inspectNum.MatchString(value) {
+			return value
+		}
+	}
+	return ""
+}
+
 func inspectPublicEnum(v string) string {
 	switch v {
 	case "yes", "no", "true", "false", "ap-bridge", "bridge", "station", "station-bridge", "station-wds",
 		"running-ap", "connected-to-ess", "disconnected", "sta", "pppoe", "ether", "wlan", "vlan", "nv2",
-		"802.11", "nstreme", "router", "soho", "5ghz-a/n", "5ghz-onlyn", "2ghz-b/g/n", "2ghz-onlyn":
+		"802.11", "nstreme", "router", "soho", "5ghz-a/n", "5ghz-onlyn", "2ghz-b/g/n", "2ghz-onlyn",
+		"dynamic-keys", "static-keys-required", "static-keys-optional", "none", "indoors":
 		return v
 	}
 	return ""
