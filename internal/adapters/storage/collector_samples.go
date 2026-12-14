@@ -42,7 +42,7 @@ type collectorSample struct {
 	success      bool
 }
 
-func saveCollectorSample(ctx context.Context, tx *sql.Tx, sample collectorSample) error {
+func saveCollectorSample(ctx context.Context, tx collectionQueries, sample collectorSample) error {
 	bucket := sample.at.Unix() / sample.cadence * sample.cadence
 	// ignored: duplicate sampling in the same interval is intentionally idempotent.
 	_, err := tx.ExecContext(ctx, collectorSampleInsertSQL, sample.kind, sample.device, bucket, sample.success)

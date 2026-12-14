@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -70,8 +71,12 @@ func (s *Store) resolveCompanyReadPath(ctx context.Context, company string) (str
 }
 
 func openReadOnlyCompanyDB(path string) (*sql.DB, error) {
+	return openReadOnlyCompanyDBWithTimeout(path, 5000)
+}
+
+func openReadOnlyCompanyDBWithTimeout(path string, busyMillis int64) (*sql.DB, error) {
 	u := url.URL{Scheme: "file", Path: path}
-	db, err := sql.Open("sqlite", u.String()+"?mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(1)")
+	db, err := sql.Open("sqlite", u.String()+"?mode=ro&_pragma=busy_timeout("+strconv.FormatInt(busyMillis, 10)+")&_pragma=query_only(1)")
 	if err != nil {
 		return nil, err
 	}

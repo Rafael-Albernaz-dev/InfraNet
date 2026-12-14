@@ -2,13 +2,12 @@ package storage
 
 import (
 	"context"
-	"database/sql"
 	"infradesktop/internal/modules/equipment"
 	"sort"
 	"time"
 )
 
-func crossConcentratorRows(ctx context.Context, db *sql.DB, selected string, now time.Time) ([]equipment.PPReadRow, error) {
+func crossConcentratorRows(ctx context.Context, db queryer, selected string, now time.Time) ([]equipment.PPReadRow, error) {
 	all, e := loadConcentratorReadings(ctx, db, "")
 	if e != nil {
 		return nil, e

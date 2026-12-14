@@ -114,7 +114,7 @@ ON CONFLICT(device_id, resolution, bucket) DO UPDATE SET
 }
 
 func upsertHealthBucket(
-	ctx context.Context, tx *sql.Tx, deviceID string, resolution, bucket int64, s HealthSample,
+	ctx context.Context, tx collectionQueries, deviceID string, resolution, bucket int64, s HealthSample,
 ) error {
 	if s.CPUX10 == nil && s.MemX10 == nil && s.TempX10 == nil && s.VoltX10 == nil {
 		return nil
@@ -154,7 +154,7 @@ ON CONFLICT(device_id, resolution, bucket) DO UPDATE SET
 }
 
 func detectHealthSpikeEvent(
-	ctx context.Context, tx *sql.Tx, deviceID string, at time.Time, s HealthSample,
+	ctx context.Context, tx collectionQueries, deviceID string, at time.Time, s HealthSample,
 ) error {
 	if s.VoltX10 == nil && s.CPUX10 == nil {
 		return nil

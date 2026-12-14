@@ -53,31 +53,21 @@ func historyTime(at time.Time) string {
 }
 
 func (s *Store) SavePresence(ctx context.Context, company string, snap pulse.Snapshot, at time.Time) error {
-	var failure error
-	var unit *Store
-	var updates map[string]cachedPresence
-	var ranGC bool
-	code := s.ppWriteUnit(ctx, company, func(locked *Store, tx *sql.Tx) equipment.Code {
-		unit = locked
-		var err error
-		updates, ranGC, err = savePresenceTx(ctx, unit, tx, snap, at)
+	request := companyWrite{presence: true, run: func(ctx context.Context, unit *Store, tx *companyWriteTx) companyWriteResult {
+		updates, ranGC, err := savePresenceTx(ctx, unit, tx.Tx, snap, at)
 		if err != nil {
-			failure = err
-			return equipment.Unavailable
+			return companyWriteResult{code: equipment.Unavailable, err: err}
 		}
-		return equipment.OK
-	})
-	if failure != nil {
-		return failure
+		applyPresenceCache(unit, updates, snap, at, ranGC)
+		return companyWriteResult{code: equipment.OK}
+	}}
+	result := s.submitCompanyWrite(ctx, company, request)
+	if result.err != nil {
+		return result.err
 	}
-	if code != equipment.OK {
+	if result.code != equipment.OK {
 		return errPresenceUnavailable
 	}
-	s.mu.Lock()
-	if unit != nil {
-		applyPresenceCache(unit, updates, snap, at, ranGC)
-	}
-	s.mu.Unlock()
 	return nil
 }
 

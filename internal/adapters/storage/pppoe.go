@@ -17,7 +17,7 @@ func (s *Store) ppWrite(ctx context.Context, company string, fn ppTx) equipment.
 // resolve the unit again inside the transaction.
 func (s *Store) ppWriteUnit(ctx context.Context, company string, fn func(*Store, *sql.Tx) equipment.Code) equipment.Code {
 	s.observe("pp-phase-lock-start")
-	s, unlock := s.lockCompany(ctx, company)
+	s, unlock := s.lockCompanyWriter(ctx, company)
 	defer unlock()
 	s.observe("pp-phase-lock-end")
 	if s.unit == nil || s.unitID != company {

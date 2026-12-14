@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -170,15 +171,23 @@ func publishCollectorDirectory(root, name string) error {
 }
 
 func (s *Store) adoptCollector(staged *Store) {
-	s.closeCompanyUnits()
+	err := errors.Join(s.closeCompanyUnits(), s.closeCompanyIO())
 	if s.unit != nil {
-		s.unit.Close()
+		err = errors.Join(err, s.unit.Close())
+	}
+	if err != nil {
+		log.Printf("closing previous collector state: %v", err)
 	}
 	s.db.Close()
 	s.lock.Close()
 	s.db, s.lock, s.dir = staged.db, staged.lock, staged.dir
 	s.installation, s.unitID = staged.installation, staged.unitID
 	s.unit, s.unitInfo = staged.unit, staged.unitInfo
+	state := staged.activeIO.Swap(nil)
+	if state != nil {
+		state.owner = s
+	}
+	s.activeIO.Store(state)
 	s.checkedUnits = staged.checkedUnits
 	s.presenceCache = nil
 	s.lastPulseGC = time.Time{}

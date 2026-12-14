@@ -15,7 +15,7 @@ import (
 const (
 	logReasonMatchWindow = 3 * time.Minute
 	logReasonRetention   = 48 * time.Hour
-	apSampleRetention    = 5 * time.Minute
+	apSampleRetention    = 10 * time.Minute
 	apClientLossWindow   = 2 * time.Minute
 	apClientLossDebounce = 10 * time.Minute
 )
@@ -35,7 +35,7 @@ func (s *Store) SaveDeviceLog(
 	ctx context.Context, company string, target equipment.PPTarget, dlog equipment.DeviceLog,
 ) equipment.Code {
 	return s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
-		if code := s.verifyMonitoringSaveTarget(ctx, tx, company, target.Device, target.Credential.Metadata.Revision); code != equipment.OK {
+		if code := verifyMonitoringSaveTarget(ctx, tx, target.Device, target.Credential.Metadata.Revision); code != equipment.OK {
 			return code
 		}
 		if err := saveDeviceLogTx(ctx, tx, target.Device.ID, dlog, time.Now().UTC()); err != nil {

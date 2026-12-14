@@ -13,15 +13,17 @@ import (
 
 const unsupportedContinuousReason = "Esta versão/família ainda não é lida continuamente"
 
-func (s *Store) MonitoringSeries(
-	ctx context.Context, company string, in monitoring.SeriesInput,
-) (monitoring.SeriesResult, equipment.Code) {
+func (s *Store) MonitoringSeries(ctx context.Context, company string, in monitoring.SeriesInput) (monitoring.SeriesResult, equipment.Code) {
+	return readMonitoring(
+		ctx, s, company, monitoring.SeriesResult{},
+		func(ctx context.Context, q monitoringQuery) (monitoring.SeriesResult, equipment.Code) {
+			return q.readSeries(ctx, in)
+		},
+	)
+}
+
+func (s monitoringQuery) readSeries(ctx context.Context, in monitoring.SeriesInput) (monitoring.SeriesResult, equipment.Code) {
 	var out monitoring.SeriesResult
-	s, unlock := s.lockCompany(ctx, company)
-	defer unlock()
-	if s.unit == nil || s.unitID != company {
-		return out, equipment.Changed
-	}
 	if !monitoring.ValidSeriesKind(in.Kind) {
 		return out, equipment.Invalid
 	}
@@ -69,15 +71,19 @@ func (s *Store) MonitoringSeries(
 	}
 	out.Points = pts
 	out.Stats = monitoring.ComputeSeriesStats(pts)
-	if in.Kind == monitoring.KindAPCapacity && out.Stats.Now2 == nil {
+	applyAPCapacitySupport(&out)
+	out.Markers = s.queryEventMarkers(ctx, in.DeviceID, fromUnix, toUnix)
+	out.PrunedAt, out.OldestKept = s.readSeriesLimitMeta(ctx)
+	return out, equipment.OK
+}
+
+func applyAPCapacitySupport(out *monitoring.SeriesResult) {
+	if out.Kind == monitoring.KindAPCapacity && out.Stats.Now2 == nil {
 		out.Points = []monitoring.BucketPoint{}
 		out.Stats = monitoring.SeriesStats{}
 		out.Supported = false
 		out.UnsupportedReason = "Sem leituras salvas neste período (ou esta versão não informa este campo)."
 	}
-	out.Markers = s.queryEventMarkers(ctx, in.DeviceID, fromUnix, toUnix)
-	out.PrunedAt, out.OldestKept = s.readSeriesLimitMeta(ctx)
-	return out, equipment.OK
 }
 
 func continuousSupported(role, family, kind string) bool {
@@ -97,9 +103,9 @@ func isInterfaceKind(kind string) bool {
 	return kind == monitoring.KindTraffic || kind == monitoring.KindInterface || kind == monitoring.KindAPTraffic
 }
 
-func (s *Store) deviceRoleFamily(ctx context.Context, deviceID string) (string, string, bool, error) {
+func (s monitoringQuery) deviceRoleFamily(ctx context.Context, deviceID string) (string, string, bool, error) {
 	var role, family string
-	err := s.unit.QueryRowContext(ctx,
+	err := s.QueryRowContext(ctx,
 		`SELECT d.role, COALESCE((SELECT json_extract(p.body,'$.family') FROM radio_profiles p WHERE p.device_id=d.id), '')
 		 FROM devices d WHERE d.id=?`, deviceID).Scan(&role, &family)
 	if err == sql.ErrNoRows {
@@ -108,10 +114,10 @@ func (s *Store) deviceRoleFamily(ctx context.Context, deviceID string) (string, 
 	return role, family, err == nil, err
 }
 
-func (s *Store) readSeriesLimitMeta(ctx context.Context) (int64, int64) {
+func (s monitoringQuery) readSeriesLimitMeta(ctx context.Context) (int64, int64) {
 	var prunedAt, oldestKept int64
 	// ignored: Missing row defaults to zeroes.
-	_ = s.unit.QueryRowContext(ctx, "SELECT pruned_at, oldest_kept FROM monitoring_series_limits WHERE singleton=1").
+	_ = s.QueryRowContext(ctx, "SELECT pruned_at, oldest_kept FROM monitoring_series_limits WHERE singleton=1").
 		Scan(&prunedAt, &oldestKept)
 	return prunedAt, oldestKept
 }
@@ -152,7 +158,7 @@ func deviceSeriesSpec(kind string) seriesColSpec {
 	}
 }
 
-func (s *Store) queryDeviceSeries(
+func (s monitoringQuery) queryDeviceSeries(
 	ctx context.Context, deviceID, kind string, step int, fromUnix, toUnix int64,
 ) ([]monitoring.BucketPoint, error) {
 	spec := deviceSeriesSpec(kind)
@@ -168,7 +174,7 @@ func (s *Store) queryDeviceSeries(
  WHERE m.device_id=? AND m.bucket>=? AND m.bucket<=? AND (%s)
  GROUP BY b ORDER BY b ASC`,
 		spec.minCol, spec.sumCol, spec.maxCol, spec.nCol, sel2, resCond)
-	rows, err := s.unit.QueryContext(ctx, query, step, step, deviceID, fromUnix, toUnix)
+	rows, err := s.QueryContext(ctx, query, step, step, deviceID, fromUnix, toUnix)
 	if err != nil {
 		return nil, err
 	}
@@ -267,12 +273,12 @@ type seriesInterface struct {
 	speedBPS sql.NullInt64
 }
 
-func (s *Store) resolveSeriesInterface(
+func (s monitoringQuery) resolveSeriesInterface(
 	ctx context.Context, deviceID, name string, window interfaceSeriesWindow,
 ) (seriesInterface, error) {
 	var iface seriesInterface
 	if name != "" {
-		err := s.unit.QueryRowContext(ctx,
+		err := s.QueryRowContext(ctx,
 			"SELECT id, name, speed_bps FROM monitoring_interfaces WHERE device_id=? AND name=?",
 			deviceID, name).Scan(&iface.id, &iface.name, &iface.speedBPS)
 		return iface, err
@@ -284,13 +290,13 @@ func (s *Store) resolveSeriesInterface(
             WHERE m.iface_id=i.id AND m.bucket>=? AND m.bucket<=? AND (%s)) DESC,
         i.name ASC LIMIT 1`, interfaceResolutionClause(window.step))
 	wireless := monitoring.RouterOSWirelessInterfaceKind
-	err := s.unit.QueryRowContext(ctx, query, deviceID, window.kind, monitoring.KindAPTraffic,
+	err := s.QueryRowContext(ctx, query, deviceID, window.kind, monitoring.KindAPTraffic,
 		wireless, wireless+"%", window.fromUnix, window.toUnix).
 		Scan(&iface.id, &iface.name, &iface.speedBPS)
 	return iface, err
 }
 
-func (s *Store) queryInterfaceSeries(
+func (s monitoringQuery) queryInterfaceSeries(
 	ctx context.Context, deviceID, ifaceName string, window interfaceSeriesWindow,
 ) ([]monitoring.BucketPoint, string, float64, error) {
 	iface, err := s.resolveSeriesInterface(ctx, deviceID, ifaceName, window)
@@ -308,7 +314,7 @@ func (s *Store) queryInterfaceSeries(
  FROM monitoring_interface_buckets m
  WHERE m.iface_id=? AND m.bucket>=? AND m.bucket<=? AND (%s)
  GROUP BY b ORDER BY b ASC`, interfaceResolutionClause(window.step))
-	rows, err := s.unit.QueryContext(ctx, query, window.step, window.step, iface.id, window.fromUnix, window.toUnix)
+	rows, err := s.QueryContext(ctx, query, window.step, window.step, iface.id, window.fromUnix, window.toUnix)
 	if err != nil {
 		return nil, iface.name, speedMbps, err
 	}
@@ -324,10 +330,10 @@ func (s *Store) queryInterfaceSeries(
 	return out, iface.name, speedMbps, rows.Err()
 }
 
-func (s *Store) queryEventMarkers(ctx context.Context, deviceID string, fromUnix, toUnix int64) []monitoring.EventMarker {
+func (s monitoringQuery) queryEventMarkers(ctx context.Context, deviceID string, fromUnix, toUnix int64) []monitoring.EventMarker {
 	fromStr := equipment.PPTime(time.Unix(fromUnix, 0).UTC())
 	toStr := equipment.PPTime(time.Unix(toUnix, 0).UTC())
-	rows, err := s.unit.QueryContext(ctx,
+	rows, err := s.QueryContext(ctx,
 		`SELECT kind, started_at, subject, before_value, after_value, reason
 		 FROM events WHERE device_id=? AND started_at>=? AND started_at<=?
 		 AND kind IN ('REBOOT','POWER_REBOOT','CONFIG_CHANGE','OFFLINE','HEALTH_SPIKE')

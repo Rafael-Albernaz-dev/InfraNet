@@ -24,16 +24,15 @@ func (s *Store) SavePPPCatalog(ctx context.Context, company string, device equip
 		return equipment.Limit
 	}
 	save := pppCatalogSave{
-		company: company, device: device, credential: credential,
+		device: device, credential: credential,
 		result: result, entries: entries, body: body,
 	}
 	return s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
-		return s.savePPPCatalogTx(ctx, tx, save)
+		return savePPPCatalogTx(ctx, tx, save)
 	})
 }
 
 type pppCatalogSave struct {
-	company    string
 	device     equipment.Device
 	credential uint64
 	result     *equipment.PPReadResult
@@ -41,8 +40,8 @@ type pppCatalogSave struct {
 	body       []byte
 }
 
-func (s *Store) savePPPCatalogTx(ctx context.Context, tx *sql.Tx, save pppCatalogSave) equipment.Code {
-	if code := s.verifyMonitoringSaveTarget(ctx, tx, save.company, save.device, save.credential); code != equipment.OK {
+func savePPPCatalogTx(ctx context.Context, tx *sql.Tx, save pppCatalogSave) equipment.Code {
+	if code := verifyMonitoringSaveTarget(ctx, tx, save.device, save.credential); code != equipment.OK {
 		return code
 	}
 	prevSecrets, hasPrev, err := loadPreviousCatalogSecrets(ctx, tx, save.device.ID)

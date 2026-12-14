@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"infradesktop/internal/modules/equipment"
+	"slices"
 	"strings"
 	"time"
 )
@@ -14,14 +15,15 @@ func (s *Store) FinishPPCollection(
 	ctx context.Context, company string, target equipment.PPTarget,
 	job string, a equipment.PPAttempt, o *equipment.PPObservation,
 ) equipment.Code {
-	return s.ppWritePPPoE(ctx, company, o != nil, func(unit *Store, tx *sql.Tx) equipment.Code {
+	staged := clonePPPublication(o)
+	result := s.ppWritePPPoE(ctx, company, staged != nil, func(unit *Store, tx *sql.Tx) equipment.Code {
 		s.observe("pp-phase-read-start")
 		t, code := s.verifyCollectionTarget(ctx, tx, company, target, job)
 		if code != equipment.OK {
 			return code
 		}
-		if o != nil {
-			if code = unit.persistPPCollection(ctx, tx, o); code != equipment.OK {
+		if staged != nil {
+			if code = unit.savePPCollection(ctx, tx, staged); code != equipment.OK {
 				return code
 			}
 		} else {
@@ -45,6 +47,19 @@ func (s *Store) FinishPPCollection(
 		}
 		return equipment.OK
 	})
+	if result == equipment.OK && o != nil {
+		*o = *staged
+	}
+	return result
+}
+
+func clonePPPublication(o *equipment.PPObservation) *equipment.PPObservation {
+	if o == nil {
+		return nil
+	}
+	staged := *o
+	staged.Rows = slices.Clone(o.Rows)
+	return &staged
 }
 
 func (s *Store) verifyCollectionTarget(
@@ -68,6 +83,20 @@ func (s *Store) verifyCollectionTarget(
 		return t, equipment.Revision
 	}
 	return t, equipment.OK
+}
+
+func (s *Store) savePPCollection(ctx context.Context, tx *sql.Tx, o *equipment.PPObservation) equipment.Code {
+	saved, code := ppMeta(ctx, tx, o.DeviceID, o.ID)
+	if code == equipment.OK {
+		if code = loadPublishedPPRows(ctx, tx, saved); code == equipment.OK {
+			*o = *saved
+		}
+		return code
+	}
+	if code != equipment.ObservationMissing {
+		return code
+	}
+	return s.persistPPCollection(ctx, tx, o)
 }
 
 func (s *Store) persistPPCollection(ctx context.Context, tx *sql.Tx, o *equipment.PPObservation) equipment.Code {
@@ -139,25 +168,32 @@ func loadPreviousPPObservation(
 	if code != equipment.OK {
 		return nil, "", code
 	}
-	rows, e := tx.QueryContext(
-		ctx, "SELECT row_json FROM pppoe_row_values WHERE observation_id=? ORDER BY ordinal", previousID,
+	if code = loadPublishedPPRows(ctx, tx, previous); code != equipment.OK {
+		return nil, "", code
+	}
+	return previous, previousID, equipment.OK
+}
+
+func loadPublishedPPRows(ctx context.Context, tx *sql.Tx, o *equipment.PPObservation) equipment.Code {
+	rows, err := tx.QueryContext(
+		ctx, "SELECT row_json FROM pppoe_row_values WHERE observation_id=? ORDER BY ordinal", o.ID,
 	)
-	if e != nil {
-		return nil, "", equipment.Unavailable
+	if err != nil {
+		return equipment.Unavailable
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var b string
-		var r equipment.PPRow
-		if rows.Scan(&b) != nil || json.Unmarshal([]byte(b), &r) != nil {
-			return nil, "", equipment.Unavailable
+		var body string
+		var row equipment.PPRow
+		if rows.Scan(&body) != nil || json.Unmarshal([]byte(body), &row) != nil {
+			return equipment.Unavailable
 		}
-		previous.Rows = append(previous.Rows, r)
+		o.Rows = append(o.Rows, row)
 	}
-	if rows.Err() != nil {
-		return nil, "", equipment.Unavailable
+	if rows.Err() != nil || len(o.Rows) != o.Count {
+		return equipment.Unavailable
 	}
-	return previous, previousID, equipment.OK
+	return equipment.OK
 }
 
 func enforcePPObservationQuota(

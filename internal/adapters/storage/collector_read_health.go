@@ -9,7 +9,7 @@ import (
 	"infradesktop/internal/modules/pulse"
 )
 
-func recordPulseReadSuccess(ctx context.Context, tx *sql.Tx, target equipment.PPTarget, reading pulse.Reading) error {
+func recordPulseReadSuccess(ctx context.Context, tx collectionQueries, target equipment.PPTarget, reading pulse.Reading) error {
 	at := reading.At
 	if at.IsZero() {
 		at = time.Now().UTC()
@@ -32,10 +32,23 @@ func recordPulseReadSuccess(ctx context.Context, tx *sql.Tx, target equipment.PP
 	if _, err := tx.ExecContext(ctx, upsertState, target.Device.ID, stamp); err != nil {
 		return err
 	}
+	if batch, ok := tx.(*companyWriteTx); ok {
+		if loaded, known := batch.targets[target.Device.ID]; known && !loaded.readFailing {
+			return nil
+		}
+	}
+	return closeReadFailingOnSuccess(ctx, tx, target.Device.ID, stamp)
+}
+
+func closeReadFailingOnSuccess(ctx context.Context, tx collectionQueries, deviceID, stamp string) error {
+	const open = "device_id=? AND kind='" + pulse.EventReadFailing + "' AND ended_at=''"
+	var exists bool
+	err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM device_pulse_events WHERE "+open+")", deviceID).Scan(&exists)
+	if err != nil || !exists {
+		return err
+	}
 	// ignored: only the SQL error is relevant when closing an open READ_FAILING event.
-	_, err := tx.ExecContext(ctx,
-		"UPDATE device_pulse_events SET ended_at=? WHERE device_id=? AND kind=? AND ended_at=''",
-		stamp, target.Device.ID, pulse.EventReadFailing)
+	_, err = tx.ExecContext(ctx, "UPDATE device_pulse_events SET ended_at=? WHERE "+open, stamp, deviceID)
 	return err
 }
 
@@ -50,12 +63,13 @@ func (s *Store) RecordPulseReadFailure(
 	if pulse.ShouldIgnoreReadFailure(deviceState, network) {
 		return equipment.OK
 	}
-	return s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
-		if err := recordPulseReadFailureTx(ctx, tx, s.collector, target, attempt); err != nil {
-			return equipment.Unavailable
+	request := companyWrite{run: func(ctx context.Context, unit *Store, tx *companyWriteTx) companyWriteResult {
+		if err := recordPulseReadFailureTx(ctx, tx.Tx, unit.collector, target, attempt); err != nil {
+			return companyWriteResult{code: equipment.Unavailable, err: err}
 		}
-		return equipment.OK
-	})
+		return companyWriteResult{code: equipment.OK}
+	}}
+	return s.submitCompanyWrite(ctx, company, request).code
 }
 
 func recordPulseReadFailureTx(

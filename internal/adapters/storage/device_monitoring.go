@@ -284,7 +284,7 @@ func (s *Store) SaveDeviceMonitoring(
 	result *equipment.PPReadResult,
 ) equipment.Code {
 	return s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
-		if code := s.verifyMonitoringSaveTarget(ctx, tx, company, d, credentialRevision); code != equipment.OK {
+		if code := verifyMonitoringSaveTarget(ctx, tx, d, credentialRevision); code != equipment.OK {
 			return code
 		}
 		health, at, insightAt, code := extractMonitoringHealth(result)
@@ -310,16 +310,36 @@ func (s *Store) SaveDeviceMonitoring(
 	})
 }
 
-func (s *Store) verifyMonitoringSaveTarget(
-	ctx context.Context, tx *sql.Tx, company string, d equipment.Device, credentialRevision uint64,
-) equipment.Code {
-	target, c := ppTarget(ctx, tx, s.installation, company, d.ID, false)
-	if c != equipment.OK {
-		return c
+type monitoringTargetState struct {
+	device     equipment.Device
+	credential sql.Null[uint64]
+	hasVault   bool
+}
+
+func verifyMonitoringSaveTarget(ctx context.Context, tx queryer, d equipment.Device, credentialRevision uint64) equipment.Code {
+	var current monitoringTargetState
+	target := &current.device
+	const query = `SELECT d.active,d.revision,d.transport,d.address,d.port,d.fingerprint,
+ COALESCE(d.credential_id,''),c.revision,EXISTS(SELECT 1 FROM vault_key WHERE singleton=1)
+ FROM devices d LEFT JOIN credentials c ON c.id=d.credential_id WHERE d.id=?`
+	err := tx.QueryRowContext(ctx, query, d.ID).Scan(&target.Active, &target.Revision, &target.Transport,
+		&target.Address, &target.Port, &target.Fingerprint, &target.CredentialID, &current.credential, &current.hasVault)
+	if err == sql.ErrNoRows {
+		return equipment.Invalid
 	}
-	sameConn := equipment.PPConnection(target.Device) == equipment.PPConnection(d)
-	if !target.Device.Active || target.Device.Revision != d.Revision ||
-		target.Credential.Metadata.Revision != credentialRevision || !sameConn {
+	if err != nil {
+		return equipment.Unavailable
+	}
+	return current.verify(d, credentialRevision)
+}
+
+func (s monitoringTargetState) verify(d equipment.Device, credentialRevision uint64) equipment.Code {
+	if !s.credential.Valid || !s.hasVault {
+		return equipment.MissingCredential
+	}
+	current := s.device
+	if !current.Active || current.Revision != d.Revision || s.credential.V != credentialRevision ||
+		equipment.PPConnection(current) != equipment.PPConnection(d) {
 		return equipment.Revision
 	}
 	return equipment.OK
@@ -411,71 +431,4 @@ func persistDevicePackages(
 		return equipment.Unavailable
 	}
 	return equipment.OK
-}
-
-func (s *Store) monitoringHygieneRows(
-	ctx context.Context, deviceID string,
-) ([]equipment.PPReadRow, equipment.Code) {
-	var raw string
-	query := "SELECT o.meta_json FROM pppoe_observations o " +
-		"JOIN pppoe_current c ON c.observation_id=o.id WHERE c.device_id=?"
-	err := s.unit.QueryRowContext(ctx, query, deviceID).Scan(&raw)
-	if err == sql.ErrNoRows {
-		return []equipment.PPReadRow{
-			{Kind: "availability", Name: "higiene", Value: "unavailable"},
-		}, equipment.OK
-	}
-	if err != nil {
-		return nil, equipment.Unavailable
-	}
-	var o equipment.PPObservation
-	if json.Unmarshal([]byte(raw), &o) != nil {
-		return nil, equipment.Unavailable
-	}
-	disabled, unknown, ok := s.countSecretHygiene(ctx, o.ID)
-	if !ok {
-		return nil, equipment.Unavailable
-	}
-	return []equipment.PPReadRow{
-		{
-			Kind: "hygiene",
-			Name: "ONLINE com secret local desativado",
-			Used: &disabled,
-			Size: &unknown,
-			At:   o.Provenance.Ended,
-		},
-		{Kind: "availability", Name: "Secrets sem sessão", Value: "unavailable"},
-	}, equipment.OK
-}
-
-func (s *Store) countSecretHygiene(
-	ctx context.Context, observationID string,
-) (uint64, uint64, bool) {
-	q, err := s.unit.QueryContext(
-		ctx, "SELECT row_json FROM pppoe_row_values WHERE observation_id=?", observationID,
-	)
-	if err != nil {
-		return 0, 0, false
-	}
-	defer q.Close()
-	var disabled, unknown uint64
-	for q.Next() {
-		var body string
-		var r equipment.PPRow
-		if q.Scan(&body) != nil || json.Unmarshal([]byte(body), &r) != nil {
-			return 0, 0, false
-		}
-		if r.State == "OFFLINE" {
-			continue
-		}
-		if r.Context == nil || r.Context.SecretState == "" || r.Context.SecretState == "unavailable" {
-			unknown++
-		} else if r.Context.SecretState == "disabled" {
-			disabled++
-		}
-	}
-	if q.Err() != nil {
-		return 0, 0, false
-	}
-	return disabled, unknown, true
 }

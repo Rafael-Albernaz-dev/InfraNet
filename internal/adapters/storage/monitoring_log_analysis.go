@@ -26,7 +26,7 @@ func (s *Store) MonitoringLogAnalysis(
 		return out, equipment.Changed
 	}
 	// ignored: Only role and existence are needed for log analysis.
-	role, _, exists, err := s.deviceRoleFamily(ctx, deviceID)
+	role, _, exists, err := (monitoringQuery{s.unit}).deviceRoleFamily(ctx, deviceID)
 	if err != nil {
 		return out, equipment.Unavailable
 	}

@@ -151,7 +151,7 @@ func TestMonitoringLatencyPreservesLossAndIgnoresUntimedReplies(t *testing.T) {
 		t.Fatalf("series code=%s points=%+v", code, series.Points)
 	}
 	assertLatencyPoint(t, series.Points[1])
-	loss := j.st.queryLossPct(ctx, target.Device.ID, start.Add(time.Minute).Unix())
+	loss := (monitoringQuery{j.st.unit}).queryLossPct(ctx, target.Device.ID, start.Add(time.Minute).Unix())
 	if loss == nil || *loss != 25 {
 		t.Fatalf("three replies and one timeout: loss=%v", loss)
 	}

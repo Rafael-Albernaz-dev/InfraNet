@@ -15,7 +15,7 @@ func (s *Store) openVerifiedUnit(id string) (*sql.DB, os.FileInfo, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	db, info, err := openPrivateDBWithIdentity(path, false)
+	db, info, err := openPrivateDBWithIdentity(path, privateDBOpen{memoryTemp: true})
 	if err != nil {
 		return nil, nil, err
 	}

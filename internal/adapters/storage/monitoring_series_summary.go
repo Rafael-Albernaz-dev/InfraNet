@@ -9,19 +9,23 @@ import (
 	"infradesktop/internal/modules/monitoring"
 )
 
-func (s *Store) MonitoringInterfaces(
-	ctx context.Context, company, deviceID string,
-) (monitoring.InterfacesResult, equipment.Code) {
+func (s *Store) MonitoringInterfaces(ctx context.Context, company, deviceID string) (monitoring.InterfacesResult, equipment.Code) {
 	out := monitoring.InterfacesResult{
 		DeviceID:   deviceID,
 		Interfaces: []monitoring.InterfaceRow{},
 		Supported:  true,
 	}
-	s, unlock := s.lockCompany(ctx, company)
-	defer unlock()
-	if s.unit == nil || s.unitID != company {
-		return out, equipment.Changed
-	}
+	return readMonitoring(
+		ctx, s, company, out,
+		func(ctx context.Context, q monitoringQuery) (monitoring.InterfacesResult, equipment.Code) {
+			return q.readInterfaces(ctx, out)
+		},
+	)
+}
+
+func (s monitoringQuery) readInterfaces(
+	ctx context.Context, out monitoring.InterfacesResult,
+) (monitoring.InterfacesResult, equipment.Code) {
 	cut24 := monitoringNow().UTC().Add(-24 * time.Hour).Unix()
 	const query = `SELECT i.id, i.name, i.kind, i.is_uplink, i.running, i.disabled, i.speed_bps,
  (SELECT b.rx_last_kbps FROM monitoring_interface_buckets b
@@ -38,7 +42,7 @@ func (s *Store) MonitoringInterfaces(
   FROM monitoring_interface_buckets b WHERE b.iface_id=i.id AND b.resolution=60 AND b.bucket>=?), 0)
  FROM monitoring_interfaces i WHERE i.device_id=?
  ORDER BY i.is_uplink DESC, COALESCE(i.running,0) DESC, i.name ASC LIMIT 24`
-	rows, err := s.unit.QueryContext(ctx, query, cut24, cut24, cut24, cut24, deviceID)
+	rows, err := s.QueryContext(ctx, query, cut24, cut24, cut24, cut24, out.DeviceID)
 	if err != nil {
 		return out, equipment.Unavailable
 	}
@@ -52,6 +56,9 @@ func (s *Store) MonitoringInterfaces(
 			out.Uplink = r.Name
 		}
 		out.Interfaces = append(out.Interfaces, r)
+	}
+	if rows.Err() != nil {
+		return out, equipment.Unavailable
 	}
 	if out.Uplink == "" && len(out.Interfaces) > 0 {
 		out.Uplink = out.Interfaces[0].Name
@@ -112,23 +119,23 @@ func (s *Store) MonitoringAvailability(
 	ctx context.Context, company, deviceID string,
 ) (monitoring.AvailabilityResult, equipment.Code) {
 	out := monitoring.AvailabilityResult{DeviceID: deviceID}
-	s, unlock := s.lockCompany(ctx, company)
-	defer unlock()
-	if s.unit == nil || s.unitID != company {
-		return out, equipment.Changed
-	}
-	now := monitoringNow().UTC()
-	out.Uptime7dPct = s.queryUptimePct(ctx, deviceID, now.Add(-7*24*time.Hour).Unix())
-	out.Uptime30dPct = s.queryUptimePct(ctx, deviceID, now.Add(-30*24*time.Hour).Unix())
-	out.Loss24hPct = s.queryLossPct(ctx, deviceID, now.Add(-24*time.Hour).Unix())
-	return out, equipment.OK
+	return readMonitoring(
+		ctx, s, company, out,
+		func(ctx context.Context, q monitoringQuery) (monitoring.AvailabilityResult, equipment.Code) {
+			now := monitoringNow().UTC()
+			out.Uptime7dPct = q.queryUptimePct(ctx, deviceID, now.Add(-7*24*time.Hour).Unix())
+			out.Uptime30dPct = q.queryUptimePct(ctx, deviceID, now.Add(-30*24*time.Hour).Unix())
+			out.Loss24hPct = q.queryLossPct(ctx, deviceID, now.Add(-24*time.Hour).Unix())
+			return out, equipment.OK
+		},
+	)
 }
 
-func (s *Store) queryUptimePct(ctx context.Context, deviceID string, since int64) *float64 {
+func (s monitoringQuery) queryUptimePct(ctx context.Context, deviceID string, since int64) *float64 {
 	var probes, replies sql.NullInt64
 	q := `SELECT sum(m.ping_probes), sum(m.ping_replies) FROM monitoring_device_buckets m
  WHERE m.device_id=? AND m.bucket>=? AND (` + deviceResolutionClause(3600) + `)`
-	if err := s.unit.QueryRowContext(ctx, q, deviceID, since).Scan(&probes, &replies); err != nil {
+	if err := s.QueryRowContext(ctx, q, deviceID, since).Scan(&probes, &replies); err != nil {
 		return nil
 	}
 	if !probes.Valid || probes.Int64 <= 0 {
@@ -138,11 +145,11 @@ func (s *Store) queryUptimePct(ctx context.Context, deviceID string, since int64
 	return &pct
 }
 
-func (s *Store) queryLossPct(ctx context.Context, deviceID string, since int64) *float64 {
+func (s monitoringQuery) queryLossPct(ctx context.Context, deviceID string, since int64) *float64 {
 	var probes, replies sql.NullInt64
 	const q = `SELECT sum(ping_probes), sum(ping_replies) FROM monitoring_device_buckets
  WHERE device_id=? AND resolution=60 AND bucket>=?`
-	if err := s.unit.QueryRowContext(ctx, q, deviceID, since).Scan(&probes, &replies); err != nil {
+	if err := s.QueryRowContext(ctx, q, deviceID, since).Scan(&probes, &replies); err != nil {
 		return nil
 	}
 	if !probes.Valid || probes.Int64 <= 0 {
@@ -162,8 +169,19 @@ func (s *Store) MonitoringAPCapacity(
 		Clients:         []monitoring.APClientAirtime{},
 		Supported:       true,
 	}
-	series, code := s.MonitoringSeries(ctx, company, monitoring.SeriesInput{
-		DeviceID: deviceID, Kind: monitoring.KindAPCapacity, Window: window,
+	return readMonitoring(
+		ctx, s, company, out,
+		func(ctx context.Context, q monitoringQuery) (monitoring.APCapacityResult, equipment.Code) {
+			return q.readAPCapacity(ctx, out, window)
+		},
+	)
+}
+
+func (s monitoringQuery) readAPCapacity(
+	ctx context.Context, out monitoring.APCapacityResult, window string,
+) (monitoring.APCapacityResult, equipment.Code) {
+	series, code := s.readSeries(ctx, monitoring.SeriesInput{
+		DeviceID: out.DeviceID, Kind: monitoring.KindAPCapacity, Window: window,
 	})
 	if code != equipment.OK {
 		return out, code
@@ -180,7 +198,7 @@ func (s *Store) MonitoringAPCapacity(
 		pct := (*out.ThroughputP95Mbps / *out.CapacityEstMbps) * 100.0
 		out.PeakUsagePct = &pct
 	}
-	clients, airSum, code := s.loadAPCapacityClients(ctx, company, deviceID)
+	clients, airSum, code := s.loadAPCapacityClients(ctx, out.DeviceID)
 	if code != equipment.OK {
 		return out, code
 	}
@@ -198,21 +216,16 @@ func (s *Store) MonitoringAPCapacity(
 	return out, equipment.OK
 }
 
-func (s *Store) loadAPCapacityClients(
-	ctx context.Context, company, deviceID string,
+func (s monitoringQuery) loadAPCapacityClients(
+	ctx context.Context, deviceID string,
 ) ([]monitoring.APClientAirtime, float64, equipment.Code) {
-	s, unlock := s.lockCompany(ctx, company)
-	defer unlock()
-	if s.unit == nil || s.unitID != company {
-		return nil, 0, equipment.Changed
-	}
 	cutRecent := monitoringNow().UTC().Add(-15 * time.Minute).Unix()
 	const q = `SELECT c.mac, c.iface_name, c.signal_x10, c.ccq_x10,
  c.tx_mod_kbps, c.rx_mod_kbps, c.peak_24h_kbps, c.airtime_pct_x10,
  COALESCE((SELECT l.login FROM cpe_logins l WHERE lower(l.mac)=lower(c.mac) LIMIT 1), '')
  FROM monitoring_ap_clients c WHERE c.device_id=? AND c.last_at>=?
  ORDER BY COALESCE(c.airtime_pct_x10,0) DESC, COALESCE(c.peak_24h_kbps,0) DESC LIMIT 64`
-	rows, err := s.unit.QueryContext(ctx, q, deviceID, cutRecent)
+	rows, err := s.QueryContext(ctx, q, deviceID, cutRecent)
 	if err != nil {
 		return nil, 0, equipment.Unavailable
 	}
@@ -236,6 +249,9 @@ func (s *Store) loadAPCapacityClients(
 			airSum += *item.AirtimePct
 		}
 		clients = append(clients, item)
+	}
+	if rows.Err() != nil {
+		return nil, 0, equipment.Unavailable
 	}
 	return clients, airSum, equipment.OK
 }

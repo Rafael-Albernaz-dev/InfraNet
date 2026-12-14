@@ -87,13 +87,18 @@ func (s *Store) unitPath(id string) (string, error) {
 
 func openPrivateDB(path string, create bool) (*sql.DB, error) {
 	// ignored: callers that do not retain the handle do not need its inode.
-	db, _, err := openPrivateDBWithIdentity(path, create)
+	db, _, err := openPrivateDBWithIdentity(path, privateDBOpen{create: create})
 	return db, err
 }
 
-func openPrivateDBWithIdentity(path string, create bool) (*sql.DB, os.FileInfo, error) {
+type privateDBOpen struct {
+	create     bool
+	memoryTemp bool
+}
+
+func openPrivateDBWithIdentity(path string, options privateDBOpen) (*sql.DB, os.FileInfo, error) {
 	flags := syscall.O_RDWR | syscall.O_CLOEXEC | syscall.O_NOFOLLOW
-	if create {
+	if options.create {
 		flags |= syscall.O_CREAT | syscall.O_EXCL
 	}
 	fd, e := syscall.Open(path, flags, 0600)
@@ -115,7 +120,12 @@ func openPrivateDBWithIdentity(path string, create bool) (*sql.DB, os.FileInfo, 
 		}
 	}
 	u := url.URL{Scheme: "file", Path: path}
-	db, e := sql.Open("sqlite", u.String()+"?mode=rw&_pragma=foreign_keys(1)&_pragma=busy_timeout(1000)&_pragma=synchronous(FULL)")
+	dsn := u.String() + "?mode=rw&_pragma=foreign_keys(1)&_pragma=busy_timeout(1000)&_pragma=synchronous(FULL)"
+	if options.memoryTemp {
+		// Keep savepoint rollback pages in memory while WAL commits remain durable.
+		dsn += "&_pragma=temp_store(MEMORY)"
+	}
+	db, e := sql.Open("sqlite", dsn)
 	if e != nil {
 		return nil, nil, e
 	}

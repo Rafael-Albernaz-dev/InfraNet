@@ -11,15 +11,26 @@ import (
 )
 
 func (s *Store) SavePulseReading(ctx context.Context, company string, target equipment.PPTarget, reading pulse.Reading) equipment.Code {
-	return s.ppWriteUnit(ctx, company, func(unit *Store, tx *sql.Tx) equipment.Code {
-		return s.savePulseReadingTx(ctx, company, unit, tx, target, reading)
-	})
+	original := reading.Observation
+	reading.Observation = clonePPPublication(original)
+	request := companyWrite{run: func(ctx context.Context, unit *Store, tx *companyWriteTx) companyWriteResult {
+		code := unit.savePulseReadingTx(ctx, tx, target, reading)
+		return companyWriteResult{code: code}
+	}}
+	if reading.Observation == nil {
+		request.readDeviceID = target.Device.ID
+	}
+	code := s.submitCompanyWrite(ctx, company, request).code
+	if code == equipment.OK && original != nil {
+		*original = *reading.Observation
+	}
+	return code
 }
 
 func (s *Store) savePulseReadingTx(
-	ctx context.Context, company string, unit *Store, tx *sql.Tx, target equipment.PPTarget, reading pulse.Reading,
+	ctx context.Context, tx *companyWriteTx, target equipment.PPTarget, reading pulse.Reading,
 ) equipment.Code {
-	if code := s.verifyMonitoringSaveTarget(ctx, tx, company, target.Device, target.Credential.Metadata.Revision); code != equipment.OK {
+	if code := tx.verifyTarget(ctx, target); code != equipment.OK {
 		return code
 	}
 	if err := recordBoot(ctx, tx, target.Device.ID, reading.At, reading.Uptime); err != nil {
@@ -29,30 +40,30 @@ func (s *Store) savePulseReadingTx(
 		return equipment.Unavailable
 	}
 	if target.Device.Role == equipment.RoleAP {
-		if err := recordAPClients(ctx, tx, target.Device.ID, reading); err != nil {
+		if err := recordAPClients(ctx, tx.Tx, target.Device.ID, reading); err != nil {
 			return equipment.Unavailable
 		}
 	}
 	if reading.Observation != nil {
-		if code := unit.persistPPCollection(ctx, tx, reading.Observation); code != equipment.OK {
+		if code := s.savePPCollection(ctx, tx.Tx, reading.Observation); code != equipment.OK {
 			return code
 		}
 	}
 	if reading.Log != nil {
-		if err := saveDeviceLogTx(ctx, tx, target.Device.ID, *reading.Log, reading.At); err != nil {
+		if err := saveDeviceLogTx(ctx, tx.Tx, target.Device.ID, *reading.Log, reading.At); err != nil {
 			return equipment.Unavailable
 		}
 	}
-	return s.finishPulseReadingTx(ctx, unit, tx, target, reading)
+	return s.finishPulseReadingTx(ctx, tx, target, reading)
 }
 
 func (s *Store) finishPulseReadingTx(
-	ctx context.Context, unit *Store, tx *sql.Tx, target equipment.PPTarget, reading pulse.Reading,
+	ctx context.Context, tx *companyWriteTx, target equipment.PPTarget, reading pulse.Reading,
 ) equipment.Code {
-	if err := persistReadingMonitoringSeries(ctx, tx, target.Device, reading); err != nil {
+	if err := persistReadingBuckets(ctx, tx.Tx, tx, target.Device, reading); err != nil {
 		return equipment.Unavailable
 	}
-	if err := unit.maybePulseHistoryGC(ctx, tx, reading.At); err != nil {
+	if err := s.maybePulseHistoryGC(ctx, tx.Tx, reading.At); err != nil {
 		return equipment.Unavailable
 	}
 	if err := recordPulseReadSuccess(ctx, tx, target, reading); err != nil {
@@ -65,13 +76,13 @@ func (s *Store) finishPulseReadingTx(
 	if err := saveCollectorSample(ctx, tx, sample); err != nil {
 		return equipment.Unavailable
 	}
-	if err := unit.maybePruneCollectorSamples(ctx, tx, reading.At); err != nil {
+	if err := s.maybePruneCollectorSamples(ctx, tx.Tx, reading.At); err != nil {
 		return equipment.Unavailable
 	}
 	return equipment.OK
 }
 
-func recordBoot(ctx context.Context, tx *sql.Tx, device string, at time.Time, uptime time.Duration) error {
+func recordBoot(ctx context.Context, tx collectionQueries, device string, at time.Time, uptime time.Duration) error {
 	if at.IsZero() || uptime < 0 {
 		return nil
 	}
@@ -107,7 +118,7 @@ func recordBoot(ctx context.Context, tx *sql.Tx, device string, at time.Time, up
 	return err
 }
 
-func recordIdentity(ctx context.Context, tx *sql.Tx, device string, reading pulse.Reading) error {
+func recordIdentity(ctx context.Context, tx collectionQueries, device string, reading pulse.Reading) error {
 	var firmware, identity, model, serial, stamp string
 	err := tx.QueryRowContext(ctx,
 		"SELECT firmware,identity,model,serial,at FROM device_identity_checkpoint WHERE device_id=?",
@@ -147,7 +158,7 @@ func recordIdentity(ctx context.Context, tx *sql.Tx, device string, reading puls
 
 func (s *Store) MarkPulseGap(ctx context.Context, company string, target equipment.PPTarget, at time.Time) equipment.Code {
 	return s.ppWrite(ctx, company, func(tx *sql.Tx) equipment.Code {
-		if code := s.verifyMonitoringSaveTarget(ctx, tx, company, target.Device, target.Credential.Metadata.Revision); code != equipment.OK {
+		if code := verifyMonitoringSaveTarget(ctx, tx, target.Device, target.Credential.Metadata.Revision); code != equipment.OK {
 			return code
 		}
 		// ignored: Only the SQL error is consumed; the result carries no required domain value.
@@ -180,7 +191,7 @@ func recordManualPulse(ctx context.Context, tx *sql.Tx, d equipment.Device) erro
 	return recordIdentity(ctx, tx, d.ID, pulse.Reading{At: at, Identity: r.Identity, Firmware: r.Version, Model: r.Board})
 }
 
-func readRestartSummary(ctx context.Context, db *sql.DB, device string, now time.Time) (equipment.PPReadRow, error) {
+func readRestartSummary(ctx context.Context, db queryer, device string, now time.Time) (equipment.PPReadRow, error) {
 	var seven, thirty uint64
 	var last string
 	err := db.QueryRowContext(ctx, `SELECT COALESCE(sum(CASE WHEN at>=? THEN 1 ELSE 0 END),0),
@@ -197,6 +208,12 @@ func readRestartSummary(ctx context.Context, db *sql.DB, device string, now time
 func persistReadingMonitoringSeries(
 	ctx context.Context, tx *sql.Tx, dev equipment.Device, r pulse.Reading,
 ) error {
+	return persistReadingBuckets(ctx, tx, tx, dev, r)
+}
+
+func persistReadingBuckets(
+	ctx context.Context, tx *sql.Tx, queries collectionQueries, dev equipment.Device, r pulse.Reading,
+) error {
 	if r.At.IsZero() {
 		return nil
 	}
@@ -207,7 +224,7 @@ func persistReadingMonitoringSeries(
 			return err
 		}
 	}
-	if err := persistReadingHealth(ctx, tx, dev.ID, r, b60); err != nil {
+	if err := persistReadingHealth(ctx, queries, dev.ID, r, b60); err != nil {
 		return err
 	}
 	wirelessKbps, err := persistReadingInterfaces(ctx, tx, dev.ID, r)
@@ -217,7 +234,7 @@ func persistReadingMonitoringSeries(
 	return persistReadingAPRadio(ctx, tx, dev, r, wirelessKbps)
 }
 
-func persistReadingHealth(ctx context.Context, tx *sql.Tx, devID string, r pulse.Reading, b60 int64) error {
+func persistReadingHealth(ctx context.Context, tx collectionQueries, devID string, r pulse.Reading, b60 int64) error {
 	if r.Health != nil {
 		hs := healthSampleFromDeviceHealth(r.Health)
 		if err := upsertHealthBucket(ctx, tx, devID, 60, b60, hs); err != nil {

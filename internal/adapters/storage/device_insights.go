@@ -37,7 +37,7 @@ func saveEquipmentInsights(ctx context.Context, tx *sql.Tx, in equipmentInsights
 	return writeEquipmentSnapshot(ctx, tx, in, ports)
 }
 
-func readEquipmentInsights(ctx context.Context, db *sql.DB, device, scope string, now time.Time) ([]equipment.PPReadRow, error) {
+func readEquipmentInsights(ctx context.Context, db queryer, device, scope string, now time.Time) ([]equipment.PPReadRow, error) {
 	rows := []equipment.PPReadRow{}
 	if scope == "port-history" {
 		q, e := db.QueryContext(ctx, "SELECT row_json FROM device_equipment_events WHERE device_id=? AND kind='port_change' AND at>=? ORDER BY at DESC,stamp DESC,name LIMIT 2049", device, now.Add(-30*24*time.Hour).Unix())

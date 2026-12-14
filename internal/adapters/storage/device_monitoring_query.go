@@ -15,10 +15,34 @@ import (
 func (s *Store) DeviceMonitoring(
 	ctx context.Context, company string, in equipment.PPInput,
 ) (equipment.PPView, equipment.Code) {
-	v := equipment.PPView{}
-	s, unlock := s.lockCompany(ctx, company)
+	if in.Scope != "series" && in.Scope != "flapping" {
+		return s.readOtherLegacyMonitoring(ctx, company, in)
+	}
+	return readMonitoring(
+		ctx, s, company, equipment.PPView{},
+		func(ctx context.Context, q monitoringQuery) (equipment.PPView, equipment.Code) {
+			return q.readLegacyMonitoring(ctx, in)
+		},
+	)
+}
+
+func (s *Store) readOtherLegacyMonitoring(
+	ctx context.Context, company string, in equipment.PPInput,
+) (equipment.PPView, equipment.Code) {
+	unit, unlock := s.lockCompany(ctx, company)
 	defer unlock()
-	generationText, asOf, expectedHash, now, code := s.prepareMonitoringRead(ctx, company, in)
+	if unit.unit == nil || unit.unitID != company {
+		return equipment.PPView{}, equipment.Changed
+	}
+	if unit.checkActive() != nil {
+		return equipment.PPView{}, equipment.Unavailable
+	}
+	return (monitoringQuery{unit.unit}).readLegacyMonitoring(ctx, in)
+}
+
+func (s monitoringQuery) readLegacyMonitoring(ctx context.Context, in equipment.PPInput) (equipment.PPView, equipment.Code) {
+	v := equipment.PPView{}
+	generationText, asOf, expectedHash, now, code := s.prepareMonitoringRead(ctx, in)
 	if code != equipment.OK {
 		return v, code
 	}
@@ -38,24 +62,18 @@ func (s *Store) DeviceMonitoring(
 	)
 }
 
-func (s *Store) prepareMonitoringRead(
-	ctx context.Context, company string, in equipment.PPInput,
+func (s monitoringQuery) prepareMonitoringRead(
+	ctx context.Context, in equipment.PPInput,
 ) (string, int64, string, time.Time, equipment.Code) {
-	if s.unit == nil || s.unitID != company {
-		return "", 0, "", time.Time{}, equipment.Changed
-	}
-	if s.checkActive() != nil {
-		return "", 0, "", time.Time{}, equipment.Unavailable
-	}
 	var active bool
-	err := s.unit.QueryRowContext(
+	err := s.QueryRowContext(
 		ctx, "SELECT active FROM devices WHERE id=?", in.DeviceID,
 	).Scan(&active)
 	if err != nil {
 		return "", 0, "", time.Time{}, equipment.Invalid
 	}
 	var generation int64
-	err = s.unit.QueryRowContext(
+	err = s.QueryRowContext(
 		ctx, "SELECT generation FROM device_monitoring_generation WHERE singleton=1",
 	).Scan(&generation)
 	if err != nil {
@@ -89,7 +107,7 @@ func parseMonitoringGeneration(
 	return parsed, fields[2], time.Unix(parsed, 0).UTC(), true
 }
 
-func (s *Store) readMonitoringScope(
+func (s monitoringQuery) readMonitoringScope(
 	ctx context.Context, in equipment.PPInput, now time.Time, hourCut, edgeCut int64,
 ) ([]equipment.PPReadRow, *bool, *bool, int, equipment.Code) {
 	switch in.Scope {
@@ -115,10 +133,10 @@ func (s *Store) readMonitoringScope(
 	}
 }
 
-func (s *Store) monitoringDuplicates(
+func (s monitoringQuery) monitoringDuplicates(
 	ctx context.Context, deviceID string, now time.Time,
 ) ([]equipment.PPReadRow, equipment.Code) {
-	rows, err := crossConcentratorRows(ctx, s.unit, deviceID, now)
+	rows, err := crossConcentratorRows(ctx, s.queryer, deviceID, now)
 	if err != nil {
 		return nil, equipment.Unavailable
 	}
@@ -128,10 +146,10 @@ func (s *Store) monitoringDuplicates(
 	return rows, equipment.OK
 }
 
-func (s *Store) monitoringEquipmentInsights(
+func (s monitoringQuery) monitoringEquipmentInsights(
 	ctx context.Context, deviceID, scope string, now time.Time,
 ) ([]equipment.PPReadRow, equipment.Code) {
-	rows, err := readEquipmentInsights(ctx, s.unit, deviceID, scope, now)
+	rows, err := readEquipmentInsights(ctx, s.queryer, deviceID, scope, now)
 	if err != nil {
 		return nil, equipment.Unavailable
 	}
@@ -141,13 +159,13 @@ func (s *Store) monitoringEquipmentInsights(
 	return rows, equipment.OK
 }
 
-func (s *Store) monitoringSeriesRows(
+func (s monitoringQuery) monitoringSeriesRows(
 	ctx context.Context, deviceID string, hourCut int64,
 ) ([]equipment.PPReadRow, equipment.Code) {
 	query := `SELECT bucket,resolution,session_at,min_online,max_online,last_online,` +
 		`health_json,health_at,gap,drop_seen,samples FROM device_monitoring_points ` +
 		`WHERE device_id=? AND bucket>=? ORDER BY bucket DESC,resolution`
-	q, err := s.unit.QueryContext(ctx, query, deviceID, hourCut)
+	q, err := s.QueryContext(ctx, query, deviceID, hourCut)
 	if err != nil {
 		return nil, equipment.Unavailable
 	}
@@ -206,12 +224,12 @@ func nullIntPtr(n sql.NullInt64) *int {
 	return &v
 }
 
-func (s *Store) monitoringFlappingRows(
+func (s monitoringQuery) monitoringFlappingRows(
 	ctx context.Context, deviceID string, edgeCut int64,
 ) ([]equipment.PPReadRow, equipment.Code) {
 	query := "SELECT login,count(*),min(at),max(at) FROM device_session_transitions " +
 		"WHERE device_id=? AND at>=? GROUP BY login ORDER BY count(*) DESC,login LIMIT 2049"
-	q, err := s.unit.QueryContext(ctx, query, deviceID, edgeCut)
+	q, err := s.QueryContext(ctx, query, deviceID, edgeCut)
 	if err != nil {
 		return nil, equipment.Unavailable
 	}
@@ -246,7 +264,7 @@ type monitoringVersionEntry struct {
 	at                int64
 }
 
-func (s *Store) monitoringVersionRows(
+func (s monitoringQuery) monitoringVersionRows(
 	ctx context.Context, hourCut int64,
 ) ([]equipment.PPReadRow, *bool, *bool, int, equipment.Code) {
 	all, code := s.queryActiveDeviceVersions(ctx, hourCut)
@@ -272,14 +290,14 @@ func (s *Store) monitoringVersionRows(
 	return rows, versionDiv, packageDiv, len(all), equipment.OK
 }
 
-func (s *Store) queryActiveDeviceVersions(
+func (s monitoringQuery) queryActiveDeviceVersions(
 	ctx context.Context, hourCut int64,
 ) ([]monitoringVersionEntry, equipment.Code) {
 	query := `SELECT d.id,d.name,p.health_json,p.health_at FROM devices d ` +
 		`JOIN device_monitoring_points p ON p.device_id=d.id WHERE d.active=1 AND p.health_at>=? ` +
 		`AND p.health_at=(SELECT max(q.health_at) FROM device_monitoring_points q ` +
 		`WHERE q.device_id=d.id) GROUP BY d.id ORDER BY d.name LIMIT 257`
-	q, err := s.unit.QueryContext(ctx, query, hourCut)
+	q, err := s.QueryContext(ctx, query, hourCut)
 	if err != nil {
 		return nil, equipment.Unavailable
 	}
@@ -304,7 +322,7 @@ func (s *Store) queryActiveDeviceVersions(
 	return all, equipment.OK
 }
 
-func (s *Store) buildDeviceVersionRow(
+func (s monitoringQuery) buildDeviceVersionRow(
 	ctx context.Context, r monitoringVersionEntry,
 ) (equipment.PPReadRow, string, bool) {
 	row := equipment.PPReadRow{
@@ -315,7 +333,7 @@ func (s *Store) buildDeviceVersionRow(
 	}
 	var at int64
 	var state string
-	err := s.unit.QueryRowContext(
+	err := s.QueryRowContext(
 		ctx, "SELECT at,state FROM device_monitoring_package_status WHERE device_id=?", r.id,
 	).Scan(&at, &state)
 	if err == sql.ErrNoRows {
@@ -337,12 +355,12 @@ func (s *Store) buildDeviceVersionRow(
 	return row, sig, true
 }
 
-func (s *Store) readPackageSignature(
+func (s monitoringQuery) readPackageSignature(
 	ctx context.Context, deviceID string,
 ) (string, uint64, bool) {
 	query := "SELECT name,version,disabled FROM device_monitoring_packages " +
 		"WHERE device_id=? ORDER BY name"
-	pq, err := s.unit.QueryContext(ctx, query, deviceID)
+	pq, err := s.QueryContext(ctx, query, deviceID)
 	if err != nil {
 		return "", 0, false
 	}
@@ -387,11 +405,11 @@ func computeVersionDivergence(
 	return versionDivergence, packageDivergence
 }
 
-func (s *Store) appendRetentionRow(
+func (s monitoringQuery) appendRetentionRow(
 	ctx context.Context, rows []equipment.PPReadRow,
 ) ([]equipment.PPReadRow, equipment.Code) {
 	var pruned int64
-	err := s.unit.QueryRowContext(
+	err := s.QueryRowContext(
 		ctx, "SELECT pruned_at FROM device_monitoring_limits WHERE singleton=1",
 	).Scan(&pruned)
 	if err != nil && err != sql.ErrNoRows {

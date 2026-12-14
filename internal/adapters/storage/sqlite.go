@@ -33,6 +33,10 @@ type cachedPresence struct {
 
 type Store struct {
 	collector                 bool
+	pinnedCompany             bool
+	closed                    bool
+	activeIO                  atomic.Pointer[companyIO]
+	collectorIO               sync.Map
 	db                        *sql.DB
 	lock                      *os.File
 	mu                        *sync.Mutex
@@ -146,7 +150,13 @@ func (s *Store) initializeStore() error {
 	if err != nil {
 		return err
 	}
+	state, err := s.prepareCompanyIO(st.Account.Profile, info)
+	if err != nil {
+		unit.Close()
+		return err
+	}
 	s.unit, s.unitID, s.unitInfo = unit, st.Account.Profile, info
+	s.activeIO.Store(state)
 	return nil
 }
 
@@ -169,21 +179,22 @@ func migrateStore(db *sql.DB) error {
 func (s *Store) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.closeCompanyUnits()
+	if s.closed || s.db == nil {
+		return nil
+	}
+	err := errors.Join(s.closeCompanyUnits(), s.closeCompanyIO())
 	if s.unit != nil {
-		s.unit.Close()
+		err = errors.Join(err, s.unit.Close())
 	}
-	e := s.db.Close()
-	ce := s.lock.Close()
-	if e != nil {
-		return e
-	}
-	return ce
+	err = errors.Join(err, s.db.Close(), s.lock.Close())
+	s.unit = nil
+	s.closed = true
+	return err
 }
 func (s *Store) Read(ctx context.Context) (access.State, access.Code) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if e := s.checkActive(); e != nil {
+	if s.db == nil || s.checkActive() != nil {
 		return access.State{}, access.Unavailable
 	}
 	tx, e := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -203,7 +214,7 @@ func (s *Store) Read(ctx context.Context) (access.State, access.Code) {
 func (s *Store) Update(ctx context.Context, fn func(*access.State) access.Code) access.Code {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.checkActive() != nil {
+	if s.db == nil || s.checkActive() != nil {
 		return access.Unavailable
 	}
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -231,30 +242,49 @@ func (s *Store) Update(ctx context.Context, fn func(*access.State) access.Code) 
 	if err != nil {
 		return access.Unavailable
 	}
-	defer func() {
-		if candidate != nil {
-			candidate.Close()
-		}
-	}()
-	if err = persistAccessState(ctx, tx, st); err != nil {
+	if candidate != nil {
+		defer func() {
+			if candidate != s.unit {
+				candidate.Close()
+			}
+		}()
+	}
+	return s.commitAccessUpdate(ctx, tx, st, candidate, target, info)
+}
+
+func (s *Store) commitAccessUpdate(ctx context.Context, tx *sql.Tx, st access.State, candidate *sql.DB,
+	target string, info os.FileInfo,
+) access.Code {
+	if err := persistAccessState(ctx, tx, st); err != nil {
 		return access.Unavailable
 	}
 	s.observe("before-catalog-commit")
-	if err = tx.Commit(); err != nil {
+	var state *companyIO
+	if target != s.unitID {
+		var err error
+		state, err = s.prepareCompanyIO(target, info)
+		if err != nil {
+			return access.Unavailable
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		if state != nil {
+			state.reader.close()
+		}
 		return access.Unavailable
 	}
 	s.observe("catalog-committed")
 	if target != s.unitID {
-		previous := s.unit
-		s.unit, s.unitID, s.unitInfo = candidate, target, info
-		candidate = nil
-		if previous != nil {
-			previous.Close()
-		}
+		s.replaceActiveUnit(candidate, target, info, state)
 	}
 	return access.OK
 }
 func (s *Store) Diagnostics() (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.db == nil {
+		return "", sql.ErrConnDone
+	}
 	var mode string
 	var fk, busy int
 	if e := s.db.QueryRow("PRAGMA journal_mode").Scan(&mode); e != nil {
