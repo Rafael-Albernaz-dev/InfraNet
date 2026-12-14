@@ -8,6 +8,7 @@ import (
 )
 
 type EquipmentResult struct {
+	Error      string          `json:"error,omitempty"`
 	Code       string          `json:"code"`
 	Profile    string          `json:"profile_id"`
 	Activation string          `json:"activation_id"`
@@ -28,6 +29,9 @@ func (a *App) equipmentCall(op, profile, activation string, input ipcEquipmentIn
 	defer cancel()
 	r := a.callBinding(ctx, ipcRequest{Op: op, ExpectedProfile: profile, ExpectedActivation: activation, Equipment: &input})
 	result := EquipmentResult{Code: string(r.Code), Profile: profile, Activation: activation}
+	if r.ErrorDetail != nil {
+		result.Error = r.ErrorDetail.Reason
+	}
 	if r.Data != nil {
 		result.Data = r.Data.Equipment
 	}

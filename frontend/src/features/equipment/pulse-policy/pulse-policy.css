@@ -1,0 +1,51 @@
+.pulse-policy-settings {
+  display: grid;
+  gap: 12px;
+}
+
+.company-pulse-policy > p:first-child {
+  margin-top: 0;
+}
+
+.pulse-policy-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 24px;
+  margin: 8px 0 10px;
+}
+
+.pulse-policy-field {
+  margin-bottom: 4px;
+}
+
+.pulse-policy-field .form-field {
+  display: grid;
+  grid-template-columns: 72px auto;
+  column-gap: 0.26em;
+  align-items: center;
+  width: max-content;
+  margin: 0;
+}
+
+.pulse-policy-field .form-field > span:first-child {
+  grid-column: 1 / -1;
+}
+
+.pulse-policy-field .form-field input {
+  width: 72px;
+}
+
+.pulse-policy-actions {
+  display: inline;
+  white-space: nowrap;
+}
+
+.pulse-policy-select {
+  display: grid;
+}
+
+.pulse-policy-dialog .campo.pulse-policy-choice {
+  display: inline-block;
+  margin-right: 24px;
+}

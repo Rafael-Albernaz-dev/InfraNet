@@ -4,9 +4,12 @@ package pulse
 import (
 	"context"
 	"time"
+
+	"infradesktop/internal/modules/equipment"
 )
 
 type Target struct {
+	Policy           equipment.PulsePolicy
 	ID, Address      string
 	Edge             bool
 	MaintenanceUntil time.Time

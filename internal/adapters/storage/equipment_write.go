@@ -41,6 +41,9 @@ ON CONFLICT(singleton) DO UPDATE SET envelope=excluded.envelope`, current.Wrappe
 	if c := persistEquipmentEvents(ctx, tx, current.PendingEvents); c != equipment.OK {
 		return c
 	}
+	if c := persistPulsePolicies(ctx, tx, old, current); c != equipment.OK {
+		return c
+	}
 	return persistEquipmentOperations(ctx, tx, old.Operations, current.Operations)
 }
 
@@ -213,7 +216,12 @@ func markDevicePurged(ctx context.Context, tx *sql.Tx, id, purgedAt string) erro
 		return err
 	}
 	// ignored: Only the SQL error is needed.
-	_, err := tx.ExecContext(ctx, "DELETE FROM device_inventory_roles WHERE device_id=?", id)
+	if _, err := tx.ExecContext(ctx, "DELETE FROM device_inventory_roles WHERE device_id=?", id); err != nil {
+		return err
+	}
+	// Purged devices still exist as historical anchors, so the foreign key does not fire.
+	// ignored: A device may have no custom policy.
+	_, err := tx.ExecContext(ctx, "DELETE FROM pulse_policies WHERE device_id=?", id)
 	return err
 }
 

@@ -49,22 +49,6 @@ func (c *ReadCollector) PPPReads(profile string, ids []string) (map[string]PPPRe
 	return out, c.pppChanged
 }
 
-// Called under mu. Advancing moves the regular slot, keeping the next
-// scheduled cycle one full round later. A burst shares one eligible read.
-func (e *readEntry) readDue(second, round int, at time.Time) bool {
-	if e.busy || terminalReadFault(e.value.Fault) || round < e.next {
-		return false
-	}
-	if e.requestedAfter.IsZero() {
-		return e.slot == second
-	}
-	if at.Sub(e.lastStarted) < minPPPReadSpacing {
-		return false
-	}
-	e.slot = second
-	return true
-}
-
 func (c *ReadCollector) setPPPReading(e *readEntry, ppp PPPReading) {
 	if e.target.Role != equipment.RoleConcentrator {
 		return

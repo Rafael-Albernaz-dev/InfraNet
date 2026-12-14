@@ -49,6 +49,9 @@ func runDeviceCmd(
 	fmt.Fprintf(opts.stdout, "model=%s version=%s uptime=%s counts=%s\n",
 		emptyDash(detail.Model), emptyDash(detail.Version), emptyDash(detail.Uptime),
 		formatCountsMap(detail.Counts))
+	if p := detail.PulsePolicy; p != nil {
+		fmt.Fprintf(opts.stdout, "ping_seconds=%d losses_to_offline=%d read_seconds=%d\n", p.PingSeconds, p.LossesToOffline, p.ReadSeconds)
+	}
 	if opts.raw && len(detail.RawSessions) > 0 {
 		fmt.Fprintf(opts.stdout, "raw_sessions=%s\n", strings.Join(detail.RawSessions, ", "))
 	} else if opts.raw && len(detail.RawClients) > 0 {

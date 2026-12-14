@@ -9,7 +9,7 @@ import (
 	"infradesktop/internal/modules/equipment"
 )
 
-const ReadSlots = 60
+const ReadSlots = equipment.PulseReadMin
 
 func ReadStamp(profile, connection string, deviceRevision, credentialRevision uint64) string {
 	return fmt.Sprintf("%q/%q/%d/%d", profile, connection, deviceRevision, credentialRevision)
@@ -18,9 +18,10 @@ func ReadStamp(profile, connection string, deviceRevision, credentialRevision ui
 func ReadSlot(id string) int { return slotHash(id, ReadSlots) }
 
 type ReadTarget struct {
-	ID    string
-	Role  equipment.Role
-	Stamp string
+	ReadSeconds int
+	ID          string
+	Role        equipment.Role
+	Stamp       string
 }
 type InterfaceCounter struct {
 	Name       string
@@ -114,7 +115,8 @@ type readEntry struct {
 	ppp                         PPPReading
 	registration                apRegistrationSample
 	lastStarted, requestedAfter time.Time
-	slot                        int
+	interval                    time.Duration
+	nextDue, lastScheduled      time.Time
 }
 type refusalKey struct{ profile, id, stamp string }
 type ReadCollector struct {
@@ -150,13 +152,19 @@ func (c *ReadCollector) refreshRead(ctx context.Context) {
 	}
 	next := make(map[string]*readEntry, len(targets))
 	for _, t := range targets {
+		interval := (equipment.PulsePolicy{ReadSeconds: t.ReadSeconds}).ReadInterval()
+		// The read interval is scheduling state. It is independent of the SSH identity.
+		t.ReadSeconds = 0
 		old := c.entries[t.ID]
 		if profile == c.profile && old != nil && old.target == t {
+			if old.interval != interval {
+				old.interval, old.nextDue = interval, time.Time{}
+			}
 			next[t.ID] = old
 		} else {
 			fault := c.refused[refusalKey{profile, t.ID, t.Stamp}]
 			entryCtx, cancel := context.WithCancel(context.Background())
-			next[t.ID] = &readEntry{ctx: entryCtx, cancel: cancel, target: t, slot: ReadSlot(t.ID), value: DeviceReading{Fault: fault}}
+			next[t.ID] = &readEntry{ctx: entryCtx, cancel: cancel, target: t, interval: interval, value: DeviceReading{Fault: fault}}
 		}
 	}
 	for id, e := range c.entries {
@@ -198,16 +206,9 @@ func (c *ReadCollector) readSlot(ctx context.Context, second int, at time.Time) 
 		}
 	}
 	c.mu.Unlock()
-	var wg sync.WaitGroup
-	for _, e := range entries {
-		wg.Add(1)
-		go func(e *readEntry) {
-			defer wg.Done()
-			c.readOne(ctx, profile, round, at, e)
-		}(e)
-	}
-	wg.Wait()
+	c.dispatchReads(ctx, profile, round, at, entries)
 }
+
 func terminalReadFault(f ReadFault) bool {
 	switch f {
 	case ReadRefused, ReadKeyChanged, ReadNegotiationFailed, ReadAuthMethodUnsupported:
@@ -246,13 +247,18 @@ func (c *ReadCollector) readOne(ctx context.Context, profile string, round int, 
 		c.mu.Unlock()
 		return
 	}
+	workCtx, cancelWork := context.WithTimeout(ctx, ReadSlots*time.Second)
+	defer cancelWork()
 	fault := ReadOK
 	if session == nil {
-		session, fault = c.dialRead(ctx, profile, e)
+		session, fault = c.dialRead(workCtx, profile, e)
 	}
 	var reading Reading
 	if fault == ReadOK && session != nil {
-		reading, fault = session.Read(ctx, e.target)
+		reading, fault = session.Read(workCtx, e.target)
+		if workCtx.Err() != nil && fault == ReadOK {
+			fault = ReadLost
+		}
 	}
 	c.recordRead(ctx, readResult{
 		profile: profile, round: round, at: at, started: started, entry: e, session: session, reading: reading, fault: fault,
@@ -269,12 +275,6 @@ func (c *ReadCollector) finishRead(e *readEntry) {
 	e.notifyRegistration()
 }
 func (c *ReadCollector) dialRead(ctx context.Context, profile string, e *readEntry) (ReadSession, ReadFault) {
-	select {
-	case c.slots <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ReadLost
-	}
-	defer func() { <-c.slots }()
 	c.mu.Lock()
 	current := c.currentEntry(profile, e)
 	refused := c.refused[refusalKey{profile, e.target.ID, e.target.Stamp}]
@@ -363,7 +363,7 @@ func (c *ReadCollector) Snapshot(profile string, now time.Time) (map[string]Devi
 	for id, e := range c.entries {
 		value := e.value
 		value.Stamp = e.target.Stamp
-		if now.Sub(value.At) > 180*time.Second {
+		if now.Sub(value.At) > 3*e.interval {
 			value.HasReading = false
 		}
 		out[id] = value

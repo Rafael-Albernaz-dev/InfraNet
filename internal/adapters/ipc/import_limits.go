@@ -1,6 +1,9 @@
 package ipc
 
-import "infradesktop/internal/modules/access"
+import (
+	"infradesktop/internal/modules/access"
+	"infradesktop/internal/modules/equipment"
+)
 
 // Import is bounded separately because the selected 2 MiB file is base64 on the wire.
 func isImport(op string) bool {
@@ -25,6 +28,9 @@ func isTablePage(op string) bool {
 		op == "pppoe.sessions-list"
 }
 func equipmentResponseLimit(op string) int {
+	if op == equipment.ListPulsePoliciesOp {
+		return pulsePolicyFrame - 4096
+	}
 	if op == "inventory.list" {
 		return MaxBrandFrame - 4096
 	}

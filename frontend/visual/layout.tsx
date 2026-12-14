@@ -261,7 +261,7 @@ function renderSpecialScene(scene: string, theme: string, ready: boolean) {
       </div>
     );
   }
-  if (scene.startsWith('cfg129-')) {
+  if (scene.startsWith('cfg129-') || scene.startsWith('r1214-')) {
     return (
       <div data-layout-ready={attr}>
         <Cfg129LayoutScene scene={scene} theme={theme} />

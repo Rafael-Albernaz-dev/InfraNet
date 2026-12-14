@@ -43,7 +43,8 @@ func (i liveInventory) ReadTargets(ctx context.Context) (string, []pulse.ReadTar
 		if !exists || !i.eligible(ctx, profile, d) {
 			continue
 		}
-		targets = append(targets, pulse.ReadTarget{ID: d.ID, Role: d.Role,
+		policy := state.ResolvePulsePolicy(d.ID, d.GroupID).Effective
+		targets = append(targets, pulse.ReadTarget{ID: d.ID, Role: d.Role, ReadSeconds: policy.ReadSeconds,
 			Stamp: pulse.ReadStamp(profile, equipment.PPConnection(d), d.Revision, revision)})
 	}
 	return profile, targets, true

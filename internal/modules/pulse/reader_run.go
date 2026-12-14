@@ -102,7 +102,8 @@ func (c *ReadCollector) runReadTicks(ctx context.Context, ticks <-chan time.Time
 	defer c.Close()
 	done := make(chan int, ReadSlots)
 	busy := [ReadSlots]bool{}
-	launch := func(second int, at time.Time) {
+	launch := func(tick int, at time.Time) {
+		second := tick % ReadSlots
 		if second == 0 {
 			c.refreshRead(ctx)
 		}
@@ -113,7 +114,7 @@ func (c *ReadCollector) runReadTicks(ctx context.Context, ticks <-chan time.Time
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
-			c.readSlot(ctx, second, at)
+			c.readSlot(ctx, tick, at)
 			done <- second
 		}()
 	}
@@ -126,7 +127,7 @@ func (c *ReadCollector) runReadTicks(ctx context.Context, ticks <-chan time.Time
 		case s := <-done:
 			busy[s] = false
 		case at := <-ticks:
-			second = (second + 1) % ReadSlots
+			second++
 			launch(second, at)
 		}
 	}

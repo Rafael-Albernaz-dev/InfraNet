@@ -8,6 +8,7 @@ import {
 import { CollectorJourneyContext } from '../src/features/access/collector/collector-journey-context';
 import { NetworkServiceTab } from '../src/features/monitoring/network-service-tab';
 import { UNIFIED_INVITE_ERROR } from '../src/features/monitoring/network-service-model';
+import { PulsePolicySettings } from '../src/features/equipment/pulse-policy/pulse-policy-settings';
 import type { SettingsTab } from '../src/features/access/settings-tabs';
 
 const noop = () => {};
@@ -167,6 +168,11 @@ function dialogForScene(scene: string): 'link' | 'unlink' | undefined {
   return undefined;
 }
 
+function settingsTabForScene(scene: string): SettingsTab {
+  if (scene.startsWith('r1214-')) return 'pulso';
+  return scene === 'cfg129-conta' ? 'conta' : 'rede';
+}
+
 export function Cfg129LayoutScene({
   scene,
   theme,
@@ -174,9 +180,11 @@ export function Cfg129LayoutScene({
   scene: string;
   theme: string;
 }) {
-  const isLocal = scene === 'cfg129-rede-neste-computador';
-  const technician = scene === 'cfg129-rede-tecnico';
-  const tab: SettingsTab = scene === 'cfg129-conta' ? 'conta' : 'rede';
+  const pulse = scene.startsWith('r1214-');
+  const isLocal = pulse || scene === 'cfg129-rede-neste-computador';
+  const technician =
+    scene === 'cfg129-rede-tecnico' || scene.startsWith('r1214-10-');
+  const tab = settingsTabForScene(scene);
   const initialDialog = dialogForScene(scene);
   return (
     <CollectorJourneyContext.Provider value={{ open: noop }}>
@@ -218,6 +226,11 @@ export function Cfg129LayoutScene({
                   <span className="ws-t">Configurações</span>
                 </span>
               </div>
+            }
+            pulsePolicyTab={
+              pulse ? (
+                <PulsePolicySettings profile="visual" activation="fixture" />
+              ) : undefined
             }
             networkServiceTab={
               <NetworkServiceTab

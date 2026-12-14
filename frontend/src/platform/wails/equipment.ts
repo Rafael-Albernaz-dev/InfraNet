@@ -1,5 +1,8 @@
 import {
   BulkUpdateEquipment,
+  ListEquipmentPulsePolicies,
+  RemoveEquipmentPulsePolicy,
+  SetEquipmentPulsePolicy,
   RegistrationStatus,
   ConfirmRegistration,
   EquipmentGroups,
@@ -37,6 +40,7 @@ import type { EquipmentResult } from '../../features/inventory/inventory-import-
 import type { DeviceHealth } from './pppoe-types';
 import { shareInFlight } from '../../shared/in-flight';
 import type { WailsCompat } from './wails-compat';
+import type { PolicyCatalog, PolicyWrite } from './pulse-policy';
 export type Observation = WailsCompat<equipment.Observation>;
 type DeviceProjection = {
   config?: { at: string; unchanged: boolean };
@@ -174,4 +178,25 @@ export const equipmentAPI = equipmentBindings as unknown as {
   [K in keyof typeof equipmentBindings]: (
     ...args: Parameters<(typeof equipmentBindings)[K]>
   ) => Promise<EquipmentResult>;
+};
+
+export const pulsePolicy = {
+  list: async (profile: string, activation: string) => {
+    const result = await ListEquipmentPulsePolicies(profile, activation);
+    return {
+      code: result.code,
+      catalog: result.data?.pulse_policies as PolicyCatalog | undefined,
+    };
+  },
+  write: (
+    profile: string,
+    activation: string,
+    input: PolicyWrite,
+    remove: boolean,
+  ) =>
+    (remove ? RemoveEquipmentPulsePolicy : SetEquipmentPulsePolicy)(
+      profile,
+      activation,
+      { device_id: '', group_id: '', ...input },
+    ),
 };

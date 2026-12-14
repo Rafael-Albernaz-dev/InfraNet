@@ -48,9 +48,14 @@ func (c *Collector) recordSample(tracker *Tracker, target Target, sample Sample,
 		return
 	}
 	first := 0
-	for first < len(samples) && sample.At.Sub(samples[first].At) > SampleWindow {
+	for first < len(samples) && sample.At.Sub(samples[first].At) > sampleWindow(target) {
 		first++
 	}
 	samples = append(append([]Sample(nil), samples[first:]...), sample)
 	c.samples[target.ID] = samples
+}
+
+// Keep enough samples for the three-probe summary through the presence freshness window.
+func sampleWindow(target Target) time.Duration {
+	return max(SampleWindow, target.Policy.PresenceFreshness()+2*target.Policy.PingInterval())
 }

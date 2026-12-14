@@ -2,6 +2,7 @@ package inventory
 
 import (
 	"context"
+	"infradesktop/internal/modules/equipment"
 	"strings"
 	"sync"
 	"time"
@@ -135,6 +136,10 @@ func (s *Service) Authorized(ctx context.Context, q Command, fn func(uint64) Cod
 
 func (s *Service) Handle(ctx context.Context, q Command) (View, Code) {
 	v := View{Devices: []Device{}, Credentials: []Credential{}, VaultAvailable: s.Vault.Available()}
+	if pulsePolicyWrite(q.Op) {
+		code := s.authorizePulsePolicyWrite(ctx, q, &v)
+		return v, code
+	}
 	c := s.Authorized(ctx, q, func(version uint64) Code {
 		q.Authority = version
 		code := s.dispatchAuthorized(ctx, q, &v)
@@ -178,7 +183,7 @@ func (s *Service) dispatchAuthorized(ctx context.Context, q Command, v *View) Co
 		return s.bulkUpdate(ctx, q, v)
 	case "inventory.counters":
 		return s.readCounters(ctx, q.Scope.Profile, v)
-	case "inventory.list", "inventory.get", "credential.list", "inventory.enroll-status":
+	case "inventory.list", "inventory.get", "credential.list", "inventory.enroll-status", equipment.ListPulsePoliciesOp:
 		return s.handleReadOp(ctx, q, v)
 	default:
 		return s.mutate(ctx, q, v)
@@ -206,6 +211,11 @@ func (s *Service) handleReadOp(ctx context.Context, q Command, v *View) Code {
 	if c != OK {
 		return c
 	}
+	if q.Op == equipment.ListPulsePoliciesOp {
+		v.PulsePolicies = projectPulsePolicies(&st)
+		v.PulsePolicies.ReadAt = PPTime(s.Now())
+		return OK
+	}
 	projectDeviceNames(&st)
 	v.Groups = st.Groups
 	v.CredentialDefaults = st.CredentialDefaults
@@ -215,6 +225,9 @@ func (s *Service) handleReadOp(ctx context.Context, q Command, v *View) Code {
 	case "inventory.enroll-status":
 		return s.readEnrollStatus(&st, q, v)
 	case "inventory.get":
+		if q.GroupID != "" {
+			return readPulsePolicy(&st, q, v)
+		}
 		d := DeviceByID(&st, q.ID)
 		if d == nil {
 			return Invalid
@@ -366,5 +379,8 @@ func (s *Service) presentDevice(ctx context.Context, q Command, v *View) Code {
 	devices := s.withPulse([]Device{*projected}, q.Scope.Profile, v)
 	devices = s.withLive(devices, state.Credentials, q.Scope.Profile)
 	v.Device = &devices[0]
+	if q.Op == "inventory.get" {
+		return readPulsePolicy(&state, q, v)
+	}
 	return OK
 }

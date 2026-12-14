@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { CollectorHealthPage } from '../features/monitoring/collector-health-page';
+import { PulsePolicySettings } from '../features/equipment/pulse-policy/pulse-policy-settings';
 import { AIDiagPage } from '../features/aidiag/ai-diag-page';
 import type { Page, RouteName } from '../features/access/desktop-model';
 import type { SettingsTab } from '../features/access/settings-tabs';
@@ -56,6 +57,15 @@ export function renderSidePages(
   const showHealth =
     route === 'saude' || (route === 'settings' && ws.settingsTab === 'saude');
   return {
+    pulsePolicyTab:
+      route === 'settings' && ws.settingsTab === 'pulso' ? (
+        <PulsePolicySettings
+          key={`${view.profile_id}|${view.activation_id}`}
+          profile={view.profile_id}
+          activation={view.activation_id}
+          openEquipment={openEquipment}
+        />
+      ) : undefined,
     collectorHealth: showHealth ? (
       <CollectorHealthPage
         embedded

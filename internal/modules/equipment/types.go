@@ -191,6 +191,9 @@ type SealedCredential struct {
 }
 
 type State struct {
+	CompanyPulsePolicy    PulsePolicyRecord
+	DevicePulsePolicies   map[string]PulsePolicyRecord
+	GroupPulsePolicies    map[string]PulsePolicyRecord
 	Groups                []Group
 	CredentialDefaults    map[string]string
 	Installation, Company string
@@ -268,28 +271,30 @@ type Job struct {
 }
 
 type View struct {
-	ContactCode          Code              `json:"contact_code,omitempty"`
-	Groups               []Group           `json:"groups,omitempty"`
-	TablePreference      *TablePreference  `json:"table_preference,omitempty"`
-	PulseNetwork         string            `json:"pulse_network,omitempty"`
-	PulseNetworkSince    string            `json:"pulse_network_since,omitempty"`
-	PulseReason          string            `json:"pulse_reason,omitempty"`
-	PulseReasonInterface string            `json:"pulse_reason_interface,omitempty"`
-	PulseOnline          int               `json:"pulse_online,omitempty"`
-	ImportItems          []ImportItem      `json:"import_items,omitempty"`
-	ImportReceipt        *ImportReceipt    `json:"import_receipt,omitempty"`
-	BulkReceipt          *BulkReceipt      `json:"bulk_receipt,omitempty"`
-	Blocks               []string          `json:"blocks,omitempty"`
-	Models               []string          `json:"models,omitempty"`
-	CredentialDefaults   map[string]string `json:"credential_defaults,omitempty"`
-	Total                int               `json:"total_devices"`
-	TrashedCount         int               `json:"trashed_count,omitempty"`
-	OperationState       string            `json:"operation_state,omitempty"`
-	Devices              []Device          `json:"devices"`
-	Credentials          []Credential      `json:"credentials"`
-	Device               *Device           `json:"device,omitempty"`
-	Credential           *Credential       `json:"credential,omitempty"`
-	Job                  *Job              `json:"job,omitempty"`
-	Next                 int               `json:"next_cursor"`
-	VaultAvailable       bool              `json:"vault_available"`
+	PulsePolicies        *PulsePolicyCatalog `json:"pulse_policies,omitempty"`
+	PulsePolicy          *PulsePolicyView    `json:"pulse_policy,omitempty"`
+	ContactCode          Code                `json:"contact_code,omitempty"`
+	Groups               []Group             `json:"groups,omitempty"`
+	TablePreference      *TablePreference    `json:"table_preference,omitempty"`
+	PulseNetwork         string              `json:"pulse_network,omitempty"`
+	PulseNetworkSince    string              `json:"pulse_network_since,omitempty"`
+	PulseReason          string              `json:"pulse_reason,omitempty"`
+	PulseReasonInterface string              `json:"pulse_reason_interface,omitempty"`
+	PulseOnline          int                 `json:"pulse_online,omitempty"`
+	ImportItems          []ImportItem        `json:"import_items,omitempty"`
+	ImportReceipt        *ImportReceipt      `json:"import_receipt,omitempty"`
+	BulkReceipt          *BulkReceipt        `json:"bulk_receipt,omitempty"`
+	Blocks               []string            `json:"blocks,omitempty"`
+	Models               []string            `json:"models,omitempty"`
+	CredentialDefaults   map[string]string   `json:"credential_defaults,omitempty"`
+	Total                int                 `json:"total_devices"`
+	TrashedCount         int                 `json:"trashed_count,omitempty"`
+	OperationState       string              `json:"operation_state,omitempty"`
+	Devices              []Device            `json:"devices"`
+	Credentials          []Credential        `json:"credentials"`
+	Device               *Device             `json:"device,omitempty"`
+	Credential           *Credential         `json:"credential,omitempty"`
+	Job                  *Job                `json:"job,omitempty"`
+	Next                 int                 `json:"next_cursor"`
+	VaultAvailable       bool                `json:"vault_available"`
 }

@@ -3,6 +3,8 @@ package equipment
 import "infradesktop/internal/modules/access"
 
 type Command struct {
+	PulsePolicyActor                                                string
+	PulsePolicy                                                     PulsePolicy
 	EditBase                                                        *DeviceEditBase
 	GroupEmpty                                                      bool
 	ContactSecretStamp                                              string

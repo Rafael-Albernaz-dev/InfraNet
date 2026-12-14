@@ -44,7 +44,10 @@ func (i pulseInventory) reloadTargets(ctx context.Context, profile string) (stri
 				// ignored: Invalid stored timestamp falls back to zero (not in maintenance).
 				maintUntil, _ = time.Parse(time.RFC3339Nano, d.Maintenance.Until)
 			}
-			targets = append(targets, pulse.Target{ID: d.ID, Address: d.Address, Edge: d.Role == equipment.RoleEdge, MaintenanceUntil: maintUntil})
+			policy := state.ResolvePulsePolicy(d.ID, d.GroupID).Effective
+			targets = append(targets, pulse.Target{
+				ID: d.ID, Address: d.Address, Edge: d.Role == equipment.RoleEdge, MaintenanceUntil: maintUntil, Policy: policy,
+			})
 		}
 	}
 	return profile, targets, true

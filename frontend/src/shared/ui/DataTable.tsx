@@ -35,6 +35,7 @@ type Props = ComponentProps<'table'> & {
   defaultColumns?: string[];
   filters?: TableFilter[];
   extra?: ReactNode;
+  toolbarEnd?: ReactNode;
   manual?: boolean;
   ready?: boolean;
   emptyMessage?: (state: TablePreference, hasRows: boolean) => ReactNode;
@@ -279,6 +280,7 @@ function InteractiveTable(p: Props) {
         state={state}
         change={update}
         extra={p.extra}
+        toolbarEnd={p.toolbarEnd}
         showControl={
           p.showConfig ? (
             <TableShowControl config={p.showConfig} show={show} />
@@ -436,6 +438,7 @@ const controlProps = new Set([
   'defaultColumns',
   'filters',
   'extra',
+  'toolbarEnd',
   'manual',
   'service',
   'preference',

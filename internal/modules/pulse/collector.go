@@ -4,9 +4,11 @@ import (
 	"context"
 	"sync"
 	"time"
+
+	"infradesktop/internal/modules/equipment"
 )
 
-const Slots = 10
+const Slots = equipment.PulsePingMin
 
 func Slot(id string) int { return slotHash(id, Slots) }
 
@@ -33,6 +35,7 @@ type Collector struct {
 	presence      PresenceStore
 	samples       map[string][]Sample
 	sampleTargets map[string]Target
+	probeCadence  map[string]*probeCadence
 	gateway       gatewayObservation
 	loggedNetwork Network
 	loggedBursts  map[time.Time]int
@@ -58,10 +61,12 @@ func (c *Collector) refresh(ctx context.Context) {
 	profileChanged := profile != c.profile
 	if profileChanged {
 		c.tracker = NewTracker()
+		c.probeCadence = nil
 		c.loggedNetwork = ""
 		c.loggedBursts = nil
 		c.loggedLinks = connectivityStatus{}
 	}
+	c.syncProbeCadence(targets)
 	c.syncSamples(targets, profile)
 	c.profile, c.targets = profile, targets
 	c.tracker.Sync(targets)
@@ -81,45 +86,19 @@ func (c *Collector) Step(ctx context.Context, second int, now time.Time) {
 	}
 	c.probeSlot(ctx, second, now, func() time.Time { return now })
 }
-func (c *Collector) probeSlot(ctx context.Context, second int, scheduled time.Time, now func() time.Time) {
+func (c *Collector) probeSlot(ctx context.Context, tick int, scheduled time.Time, now func() time.Time) {
 	c.mu.Lock()
-	targets := append([]Target(nil), c.targets...)
-	tracker := c.tracker
-	local := c.localNet
+	pending := c.dueProbes(tick, scheduled)
+	tracker, local := c.tracker, c.localNet
 	c.mu.Unlock()
 	if local != nil {
 		tracker.setLocalOnline(local.Online(), scheduled)
+		second := tick % Slots
 		if second == 0 || second == Slots/2 {
 			c.probeGateway(ctx, local.Gateway(), scheduled)
 		}
 	}
-	var wg sync.WaitGroup
-	for _, target := range targets {
-		if Slot(target.ID) != second {
-			continue
-		}
-		select {
-		case c.slots <- struct{}{}:
-		case <-ctx.Done():
-			wg.Wait()
-			return
-		}
-		if ctx.Err() != nil {
-			<-c.slots
-			break
-		}
-		wg.Add(1)
-		go func(target Target) {
-			defer wg.Done()
-			defer func() { <-c.slots }()
-			sample := c.probe(ctx, target.Address)
-			if ctx.Err() == nil {
-				sample.At = now()
-				c.recordSample(tracker, target, sample, scheduled)
-			}
-		}(target)
-	}
-	wg.Wait()
+	c.probeDevices(ctx, tracker, pending, now)
 	c.publishSlotSnapshot(ctx, tracker, now())
 }
 func (c *Collector) publishSlotSnapshot(ctx context.Context, tracker *Tracker, snapAt time.Time) {
@@ -148,8 +127,9 @@ func (c *Collector) Snapshot(profile string, now time.Time) (Snapshot, bool) {
 	}
 	snap := c.networkSnapshot(c.tracker, now)
 	for id, status := range snap.Devices {
-		if !stale(status.CheckedAt, now) {
-			status.LatencyLoss = LatencyLoss(c.samples[id], now)
+		target := c.sampleTargets[id]
+		if !stale(status.CheckedAt, now, target.Policy.PresenceFreshness()) {
+			status.LatencyLoss = latencyLossWithin(c.samples[id], now, sampleWindow(target))
 		}
 		snap.Devices[id] = status
 	}
@@ -166,7 +146,8 @@ func (c *Collector) runTicks(ctx context.Context, ticks <-chan time.Time) {
 	defer workers.Wait()
 	done := make(chan int, Slots)
 	busy := [Slots]bool{}
-	launch := func(second int, scheduled time.Time) {
+	launch := func(tick int, scheduled time.Time) {
+		second := tick % Slots
 		if second == 0 {
 			c.refresh(ctx)
 		}
@@ -177,7 +158,7 @@ func (c *Collector) runTicks(ctx context.Context, ticks <-chan time.Time) {
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
-			c.probeSlot(ctx, second, scheduled, time.Now)
+			c.probeSlot(ctx, tick, scheduled, time.Now)
 			done <- second
 		}()
 	}
@@ -190,7 +171,7 @@ func (c *Collector) runTicks(ctx context.Context, ticks <-chan time.Time) {
 		case slot := <-done:
 			busy[slot] = false
 		case tick := <-ticks:
-			second = (second + 1) % Slots
+			second++
 			// At most one pending slice per slot: saturation never creates an unbounded queue.
 			launch(second, tick)
 		}

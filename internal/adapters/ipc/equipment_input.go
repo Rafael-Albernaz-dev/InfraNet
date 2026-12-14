@@ -7,6 +7,9 @@ import (
 // EquipmentInput is operation-specific on the wire; presence allowlists below
 // reject unrelated fields even when their values are zero.
 type EquipmentInput struct {
+	PingSeconds       int                        `json:"ping_seconds,omitempty"`
+	LossesToOffline   int                        `json:"losses_to_offline,omitempty"`
+	ReadSeconds       int                        `json:"read_seconds,omitempty"`
 	EditBase          *equipment.DeviceEditBase  `json:"edit_base,omitempty"`
 	GroupEmpty        bool                       `json:"group_empty,omitempty"`
 	GroupID           string                     `json:"group_id,omitempty"`
@@ -49,7 +52,8 @@ type EquipmentInput struct {
 func equipmentCommand(uid uint32, owner string, q Request) equipment.Command {
 	e := q.Equipment
 	return equipment.Command{
-		Op: q.Op, UID: uid, GroupEmpty: e.GroupEmpty, GroupID: e.GroupID, ParentID: e.ParentID, Bulk: e.Bulk, Import: e.Import,
+		PulsePolicy: equipment.PulsePolicy{PingSeconds: e.PingSeconds, LossesToOffline: e.LossesToOffline, ReadSeconds: e.ReadSeconds},
+		Op:          q.Op, UID: uid, GroupEmpty: e.GroupEmpty, GroupID: e.GroupID, ParentID: e.ParentID, Bulk: e.Bulk, Import: e.Import,
 		All: e.All, Table: e.Table, TablePreference: e.TablePreference,
 		Scope:    capabilityScope(q, owner),
 		EditBase: e.EditBase, ID: e.ID, Operation: e.Operation, Revision: e.Revision, Role: e.Role, Name: e.Name, Block: e.Block,

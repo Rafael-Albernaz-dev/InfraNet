@@ -11,6 +11,7 @@ type Props = {
   state: TablePreference;
   change: (p: TablePreference) => void;
   extra?: React.ReactNode;
+  toolbarEnd?: React.ReactNode;
   showControl?: React.ReactNode;
 };
 function ColumnChoice({ p, column }: { p: Props; column: TableColumn }) {
@@ -159,6 +160,7 @@ export function TableControls(p: Props) {
       <div className="tb-tools-end">
         {p.showControl}
         <TableColumns {...p} />
+        {p.toolbarEnd}
       </div>
     </div>
   );

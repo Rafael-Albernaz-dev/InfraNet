@@ -328,7 +328,24 @@
       "trashed"
     ],
     "inventory.get": [
-      "id"
+      "id",
+      "group_id"
+    ],
+    "inventory.pulse-policies": [],
+    "inventory.pulse-policy-remove": [
+      "operation_id",
+      "id",
+      "group_id",
+      "revision"
+    ],
+    "inventory.pulse-policy-set": [
+      "operation_id",
+      "id",
+      "group_id",
+      "revision",
+      "ping_seconds",
+      "losses_to_offline",
+      "read_seconds"
     ],
     "inventory.import-preview": [
       "import"

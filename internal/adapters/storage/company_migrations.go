@@ -45,6 +45,7 @@ var (
 	companyMonitoringSeriesSchema    = companyMigration("035_monitoring_series.sql")
 	companyMonitoringPingRTTSchema   = companyMigration("036_monitoring_ping_rtt.sql")
 	companyEventRecordsSchema        = companyMigration("037_event_records.sql")
+	companyPulsePolicySchema         = companyMigration("038_pulse_policy.sql")
 )
 
 // companyMigration reads one company migration from the single migrations embed.
@@ -70,7 +71,7 @@ func companySchemas() []string {
 		companyPPPSecretRemovalsSchema, companyEventsLogSchema, companyDeviceLogSchema, companyLinkBlockSchema, companyAPMapRevisionSchema,
 		companyEnlaceMACAttemptsSchema, companyWorkspaceDeviceSchema, companyCollectorSamplesSchema, companyConnectivityEventsSchema,
 		companyCollectorReadHealthSchema, companyAtlasSyncSchema, companyMonitoringSeriesSchema, companyMonitoringPingRTTSchema,
-		companyEventRecordsSchema}
+		companyEventRecordsSchema, companyPulsePolicySchema}
 }
 func applyCompanyMigrations(db *sql.DB, current int, schemas []string) error {
 	for version := current + 1; version <= len(schemas); version++ {

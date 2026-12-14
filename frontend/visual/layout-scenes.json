@@ -1373,7 +1373,11 @@
         "selector": "tr[data-row-id=\"fixture-port\"] td:first-child",
         "action": "ready"
       },
-      { "role": "button", "name": "Mostrar", "exact": false }
+      {
+        "role": "button",
+        "name": "Mostrar",
+        "exact": false
+      }
     ],
     "now": "2026-11-19T17:20:40Z"
   },
@@ -1490,8 +1494,15 @@
         "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
         "action": "double"
       },
-      { "role": "tab", "name": "Monitoramento" },
-      { "role": "tab", "name": "Sessões", "action": "ready" }
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "tab",
+        "name": "Sessões",
+        "action": "ready"
+      }
     ]
   },
   {
@@ -1507,8 +1518,14 @@
         "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
         "action": "double"
       },
-      { "role": "tab", "name": "Monitoramento" },
-      { "role": "tab", "name": "Interfaces" }
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "tab",
+        "name": "Interfaces"
+      }
     ]
   },
   {
@@ -1524,8 +1541,14 @@
         "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
         "action": "double"
       },
-      { "role": "tab", "name": "Monitoramento" },
-      { "role": "tab", "name": "Saúde" }
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "tab",
+        "name": "Saúde"
+      }
     ]
   },
   {
@@ -1541,8 +1564,14 @@
         "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
         "action": "double"
       },
-      { "role": "tab", "name": "Monitoramento" },
-      { "role": "tab", "name": "Análise de log" }
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "tab",
+        "name": "Análise de log"
+      }
     ]
   },
   {
@@ -1558,8 +1587,14 @@
         "selector": "main tr[data-device-id=\"AP-NORTE\"] td:nth-child(3)",
         "action": "double"
       },
-      { "role": "tab", "name": "Monitoramento" },
-      { "role": "tab", "name": "Capacidade" }
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "tab",
+        "name": "Capacidade"
+      }
     ]
   },
   {
@@ -1575,8 +1610,14 @@
         "selector": "main tr[data-device-id=\"AP-NORTE\"] td:nth-child(3)",
         "action": "double"
       },
-      { "role": "tab", "name": "Monitoramento" },
-      { "role": "tab", "name": "Análise de log" }
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "tab",
+        "name": "Análise de log"
+      }
     ]
   },
   {
@@ -1592,8 +1633,14 @@
         "selector": "main tr[data-device-id=\"AP-NORTE\"] td:nth-child(3)",
         "action": "double"
       },
-      { "role": "tab", "name": "Monitoramento" },
-      { "role": "tab", "name": "Saúde" }
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "tab",
+        "name": "Saúde"
+      }
     ]
   },
   {
@@ -1609,9 +1656,18 @@
         "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
         "action": "double"
       },
-      { "role": "tab", "name": "Monitoramento" },
-      { "role": "tab", "name": "Tráfego" },
-      { "role": "tab", "name": "7 dias" }
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "tab",
+        "name": "Tráfego"
+      },
+      {
+        "role": "tab",
+        "name": "7 dias"
+      }
     ]
   },
   {
@@ -1627,9 +1683,18 @@
         "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
         "action": "double"
       },
-      { "role": "tab", "name": "Monitoramento" },
-      { "role": "tab", "name": "Tráfego" },
-      { "role": "tab", "name": "1 h" }
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "tab",
+        "name": "Tráfego"
+      },
+      {
+        "role": "tab",
+        "name": "1 h"
+      }
     ]
   },
   {
@@ -1645,8 +1710,14 @@
         "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
         "action": "double"
       },
-      { "role": "tab", "name": "Monitoramento" },
-      { "role": "tab", "name": "Disponibilidade" }
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "tab",
+        "name": "Disponibilidade"
+      }
     ]
   },
   {
@@ -1662,9 +1733,18 @@
         "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
         "action": "double"
       },
-      { "role": "tab", "name": "Monitoramento" },
-      { "role": "tab", "name": "Análise de log" },
-      { "role": "tab", "name": "30 dias" }
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "tab",
+        "name": "Análise de log"
+      },
+      {
+        "role": "tab",
+        "name": "30 dias"
+      }
     ]
   },
   {
@@ -1680,8 +1760,14 @@
         "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
         "action": "double"
       },
-      { "role": "tab", "name": "Monitoramento" },
-      { "role": "button", "name": "✦ Diagnosticar este equipamento" }
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "button",
+        "name": "✦ Diagnosticar este equipamento"
+      }
     ]
   },
   {
@@ -1697,8 +1783,14 @@
         "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
         "action": "double"
       },
-      { "role": "tab", "name": "Monitoramento" },
-      { "role": "button", "name": "✦ Diagnosticar este equipamento" }
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "button",
+        "name": "✦ Diagnosticar este equipamento"
+      }
     ]
   },
   {
@@ -1714,8 +1806,14 @@
         "selector": "main tr[data-device-id=\"CCR-CENTRO\"] td:nth-child(3)",
         "action": "double"
       },
-      { "role": "tab", "name": "Monitoramento" },
-      { "role": "button", "name": "✦ Diagnosticar este equipamento" }
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "button",
+        "name": "✦ Diagnosticar este equipamento"
+      }
     ]
   },
   {
@@ -1731,9 +1829,18 @@
         "selector": "main tr[data-device-id=\"AP-NORTE\"] td:nth-child(3)",
         "action": "double"
       },
-      { "role": "tab", "name": "Monitoramento" },
-      { "role": "tab", "name": "Clientes conectados" },
-      { "role": "tab", "name": "30 dias" }
+      {
+        "role": "tab",
+        "name": "Monitoramento"
+      },
+      {
+        "role": "tab",
+        "name": "Clientes conectados"
+      },
+      {
+        "role": "tab",
+        "name": "30 dias"
+      }
     ]
   },
   {
@@ -1757,7 +1864,12 @@
     "tab": "Resumo",
     "fullPage": false,
     "now": "2026-11-04T12:00:00Z",
-    "actions": [{ "role": "button", "name": "Ligar a um concentrador" }],
+    "actions": [
+      {
+        "role": "button",
+        "name": "Ligar a um concentrador"
+      }
+    ],
     "ready": "Sugerida: 6 clientes deste AP foram vistos nesta VLAN."
   },
   {
@@ -1771,8 +1883,15 @@
     "fullPage": false,
     "now": "2026-11-04T12:00:00Z",
     "actions": [
-      { "role": "button", "name": "Ligar a um concentrador" },
-      { "role": "button", "name": "Ligar", "dialog": true }
+      {
+        "role": "button",
+        "name": "Ligar a um concentrador"
+      },
+      {
+        "role": "button",
+        "name": "Ligar",
+        "dialog": true
+      }
     ],
     "ready": "Ligar outra VLAN"
   },
@@ -1980,5 +2099,199 @@
         "action": "ready"
       }
     ]
+  },
+  {
+    "id": "r1214-01-ping-leitura",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "reference": "r1214-01-ping-leitura",
+    "route": "config",
+    "fullPage": true,
+    "ready": "Aplicada em"
+  },
+  {
+    "id": "r1214-02-padrao-alterado",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "reference": "r1214-02-padrao-alterado",
+    "route": "config",
+    "fullPage": false,
+    "ready": "Aplicada em",
+    "themes": ["claro"],
+    "collectorActions": [
+      {
+        "role": "spinbutton",
+        "name": "Ping a cada (padrão da empresa)",
+        "fill": "20",
+        "blur": true
+      }
+    ]
+  },
+  {
+    "id": "r1214-03-padrao-abaixo-do-minimo",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "reference": "r1214-03-padrao-abaixo-do-minimo",
+    "route": "config",
+    "fullPage": false,
+    "ready": "Aplicada em",
+    "themes": ["claro"],
+    "collectorActions": [
+      {
+        "role": "spinbutton",
+        "name": "Ping a cada (padrão da empresa)",
+        "fill": "5",
+        "blur": true
+      }
+    ]
+  },
+  {
+    "id": "r1214-04-nova-regra",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "reference": "r1214-04-nova-regra",
+    "route": "config",
+    "fullPage": false,
+    "ready": "Aplicada em",
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Nova regra"
+      },
+      {
+        "role": "combobox",
+        "name": "Grupo",
+        "dialog": true,
+        "value": "center"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Ping a cada",
+        "dialog": true,
+        "fill": "30",
+        "blur": true
+      }
+    ]
+  },
+  {
+    "id": "r1214-05-regra-equipamento",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "reference": "r1214-05-regra-equipamento",
+    "route": "config",
+    "fullPage": false,
+    "ready": "Aplicada em",
+    "themes": ["claro"],
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Nova regra"
+      },
+      {
+        "role": "radio",
+        "name": "Equipamento",
+        "dialog": true
+      },
+      {
+        "role": "combobox",
+        "name": "Equipamento",
+        "dialog": true,
+        "value": "CPE-0001"
+      },
+      {
+        "role": "spinbutton",
+        "name": "OFFLINE depois de",
+        "dialog": true,
+        "fill": "5",
+        "blur": true
+      }
+    ]
+  },
+  {
+    "id": "r1214-06-regra-invalida",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "reference": "r1214-06-regra-invalida",
+    "route": "config",
+    "fullPage": false,
+    "ready": "Aplicada em",
+    "themes": ["claro"],
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Nova regra"
+      },
+      {
+        "role": "combobox",
+        "name": "Grupo",
+        "dialog": true,
+        "value": "center"
+      },
+      {
+        "role": "spinbutton",
+        "name": "Leitura por SSH a cada",
+        "dialog": true,
+        "fill": "30",
+        "blur": true
+      }
+    ]
+  },
+  {
+    "id": "r1214-07-editar-regra",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "reference": "r1214-07-editar-regra",
+    "route": "config",
+    "fullPage": false,
+    "ready": "Aplicada em",
+    "themes": ["claro"],
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Editar"
+      }
+    ]
+  },
+  {
+    "id": "r1214-08-remover-regra",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "reference": "r1214-08-remover-regra",
+    "route": "config",
+    "fullPage": false,
+    "ready": "Aplicada em",
+    "themes": ["claro"],
+    "collectorActions": [
+      {
+        "role": "button",
+        "name": "Remover"
+      }
+    ]
+  },
+  {
+    "id": "r1214-09-so-fora-do-padrao",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "reference": "r1214-09-so-fora-do-padrao",
+    "route": "config",
+    "fullPage": true,
+    "ready": "Aplicada em",
+    "themes": ["claro"],
+    "collectorActions": [
+      {
+        "role": "checkbox",
+        "name": "Só os que fogem do padrão",
+        "blur": true
+      }
+    ]
+  },
+  {
+    "id": "r1214-10-tecnico",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "reference": "r1214-10-tecnico",
+    "route": "config",
+    "fullPage": true,
+    "ready": "Aplicada em",
+    "themes": ["claro"]
+  },
+  {
+    "id": "r1214-11-neste-computador",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "reference": "r1214-11-neste-computador",
+    "route": "config",
+    "fullPage": false,
+    "ready": "Aplicada em",
+    "themes": ["claro"]
   }
 ]

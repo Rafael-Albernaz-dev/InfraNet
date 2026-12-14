@@ -36,7 +36,7 @@ function baseProps(overrides?: Partial<DesktopProps>): DesktopProps {
 }
 
 describe('Settings tabs and routing', () => {
-  it('shows 6 tabs for admin on collector without Alertas', () => {
+  it('shows 7 tabs for admin on collector without Alertas', () => {
     render(
       <CollectorContext.Provider
         value={{
@@ -53,6 +53,7 @@ describe('Settings tabs and routing', () => {
     expect(tabs).toEqual([
       'Conta',
       'Coletor',
+      'Ping e leitura',
       'Saúde da coleta',
       'Serviço de Rede',
       'Inteligência artificial',
@@ -78,6 +79,7 @@ describe('Settings tabs and routing', () => {
     expect(tabs).toEqual([
       'Conta',
       'Coletor',
+      'Ping e leitura',
       'Serviço de Rede',
       'Inteligência artificial',
     ]);
@@ -100,6 +102,7 @@ describe('Settings tabs and routing', () => {
     expect(tabs).toEqual([
       'Conta',
       'Coletor',
+      'Ping e leitura',
       'Saúde da coleta',
       'Serviço de Rede',
       'Inteligência artificial',
@@ -128,6 +131,10 @@ describe('Settings tabs and routing', () => {
     expect(parseWorkspaceRoute('saude')).toEqual({
       page: 'settings',
       settingsTab: 'saude',
+    });
+    expect(parseWorkspaceRoute('config/pulso')).toEqual({
+      page: 'settings',
+      settingsTab: 'pulso',
     });
     expect(parseWorkspaceRoute('config/ia')).toEqual({
       page: 'settings',

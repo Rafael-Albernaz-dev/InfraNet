@@ -6,6 +6,7 @@ const sourceRoot = path.resolve("frontend/src");
 const wailsAdapter = path.join(sourceRoot, "platform/wails");
 const terminalEmulator = path.join(sourceRoot, "features/terminal/console-emulator.ts");
 const terminalBridge = path.join(wailsAdapter, "console.ts");
+const equipmentBridge = path.join(wailsAdapter, "equipment.ts");
 const collectorBridge = path.join(wailsAdapter, "collector.ts");
 const aiDiagBridge = path.join(wailsAdapter, "aidiag.ts");
 const monitoringBridge = path.join(wailsAdapter, "monitoring.ts");
@@ -403,6 +404,10 @@ function inspect(name, code) {
         if (filename === terminalBridge) {
           for (const binding of ["TerminalOpen", "TerminalPing", "TerminalNext", "TerminalSend", "TerminalClose",
             "OpenConsoleWindow", "ConsoleWindowData", "WaitConsoleWindow", "WaitPingMeasurement", "CloseConsoleWindow"])
+            approved.add(binding);
+        }
+        if (filename === equipmentBridge) {
+          for (const binding of ["ListEquipmentPulsePolicies", "SetEquipmentPulsePolicy", "RemoveEquipmentPulsePolicy"])
             approved.add(binding);
         }
         if (filename === collectorBridge) {

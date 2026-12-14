@@ -26,6 +26,9 @@ type ipcErrorDetail struct {
 }
 
 type ipcEquipmentInput struct {
+	PingSeconds       int                        `json:"ping_seconds,omitempty"`
+	LossesToOffline   int                        `json:"losses_to_offline,omitempty"`
+	ReadSeconds       int                        `json:"read_seconds,omitempty"`
 	EditBase          *equipment.DeviceEditBase  `json:"edit_base,omitempty"`
 	GroupEmpty        bool                       `json:"group_empty,omitempty"`
 	GroupID           string                     `json:"group_id,omitempty"`

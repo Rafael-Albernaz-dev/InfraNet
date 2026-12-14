@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"infradesktop/internal/modules/equipment"
 	"infradesktop/internal/modules/foundation"
+	"strings"
 )
 
 var equipmentFields = map[string][]string{
@@ -41,11 +42,18 @@ var equipmentFields = map[string][]string{
 		"model",
 		"state",
 		"trashed"},
-	"inventory.get":            {"id"},
-	"inventory.import-preview": {"import"},
-	"inventory.import-confirm": {"operation_id", "import"},
-	"inventory.bulk-update":    {"operation_id", "bulk"},
-	"inventory.create":         {"operation_id", "id", "name", "role", "address", "port", "transport", "credential_id", "block", "group_id"},
+	"inventory.get": {"id", "group_id"},
+	equipment.SetPulsePolicyOp: {
+		"operation_id", "id", "group_id", "revision", "ping_seconds", "losses_to_offline", "read_seconds",
+	},
+	equipment.RemovePulsePolicyOp: {"operation_id", "id", "group_id", "revision"},
+	equipment.ListPulsePoliciesOp: {},
+	"inventory.import-preview":    {"import"},
+	"inventory.import-confirm":    {"operation_id", "import"},
+	"inventory.bulk-update":       {"operation_id", "bulk"},
+	"inventory.create": {
+		"operation_id", "id", "name", "role", "address", "port", "transport", "credential_id", "block", "group_id",
+	},
 	"inventory.update": {"operation_id",
 		"id",
 		"revision",
@@ -117,6 +125,17 @@ func validateEquipment(b []byte, q Request, fields map[string]json.RawMessage) (
 	return q, foundation.OK
 }
 func AttachEquipment(s *Server, service *equipment.Service) { s.equipment = service }
+func policyWriteError(q Request, code equipment.Code) *ErrorDetail {
+	if q.Op != equipment.SetPulsePolicyOp || code != equipment.Invalid {
+		return nil
+	}
+	p := q.Equipment
+	policy := equipment.PulsePolicy{PingSeconds: p.PingSeconds, LossesToOffline: p.LossesToOffline, ReadSeconds: p.ReadSeconds}
+	if reason := policy.RangeError(); reason != "" {
+		return &ErrorDetail{Reason: reason}
+	}
+	return nil
+}
 func (s *Server) dispatchEquipment(ctx context.Context, uid uint32, q Request, owner string) Response {
 	r := Response{Version: 1, RequestID: q.RequestID, Code: foundation.Invalid}
 	if s.equipment == nil || q.Equipment == nil {
@@ -126,10 +145,15 @@ func (s *Server) dispatchEquipment(ctx context.Context, uid uint32, q Request, o
 		r.Code = foundation.Unauthenticated
 		return r
 	}
+	if (q.Op == equipment.SetPulsePolicyOp || q.Op == equipment.RemovePulsePolicyOp) && strings.HasPrefix(owner, "inspect:") {
+		r.Code = foundation.Denied
+		return r
+	}
 	s.reapSessionsFor(q)
 	v, c := s.equipment.Handle(ctx, equipmentCommand(uid, owner, q))
 	r.Code = foundation.Code(c)
 	if c != equipment.OK {
+		r.ErrorDetail = policyWriteError(q, c)
 		return r
 	}
 	b, err := json.Marshal(v)

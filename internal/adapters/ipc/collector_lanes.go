@@ -1,6 +1,9 @@
 package ipc
 
-import "infradesktop/internal/modules/access"
+import (
+	"infradesktop/internal/modules/access"
+	"infradesktop/internal/modules/equipment"
+)
 
 // CollectorRelayLanes counts the ordinary PC-to-collector relays, including
 // the ordered command relay. Status uses one additional reserved relay.
@@ -23,7 +26,7 @@ func collectorParallelRead(op string) bool {
 	switch op {
 	case "collector.health",
 		"access.collector-users", "company.brand-get", "inventory.list", "inventory.get", "inventory.groups", "inventory.counters",
-		"inventory.table-preference-get", "credential.list",
+		"inventory.table-preference-get", "credential.list", equipment.ListPulsePoliciesOp,
 		"pppoe.current", "pppoe.observation-get", "pppoe.sessions-list", "pppoe.session-get",
 		"pppoe.reference-list", "pppoe.compare", "pppoe.export-page", "pppoe.diagnostic-current",
 		"pppoe.diagnostic-list", "pppoe.context-counts", "pppoe.read-page", "pppoe.monitor-current",

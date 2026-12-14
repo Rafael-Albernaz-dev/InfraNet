@@ -164,6 +164,7 @@ export type DesktopProps = {
   collectorHealth?: ReactNode;
   collectorHealthCard?: ReactNode;
   networkServiceTab?: ReactNode;
+  pulsePolicyTab?: ReactNode;
   settingsTab?: SettingsTab;
   onSettingsTab?: (tab: SettingsTab) => void;
   ai?: ReactNode;

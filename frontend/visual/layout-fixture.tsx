@@ -25,6 +25,7 @@ import {
   collectorEvents,
   collectorFixtureOperations,
 } from './collector-layout-data';
+import { pulsePolicyFixtureOperations } from './pulse-policy-layout-data';
 import { aiDiagFixtureOperations } from './ai-diag-layout-data';
 import { concentratorLayoutRead } from './concentrator-layout-fixture';
 import savedReadings from './layout-readings.json';
@@ -299,6 +300,7 @@ export function installFixture() {
           ),
           ...importFixtureOperations(visualScene, result),
           ...collectorFixtureOperations,
+          ...pulsePolicyFixtureOperations(result, time),
           Status: async () => ({ code: 'OK', columns: savedColumns }),
           SetInventoryColumns: async (columns: string[]) => {
             savedColumns = columns;

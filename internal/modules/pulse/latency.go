@@ -19,10 +19,14 @@ type LatencyMetrics struct {
 }
 
 func LatencyLoss(samples []Sample, now time.Time) LatencyMetrics {
+	return latencyLossWithin(samples, now, SampleWindow)
+}
+
+func latencyLossWithin(samples []Sample, now time.Time, window time.Duration) LatencyMetrics {
 	probes, replies, timed := 0, 0, 0
 	var total time.Duration
 	for _, sample := range samples {
-		if sample.At.After(now) || now.Sub(sample.At) > SampleWindow {
+		if sample.At.After(now) || now.Sub(sample.At) > window {
 			continue
 		}
 		switch sample.Outcome {

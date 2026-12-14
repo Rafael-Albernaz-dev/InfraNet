@@ -40,6 +40,7 @@ type InspectDeviceSummary struct {
 }
 
 type InspectDeviceDetail struct {
+	PulsePolicy *equipment.PulsePolicy `json:"pulse_policy,omitempty"`
 	InspectDeviceSummary
 	Model         string         `json:"model,omitempty"`
 	Version       string         `json:"version,omitempty"`

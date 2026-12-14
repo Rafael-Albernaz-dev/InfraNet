@@ -148,7 +148,7 @@ func (l *collectorLane) close() {
 
 func (p *relayProcess) readReplies() {
 	for {
-		body, err := readFrameLimit(p.reader, MaxConfigFrame)
+		body, err := readFrameLimit(p.reader, max(MaxConfigFrame, pulsePolicyFrame))
 		if err != nil {
 			return
 		}

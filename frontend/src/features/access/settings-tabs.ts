@@ -1,9 +1,10 @@
 export type SettingsTab =
-  'conta' | 'coletor' | 'saude' | 'rede' | 'ia' | 'usuarios';
+  'conta' | 'coletor' | 'pulso' | 'saude' | 'rede' | 'ia' | 'usuarios';
 
 const ALL_SETTINGS_TABS: readonly (readonly [SettingsTab, string])[] = [
   ['conta', 'Conta'],
   ['coletor', 'Coletor'],
+  ['pulso', 'Ping e leitura'],
   ['saude', 'Saúde da coleta'],
   ['rede', 'Serviço de Rede'],
   ['ia', 'Inteligência artificial'],
@@ -24,6 +25,7 @@ export function visibleSettingsTabs(
 export function parseSettingsTab(raw?: string): SettingsTab {
   switch (raw) {
     case 'coletor':
+    case 'pulso':
     case 'saude':
     case 'rede':
     case 'ia':

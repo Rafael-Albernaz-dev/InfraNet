@@ -10,24 +10,12 @@ import (
 )
 
 func canonicalizeMutation(q *Command) Code {
-	if q.Op == "inventory.register" || q.Op == "inventory.enroll" || q.Op == "inventory.create" || q.Op == "inventory.update" {
-		q.Name = strings.TrimSpace(q.Address)
-		q.Block = ""
-		if q.Op == "inventory.register" {
-			q.Name = strings.TrimSpace(q.Address)
-		}
-		if q.Name == "" {
-			q.Name = strings.TrimSpace(q.Address)
-		}
-		if q.Role == "" {
-			q.Role = RoleOther
-		}
-		if !equipment.ValidInventoryRole(q.Role) {
-			return Invalid
-		}
-		q.Address = strings.TrimSpace(q.Address)
-		if ip, e := netip.ParseAddr(q.Address); e == nil {
-			q.Address = ip.String()
+	switch q.Op {
+	case equipment.SetPulsePolicyOp, equipment.RemovePulsePolicyOp:
+		return validatePulsePolicyCommand(*q)
+	case "inventory.register", "inventory.enroll", "inventory.create", "inventory.update":
+		if code := canonicalizeDeviceMutation(q); code != OK {
+			return code
 		}
 	}
 	if q.Op == "inventory.register" || q.Op == "inventory.enroll" || q.Op == "credential.put" {
@@ -36,6 +24,22 @@ func canonicalizeMutation(q *Command) Code {
 	}
 	if !ValidID(q.Operation) || !ValidID(q.ID) {
 		return Invalid
+	}
+	return OK
+}
+
+func canonicalizeDeviceMutation(q *Command) Code {
+	q.Name = strings.TrimSpace(q.Address)
+	q.Block = ""
+	if q.Role == "" {
+		q.Role = RoleOther
+	}
+	if !equipment.ValidInventoryRole(q.Role) {
+		return Invalid
+	}
+	q.Address = strings.TrimSpace(q.Address)
+	if ip, err := netip.ParseAddr(q.Address); err == nil {
+		q.Address = ip.String()
 	}
 	return OK
 }
@@ -62,6 +66,9 @@ func buildMutationStamp(q Command, secretStamp string) string {
 	if q.MaintenanceUntil != "" || q.MaintenanceReason != "" {
 		stamp += fmt.Sprintf(";maint:%q:%q", q.MaintenanceUntil, q.MaintenanceReason)
 	}
+	if pulsePolicyWrite(q.Op) {
+		stamp += fmt.Sprintf(";pulse:%d:%d:%d", q.PulsePolicy.PingSeconds, q.PulsePolicy.LossesToOffline, q.PulsePolicy.ReadSeconds)
+	}
 	return stamp
 }
 
@@ -82,8 +89,12 @@ func (s *Service) mutate(ctx context.Context, q Command, v *View) Code {
 	c := s.Store.UpdateEquipment(ctx, q.Scope.Profile, func(st *State) Code {
 		return s.applyMutationState(ctx, st, q, &stamp, v, &mutated)
 	})
-	if c == OK && mutated && !mutationKeptRevision(q, v) {
-		s.Invalidate(q.Scope.Profile, q.ID, q.Op == "credential.put" || q.Op == "credential.delete")
+	if c == OK && mutated {
+		if pulsePolicyWrite(q.Op) {
+			s.NotifyInvalidation()
+		} else if !mutationKeptRevision(q, v) {
+			s.Invalidate(q.Scope.Profile, q.ID, q.Op == "credential.put" || q.Op == "credential.delete")
+		}
 	}
 	return c
 }
@@ -115,6 +126,9 @@ func checkMutationReplay(st *State, q Command, stamp string, v *View) (bool, Cod
 		}
 		if !matchingMutationStamp(op.Stamp, stamp, q.Op) {
 			return true, Revision
+		}
+		if pulsePolicyWrite(q.Op) {
+			return true, readPulsePolicy(st, q, v)
 		}
 		if q.Op == "credential.put" {
 			r := CredentialByID(st, op.Entity)
@@ -151,6 +165,8 @@ func (s *Service) dispatchMutationOp(ctx context.Context, st *State, q Command, 
 		return s.mutateEnroll(st, q, v)
 	case "trust.reset":
 		return mutateTrustReset(st, q, stamp, v)
+	case equipment.SetPulsePolicyOp, equipment.RemovePulsePolicyOp:
+		return s.setPulsePolicy(st, q, v)
 	case "inventory.create", "inventory.update", "inventory.set-active":
 		return mutateDeviceSave(st, q, v)
 	case "inventory.set-note", "inventory.maintenance-start", "inventory.maintenance-end", "inventory.trash", "inventory.restore":

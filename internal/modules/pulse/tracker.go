@@ -12,12 +12,13 @@ const (
 )
 
 type observation struct {
-	target                     Target
-	status                     DeviceStatus
-	failures                   int
-	firstFailure, thirdFailure time.Time
-	outcome                    Outcome
-	repliedNow                 bool
+	target                  Target
+	status                  DeviceStatus
+	failures                int
+	firstFailure, offlineAt time.Time
+	outcome                 Outcome
+	repliedNow              bool
+	changedPolicy           bool
 }
 
 type activeBurst struct {
@@ -49,7 +50,7 @@ func (t *Tracker) Sync(targets []Target) {
 		if old == nil || old.target.ID != target.ID || old.target.Address != target.Address || old.target.Edge != target.Edge {
 			old = &observation{target: target}
 		} else {
-			old.target.MaintenanceUntil = target.MaintenanceUntil
+			old.setTarget(target)
 		}
 		next[target.ID] = old
 	}
@@ -68,7 +69,7 @@ func (t *Tracker) recordScheduled(target Target, sample Sample, scheduled time.T
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	d := t.devices[target.ID]
-	if d == nil || d.target.Address != target.Address {
+	if d == nil || d.target.Address != target.Address || d.target.Policy != target.Policy {
 		return
 	}
 	now, outcome := sample.At, sample.Outcome
@@ -85,7 +86,8 @@ func (t *Tracker) recordScheduled(target Target, sample Sample, scheduled time.T
 			d.status.Since = now
 		}
 		d.status.State, d.status.LastReply, d.repliedNow = Online, now, true
-		d.failures, d.firstFailure, d.thirdFailure = 0, time.Time{}, time.Time{}
+		d.clearLosses()
+		d.changedPolicy = false
 	case NoReply:
 		if !t.localDownAt.IsZero() {
 			break
@@ -94,8 +96,8 @@ func (t *Tracker) recordScheduled(target Target, sample Sample, scheduled time.T
 		if d.failures == 1 {
 			d.firstFailure = now
 		}
-		if d.failures == 3 {
-			d.thirdFailure = now
+		if d.failures == d.target.Policy.OfflineLosses() {
+			d.offlineAt = now
 		}
 	}
 	if !t.roundComplete && t.allChecked() {
@@ -122,9 +124,7 @@ func (t *Tracker) resetFailingOthers(recovered *observation) {
 	for _, other := range t.devices {
 		if other != recovered && other.failures > 0 {
 			other.status.State = Unknown
-			other.failures = 0
-			other.firstFailure = time.Time{}
-			other.thirdFailure = time.Time{}
+			other.clearLosses()
 		}
 	}
 }
@@ -168,7 +168,28 @@ func (t *Tracker) Snapshot(now time.Time) Snapshot {
 	}
 	return snap
 }
-func stale(at, now time.Time) bool { return at.IsZero() || now.Sub(at) > 90*time.Second }
+func stale(at, now time.Time, freshFor time.Duration) bool {
+	return at.IsZero() || now.Sub(at) > freshFor
+}
+
+func (d *observation) fresh(now time.Time) bool {
+	return !stale(d.status.CheckedAt, now, d.target.Policy.PresenceFreshness())
+}
+
+func (d *observation) clearLosses() {
+	d.failures, d.firstFailure, d.offlineAt = 0, time.Time{}, time.Time{}
+}
+
+func (d *observation) setTarget(target Target) {
+	if d.target.Policy != target.Policy {
+		if d.failures >= d.target.Policy.OfflineLosses() {
+			d.status.State = Unknown
+		}
+		d.clearLosses()
+		d.changedPolicy = true
+	}
+	d.target = target
+}
 func (d *observation) isEdgeReference() bool {
 	return d.target.Edge && !d.status.LastReply.IsZero()
 }
@@ -196,7 +217,7 @@ func (t *Tracker) network(now time.Time) Network {
 				latestBlocked = d.status.CheckedAt
 			}
 		}
-		if !stale(d.status.CheckedAt, now) {
+		if d.fresh(now) {
 			checked++
 			if d.failures > 0 {
 				silent++
@@ -221,7 +242,7 @@ func (t *Tracker) edgeDownSince(now time.Time) time.Time {
 	for _, d := range t.devices {
 		if d.isEdgeReference() {
 			edges++
-			if !stale(d.status.CheckedAt, now) && d.failures >= 3 {
+			if d.fresh(now) && d.failures >= d.target.Policy.OfflineLosses() {
 				edgesDown++
 				if d.firstFailure.After(latestFailure) {
 					latestFailure = d.firstFailure
@@ -229,7 +250,7 @@ func (t *Tracker) edgeDownSince(now time.Time) time.Time {
 			}
 			continue
 		}
-		if !stale(d.status.CheckedAt, now) && d.failures == 0 && !d.status.LastReply.IsZero() {
+		if d.fresh(now) && d.failures == 0 && !d.status.LastReply.IsZero() {
 			otherReplying++
 			if d.status.LastReply.After(latestOtherReply) {
 				latestOtherReply = d.status.LastReply
@@ -268,12 +289,15 @@ func (t *Tracker) deviceStatus(d *observation, now time.Time, network Network) D
 	status := d.status
 	status.Address = d.target.Address
 	status.InMaintenance = d.target.InMaintenance(now)
-	if d.outcome == ProbeUnavailable || stale(status.CheckedAt, now) || network == NoResponse || network == ProbeBlocked {
+	if d.outcome == ProbeUnavailable || !d.fresh(now) || network == NoResponse || network == ProbeBlocked {
 		status.State = Unknown
-	} else if d.failures >= 3 && t.otherReplied(d) {
+	} else if d.failures >= d.target.Policy.OfflineLosses() && t.otherReplied(d) {
 		status.State, status.Since = Offline, status.LastReply
 		if status.Since.IsZero() {
-			status.Since = d.thirdFailure
+			status.Since = d.offlineAt
+		}
+		if d.changedPolicy && status.Since.Before(d.firstFailure) {
+			status.Since = d.firstFailure
 		}
 	}
 	return status

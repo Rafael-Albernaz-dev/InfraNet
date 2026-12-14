@@ -239,6 +239,7 @@ export function Settings({ p }: { p: DesktopProps }) {
           <SettingsAccountTab p={p} technician={technician} />
         )}
         {activeTab === 'coletor' && <CollectorCard />}
+        {activeTab === 'pulso' && p.pulsePolicyTab}
         {activeTab === 'saude' && (
           <>
             {healthCard}

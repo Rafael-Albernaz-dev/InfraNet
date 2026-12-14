@@ -297,15 +297,20 @@ func (c *InspectClient) Device(ctx context.Context, target string, raw bool) (*I
 	if !ok {
 		return nil, foundation.Invalid
 	}
+	var effectivePolicy *equipment.PulsePolicy
 	if r := c.authCall(ctx, Request{Op: "inventory.get", Equipment: &EquipmentInput{ID: d.ID}}); r.Code == foundation.OK &&
 		r.Data != nil && r.Data.Equipment != nil && r.Data.Equipment.Device != nil {
 		full := *r.Data.Equipment.Device
 		full.Pulse, full.Live, full.GroupPath = d.Pulse, d.Live, d.GroupPath
 		d = full
+		if policy := r.Data.Equipment.PulsePolicy; policy != nil {
+			effectivePolicy = &policy.Effective
+		}
 	}
 	detail := &InspectDeviceDetail{
 		InspectDeviceSummary: summarizeInspectDevice(d, errs[d.ID], cpeOrd, raw),
 		LastReboot:           d.LastReboot,
+		PulsePolicy:          effectivePolicy,
 		Counts:               map[string]int{},
 	}
 	c.populateDeviceModelAndHealth(d, detail)

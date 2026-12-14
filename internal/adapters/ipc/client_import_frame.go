@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"io"
+
+	"infradesktop/internal/modules/equipment"
 	"net"
 	"os"
 	"path/filepath"
@@ -11,7 +13,14 @@ import (
 
 const MaxConfigFrame = 6 * 1024 * 1024
 
+// The policy screen projects the complete company, including group paths and
+// per-field sources. The normal request and unrelated response caps stay small.
+const pulsePolicyFrame = 32 * 1024 * 1024
+
 func clientFrameLimit(op string, response bool) int {
+	if response && op == equipment.ListPulsePoliciesOp {
+		return pulsePolicyFrame
+	}
 	if response && (op == "config.export" || op == "inspect.atlas-preview") {
 		return MaxConfigFrame
 	}

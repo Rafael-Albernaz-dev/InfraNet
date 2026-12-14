@@ -86,8 +86,10 @@ try {
           ? region.getByLabel(step.name, { exact: true })
           : region.getByRole(step.role, { name: step.name, exact: true });
         const control = locator.first();
-        if (step.fill === undefined) await control.click();
-        else await control.fill(step.fill);
+        if (step.value !== undefined) await control.selectOption(step.value);
+        else if (step.fill !== undefined) await control.fill(step.fill);
+        else await control.click();
+        if (step.blur) await control.blur();
       }
       if (scene.ready && !scene.device) await page.getByText(scene.ready, { exact: true }).first().waitFor();
       await page.mouse.move(0, 0);
