@@ -161,10 +161,19 @@ func assertCollectionResults(t *testing.T, writes <-chan equipment.Code, count i
 
 func assertCollectionCPU(t *testing.T, store *Store, target equipment.PPTarget) {
 	t.Helper()
-	series, code := store.MonitoringSeries(context.Background(), companyX, monitoring.SeriesInput{
-		DeviceID: target.Device.ID, Kind: monitoring.KindCPU, Window: monitoring.Window1h,
-	})
-	if code != equipment.OK || !aceite3AHasCPU(series, 42) {
-		t.Fatalf("reopened series: code=%s points=%+v", code, series.Points)
+	// The read has a 450 ms budget; under -race with the whole package it may answer
+	// Unavailable, which the screen retries on its next tick. Retry the same way here.
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		series, code := store.MonitoringSeries(context.Background(), companyX, monitoring.SeriesInput{
+			DeviceID: target.Device.ID, Kind: monitoring.KindCPU, Window: monitoring.Window1h,
+		})
+		if code == equipment.Unavailable && time.Now().Before(deadline) {
+			continue
+		}
+		if code != equipment.OK || !aceite3AHasCPU(series, 42) {
+			t.Fatalf("reopened series: code=%s points=%+v", code, series.Points)
+		}
+		return
 	}
 }

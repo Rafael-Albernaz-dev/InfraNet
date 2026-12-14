@@ -14,6 +14,7 @@ import (
 
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"testing"
@@ -82,12 +83,18 @@ func (s *ppExportJourney) assertObservationAliases(t *testing.T) {
 
 }
 
+// fixtureMAC matches the sshfixture MACs only; a bare "02:00:" prefix also matched 02:00 UTC timestamps.
+var fixtureMAC = regexp.MustCompile(`(?i)02:00:00:00:[0-9a-f]{2}:[0-9a-f]{2}`)
+
 func (s *ppExportJourney) assertSanitizedAndTargetOnly(t *testing.T) {
-	for _, canary := range []string{"synthetic-", "198.51.", "02:00:", s.peer.Fingerprint(), sshfixture.Password, s.d.ID, s.a.ID, s.b.ID,
+	for _, canary := range []string{"synthetic-", "198.51.", s.peer.Fingerprint(), sshfixture.Password, s.d.ID, s.a.ID, s.b.ID,
 		"export_key", "provenance"} {
 		if bytes.Contains(s.raw, []byte(canary)) {
 			t.Fatal("export leaked", canary)
 		}
+	}
+	if fixtureMAC.Match(s.raw) {
+		t.Fatal("export leaked a fixture MAC")
 	}
 	info, _ := os.Stat(s.destination)
 	if info.Mode().Perm() != 0600 {

@@ -71,9 +71,12 @@ func assertGlobalJSON(t *testing.T, body []byte, count int) {
 	if json.Unmarshal(body, &groups) != nil || len(groups) != 1 || len(groups[0].Rows) != count {
 		t.Fatal("aggregate JSON shape")
 	}
-	for _, canary := range []string{"CLIENT_LOCAL_CANARY", "synthetic-", "198.51.", "02:00:"} {
+	for _, canary := range []string{"CLIENT_LOCAL_CANARY", "synthetic-", "198.51."} {
 		if bytes.Contains(body, []byte(canary)) {
 			t.Fatal("aggregate JSON leaked local identity", canary)
 		}
+	}
+	if fixtureMAC.Match(body) {
+		t.Fatal("aggregate JSON leaked a fixture MAC")
 	}
 }

@@ -32,7 +32,7 @@ check-go: tools-check assets
 	go test -p 1 -tags gtk3 ./...
 # orçamento de tempo é medido no go test normal; sob -race só se procura corrida
 # (storage soma ~610 s sob -race em 4 núcleos, 17/11: teto de 20 min, não 10)
-RACE_SKIP := ^(TestIPCListsAndBulkUpdatesFiveHundredDevices|TestAllInventoryProjectionKeepsDetailOutsideTheRefreshFrame|TestImportIPCPreviewAndConfirmFiveHundred|TestImportPersistsFiveHundredWithinBudget|TestL06T2BasePublicationReclaimsMaterialSeriesWithinBudget|TestPresentationBrandMaximumRealIPC|TestEnlaceFillsOnlyTheRemainingInventoryCapacity|TestSessionHistoryAllDrops100kWithinBudget|TestInspectDBStatsCountsMillionRowsWithoutPublishingValues|TestMonitoringSeriesBackfillTimingAndDiskBudget)$$
+RACE_SKIP := ^(TestIPCListsAndBulkUpdatesFiveHundredDevices|TestAllInventoryProjectionKeepsDetailOutsideTheRefreshFrame|TestImportIPCPreviewAndConfirmFiveHundred|TestImportPersistsFiveHundredWithinBudget|TestL06T2BasePublicationReclaimsMaterialSeriesWithinBudget|TestPresentationBrandMaximumRealIPC|TestEnlaceFillsOnlyTheRemainingInventoryCapacity|TestSessionHistoryAllDrops100kWithinBudget|TestInspectDBStatsCountsMillionRowsWithoutPublishingValues|TestMonitoringSeriesBackfillTimingAndDiskBudget|TestAceiteColetor3ASeriesReadsWhileWriterHoldsCompany)$$
 RACE_PKGS ?= ./...
 RACE_RUN ?=
 check-race: assets
