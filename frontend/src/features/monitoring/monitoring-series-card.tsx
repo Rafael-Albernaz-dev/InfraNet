@@ -74,6 +74,31 @@ function formatGapCount(gaps: number): string {
   return `${gaps} lacunas`;
 }
 
+function SessionStats({ data }: { data: MonitoringSeriesData }) {
+  const items = [
+    ['Agora', formatSeriesValue('sessions')(data.stats.now)],
+    ['Mínimo', formatSeriesValue('sessions')(data.stats.min)],
+    ['Máximo', formatSeriesValue('sessions')(data.stats.max)],
+    [
+      'Quedas bruscas',
+      data.points.some((p) => p.samples > 0)
+        ? data.points.filter((p) => p.drop).length
+        : '—',
+    ],
+    ['Sem leitura', formatGapCount(data.stats.gaps)],
+  ];
+  return (
+    <div className="mon-stats">
+      {items.map(([label, value]) => (
+        <div key={label}>
+          <span>{label}</span>
+          <b>{value}</b>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function SeriesStatsBar({
   kind,
   data,
@@ -81,6 +106,7 @@ function SeriesStatsBar({
   kind: MonitoringSeriesKind;
   data: MonitoringSeriesData;
 }) {
+  if (kind === 'sessions') return <SessionStats data={data} />;
   const fmt = formatSeriesValue(kind);
   const st = data.stats;
   const gapLabel = formatGapCount(st.gaps);

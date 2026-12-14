@@ -29,13 +29,19 @@ export function MonitoringHealthTab(props: Props) {
   const [period, setPeriod] = useState<MonitoringWindow>('24h');
   return (
     <div>
-      <Tabs
-        label="Período de Saúde"
-        sub
-        items={MONITORING_WINDOWS}
-        value={period}
-        onChange={(next) => setPeriod(next as MonitoringWindow)}
-      />
+      <div className="health-period-controls">
+        <Tabs
+          label="Período de Saúde"
+          sub
+          items={MONITORING_WINDOWS}
+          value={period}
+          onChange={(next) => setPeriod(next as MonitoringWindow)}
+        />
+        <span className="muted">
+          Os quatro gráficos usam o mesmo período · arraste num deles para
+          ampliar · duplo clique volta
+        </span>
+      </div>
       <div className="grid chart-grid">
         {healthSeries.map(([kind, title], index) => (
           <MonitoringSeriesCard
@@ -49,8 +55,13 @@ export function MonitoringHealthTab(props: Props) {
         ))}
       </div>
       <p className="muted">
-        ↻ Reinício · ✎ Mudança de configuração · ■ Sem resposta. As marcas levam
-        ao Log. Variações de CPU e tensão aparecem em Eventos.
+        Cada ponto é a média do intervalo, com o mínimo e o máximo guardados.
+        Faixa cinza indica falta de leitura. Marcas de reinício, mudança de
+        configuração e falta de resposta levam ao Log.
+      </p>
+      <p className="muted">
+        Variações de CPU e tensão aparecem em Eventos e em Log › Histórico.
+        Campos que o equipamento não informa ficam com «—».
       </p>
     </div>
   );

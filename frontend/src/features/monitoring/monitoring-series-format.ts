@@ -136,6 +136,8 @@ export function seriesLabels(kind: MonitoringSeriesKind): [string, string?] {
       return ['Sinal médio', 'Ruído'];
     case 'ap_capacity':
       return ['Vazão', 'Capacidade estimada'];
+    case 'sessions':
+      return ['Sessões online'];
     default:
       return ['Online'];
   }

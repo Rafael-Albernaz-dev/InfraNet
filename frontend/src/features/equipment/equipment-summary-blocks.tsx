@@ -1,10 +1,8 @@
 import { collectorMetricText } from './collector-metrics';
 import { EquipmentStateLabel } from './equipment-state-label';
-import { Fragment } from 'react';
 import type { ReactNode } from 'react';
 import type { Device } from './equipment-api';
 import {
-  formatEquipmentRole,
   formatMetric,
   formatDate,
   formatRouterDuration,
@@ -13,33 +11,44 @@ import {
 } from './network-format';
 import { formatLastReboot, stamp } from './equipment-reading-format';
 import { DataBlock } from '../../shared/ui/DataBlock';
+import { KeyValues } from '../../shared/ui/KeyValues';
 import { readingUpdateState } from './reading-update-state';
 import type { ReadingUpdateStatus } from './reading-update-state';
+import { EquipmentIdentityValue } from './equipment-summary-common';
+import { equipmentType } from './equipment-layout';
 export function Summary({
   device,
   before,
   resources,
+  traffic,
   statistics,
   status,
 }: {
   device: Device;
   before?: ReactNode;
   resources?: ReactNode;
+  traffic?: ReactNode;
   statistics?: ReactNode;
   status?: ReadingUpdateStatus;
 }) {
   const r = device.result!;
   const pairs: [string, ReactNode][] = [
-    ['Nome', device.identity || r.identity || device.name],
+    [
+      'Nome',
+      <EquipmentIdentityValue
+        device={device}
+        identity={device.identity || r.identity}
+      />,
+    ],
     ['IP', device.address],
-    ['Tipo', formatEquipmentRole(device.role)],
-    ['Grupo', device.group_path || 'Sem grupo'],
-    ['Estado', <EquipmentStateLabel device={device} />],
+    ['Tipo', equipmentType(device.role)],
     ['Modelo', r.board],
     ['Versão', r.version],
+    ['Estado', <EquipmentStateLabel device={device} />],
     ['Ligado há', formatRouterDuration(r.uptime)],
     ['Último reinício', formatLastReboot(device)],
     ['Visto online por último', lastSeen(device)],
+    ['Grupo', device.group_path || 'Sem grupo'],
     ...(device.note
       ? ([['Observação', device.note]] as [string, ReactNode][])
       : []),
@@ -52,20 +61,17 @@ export function Summary({
         source="SSH"
         age={stamp(device)}
         data={readingUpdateState(
-          <>
-            <dl className="kv">
-              {pairs.map(([key, value]) => (
-                <Fragment key={key}>
-                  <dt>{key}</dt>
-                  <dd>{value || 'Não informado nesta leitura'}</dd>
-                </Fragment>
-              ))}
-            </dl>
-          </>,
+          <KeyValues
+            rows={pairs.map(([key, value]) => [
+              key,
+              value || 'Não informado nesta leitura',
+            ])}
+          />,
           status,
         )}
       />
       {resources ?? <SavedResources device={device} status={status} />}
+      {traffic}
       {statistics}
     </div>
   );

@@ -15,6 +15,8 @@ export function DeviceLink({
   device,
   className = 'link-control',
   as = 'button',
+  tab,
+  subTab,
   title,
   onOpen,
   children,
@@ -24,12 +26,14 @@ export function DeviceLink({
   device?: Partial<DeviceContextTarget>;
   className?: string;
   as?: 'button' | 'link';
+  tab?: string;
+  subTab?: string;
   title?: string;
   onOpen?: (id: string) => void;
   children?: ReactNode;
 }) {
   const ws = useWorkspace();
-  const route = deviceRoute(id);
+  const route = deviceRoute(id, tab, subTab);
   const resolveTarget = (): DeviceContextTarget =>
     ws?.resolveDeviceTarget?.(id) || {
       id,

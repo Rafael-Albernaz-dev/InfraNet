@@ -134,6 +134,7 @@ type LogRow struct {
 	Device   string `json:"device,omitempty"`
 	At       string `json:"at"`
 	LastAt   string `json:"last_at"`
+	Topics   string `json:"topics,omitempty"`
 	Category string `json:"category"`
 	Severity string `json:"severity"`
 	Message  string `json:"message"`

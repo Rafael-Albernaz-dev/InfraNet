@@ -146,6 +146,7 @@ export function EquipmentReading({
   section = 'summary',
   before,
   resources,
+  traffic,
   statistics,
   status,
 }: {
@@ -156,6 +157,7 @@ export function EquipmentReading({
   openPPPoE?: () => void;
   before?: ReactNode;
   resources?: ReactNode;
+  traffic?: ReactNode;
   statistics?: ReactNode;
   status?: ReadingUpdateStatus;
 }) {
@@ -164,6 +166,7 @@ export function EquipmentReading({
       device={device}
       before={before}
       resources={resources}
+      traffic={traffic}
       statistics={statistics}
       status={status}
     />

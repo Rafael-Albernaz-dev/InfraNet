@@ -391,6 +391,7 @@ function inspect(name, code) {
           "OpenWindow",
           "SetWindowTitle",
           "SetInventoryColumns",
+          "ExportInventory",
           "GetTablePreference",
           "SetTablePreference",
           "PutCredential",

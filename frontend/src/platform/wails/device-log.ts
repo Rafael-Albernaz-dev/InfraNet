@@ -24,6 +24,7 @@ export type LogRow = {
   device?: string;
   at: string;
   last_at: string;
+  topics?: string;
   category: string;
   severity: string;
   message: string;

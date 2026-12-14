@@ -2,6 +2,7 @@ import { collectorMetric } from '../equipment/collector-metrics';
 import './inventory-pulse.css';
 import { RadioRoles } from '../equipment/radio-contract';
 import { InventoryPulseCell } from './inventory-pulse-cell';
+import { equipmentPulseState } from '../equipment/equipment-reading-format';
 import type { Device, Credential } from '../equipment/equipment-api';
 import { equipmentType } from '../equipment/equipment-layout';
 import {
@@ -30,6 +31,28 @@ export function isDeviceInMaintenance(
   if (!until) return false;
   const ts = Date.parse(until);
   return Number.isFinite(ts) && now < ts;
+}
+
+export function inventoryNameCell(
+  d: Device,
+  inMaint: boolean,
+  opening: boolean,
+) {
+  return (
+    <td className="inventory-device-name" title={d.name}>
+      {d.name}
+      {inMaint && (
+        <span
+          className="tag-manut"
+          title={d.maintenance?.reason || 'Em manutenção'}
+        >
+          Manutenção
+        </span>
+      )}
+      {!d.active && <span className="muted"> (inativo)</span>}
+      {opening && <span className="state"> · Abrindo…</span>}
+    </td>
+  );
 }
 
 export function inventoryModelLabel(device: Device) {
@@ -73,6 +96,15 @@ function onlineClients(device: Device, now = Date.now()) {
     device.pppoe?.online ??
     device.radio_summary?.clients
   );
+}
+
+function lastOnline({ device, now }: Context) {
+  if (equipmentPulseState(device, now) === 'ONLINE' && !device.cpe_login)
+    return 'agora';
+  const lastReply = device.pulse?.last_reply;
+  if (!lastReply) return 'Nunca respondeu';
+  const age = now - Date.parse(lastReply);
+  return age >= 0 && age < 1000 ? 'agora' : formatDate(lastReply);
 }
 function uptimeCandidates(device: Device) {
   const { live, radio_summary: radio, result } = device;
@@ -152,10 +184,7 @@ export const columns: Column[] = [
   {
     id: 'last_online',
     label: 'Visto online por último',
-    cell: ({ device }) =>
-      device.pulse?.last_reply
-        ? formatDate(device.pulse.last_reply)
-        : 'Nunca respondeu',
+    cell: lastOnline,
   },
   {
     id: 'last_reboot',

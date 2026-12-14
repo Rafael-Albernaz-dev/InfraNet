@@ -1,4 +1,5 @@
 import * as rev1215 from './rev1215-layout-data';
+import { rev1215ConcentratorRows } from './rev1215-concentrator';
 import { layoutFixtureInventory } from './layout-fixture-inventory';
 import {
   overviewOperations,
@@ -12,7 +13,12 @@ import {
   resolveVisualLiveRows,
   resolveVisualSessions,
 } from './ppp-layout-fixture';
-import { base5Scenes, curve, layoutWave as wave } from './layout-fixture-data';
+import {
+  base5Scenes,
+  curve,
+  layoutWave as wave,
+  layoutFixtureResult as result,
+} from './layout-fixture-data';
 import {
   prepareCredentialScene,
   credentialSceneReady,
@@ -41,19 +47,18 @@ import {
 } from '../src/features/equipment/radio-contract';
 import type { Device } from '../src/features/equipment/equipment-api'; // Fixtures use documentation addresses, not production data.
 const params = new URLSearchParams(location.search);
+const requestedScene = params.get('scene') || '';
 const visualScene = params.get('fixtureScene') || params.get('scene') || '';
 const apScene = visualScene.startsWith('ficha-ap-norte');
 const isBase5Scene = base5Scenes.has(visualScene);
 const time =
   visualScene === 'visao'
     ? overviewNow
-    : Date.parse(
-        visualScene === 'sessao-trafego-ao-vivo'
-          ? '2026-11-04T16:47:40Z'
-          : '2026-11-04T12:00:00Z',
-      );
+    : Date.parse(rev1215.fixtureClock(requestedScene, visualScene));
 const isRev9aPPP = isRev9aScene(visualScene);
-const sessions = resolveVisualSessions(visualScene, time);
+const sessions = resolveVisualSessions(visualScene, time).map((row) =>
+  rev1215.fixtureSession(row, requestedScene),
+);
 const entries = [
   ['CCR-CENTRO', 'concentrator', '192.0.2.1', '6.49', '12d4h', 8, 12],
   ...(visualScene.startsWith('ppp-')
@@ -114,8 +119,8 @@ const baseDevices = entries.map(
       : undefined,
   }),
 ) as Device[];
-const requestedScene = params.get('scene') || '';
 const rev1215InventoryScene = /^r1215-0[23]-/.test(requestedScene);
+const rev1215ConcentratorScene = /^r1215-0[89]-/.test(requestedScene);
 const devices = layoutFixtureInventory(
   baseDevices,
   visualScene,
@@ -133,23 +138,23 @@ const current = {
   provenance: { ended_at: new Date(time - 12000).toISOString() },
   quality: { status: 'complete' },
 };
-const radioReading = createRadioLayoutReading(devices, time, visualScene);
-const readEndAt = (scope: string, now: number, fallback: string) =>
-  new Date(
-    now -
-      ({ traffic: 0, 'ap-access-list': 48_000 }[scope] ??
-        now - Date.parse(fallback)),
+const radioReading = createRadioLayoutReading(
+  devices,
+  time,
+  visualScene,
+  requestedScene,
+);
+function read(scope: string, deviceId?: string) {
+  const at = new Date(
+    time - (rev1215ConcentratorScene ? 12_000 : 360_000),
   ).toISOString();
-function visualLiveSessionRows() {
-  return resolveVisualLiveRows(visualScene, sessions);
-}
-
-function read(scope: string) {
-  const at = new Date(time - 360000).toISOString();
   const extra = savedReadings as Record<string, object[]>;
-  const rows =
+  const scopeRows =
+    (rev1215ConcentratorScene && rev1215ConcentratorRows(scope)) ||
     (scope === 'ap-access-list' ? rev1215.accessListFixture() : undefined) ||
-    (scope === RadioModes.live ? visualLiveSessionRows() : extra[scope]) ||
+    (scope === RadioModes.live
+      ? resolveVisualLiveRows(visualScene, sessions)
+      : extra[scope]) ||
     (scope === 'traffic'
       ? [
           {
@@ -193,11 +198,17 @@ function read(scope: string) {
             }))
             .reverse()
         : []);
+  const rows = rev1215.fixtureEquipmentRows(
+    requestedScene,
+    deviceId,
+    scope,
+    scopeRows,
+  );
   return {
     scope,
     rows,
     started_at: new Date(time - 60000).toISOString(),
-    ended_at: readEndAt(scope, time, at),
+    ended_at: rev1215.fixtureReadEndAt(scope, time, at),
     pools_available: true,
     uplinks_available: true,
     pool_total: 1,
@@ -250,22 +261,9 @@ function pppoeSessionFixtureOps(result: (data: object) => unknown) {
     ) => result({ rows: sessions.filter((row) => row.row_id === id) }),
   };
 }
-
 export function installFixture() {
   Date.now = () => time;
   if (visualScene === 'visao') seedOverviewPoolReading();
-  const result = (data = {}) => ({
-    code: 'OK',
-    profile_id: 'visual',
-    activation_id: 'fixture',
-    data: {
-      devices: [],
-      credentials: [],
-      vault_available: true,
-      next_cursor: 0,
-      ...data,
-    },
-  });
   const listInventory = createBase5List(devices, result);
   let savedColumns: string[] =
     visualScene === 'equipamentos-colunas'
@@ -319,7 +317,7 @@ export function installFixture() {
             listInventory(
               f.search,
               f.cursor,
-              f.inactive,
+              f.inactive || rev1215InventoryScene,
               f.role,
               f.block,
               f.block_empty,
@@ -336,7 +334,7 @@ export function installFixture() {
               ? listInventory(
                   search,
                   _cursor,
-                  false,
+                  rev1215InventoryScene && !inactive,
                   '',
                   '',
                   false,
@@ -432,11 +430,11 @@ export function installFixture() {
           GetDeviceMonitoring: async (
             _p: string,
             _a: string,
-            _d: string,
+            deviceId: string,
             scope: string,
           ) =>
             result({
-              read: read(scope),
+              read: read(scope, deviceId),
               total: scope === 'series' ? curve.length : 0,
               next_cursor: '',
             }),
@@ -559,7 +557,9 @@ export function installFixture() {
           ) => result({ job: { id: scope, state: 'RUNNING', code: 'OK' } }),
           PPPoEReadStatus: async (_p: string, _a: string, job: string) =>
             result({
-              read: concentratorLayoutRead(job) || read(job),
+              read: rev1215ConcentratorScene
+                ? read(job)
+                : concentratorLayoutRead(job) || read(job),
               job: {
                 id: job,
                 state: job === 'traffic' ? 'RUNNING' : 'SUCCEEDED',
@@ -577,8 +577,13 @@ export function installFixture() {
           CancelPPPoERead: async () => result(),
           ListEvents: async () => result(collectorEvents(visualScene, time)),
           ...aiDiagFixtureOperations(visualScene),
-          ...monitoringFixtureOperations(),
-          ...rev1215.fixtureOperations(params.get('scene'), time, result),
+          ...monitoringFixtureOperations(requestedScene),
+          ...rev1215.fixtureOperations(
+            requestedScene,
+            time,
+            result,
+            sessions[0],
+          ),
           ...(visualScene === 'visao' && overviewOperations(result)),
         },
       },

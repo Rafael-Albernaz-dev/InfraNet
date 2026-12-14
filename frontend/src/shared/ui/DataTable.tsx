@@ -303,7 +303,6 @@ function InteractiveTable(p: Props) {
           </tbody>
         </table>
       </div>
-      {(p.showConfig || p.externalShow) && <TableShowFooter show={show} />}
       <TablePager
         page={current}
         pages={pages}
@@ -313,6 +312,7 @@ function InteractiveTable(p: Props) {
         disabled={p.service?.busy || p.ready === false}
         resize={(size) => update({ ...state, page_size: size })}
       />
+      {(p.showConfig || p.externalShow) && <TableShowFooter show={show} />}
     </div>
   );
 }

@@ -16,6 +16,7 @@ import {
   SummaryAccess,
   SummaryPending,
   SummaryValues,
+  EquipmentIdentityValue,
 } from '../equipment/equipment-summary-common';
 import { EquipmentSummaryRestarts } from '../equipment/equipment-summary-restarts';
 import {
@@ -26,8 +27,11 @@ import {
 } from '../equipment/network-format';
 import { readingAge } from '../equipment/equipment-reading-format';
 import { APRadioSummary } from './ap-radio-summary';
+import { APEquipmentLinks } from './ap-equipment-links';
 import { radioRatePair } from './radio-table-format';
 import { radioReadingSource } from './radio-reading-source';
+import { primaryRadioInterface } from './radio-table-format';
+import { DeviceLink } from '../../shared/ui/ResourceLink';
 type Ready = RadioEquipmentState & { reading: RadioReading };
 function metric(
   r: RadioReading,
@@ -49,7 +53,11 @@ export function RadioSummary({ state }: { state: Ready }) {
 
   return (
     <div className="grid">
+      {d.role === RadioRoles.ap && <APEquipmentLinks state={state} />}
       <RadioSummaryIdentity state={state} age={age} />
+      {d.role === RadioRoles.cpe && (
+        <RadioSummaryWireless state={state} age={age} />
+      )}
       <SummaryValues
         title="Recursos"
         source={radioReadingSource(r)}
@@ -68,7 +76,9 @@ export function RadioSummary({ state }: { state: Ready }) {
       {d.role === RadioRoles.ap ? (
         <APRadioSummary reading={r} />
       ) : (
-        <RadioSummaryWireless state={state} age={age} />
+        d.role !== RadioRoles.cpe && (
+          <RadioSummaryWireless state={state} age={age} />
+        )
       )}
       {d.role === RadioRoles.ap && <RadioAPPPP state={state} />}
       {d.role === RadioRoles.cpe && <RadioCPEClient state={state} summary />}
@@ -106,7 +116,13 @@ function RadioSummaryIdentity({ state, age }: { state: Ready; age: string }) {
       status={status}
       age={age}
       rows={[
-        ['Nome', d.name],
+        [
+          'Nome',
+          <EquipmentIdentityValue
+            device={d}
+            identity={r.device_name === d.name ? r.device_name : d.identity}
+          />,
+        ],
         ['IP', d.address],
         ['Tipo', formatEquipmentRole(d.role)],
         ['Modelo', r.model || 'Não informado nesta leitura'],
@@ -146,14 +162,29 @@ function radioSummaryStatus(state: Ready) {
 function RadioSummaryWireless({ state, age }: { state: Ready; age: string }) {
   const r = state.reading;
   const ap = state.devices?.find((d) => d.id === state.radio.view?.link?.ap_id);
+  const iface = primaryRadioInterface(r.interfaces);
+  const frequency = [iface?.channel, iface?.configured_width]
+    .filter(Boolean)
+    .join(' · ');
   return (
     <SummaryValues
       title="Rádio"
       source={radioReadingSource(r)}
       age={age}
       rows={[
-        ['AP', ap?.name || 'Não informado nesta leitura'],
+        [
+          'AP',
+          ap ? (
+            <DeviceLink id={ap.id} name={ap.name} as="link" />
+          ) : (
+            'Não informado nesta leitura'
+          ),
+        ],
+        ['SSID', iface?.ssid],
+        ['Frequência / largura', frequency || undefined],
+        ['Distância', metric(r, 'distance')],
         ['Sinal', metric(r, 'signal')],
+        ['Ruído', metric(r, 'noise')],
         ['SNR', metric(r, 'snr')],
         ['CCQ', metric(r, 'ccq')],
         ['Taxas (TX/RX)', radioRatePair(r.metrics)],

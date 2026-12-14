@@ -283,7 +283,7 @@ export function RadioCPEClient({
         </p>
       )}
       <DataBlock
-        title={summary ? 'Cliente' : 'Sessão PPPoE vinculada'}
+        title={summary ? 'PPPoE' : 'Sessão PPPoE vinculada'}
         source={view?.name ? `SSH (${view.name})` : 'cadastro local'}
         age={readingAge(view?.at)}
         data={data}

@@ -72,6 +72,22 @@ function readingAge(at: string, now = Date.now()) {
     ? `há ${formatDuration(Math.max(0, now - Date.parse(at)) / 1000)}`
     : 'Ainda sem leitura';
 }
+function includeDeviceName(role: string, eventLog: boolean) {
+  return !eventLog && role !== RadioRoles.ap && role !== 'concentrator';
+}
+function showEquipmentState(
+  role: string,
+  state: string | undefined,
+  eventLog: boolean,
+) {
+  return (
+    eventLog ||
+    role === RadioRoles.ap ||
+    role === 'concentrator' ||
+    state === noAccessState ||
+    state === searchingState
+  );
+}
 export function EquipmentSheetHeader(props: HeaderProps) {
   const { p } = props,
     device = p.selected,
@@ -89,13 +105,10 @@ export function EquipmentSheetHeader(props: HeaderProps) {
       title={device.name}
       meta={
         <>
-          {!eventLog && role !== RadioRoles.ap && device.name + ' · '}
+          {includeDeviceName(role, eventLog) && device.name + ' · '}
           {equipmentType(role)}
           {device.group_path && ` · ${device.group_path}`} ·{' '}
-          {(eventLog ||
-            role === RadioRoles.ap ||
-            state === noAccessState ||
-            state === searchingState) && (
+          {showEquipmentState(role, state, eventLog) && (
             <>
               <EquipmentStateLabel device={device} now={p.displayNow} /> ·{' '}
             </>

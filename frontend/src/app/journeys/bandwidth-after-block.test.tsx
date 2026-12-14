@@ -217,11 +217,15 @@ it('edits only the concentrator group, reopens saved sessions and measures bandw
     ] as const;
     expect(calls(traffic[4])).toEqual([traffic]);
     const summaryBefore = calls('conc-summary').length;
+    const poolsBefore = calls('conc-pools').length;
     expect(summaryBefore).toBeGreaterThan(0);
     await act(() => vi.advanceTimersByTimeAsync(2100));
     expect(calls('conc-summary')).toHaveLength(summaryBefore);
+    expect(calls('conc-pools')).toHaveLength(poolsBefore);
     expect(calls(traffic[4])).toHaveLength(1);
-    expect(reads.StartPPPoERead.mock.calls).toHaveLength(summaryBefore + 1);
+    expect(reads.StartPPPoERead.mock.calls).toHaveLength(
+      summaryBefore + poolsBefore + 1,
+    );
     expect(sessions.StartPPPoECollection).not.toHaveBeenCalled();
     expect(inventory.StartQuery).not.toHaveBeenCalled();
   } finally {

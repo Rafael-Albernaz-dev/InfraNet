@@ -37,6 +37,7 @@ export function BlockNote({ note }: { note: string }) {
     <Button
       className="block-note"
       title={note}
+      data-note={note}
       aria-label={`Sobre este bloco: ${note}`}
     >
       ⓘ

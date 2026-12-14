@@ -10,12 +10,9 @@ import { Button } from '../../shared/ui/Button';
 import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
 import type { TableRow } from '../../shared/ui/table-model';
 import { DataTable } from '../../shared/ui/DataTable';
+import { DeviceLink } from '../../shared/ui/ResourceLink';
 import { Select } from '../../shared/ui/Select';
-import {
-  LOG_PERIODS,
-  logEventLabel,
-  logWhenText,
-} from '../equipment/device-log-format';
+import { logEventLabel, logWhenText } from '../equipment/device-log-format';
 import type { Device } from '../equipment/equipment-api';
 import { PPPReadingAge } from './ppp-reading-age';
 
@@ -26,6 +23,27 @@ type Props = {
   login: string;
   onFullLog?: () => void;
 };
+
+const periods: readonly [LogPeriod, string][] = [
+  ['7d', 'Últimos 7 dias'],
+  ['24h', 'Últimas 24 h'],
+  ['30d', 'Últimos 30 dias'],
+  ['90d', 'Últimos 90 dias'],
+  ['1h', 'Última hora'],
+];
+
+function LogConcentrator({ row }: { row: LogRow }) {
+  if (!row.device_id || !row.device) return <>{row.device || '—'}</>;
+  return <DeviceLink id={row.device_id} name={row.device} as="link" />;
+}
+
+function LastSavedLogAge({ row }: { row?: LogRow }) {
+  return (
+    <span title="Última linha salva para este login">
+      <PPPReadingAge at={row?.last_at || row?.at} />
+    </span>
+  );
+}
 
 function pppLogMeaning(row: LogRow) {
   const message = row.message.toLowerCase();
@@ -90,6 +108,7 @@ function SessionLogTable({
           <th>O que foi</th>
           <th>Mensagem</th>
           {!preview && <th>Concentrador</th>}
+          {!preview && <th>Tópicos</th>}
         </tr>
       </thead>
       <tbody>
@@ -102,11 +121,29 @@ function SessionLogTable({
             <td data-number={Date.parse(row.last_at || row.at) || ''}>
               {logWhenText(row)}
             </td>
-            <td>{pppLogMeaning(row)}</td>
+            <td
+              className={
+                pppLogMeaning(row) === 'Senha recusada' ? 'st-off' : undefined
+              }
+            >
+              {pppLogMeaning(row)}
+            </td>
             <td className="table-text-long mono" title={row.message}>
               {row.message}
             </td>
-            {!preview && <td>{row.device || '—'}</td>}
+            {!preview && (
+              <td>
+                <LogConcentrator row={row} />
+              </td>
+            )}
+            {!preview && (
+              <td
+                className="muted"
+                title={row.topics || 'Sem tópicos no log salvo'}
+              >
+                {row.topics || '—'}
+              </td>
+            )}
           </tr>
         ))}
       </tbody>
@@ -114,7 +151,7 @@ function SessionLogTable({
   );
 }
 
-type Read = { rows: LogRow[]; at?: string; error?: string };
+type Read = { rows: LogRow[]; error?: string };
 
 async function readSessionLog(
   p: Props,
@@ -122,7 +159,6 @@ async function readSessionLog(
   current: () => boolean,
 ): Promise<Read | undefined> {
   const rows: LogRow[] = [];
-  let at: string | undefined;
   for (;;) {
     const result = await deviceLogAPI.list(p.profile, p.activation, {
       device_id: p.device.id,
@@ -140,10 +176,9 @@ async function readSessionLog(
       result.activation_id !== p.activation
     )
       return undefined;
-    at ??= result.data.at;
     rows.push(...result.data.rows);
     if (p.onFullLog || !result.data.more || !result.data.rows.length)
-      return { rows, at };
+      return { rows };
   }
 }
 
@@ -201,7 +236,7 @@ export function SessionPPPLogBlock(p: Props) {
       value={period}
       onChange={(e) => setPeriod(e.target.value as LogPeriod)}
     >
-      {LOG_PERIODS.map(({ value, label }) => (
+      {periods.map(([value, label]) => (
         <option key={value} value={value}>
           {label}
         </option>
@@ -213,7 +248,7 @@ export function SessionPPPLogBlock(p: Props) {
       rootRef={setRoot}
       title={p.onFullLog ? 'Últimas linhas do log PPP' : 'Log PPP deste login'}
       source={`log do ${p.device.name}`}
-      age={<PPPReadingAge at={result?.at} />}
+      age={<LastSavedLogAge row={result?.rows[0]} />}
       note="Mensagens do concentrador preservadas como chegaram. O que foi descreve a ocorrência."
       actions={
         p.onFullLog ? (

@@ -1,9 +1,11 @@
 import type { RadioReading } from '../equipment/radio-api';
 import { FieldValue } from '../../shared/format/field-value';
+import { PPPReadingAge } from '../pppoe/ppp-reading-age';
 import { readingAge } from '../equipment/equipment-reading-format';
 import { SummaryValues } from '../equipment/equipment-summary-common';
 import { formatMetric } from '../equipment/network-format';
 import { radioReadingSource } from './radio-reading-source';
+import { DeviceLink } from '../../shared/ui/ResourceLink';
 import {
   averageRadioClientMetric,
   primaryRadioInterface,
@@ -32,10 +34,43 @@ function registrationValue(value: string | number, age: string) {
   );
 }
 
+function registeredClients(reading: RadioReading) {
+  const linked = new Set(
+    reading.clients.flatMap((client) => (client.cpe_id ? [client.cpe_id] : [])),
+  );
+  return (
+    <>
+      {reading.clients.length}{' '}
+      <small className="muted">· {linked.size} com CPE vinculada</small>
+    </>
+  );
+}
+
+function registrationMetric(
+  reading: RadioReading,
+  key: string,
+  age: string,
+  alternate?: string,
+) {
+  if (reading.perspective !== 'AP')
+    return metricValue(reading.metrics, key, alternate);
+  return registrationValue(
+    averageRadioClientMetric(reading.clients, key, alternate) ?? missing,
+    age,
+  );
+}
+
+function channelText(reading: RadioReading) {
+  const iface = primaryRadioInterface(reading.interfaces);
+  const frequency = radioMetric(iface?.metrics ?? [], 'frequency');
+  const channel = frequency
+    ? formatMetric(frequency.value, frequency.unit)
+    : iface?.channel;
+  return [channel, iface?.configured_width].filter(Boolean).join(' · ');
+}
 export function APRadioSummary({ reading }: { reading: RadioReading }) {
   const iface = primaryRadioInterface(reading.interfaces);
   const metrics = iface?.metrics ?? [];
-  const frequency = radioMetric(metrics, 'frequency');
   const noise = radioMetric(metrics, 'noise');
   const ap = reading.perspective === 'AP';
   const registrationAge = readingAge(
@@ -50,34 +85,39 @@ export function APRadioSummary({ reading }: { reading: RadioReading }) {
         [
           'Clientes',
           ap ? (
-            registrationValue(reading.clients.length, registrationAge)
+            registeredClients(reading)
           ) : (
             <FieldValue reason="Não se aplica em modo estação" />
+          ),
+          ap && (
+            <DeviceLink
+              id={reading.device_id}
+              name={reading.device_name || reading.device_id}
+              tab="Clientes"
+              as="link"
+            >
+              Ver clientes
+            </DeviceLink>
           ),
         ],
         [
           'Frequência',
-          frequency ? formatMetric(frequency.value, frequency.unit) : missing,
+          channelText(reading) || (
+            <FieldValue reason="Frequência e largura ausentes na leitura" />
+          ),
+        ],
+        [
+          'Leitura',
+          <PPPReadingAge at={reading.registration_at || reading.observed_at} />,
         ],
         ['SSID', iface?.ssid || missing],
         [
           ap ? 'Sinal médio' : 'Sinal',
-          ap
-            ? registrationValue(
-                averageRadioClientMetric(reading.clients, 'signal') ?? missing,
-                registrationAge,
-              )
-            : metricValue(reading.metrics, 'signal'),
+          registrationMetric(reading, 'signal', registrationAge),
         ],
         [
           ap ? 'CCQ médio' : 'CCQ',
-          ap
-            ? registrationValue(
-                averageRadioClientMetric(reading.clients, 'ccq', 'ccq_tx') ??
-                  missing,
-                registrationAge,
-              )
-            : metricValue(reading.metrics, 'ccq', 'ccq_tx'),
+          registrationMetric(reading, 'ccq', registrationAge, 'ccq_tx'),
         ],
         ['Ruído', noise ? formatMetric(noise.value, noise.unit) : missing],
       ]}

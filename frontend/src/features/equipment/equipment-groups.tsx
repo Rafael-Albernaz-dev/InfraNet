@@ -58,7 +58,7 @@ function GroupTree({ m }: { m: GroupsModel }) {
   ];
   return (
     <DataBlock
-      title="Árvore de grupos"
+      title="Grupos"
       source=""
       note="Cada equipamento fica em um grupo. Escolher um grupo mostra também os subgrupos."
       data={{
@@ -187,6 +187,7 @@ function GroupDevices({ m }: { m: GroupsModel }) {
       )}
       <DataTable
         tableId="groups-equipment"
+        className="groups-equipment-table"
         defaultColumns={['column-1', 'column-2', 'column-3', 'column-5']}
         filters={groupsFilters()}
         selection={{ ids: m.checked, change: m.setChecked }}
@@ -274,9 +275,16 @@ function renderGroupDeviceRow(
           }
         />
       </td>
-      <td>{d.name}</td>
       <td>
-        <EquipmentStateLabel device={d} now={m.s.displayNow} empty="—" />
+        {d.name}
+        {!d.active && <small className="muted"> (inativo)</small>}
+      </td>
+      <td>
+        <EquipmentStateLabel
+          device={d}
+          now={m.s.displayNow}
+          empty={d.active ? '—' : 'Inativo'}
+        />
       </td>
       <td>{equipmentType(d.role)}</td>
       <td>{d.group_path || '—'}</td>

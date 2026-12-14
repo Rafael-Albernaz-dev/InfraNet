@@ -13,6 +13,7 @@ import {
   columns,
   defaultColumns,
   inventoryModelLabel,
+  inventoryNameCell,
   inventorySortValue,
   isDeviceInMaintenance,
 } from './inventory-columns';
@@ -63,6 +64,12 @@ const inventoryTableColumns: TableColumn[] = [
     fixed: false,
   })),
 ];
+const noAccessVisible = ['cpes', 'sem_acesso'];
+
+function forceGroupVisibility(status: string, showCpes: boolean) {
+  if (status === noAccessState) return noAccessVisible;
+  return showCpes ? 'cpes' : undefined;
+}
 
 function useInventoryPreference(
   preference?: ReturnType<typeof useTablePreference>,
@@ -189,7 +196,7 @@ function useSyncedInventoryControls(
   const show = useTableShow(
     INVENTORY_SHOW_CONFIG,
     baseMatched,
-    showCpes ? 'cpes' : undefined,
+    forceGroupVisibility(preferenceState.filters.status, showCpes),
   );
   const sortedVisible = useMemo(
     () =>
@@ -279,9 +286,12 @@ export function InventoryTable({
   );
   const noAccessCount = useMemo(
     () =>
-      show.visibleRows.filter((r) => r.props['data-pulse'] === noAccessState)
-        .length,
-    [show.visibleRows],
+      filteredRows.filter(
+        (r) =>
+          r.props['data-active'] === true &&
+          r.props['data-pulse'] === noAccessState,
+      ).length,
+    [filteredRows],
   );
   return (
     <>
@@ -367,24 +377,6 @@ function inventoryRowTarget(d: Device, inMaint: boolean) {
     note: d.note,
     inMaintenance: inMaint,
   };
-}
-
-function inventoryNameCell(d: Device, inMaint: boolean, opening: boolean) {
-  return (
-    <td title={d.name}>
-      {d.name}
-      {inMaint && (
-        <span
-          className="tag-manut"
-          title={d.maintenance?.reason || 'Em manutenção'}
-        >
-          Manutenção
-        </span>
-      )}
-      {!d.active && <span className="muted"> (inativo)</span>}
-      {opening && <span className="state"> · Abrindo…</span>}
-    </td>
-  );
 }
 
 function renderInventoryRow({

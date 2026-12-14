@@ -42,9 +42,11 @@ export function overviewInventory() {
     } as Device);
   }
   return devices.map((device) => {
+    if (device.id === 'ENERGIA-NORTE') return { ...device, active: true };
     if (device.role !== RadioRoles.ap || !device.result) return device;
     return {
       ...device,
+      maintenance: undefined,
       radio_summary: {
         observed_at: device.result.observed_at,
         clients: device.id === 'AP-NORTE' ? 18 : undefined,

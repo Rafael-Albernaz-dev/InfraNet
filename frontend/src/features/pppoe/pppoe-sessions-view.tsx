@@ -367,6 +367,7 @@ const SessionsTable = memo(function SessionsTable(p: SessionsTableProps) {
         <DataTable
           ref={tableRef}
           tableId="sessions"
+          className="ppp-sessions-table"
           aria-label="Sessões PPPoE"
           preference={table.preference}
           service={table.service}

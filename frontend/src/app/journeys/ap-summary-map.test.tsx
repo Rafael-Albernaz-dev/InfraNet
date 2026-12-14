@@ -140,7 +140,9 @@ it('keeps the power report inside the per-rate detail', async () => {
       blocked={false}
     />,
   );
-  const field = await screen.findByText('Potência', { selector: 'dl.kv dt' });
+  const field = await screen.findByText('Potência TX', {
+    selector: 'dl.kv dt',
+  });
   expect(field.nextElementSibling).toHaveTextContent('21–23 dBm');
   expect(
     screen.getByText('Leitura original').closest('details'),
@@ -188,9 +190,28 @@ it.each([
 );
 
 it('uses Registration and wireless interface sources for the AP summary', async () => {
-  vi.mocked(api.current).mockResolvedValue(response({ reading: observed }));
+  vi.mocked(api.current).mockResolvedValue(
+    response({
+      reading: {
+        ...observed,
+        clients: [{ ...observed.clients[0], cpe_id: 'cpe-id' }],
+      },
+      ap_concentrators: [
+        { id: 'ccr-id', name: 'CCR sintético', linked_sessions: 1 },
+      ],
+    }),
+  );
   openSummary();
   expect(await screen.findByText('Lab', { selector: 'dd' })).toBeVisible();
+  expect(screen.getByRole('link', { name: 'CCR sintético' })).toHaveAttribute(
+    'href',
+    expect.stringContaining('ccr-id'),
+  );
+  expect(
+    screen
+      .getByText('CPEs', { selector: 'dt' })
+      .nextElementSibling?.querySelector('a'),
+  ).toHaveAttribute('href', expect.stringContaining('cpe-id'));
   for (const [label, value] of [
     ['Frequência', 'MHz'],
     ['Sinal médio', '-70 dBm'],
@@ -203,6 +224,9 @@ it('uses Registration and wireless interface sources for the AP summary', async 
   }
   expect(
     screen.getByText('Clientes', { selector: 'dt' }).nextElementSibling,
+  ).toHaveTextContent('1 com CPE vinculada');
+  expect(
+    screen.getByText('Leitura', { selector: 'dt' }).nextElementSibling,
   ).toHaveTextContent(/há/);
   expect(
     screen.getByText('Rádio', { selector: 'b' }).parentElement,

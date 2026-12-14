@@ -14,12 +14,31 @@
   box-sizing: border-box;
   display: flex;
   gap: 8px;
-  padding: 5px 8px;
+  padding: 4px 6px;
   cursor: pointer;
   border-radius: 3px;
   width: 100%;
   justify-content: space-between;
   text-align: left;
+}
+.equipment-group-tree button > span:last-child {
+  flex: none;
+  white-space: nowrap;
+}
+.groups-equipment-table th[data-column='column-0'] {
+  width: 36px;
+}
+.groups-equipment-table th[data-column='column-1'] {
+  width: 26%;
+}
+.groups-equipment-table th[data-column='column-2'] {
+  width: 36%;
+}
+.groups-equipment-table th[data-column='column-3'] {
+  width: 18%;
+}
+.groups-equipment-table th[data-column='column-5'] {
+  width: 15%;
 }
 .equipment-group-tree button.on {
   font-weight: 600;

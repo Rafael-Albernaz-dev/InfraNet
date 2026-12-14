@@ -491,7 +491,7 @@ a.elo {
   box-sizing: border-box;
   min-height: 28px;
   border-bottom: 1px solid var(--gbb);
-  padding: 2px 10px;
+  padding: 4px 10px;
   background: var(--ge8);
   display: flex;
   gap: 6px;
@@ -517,6 +517,9 @@ a.elo {
   flex: none;
   margin-left: auto;
 }
+.block-actions + .block-source {
+  margin-left: 0;
+}
 .block-actions-inline {
   display: flex;
   gap: 4px;
@@ -529,6 +532,14 @@ a.elo {
   padding: 0 8px;
   white-space: nowrap;
   font-size: 12px;
+}
+.block-actions-inline a {
+  display: inline-flex;
+  align-items: center;
+}
+.block-actions-inline > div {
+  display: flex;
+  gap: 4px;
 }
 .block-actions-menu {
   min-width: 180px;
@@ -544,6 +555,23 @@ button.block-note {
   padding: 0 2px;
   flex: none;
   cursor: help;
+  height: 20px;
+  color: var(--g55);
+  font-size: 13px;
+}
+.block-note:focus-visible::after {
+  content: attr(data-note);
+  position: absolute;
+  z-index: 7;
+  inset-inline-start: 10px;
+  margin-top: 24px;
+  max-width: calc(100% - 20px);
+  padding: 6px 10px;
+  background: var(--gff);
+  border: 1px solid var(--g88);
+  color: var(--g22);
+  text-align: left;
+  white-space: normal;
 }
 @container data-block (width < 480px) {
   .block-actions[data-multiple] > .block-actions-inline {
@@ -581,7 +609,11 @@ button.block-note {
   border-bottom: 1px solid var(--gee);
   white-space: nowrap;
 }
+.kv > :nth-last-child(-n + 2) {
+  border-bottom: 0;
+}
 .kv dt,
+.kv dd:not(.kv-with-action),
 .kv-value {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -590,22 +622,38 @@ button.block-note {
   color: var(--g55);
 }
 .kv dd {
-  display: flex;
-  gap: 10px;
   margin: 0;
   font-variant-numeric: tabular-nums;
+}
+.kv dd.kv-with-action {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+.kv dd:has(.ligados12) {
+  height: auto;
+  overflow: visible;
+}
+.kv .ligados12 {
+  margin: 0 0 4px;
 }
 .kv-value {
   flex: 1;
 }
 .kv-action {
   flex: none;
+  font-size: 12px;
 }
 @container data-block (width >= 640px) {
-  .kv[data-dense] {
+  .kv:is([data-dense], [data-compact]) {
     grid-template-columns:
       fit-content(22.5%) minmax(0, 1fr) fit-content(22.5%)
       minmax(0, 1fr);
+  }
+  .kv[data-compact] {
+    max-width: 760px;
+    column-gap: 16px;
+    grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
   }
 }
 .muted {
@@ -1921,8 +1969,14 @@ button.mon-event.ev-off {
 .block-form {
   max-width: 420px;
 }
+.account-password-block .bb {
+  padding-block: 12px;
+}
 .cfg-aba > .block + .block {
-  margin-top: 8px;
+  margin-top: 12px;
+}
+.cfg-aba > .block + div > .block {
+  margin-top: 12px;
 }
 .chart-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1932,6 +1986,19 @@ button.mon-event.ev-off {
 }
 .chart-toolbar {
   margin-left: auto;
+}
+.health-period-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 8px;
+}
+.health-period-controls > .subtabs {
+  margin: 0;
+}
+.health-period-controls > .muted {
+  font-size: 12px;
 }
 @media (max-width: 900px) {
   .chart-grid {

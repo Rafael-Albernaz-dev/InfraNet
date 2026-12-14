@@ -172,7 +172,7 @@ it('hides CPEs by default via Mostrar, counts with filters, persists across remo
     screen.queryByRole('cell', { name: 'CPE-0001' }),
   ).not.toBeInTheDocument();
   expect(screen.getByText('2 linhas')).toBeVisible();
-  expect(screen.queryByText(/equipamento sem acesso/i)).not.toBeInTheDocument();
+  expect(screen.getByText(/1 equipamento sem acesso:/)).toBeVisible();
   expect(
     screen.getByText(/3 linhas ocultas pelo Mostrar: CPEs \(3\)/),
   ).toBeVisible();
@@ -183,9 +183,17 @@ it('hides CPEs by default via Mostrar, counts with filters, persists across remo
     screen.queryByRole('button', { name: 'Limpar filtros' }),
   ).not.toBeInTheDocument();
 
-  fireEvent.change(screen.getByRole('combobox', { name: 'Grupo' }), {
-    target: { value: 'g-norte' },
-  });
+  fireEvent.click(screen.getByRole('button', { name: 'Ver' }));
+  expect(screen.getByRole('cell', { name: 'CPE-0002' })).toBeVisible();
+  expect(
+    screen.queryByRole('cell', { name: 'CCR-CENTRO' }),
+  ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+
+  fireEvent.click(screen.getByRole('button', { name: /Grupos: todos/ }));
+  const north = screen.getByRole('checkbox', { name: /Região Norte/ });
+  fireEvent.click(north);
+  fireEvent.keyDown(north, { key: 'Escape' });
   expect(
     screen.getByText(/2 linhas ocultas pelo Mostrar: CPEs \(2\)/),
   ).toBeVisible();

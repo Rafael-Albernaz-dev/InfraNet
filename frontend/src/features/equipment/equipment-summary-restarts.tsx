@@ -5,11 +5,14 @@ import { useEquipmentSnapshot } from './equipment-snapshot';
 import { formatLastReboot } from './equipment-reading-format';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { KeyValues } from '../../shared/ui/KeyValues';
+import { DeviceLink } from '../../shared/ui/ResourceLink';
+import { useWorkspace } from '../../shared/workspace-context';
 export function EquipmentSummaryRestarts(p: {
   profile: string;
   activation: string;
   device: Device;
 }) {
+  const ws = useWorkspace();
   const [refresh, bump] = useState(0);
   const snapshot = useEquipmentSnapshot(
     p.profile,
@@ -23,19 +26,29 @@ export function EquipmentSummaryRestarts(p: {
     <DataBlock
       title="Reinícios"
       source="coleta local"
+      actions={
+        ws?.openRoute && (
+          <DeviceLink
+            id={p.device.id}
+            name={p.device.name}
+            tab="Log"
+            subTab="Histórico"
+            as="link"
+          >
+            Ver eventos
+          </DeviceLink>
+        )
+      }
+      note="Contado quando o tempo ligado volta a zero."
       data={restartData(
         snapshot,
-        <>
-          {' '}
-          <KeyValues
-            rows={[
-              ['Último', formatLastReboot(p.device)],
-              ['Últimos 7 dias', r?.used ?? 'Não informado nesta leitura'],
-              ['Últimos 30 dias', r?.size ?? 'Não informado nesta leitura'],
-            ]}
-          />
-          <p className="muted">Contado quando o tempo ligado volta a zero.</p>
-        </>,
+        <KeyValues
+          rows={[
+            ['Último', formatLastReboot(p.device)],
+            ['Últimos 7 dias', r?.used ?? 'Não informado nesta leitura'],
+            ['Últimos 30 dias', r?.size ?? 'Não informado nesta leitura'],
+          ]}
+        />,
         () => bump((n) => n + 1),
       )}
     />

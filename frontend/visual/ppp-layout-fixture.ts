@@ -1,5 +1,6 @@
 import { configFixtureOperations } from './config-layout-fixture';
 import { radioFixtureOperations } from './layout-radio-operations';
+import type { PPRow } from '../src/platform/wails/pppoe-types';
 import {
   sessions as baseSessions,
   liveSessionRows,
@@ -155,10 +156,7 @@ export function resolveVisualSessions(visualScene: string, time: number) {
   );
 }
 
-export function resolveVisualLiveRows(
-  visualScene: string,
-  sessions: ReturnType<typeof resolveVisualSessions>,
-) {
+export function resolveVisualLiveRows(visualScene: string, sessions: PPRow[]) {
   if (isRev9aScene(visualScene)) {
     const active = sessions.filter((r) => r.state !== 'OFFLINE');
     const ordered =

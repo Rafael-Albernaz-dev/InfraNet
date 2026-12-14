@@ -167,9 +167,14 @@ export function RadioInterfacePower({ iface }: { iface: RadioInterface }) {
 
 export function RadioInterfacePowerDetails({
   iface,
+  hideWhenMissing,
 }: {
-  iface: RadioInterface;
+  iface?: RadioInterface;
+  hideWhenMissing?: boolean;
 }) {
+  if (!iface) return null;
+  if (hideWhenMissing && !iface.power && !iface.power_metrics?.length)
+    return null;
   return (
     <details className="det">
       <summary>Potência por taxa</summary>

@@ -38,7 +38,9 @@ it('shows the reason and an em dash for a drop without an observed start', async
       login="primeiro"
     />,
   );
-  const reason = await screen.findByText('A CPE parou de responder');
+  const reason = await screen.findByRole('cell', {
+    name: 'A CPE parou de responder',
+  });
   const cells = within(reason.closest('tr')!).getAllByRole('cell');
   expect(cells[0]).toHaveTextContent('—');
   expect(cells[1]).toHaveTextContent('20/11');

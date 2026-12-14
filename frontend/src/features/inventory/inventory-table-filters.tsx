@@ -86,19 +86,24 @@ export function inventoryFilters(
     },
     {
       id: 'group',
-      label: 'Grupo',
+      label: 'Grupos',
+      multiple: true,
       options: [
         { value: 'none', label: 'Sem grupo' },
         ...groupTreeOptions(p.groups || []),
       ],
       matches: (r, v) =>
-        v === 'none'
-          ? !r.props['data-group']
-          : groupContains(
-              p.groups || [],
-              v,
-              String(r.props['data-group'] || ''),
-            ),
+        v
+          .split(',')
+          .some((id) =>
+            id === 'none'
+              ? !r.props['data-group']
+              : groupContains(
+                  p.groups || [],
+                  id,
+                  String(r.props['data-group'] || ''),
+                ),
+          ),
     },
   ];
 }

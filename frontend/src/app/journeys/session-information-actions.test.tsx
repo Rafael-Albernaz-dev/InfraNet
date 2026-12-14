@@ -2,7 +2,13 @@ import { ConsoleWorkspaceContext } from '../../features/terminal/console-context
 import { RadioModes } from '../../features/equipment/radio-contract';
 import type { PPRow } from '../../platform/wails/presentation';
 import { createRef, useState } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PPPoESessionDetail } from '../../features/pppoe/pppoe-session-screen';
 import {
@@ -35,11 +41,11 @@ vi.mock('../../platform/wails/presentation', async (importOriginal) =>
     ),
   ),
 );
-const response = (data: object = {}) => ({
+const response = <T extends object>(data?: T) => ({
   code: 'OK',
   profile_id: 'company',
   activation_id: 'active',
-  data: { total: 0, ...data },
+  data: { total: 0, ...data } as { total: number } & T,
 });
 const device = {
   id: 'router-fixture',
@@ -101,6 +107,48 @@ beforeEach(() => {
     response() as never,
   );
 });
+
+it('shows saved PPP topics and links the concentrator on a rejected login', async () => {
+  const stamp = '2026-11-18T19:49:02Z';
+  vi.mocked(deviceLogAPI.list).mockResolvedValue(
+    response({
+      at: stamp,
+      total: 1,
+      rows: [
+        {
+          device: device.name,
+          device_id: device.id,
+          at: stamp,
+          last_at: stamp,
+          topics: 'pppoe,ppp,error',
+          category: 'ppp',
+          severity: 'error',
+          repeat: 1,
+          message: `<${selected.login}>: authentication failed`,
+          event: '',
+        },
+      ],
+    }),
+  );
+  renderInformation();
+  fireEvent.click(screen.getByRole('tab', { name: 'Log PPP' }));
+  const table = within(
+    await screen.findByRole('table', { name: 'Log PPP deste login' }),
+  );
+  expect(table.getByRole('columnheader', { name: 'Tópicos' })).toBeVisible();
+  expect(table.getByRole('cell', { name: 'pppoe,ppp,error' })).toBeVisible();
+  expect(table.getByRole('cell', { name: 'Senha recusada' })).toHaveClass(
+    'st-off',
+  );
+  expect(table.getByRole('link', { name: device.name })).toHaveAttribute(
+    'href',
+    expect.stringContaining(device.id),
+  );
+  expect(
+    screen.getByRole('combobox', { name: 'Período do log PPP' }),
+  ).toHaveValue('7d');
+});
+
 it('reopens stored ping and routes the exact live session through the terminal', async () => {
   vi.mocked(pppoeDiagnosticAPI.current).mockResolvedValue(
     response({

@@ -4,6 +4,7 @@ import type { PPObservation } from '../../platform/wails/pppoe-types';
 import { DeviceLink } from '../../shared/ui/ResourceLink';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { KeyValues } from '../../shared/ui/KeyValues';
+import { Button } from '../../shared/ui/Button';
 import { FieldValue } from '../../shared/format/field-value';
 import type { Device } from '../equipment/equipment-api';
 import { readingAge } from '../equipment/equipment-reading-format';
@@ -78,10 +79,8 @@ export function SessionCoreBlock(p: {
   openEquipment?: (id: string) => void;
 }) {
   const { selected, current, device, openEquipment } = p;
-  const c = selected.context;
   const offline = selected.state === 'OFFLINE';
   const rows: InfoRows = [
-    ['Login PPPoE', selected.login || UNKNOWN],
     [
       'Estado',
       <SessionStateBadge
@@ -98,19 +97,9 @@ export function SessionCoreBlock(p: {
         ] as InfoRows)
       : []),
     ['IP', selected.address || UNKNOWN],
-    [
-      'Prefixo IPv6 (delegado)',
-      <FieldValue
-        key="ipv6"
-        value={c?.delegated_prefix}
-        reason="Sem prefixo IPv6 delegado"
-      />,
-    ],
     ['Caller ID', selected.caller_id || UNKNOWN],
-    ['Interface', c?.interface || UNKNOWN],
-    ['Serviço · VLAN', formatServiceVlan(selected)],
     ['Concentrador', concentratorCell(device, openEquipment)],
-    ['Autenticação', selected.encoding || UNKNOWN],
+    ['Serviço · VLAN', formatServiceVlan(selected)],
     ['Duplicidade', formatDuplication(selected.duplicates)],
   ];
   return (
@@ -153,10 +142,7 @@ function planLimitCell(selected: PPRow, fastTrack?: number): ReactNode {
 function registrationRows(selected: PPRow): InfoRows {
   const current = selected.context;
   const state = current?.secret_state;
-  const profile =
-    (state === 'active' && current?.profile) ||
-    selected.catalog_profile ||
-    UNKNOWN;
+  const profile = current?.profile || selected.catalog_profile || UNKNOWN;
   const labels: Record<string, string> = {
     active: 'Ativo',
     disabled: 'Desativado',
@@ -164,6 +150,10 @@ function registrationRows(selected: PPRow): InfoRows {
   return [
     ['Perfil PPP', profile],
     ['Pool', <FieldValue key="pool" reason={NOT_COLLECTED} />],
+    [
+      'Autenticação',
+      selected.encoding || <FieldValue reason={NOT_COLLECTED} />,
+    ],
     ['Cadastro no roteador', labels[state || ''] || '—'],
   ];
 }
@@ -173,6 +163,7 @@ export function SessionPlanBlock(p: {
   current: PPObservation;
   fastTrack?: number;
   registration?: boolean;
+  onRegistration?: () => void;
 }) {
   const { selected, current, fastTrack } = p;
   const c = selected.context;
@@ -194,6 +185,11 @@ export function SessionPlanBlock(p: {
     <DataBlock
       title={p.registration ? 'Plano e cadastro' : 'Plano'}
       source="SSH"
+      actions={
+        p.onRegistration && (
+          <Button onClick={p.onRegistration}>Ver cadastro</Button>
+        )
+      }
       age={readingAge(current.provenance.ended_at)}
       data={{
         state: 'ready',

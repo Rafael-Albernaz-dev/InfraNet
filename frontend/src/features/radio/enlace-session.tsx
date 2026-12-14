@@ -18,6 +18,7 @@ import { EnlaceSessionContent } from './enlace-session-content';
 import { BindCPE } from './cpe-bind-dialog';
 import { EnlaceObservedStation } from './enlace-observed-station';
 import type { EnlaceView } from '../equipment/radio-api';
+import { CompactLinkedEnlace } from './enlace-linked-summary';
 export function SessionEnlace(p: RadioLinkPanelProps) {
   const { mount, ...state } = useEnlaceSession(p);
   const [modal, setModal] = useState(false);
@@ -197,6 +198,8 @@ function SessionEnlaceSummary({
 }) {
   const view = state.view;
   const [modal, setModal] = useState(false);
+  if (view?.link)
+    return <CompactLinkedEnlace panel={panel} view={view} link={view.link} />;
   if (view && !view.link && observedSingleAP(view)) {
     return <CompactObservedEnlace panel={panel} view={view} />;
   }

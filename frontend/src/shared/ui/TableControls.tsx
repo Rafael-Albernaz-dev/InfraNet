@@ -59,6 +59,35 @@ function ColumnChoice({ p, column }: { p: Props; column: TableColumn }) {
     </div>
   );
 }
+function MultipleFilter({
+  filter,
+  value,
+  onChange,
+}: {
+  filter: TableFilter;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const selected = new Set(value.split(',').filter(Boolean));
+  return (
+    <Popover label={`${filter.label}: ${selected.size || 'todos'}`}>
+      {filter.options.map((option) => (
+        <label className="col-item" key={option.value}>
+          <Checkbox
+            checked={selected.has(option.value)}
+            onChange={(event) => {
+              if (event.target.checked) selected.add(option.value);
+              else selected.delete(option.value);
+              onChange([...selected].join(','));
+            }}
+          />
+          {option.label}
+        </label>
+      ))}
+      <Button onClick={() => onChange('')}>Todos os grupos</Button>
+    </Popover>
+  );
+}
 function TableColumns(p: Props) {
   const optional = p.columns.filter((c) => !c.fixed);
   const ordered = p.state.columns
@@ -113,26 +142,40 @@ export function TableControls(p: Props) {
       />
       {visible
         .filter((f) => !f.checkbox)
-        .map((f) => (
-          <Select
-            key={f.id}
-            aria-label={f.label}
-            value={p.state.filters[f.id] || ''}
-            onChange={(e) =>
-              p.change({
-                ...p.state,
-                filters: { ...p.state.filters, [f.id]: e.target.value },
-              })
-            }
-          >
-            <option value="">{f.label}: todos</option>
-            {f.options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </Select>
-        ))}
+        .map((f) =>
+          f.multiple ? (
+            <MultipleFilter
+              key={f.id}
+              filter={f}
+              value={p.state.filters[f.id] || ''}
+              onChange={(value) =>
+                p.change({
+                  ...p.state,
+                  filters: { ...p.state.filters, [f.id]: value },
+                })
+              }
+            />
+          ) : (
+            <Select
+              key={f.id}
+              aria-label={f.label}
+              value={p.state.filters[f.id] || ''}
+              onChange={(e) =>
+                p.change({
+                  ...p.state,
+                  filters: { ...p.state.filters, [f.id]: e.target.value },
+                })
+              }
+            >
+              <option value="">{f.label}: todos</option>
+              {f.options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          ),
+        )}
       {p.extra}
       {visible
         .filter((f) => f.checkbox)

@@ -91,8 +91,8 @@ it('keeps the open session on screen until the restarted collector answers', asy
   );
   const view = render(<Session activation="activation" />);
   await waitForSessionReady();
-  const drops = () => screen.getByText('0 · 0');
-  await screen.findByText('0 · 0');
+  const drops = () => screen.getByText('0 · 0 · 0');
+  await screen.findByText('0 · 0 · 0');
   vi.mocked(equipmentAPI.get).mockImplementation(pending);
   vi.mocked(pppoeAPI.current).mockImplementation(pending);
   vi.mocked(pppoeAPI.detail).mockImplementation(pending);

@@ -19,6 +19,8 @@ const job = { id: 'job', code: 'OK', state: 'SUCCEEDED' };
 const at = '2026-11-25T18:00:00Z';
 const uptime = { known: false, min: 0, max: 0 };
 const api = vi.mocked(pppoeReadAPI);
+const starts = (scope: string) =>
+  api.start.mock.calls.filter((args) => args[4] === scope);
 function props(role: string): Props {
   return {
     profile: 'profile',
@@ -96,20 +98,22 @@ it.each(['concentrator', 'other'])(
     try {
       const { unmount } = render(<SummaryTab p={props(role)} />);
       await act(() => vi.advanceTimersByTimeAsync(1));
-      expect(api.start.mock.calls.map((args) => args[4])).toEqual([
-        'conc-summary',
-      ]);
+      expect(starts('conc-summary')).toHaveLength(1);
+      expect(starts('conc-pools')).toHaveLength(
+        role === 'concentrator' ? 1 : 0,
+      );
       expect(screen.getByText('12 %')).toBeVisible();
       expect(screen.getByText('0.75 ms / 0 %')).toBeVisible();
       await act(() => vi.advanceTimersByTimeAsync(1000));
       expect(screen.getByText(/há 1 s/)).toBeVisible();
-      expect(api.start).toHaveBeenCalledTimes(1);
+      expect(starts('conc-summary')).toHaveLength(1);
       await act(() => vi.advanceTimersByTimeAsync(1000));
-      expect(api.start).toHaveBeenCalledTimes(2);
+      expect(starts('conc-summary')).toHaveLength(2);
+      const total = api.start.mock.calls.length;
       unmount();
       await act(() => vi.advanceTimersByTimeAsync(4000));
-      expect(api.start).toHaveBeenCalledTimes(2);
-      expect(api.cancelOperation).toHaveBeenCalledTimes(2);
+      expect(api.start).toHaveBeenCalledTimes(total);
+      expect(api.cancelOperation).toHaveBeenCalledTimes(total);
     } finally {
       vi.useRealTimers();
     }
@@ -152,9 +156,9 @@ it('keeps Resources updating while another equipment is being read', async () =>
   );
   await act(() => vi.advanceTimersByTimeAsync(1));
   expect(screen.getByText('12 %')).toBeVisible();
-  expect(api.start.mock.calls[0]?.[2]).toBe(device.id);
+  expect(starts('conc-summary')[0]?.[2]).toBe(device.id);
   await act(() => vi.advanceTimersByTimeAsync(2000));
-  expect(api.start).toHaveBeenCalledTimes(2);
+  expect(starts('conc-summary')).toHaveLength(2);
 });
 
 it.each([
@@ -185,10 +189,12 @@ it('replaces Resources with the connection cause and resumes without reopening',
   expect(screen.queryByText('12 %')).not.toBeInTheDocument();
   expect(screen.getByText('Sem conexão com o serviço.')).toBeVisible();
   await act(() => vi.advanceTimersByTimeAsync(10000));
-  expect(api.start).toHaveBeenCalledTimes(1);
+  expect(starts('conc-summary')).toHaveLength(1);
+  expect(starts('conc-pools')).toHaveLength(1);
 
   view.rerender(<SummaryTab p={equipment} />);
   await act(() => vi.advanceTimersByTimeAsync(1));
   expect(screen.getByText('12 %')).toBeVisible();
-  expect(api.start).toHaveBeenCalledTimes(2);
+  expect(starts('conc-summary')).toHaveLength(2);
+  expect(starts('conc-pools')).toHaveLength(2);
 });

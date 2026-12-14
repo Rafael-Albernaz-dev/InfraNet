@@ -169,6 +169,9 @@ func TestDeviceLogListAllDevicesAndLoginFilterRespectsProfile(t *testing.T) {
 	if fTotal != 1 || len(filtered) != 1 || filtered[0].Message != "<pppoe-cliente-0001>: logged in" {
 		t.Fatalf("expected 1 row for login filter, got total=%d rows=%+v", fTotal, filtered)
 	}
+	if filtered[0].Topics != "pppoe,ppp,info" {
+		t.Fatalf("wanted the original topics, got %q", filtered[0].Topics)
+	}
 	_, _, wrongProfile := j.st.ListDeviceLog(context.Background(), "other-company", equipment.LogQuery{})
 	if wrongProfile != equipment.Changed {
 		t.Fatalf("expected PROFILE_CHANGED for another profile, got %s", wrongProfile)

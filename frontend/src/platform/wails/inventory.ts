@@ -4,6 +4,7 @@ import {
   CancelInventoryImport,
   SaveDiscardedImport,
   ConfirmInventoryImport,
+  ExportInventory,
   ReviewInventoryImport,
   SaveInventoryTemplate,
 } from '../../../wailsjs/infradesktop/internal/adapters/presentation/app';
@@ -11,6 +12,15 @@ import type {
   EquipmentResult,
   ImportRow,
 } from '../../features/inventory/inventory-import-types';
+
+export const inventoryExportAPI = {
+  save: (
+    profile: string,
+    activation: string,
+    columns: string[],
+    rows: string[][],
+  ) => ExportInventory(profile, activation, columns, rows),
+};
 export type {
   EquipmentResult,
   ImportRow,

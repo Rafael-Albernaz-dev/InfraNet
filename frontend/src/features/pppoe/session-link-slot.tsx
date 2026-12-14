@@ -18,6 +18,7 @@ export type SessionLinkPanelProps = {
   compact?: boolean;
   enlaceEntry?: EnlaceEntry;
   onOpenEquipment?: (deviceID: string) => void;
+  onOpenLink?: () => void;
 };
 type RenderLink = (props: SessionLinkPanelProps) => ReactNode;
 const SessionLinkSlot = createContext<RenderLink | undefined>(undefined);

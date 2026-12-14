@@ -17,39 +17,65 @@ const stations = [
   ['', 'A9', '', -74, 66, 39, 26, '40 min', ''],
 ] as const;
 
-export function apRegistrationFixture(metric: Metric): RadioClient[] {
-  return stations.map(([id, mac, cpe, signal, ccq, tx, rx, uptime, ip]) => {
-    const address = ip ? `198.51.100.${ip}` : undefined;
-    return {
-      cpe_id: cpe ? `CPE-${cpe}` : undefined,
-      creating: id === '0015',
-      creating_stage: id === '0015' ? 2 : undefined,
-      login: id ? `cliente-${id}` : undefined,
-      name: id ? `LiteBeam-${id}` : '',
-      mac: `02:00:5E:00:00:${mac}`,
+export function apRegistrationFixture(
+  metric: Metric,
+  scene?: string,
+): RadioClient[] {
+  const rows = stations.map(
+    ([id, mac, cpe, signal, ccq, tx, rx, uptime, ip]) => {
+      const address = ip ? `198.51.100.${ip}` : undefined;
+      return {
+        cpe_id: cpe ? `CPE-${cpe}` : undefined,
+        creating: id === '0015',
+        creating_stage: id === '0015' ? 2 : undefined,
+        login: id ? `cliente-${id}` : undefined,
+        name: id ? `LiteBeam-${id}` : '',
+        mac: `02:00:5E:00:00:${mac}`,
+        interface: 'wlan1',
+        bssid: '02:00:5E:00:10:01',
+        wireless_uptime: uptime,
+        last_ip: address,
+        session: id
+          ? {
+              concentrator_id: 'CCR-CENTRO',
+              observation_id: 'observation',
+              row_id: `row-${Number(id) - 1}`,
+              client: `Cliente ${id}`,
+              address,
+            }
+          : undefined,
+        metrics: [
+          metric('signal', signal, 'dBm'),
+          ...(cpe ? [metric('remote_signal', signal + 4, 'dBm')] : []),
+          metric('ccq_tx', ccq, '%'),
+          metric('rate_tx', tx, 'Mbps'),
+          metric('rate_rx', rx, 'Mbps'),
+          ...apClientExtraMetrics(id, metric),
+        ],
+      };
+    },
+  );
+  if (scene === 'r1215-13-ap-resumo' || scene === 'r1215-14-ap-desconexoes') {
+    const extra: RadioClient[] = Array.from({ length: 9 }, (_, i) => ({
+      name: ['LiteBeam-0007', 'NanoStation-0030'][i] || '',
+      login: i === 0 ? 'cliente-0007' : undefined,
+      mac: `02:00:5E:00:00:${['07', '30', '31', '33', '34', '35', '36', '37', '38'][i]}`,
       interface: 'wlan1',
       bssid: '02:00:5E:00:10:01',
-      wireless_uptime: uptime,
-      last_ip: address,
-      session: id
-        ? {
-            concentrator_id: 'CCR-CENTRO',
-            observation_id: 'observation',
-            row_id: `row-${Number(id) - 1}`,
-            client: `Cliente ${id}`,
-            address,
-          }
-        : undefined,
-      metrics: [
-        metric('signal', signal, 'dBm'),
-        ...(cpe ? [metric('remote_signal', signal + 4, 'dBm')] : []),
-        metric('ccq_tx', ccq, '%'),
-        metric('rate_tx', tx, 'Mbps'),
-        metric('rate_rx', rx, 'Mbps'),
-        ...apClientExtraMetrics(id, metric),
-      ],
-    };
-  });
+      metrics: [metric('signal', -60, 'dBm'), metric('ccq_tx', 93, '%')],
+      session:
+        i === 0
+          ? {
+              concentrator_id: 'CCR-CENTRO',
+              observation_id: 'observation',
+              row_id: 'row-6',
+              client: 'Cliente 0007',
+            }
+          : undefined,
+    }));
+    return [...rows, ...extra];
+  }
+  return rows;
 }
 
 function apClientExtraMetrics(id: string, metric: Metric) {

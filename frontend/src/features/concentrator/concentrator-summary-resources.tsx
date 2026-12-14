@@ -7,12 +7,11 @@ function metric(raw: string | undefined, unit: string) {
 }
 
 function usedMemory(free: string | undefined, total: string | undefined) {
-  if (!free || !total) return value();
-  const mib = (bytes: number) =>
-    (bytes / 1024 ** 2).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
-  return value(
-    `${mib(Math.max(0, Number(total) - Number(free)))} / ${mib(Number(total))} MiB`,
-  );
+  const available = Number(free);
+  const size = Number(total);
+  if (!free || !Number.isFinite(available) || !(size > 0) || available > size)
+    return value();
+  return metric(String(Math.round((100 * (size - available)) / size)), '%');
 }
 
 function sensor(raw: string | undefined, suffix: string, unit: string) {
@@ -29,7 +28,7 @@ export function ConcentratorSummaryResources({
     matchingRows(result, 'health-v7').map((row) => [row.name, row.value]),
   );
   return (
-    <ConcBlock title="Recursos" result={result}>
+    <ConcBlock title="Recursos e saúde" result={result}>
       <ConcSummary
         fields={resources}
         columns={[
@@ -38,8 +37,16 @@ export function ConcentratorSummaryResources({
             'Memória em uso',
             (row) => usedMemory(row['free-memory'], row['total-memory']),
           ],
-          ['Temperatura', () => sensor(sensors.get('temperature'), 'C', '°C')],
+          [
+            'Disco livre',
+            () =>
+              value(
+                undefined,
+                'A leitura de saúde não informa o espaço em disco',
+              ),
+          ],
           ['Tensão', () => sensor(sensors.get('voltage'), 'V', 'V')],
+          ['Temperatura', () => sensor(sensors.get('temperature'), 'C', '°C')],
           [
             'Latência / perda',
             (row) =>

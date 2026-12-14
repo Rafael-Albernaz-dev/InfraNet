@@ -1,5 +1,8 @@
 import { Button } from '../../shared/ui/Button';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useOwnerDocument } from '../../shared/hooks/use-owner-document';
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
+import { FieldValue } from '../../shared/format/field-value';
 import type { Device } from './equipment-api';
 import type { PPPSummary } from '../../platform/wails/ppp-catalog';
 import { pppCatalogAPI } from '../../platform/wails/presentation';
@@ -8,22 +11,23 @@ import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
 import { EquipmentSummaryRestarts } from './equipment-summary-restarts';
 type Input = { profile: string; activation: string; device: Device };
 function usePPPSummary(p: Input) {
-  const [refresh, bump] = useState(0);
+  const [doc, attachRoot] = useOwnerDocument();
   const [state, setState] = useState<{
     key: string;
     value?: PPPSummary;
     error?: string;
   }>();
   const { profile, activation, device } = p;
-  const key = [profile, activation, device.id, device.revision, refresh].join(
-    '|',
-  );
-  useEffect(() => {
-    let alive = true;
-    void Promise.resolve()
-      .then(() => pppCatalogAPI.summary(profile, activation, device.id))
-      .then((r) => {
-        if (!alive) return;
+  const key = JSON.stringify([profile, activation, device.id, device.revision]);
+  const { retry } = useScreenRead({
+    doc,
+    enabled: Boolean(profile),
+    scope: key,
+    cadence: 2000,
+    read: async (current) => {
+      try {
+        const r = await pppCatalogAPI.summary(profile, activation, device.id);
+        if (!current()) return;
         if (
           r.code !== 'OK' ||
           r.profile_id !== profile ||
@@ -31,17 +35,15 @@ function usePPPSummary(p: Input) {
         )
           setState({ key, error: 'Falhou a leitura salva' });
         else setState({ key, value: r.data?.summary });
-      })
-      .catch(() => {
-        if (alive) setState({ key, error: 'Serviço indisponível' });
-      });
-    return () => {
-      alive = false;
-    };
-  }, [profile, activation, device.id, key]);
+      } catch {
+        if (current()) setState({ key, error: 'Serviço indisponível' });
+      }
+    },
+  });
   return {
     state: state?.key === key ? state : undefined,
-    retry: () => bump((n) => n + 1),
+    retry,
+    attachRoot,
   };
 }
 function summaryData(
@@ -60,51 +62,70 @@ function summaryData(
   return { state: 'ready', content };
 }
 export function EquipmentSummaryStatistics(
-  p: Input & { onSessions?: () => void; onServers?: () => void },
+  p: Input & {
+    onSessions?: () => void;
+    onServers?: () => void;
+    onCatalog?: () => void;
+    onHistory?: () => void;
+    onPlans?: () => void;
+    pools?: React.ReactNode;
+    configuration?: React.ReactNode;
+  },
 ) {
   const s = usePPPSummary(p);
   const value = s.state?.value;
-  const clients = clientValues(value);
+  const clients = clientValues(value, p);
   const servers = serverValues(value);
   return (
     <>
       <DataBlock
+        rootRef={s.attachRoot}
         title="Clientes"
         source="SSH"
-        data={summaryData(
-          s,
-          <>
-            {clients}
-            {p.onSessions && (
-              <div className="actions">
-                <Button onClick={p.onSessions}>Ver sessões</Button>
-              </div>
-            )}
-          </>,
-        )}
+        actions={
+          value &&
+          p.onSessions && <Button onClick={p.onSessions}>Ver sessões</Button>
+        }
+        data={summaryData(s, clients)}
       />
+      {p.pools}
+      <EquipmentSummaryRestarts {...p} />
+      {p.configuration}
       <DataBlock
         title="Servidores PPPoE"
         source="SSH"
-        data={summaryData(
-          s,
-          <>
-            {servers}
-            {p.onServers && (
-              <div className="actions">
-                <Button onClick={p.onServers}>Ver servidores</Button>
-              </div>
-            )}
-          </>,
-        )}
+        actions={
+          value &&
+          p.onServers && <Button onClick={p.onServers}>Ver servidores</Button>
+        }
+        data={summaryData(s, servers)}
       />
-      <EquipmentSummaryRestarts {...p} />
     </>
   );
 }
 
-function clientValues(value: PPPSummary | undefined) {
-  const missing = 'Não informado nesta leitura';
+function linkedCount(value: number | undefined, open?: () => void) {
+  if (value === undefined)
+    return <FieldValue reason="Não informado nesta leitura" />;
+  return open ? (
+    <Button className="link-control" onClick={open}>
+      {value}
+    </Button>
+  ) : (
+    value
+  );
+}
+
+function clientValues(
+  value: PPPSummary | undefined,
+  actions: {
+    onSessions?: () => void;
+    onCatalog?: () => void;
+    onHistory?: () => void;
+    onPlans?: () => void;
+  },
+) {
+  const missing = <FieldValue reason="Não informado nesta leitura" />;
   const blocked =
     value?.blocked === undefined ? (
       missing
@@ -116,16 +137,23 @@ function clientValues(value: PPPSummary | undefined) {
   return (
     <KeyValues
       rows={[
-        ['Cadastros', value?.wallet ?? missing],
-        ['Online', <span className="st-on">{value?.online ?? missing}</span>],
+        ['Cadastros', linkedCount(value?.wallet, actions.onCatalog)],
+        [
+          'Online',
+          <span className="st-on">
+            {linkedCount(value?.online, actions.onSessions)}
+          </span>,
+        ],
         [
           'Offline',
-          <span className="st-off">{value?.offline ?? missing}</span>,
+          <span className="st-off">
+            {linkedCount(value?.offline, actions.onSessions)}
+          </span>,
         ],
         ['Sem sessão vista', value?.never_seen ?? missing],
         ['Bloqueados', blocked],
-        ['Quedas hoje', value?.drops_today ?? missing],
-        ['Planos em uso', value?.plans ?? missing],
+        ['Quedas hoje', linkedCount(value?.drops_today, actions.onHistory)],
+        ['Planos em uso', linkedCount(value?.plans, actions.onPlans)],
       ]}
     />
   );

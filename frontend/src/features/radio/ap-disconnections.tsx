@@ -8,11 +8,13 @@ import { eventsAPI, type EventRow } from '../../platform/wails/events';
 import { useScreenRead } from '../../shared/hooks/use-screen-read';
 import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
+import { DeviceLink, SessionLink } from '../../shared/ui/ResourceLink';
 import { Select } from '../../shared/ui/Select';
 import { logWhenText } from '../equipment/device-log-format';
 import { formatDuration } from '../equipment/network-format';
 import { PPPReadingAge } from '../pppoe/ppp-reading-age';
 import type { RadioEquipmentState } from './radio-equipment-state';
+import type { RadioClient } from '../equipment/radio-api';
 
 const periodOptions = [
   ['24h', 'Últimas 24 h'],
@@ -27,6 +29,31 @@ type Disconnection = {
   signal: string;
   returned: number | undefined;
 };
+
+function DisconnectedClient({
+  client,
+  mac,
+}: {
+  client?: RadioClient;
+  mac: string;
+}) {
+  if (client?.login && client.session)
+    return (
+      <SessionLink
+        session={{
+          login: client.login,
+          ip: client.session.address || '',
+          concentratorId: client.session.concentrator_id,
+          observationId: client.session.observation_id,
+          rowId: client.session.row_id,
+        }}
+      />
+    );
+  const label = client?.login || client?.name || mac.toUpperCase();
+  if (client?.cpe_id)
+    return <DeviceLink id={client.cpe_id} name={label} as="link" />;
+  return <>{label}</>;
+}
 
 function departures(logs: LogRow[], events: EventRow[]): Disconnection[] {
   const byTime = new Map(
@@ -74,6 +101,30 @@ function departures(logs: LogRow[], events: EventRow[]): Disconnection[] {
   return disconnected;
 }
 
+function DisconnectionReturn({
+  returned,
+  at,
+}: {
+  returned?: number;
+  at: string;
+}) {
+  return (
+    <>
+      <td>
+        {returned ? formatDuration((returned - Date.parse(at)) / 1000) : '—'}
+      </td>
+      <td>
+        {returned ? (
+          <span className="st-on">Voltou</span>
+        ) : (
+          <span className="st-off" title="Sem reconexão registrada no período">
+            Não voltou
+          </span>
+        )}
+      </td>
+    </>
+  );
+}
 function DisconnectionTable({
   state,
   rows,
@@ -148,26 +199,15 @@ function DisconnectionTable({
               {logWhenText({ ...log, last_at: log.at })}
             </td>
             <td>
-              {clients.get(mac)?.login ||
-                clients.get(mac)?.name ||
-                mac.toUpperCase()}
+              <DisconnectedClient client={clients.get(mac)} mac={mac} />
             </td>
             <td title={reason}>{reason || '—'}</td>
-            <td>{signal ? `${signal} dBm` : '—'}</td>
-            <td>
-              {returned
-                ? formatDuration((returned - Date.parse(log.at)) / 1000)
-                : '—'}
+            <td
+              className={signal && Number(signal) <= -70 ? 'st-off' : undefined}
+            >
+              {signal ? `${signal.replace(/^-/, '−')} dBm` : '—'}
             </td>
-            <td>
-              {returned ? (
-                <span className="st-on">Voltou</span>
-              ) : (
-                <span title="Sem reconexão registrada no período">
-                  Sem retorno
-                </span>
-              )}
-            </td>
+            <DisconnectionReturn returned={returned} at={log.at} />
           </tr>
         ))}
       </tbody>

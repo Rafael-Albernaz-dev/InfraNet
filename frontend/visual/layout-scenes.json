@@ -2320,7 +2320,7 @@
     "fixtureScene": "grupos",
     "themes": ["claro", "escuro"],
     "route": "grupos",
-    "ready": "Árvore de grupos",
+    "ready": "Região Norte",
     "menuActions": [
       {
         "selector": "button:has(> span:text-is(\"Região Norte\"))"
@@ -2331,7 +2331,7 @@
   {
     "id": "r1215-04-eventos",
     "reference": "r1215-04-eventos",
-    "referenceDir": "docs/contracts/app-0.7.18",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1215",
     "fixtureScene": "r1213-01-eventos",
     "themes": ["claro"],
     "route": "eventos",

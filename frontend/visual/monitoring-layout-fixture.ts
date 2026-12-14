@@ -8,6 +8,7 @@ import type {
   MonitoringSeriesInput,
   MonitoringSeriesKind,
 } from '../src/platform/wails/monitoring';
+import { rev1215MonitoringSeries } from './rev1215-monitoring-series';
 
 const FIXED_NOW = 1765148400; // 2026-12-07T23:00:00Z
 
@@ -326,7 +327,7 @@ function buildLogAnalysis(
   };
 }
 
-export function monitoringFixtureOperations() {
+export function monitoringFixtureOperations(scene?: string) {
   const wrap = <T>(profile: string, activation: string, data: T) => ({
     code: 'OK',
     profile_id: profile,
@@ -338,7 +339,8 @@ export function monitoringFixtureOperations() {
       p: string,
       a: string,
       input: MonitoringSeriesInput,
-    ) => wrap(p, a, buildSeries(input)),
+    ) =>
+      wrap(p, a, rev1215MonitoringSeries(scene, input) ?? buildSeries(input)),
     MonitoringInterfaces: async (p: string, a: string, deviceId: string) =>
       wrap(p, a, buildInterfaces(deviceId)),
     MonitoringAvailability: async (p: string, a: string, deviceId: string) =>

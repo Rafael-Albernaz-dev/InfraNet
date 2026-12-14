@@ -251,7 +251,7 @@ func queryDeviceLogPage(ctx context.Context, tx *sql.Tx, q equipment.LogQuery) (
 	queryArgs := append(append([]any{}, args...), limit, offset)
 	rows, err := tx.QueryContext(ctx,
 		"SELECT l.device_id,COALESCE(NULLIF(d.identity,''),NULLIF(d.name,''),d.address,''),"+
-			"l.at,l.last_at,l.category,l.severity,l.message,l.event,l.repeat,COALESCE(c.username,'') "+
+			"l.at,l.last_at,l.topics,l.category,l.severity,l.message,l.event,l.repeat,COALESCE(c.username,'') "+
 			"FROM device_log_lines l LEFT JOIN devices d ON d.id=l.device_id "+
 			"LEFT JOIN credentials c ON c.id=d.credential_id WHERE "+where+
 			" ORDER BY l.last_at DESC,l.at DESC,l.message ASC LIMIT ? OFFSET ?",
@@ -265,7 +265,7 @@ func queryDeviceLogPage(ctx context.Context, tx *sql.Tx, q equipment.LogQuery) (
 	for rows.Next() {
 		var row equipment.LogRow
 		var credUser string
-		if err = rows.Scan(&row.DeviceID, &row.Device, &row.At, &row.LastAt, &row.Category, &row.Severity,
+		if err = rows.Scan(&row.DeviceID, &row.Device, &row.At, &row.LastAt, &row.Topics, &row.Category, &row.Severity,
 			&row.Message, &row.Event, &row.Repeat, &credUser); err != nil {
 			return nil, 0, equipment.Unavailable
 		}

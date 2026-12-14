@@ -4,8 +4,8 @@ export type SettingsTab =
 const ALL_SETTINGS_TABS: readonly (readonly [SettingsTab, string])[] = [
   ['conta', 'Conta'],
   ['coletor', 'Coletor'],
-  ['pulso', 'Ping e leitura'],
   ['saude', 'Saúde da coleta'],
+  ['pulso', 'Ping e leitura'],
   ['rede', 'Serviço de Rede'],
   ['ia', 'Inteligência artificial'],
   ['usuarios', 'Usuários'],

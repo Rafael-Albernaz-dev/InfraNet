@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { KeyValues } from '../../shared/ui/KeyValues';
+import { FieldValue } from '../../shared/format/field-value';
 import { Tabs } from '../../shared/ui/Tabs';
 import { PPPReadingAge } from '../pppoe/ppp-reading-age';
 import { APDisconnections } from './ap-disconnections';
@@ -24,6 +25,7 @@ const clientTabs = ['Conectados', 'Desconexões'];
 function APWirelessConfiguration({ state }: { state: RadioEquipmentState }) {
   const reading = state.reading;
   const radio = primaryRadioInterface(reading?.interfaces || []);
+  const missing = <FieldValue reason="Não informado nesta leitura do rádio" />;
   return (
     <DataBlock
       title={
@@ -50,18 +52,18 @@ function APWirelessConfiguration({ state }: { state: RadioEquipmentState }) {
                           .join(' · ') || undefined,
                       ],
                       ['Protocolo', reading.wireless_protocol],
-                      ['País', undefined],
+                      ['País', missing],
                       [
-                        'Potência',
+                        'Potência TX',
                         radio && <RadioInterfacePower iface={radio} />,
                       ],
-                      ['Segurança', undefined],
-                      ['Distância', undefined],
-                      ['Máximo de clientes', undefined],
-                      ['WDS', undefined],
+                      ['Segurança', missing],
+                      ['Distância', missing],
+                      ['Máximo de clientes', missing],
+                      ['WDS', missing],
                     ]}
                   />
-                  {radio?.power && <RadioInterfacePowerDetails iface={radio} />}
+                  <RadioInterfacePowerDetails iface={radio} hideWhenMissing />
                 </>
               ),
             }

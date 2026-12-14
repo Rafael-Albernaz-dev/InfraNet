@@ -53,8 +53,8 @@ describe('Settings tabs and routing', () => {
     expect(tabs).toEqual([
       'Conta',
       'Coletor',
-      'Ping e leitura',
       'Saúde da coleta',
+      'Ping e leitura',
       'Serviço de Rede',
       'Inteligência artificial',
       'Usuários',
@@ -102,8 +102,8 @@ describe('Settings tabs and routing', () => {
     expect(tabs).toEqual([
       'Conta',
       'Coletor',
-      'Ping e leitura',
       'Saúde da coleta',
+      'Ping e leitura',
       'Serviço de Rede',
       'Inteligência artificial',
     ]);

@@ -14,4 +14,5 @@ export type RadioLinkPanelProps = {
   compact?: boolean;
   enlaceEntry?: EnlaceEntry;
   onOpenEquipment?: (deviceID: string) => void;
+  onOpenLink?: () => void;
 };

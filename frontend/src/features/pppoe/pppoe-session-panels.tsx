@@ -1,5 +1,6 @@
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { KeyValues } from '../../shared/ui/KeyValues';
+import { FieldValue } from '../../shared/format/field-value';
 import { readingAge } from '../equipment/equipment-reading-format';
 import { PPPoEReadPanel } from './pppoe-diagnostics';
 import { SessionQualityBlock } from './pppoe-session-quality';
@@ -47,7 +48,10 @@ export function SessionRegistration(p: PPPoESessionDetailProps) {
                   ['IP', selected.address || '—'],
                   [
                     'Prefixo IPv6 (delegado)',
-                    selected.context?.delegated_prefix || '—',
+                    <FieldValue
+                      value={selected.context?.delegated_prefix}
+                      reason="Sem prefixo IPv6 delegado"
+                    />,
                   ],
                   ['Caller ID', selected.caller_id || '—'],
                   ['Interface', selected.context?.interface || '—'],

@@ -19,6 +19,7 @@ const ROLE_LABELS: Record<string, string> = {
 const FAULT_LABELS: Record<string, string> = {
   timeout: 'Tempo esgotado',
   lost: 'Conexão perdida',
+  disconnected: 'Conexão perdida',
   refused: 'Senha recusada',
   key_changed: 'Chave SSH mudou',
   negotiation_failed: 'Falha na negociação SSH',

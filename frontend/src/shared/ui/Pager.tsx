@@ -40,7 +40,11 @@ export function TablePager(p: {
   disabled?: boolean;
 }) {
   if (p.total <= 25)
-    return p.disabled ? null : <TableRowCount total={p.total} />;
+    return p.disabled ? null : (
+      <div className="pager">
+        <TableRowCount total={p.total} />
+      </div>
+    );
   return (
     <div className="pager">
       <Button disabled={p.disabled || p.page <= 1} onClick={() => p.onPage(1)}>

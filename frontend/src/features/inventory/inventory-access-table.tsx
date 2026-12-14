@@ -43,7 +43,8 @@ export function InventoryAccessTable({
   const show = () =>
     preference.change((old) => ({
       ...old,
-      filters: { ...old.filters, status: noAccessState },
+      search: '',
+      filters: { status: noAccessState },
     }));
   return (
     <InventoryTable
@@ -54,9 +55,14 @@ export function InventoryAccessTable({
       topNotice={(count) =>
         count > 0 && (
           <StateNotice>
+            <b className="st-aviso">
+              {count === 1
+                ? '1 equipamento sem acesso:'
+                : `${count} equipamentos sem acesso:`}
+            </b>{' '}
             {count === 1
-              ? '1 equipamento sem acesso: responde ao ping, mas recusa o login.'
-              : `${count} equipamentos sem acesso: respondem ao ping, mas recusam o login.`}{' '}
+              ? 'responde ao ping, mas recusa o login.'
+              : 'respondem ao ping, mas recusam o login.'}{' '}
             Confira a credencial. <Button onClick={show}>Ver</Button>
           </StateNotice>
         )

@@ -15,19 +15,7 @@ export function RadioAPPPP({ state }: { state: RadioEquipmentState }) {
   const observed = radio.view?.ap_concentrators || [];
   let data: DataState = {
     state: 'ready',
-    content: (
-      <>
-        <APPPPContent bindings={bindings} observed={observed} />
-        <div className="actions">
-          <Button
-            disabled={state.blocked}
-            onClick={(event) => setDialogDoc(event.currentTarget.ownerDocument)}
-          >
-            {bindings.length ? 'Ligar outra VLAN' : 'Ligar a um concentrador'}
-          </Button>
-        </div>
-      </>
-    ),
+    content: <APPPPContent bindings={bindings} observed={observed} />,
   };
   if (!view) data = { state: 'loading' };
   else if (view.code !== 'OK')
@@ -42,6 +30,23 @@ export function RadioAPPPP({ state }: { state: RadioEquipmentState }) {
       <DataBlock
         title="Ligado ao PPPoE"
         source="cadastro local"
+        note={
+          bindings.length
+            ? 'Clientes destas interfaces procuram a CPE neste AP.'
+            : undefined
+        }
+        actions={
+          data.state === 'ready' && (
+            <Button
+              disabled={state.blocked}
+              onClick={(event) =>
+                setDialogDoc(event.currentTarget.ownerDocument)
+              }
+            >
+              {bindings.length ? 'Ligar outra VLAN' : 'Ligar a um concentrador'}
+            </Button>
+          )
+        }
         data={data}
         readStatus={apBindings.status}
       />
@@ -65,19 +70,14 @@ function APPPPContent({
 }) {
   if (bindings.length)
     return (
-      <>
-        <KeyValues
-          rows={bindings.map((row) => [
-            row.concentrator_name || row.concentrator_id,
-            (row.service || 'Não informado nesta leitura') +
-              ' · ' +
-              row.interface,
-          ])}
-        />
-        <p className="muted">
-          Clientes destas interfaces procuram a CPE neste AP.
-        </p>
-      </>
+      <KeyValues
+        rows={bindings.map((row) => [
+          row.concentrator_name || row.concentrator_id,
+          (row.service || 'Não informado nesta leitura') +
+            ' · ' +
+            row.interface,
+        ])}
+      />
     );
   return (
     <>

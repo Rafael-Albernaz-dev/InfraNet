@@ -12,11 +12,20 @@ export function layoutFixtureInventory(
   time: number,
 ) {
   if (scene === 'visao') return overviewInventory();
-  if (['r1215-02-equipamentos', 'r1215-03-grupos'].includes(requestedScene))
-    return rev1215Inventory(time);
+  if (/^r1215-(02|03|08|09|1[0-7])-/.test(requestedScene))
+    return rev1215Inventory(time).map((device) => withRecordedReboot(device));
   if (base5Scenes.has(scene)) prepareBase5Devices(devices, scene, time);
   if (scene.startsWith('ficha-ap-norte')) prepareAPInventory(devices, time);
   return devices;
+}
+
+function withRecordedReboot(device: Device) {
+  const boots: Record<string, string> = {
+    'CCR-CENTRO': '2026-10-31T03:12:00-03:00',
+    'AP-NORTE': '2026-10-13T11:02:00-03:00',
+    'CPE-0001': '2026-11-08T21:15:00-03:00',
+  };
+  return { ...device, last_reboot: boots[device.id] };
 }
 
 function prepareAPInventory(devices: Device[], time: number) {

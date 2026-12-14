@@ -8,6 +8,22 @@ import { formatDate } from './network-format';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { KeyValues } from '../../shared/ui/KeyValues';
 import { Button } from '../../shared/ui/Button';
+
+export function EquipmentIdentityValue({
+  device,
+  identity,
+}: {
+  device: Device;
+  identity?: string;
+}) {
+  const recorded = identity || device.identity;
+  if (!recorded) return device.name;
+  return (
+    <>
+      {recorded} <small className="muted">· identidade</small>
+    </>
+  );
+}
 export function SummaryAccess({
   device,
   credential,
@@ -22,33 +38,27 @@ export function SummaryAccess({
     <DataBlock
       title="Acesso"
       source="cadastro local"
+      actions={edit && <Button onClick={edit}>Editar acesso</Button>}
       data={{
         state: 'ready',
         content: (
-          <>
-            <KeyValues
-              rows={[
-                ['Porta SSH', String(device.port)],
-                [
-                  'Credencial',
-                  credential ||
-                    (device.credential_id ? 'Acesso salvo' : 'Sem credencial'),
-                ],
-                [
-                  'Chave SSH',
-                  device.fingerprint
-                    ? 'Guardada sozinha' +
-                      (accepted ? ' · ' + formatDate(accepted) : '')
-                    : 'Ainda sem chave guardada',
-                ],
-              ]}
-            />
-            {edit && (
-              <div className="actions">
-                <Button onClick={edit}>Editar acesso</Button>
-              </div>
-            )}
-          </>
+          <KeyValues
+            rows={[
+              ['Porta SSH', String(device.port)],
+              [
+                'Credencial',
+                credential ||
+                  (device.credential_id ? 'Acesso salvo' : 'Sem credencial'),
+              ],
+              [
+                'Chave SSH',
+                device.fingerprint
+                  ? 'Guardada sozinha' +
+                    (accepted ? ' · ' + formatDate(accepted) : '')
+                  : 'Ainda sem chave guardada',
+              ],
+            ]}
+          />
         ),
       }}
     />
@@ -80,7 +90,7 @@ export function SummaryValues({
   title: string;
   source?: string;
   age?: string;
-  rows: [string, ReactNode][];
+  rows: [string, ReactNode, ReactNode?][];
   action?: ReactNode;
   status?: ReadingUpdateStatus;
 }) {
@@ -89,13 +99,8 @@ export function SummaryValues({
       title={title}
       source={source}
       age={age}
-      data={readingUpdateState(
-        <>
-          <KeyValues rows={rows} />
-          {action && <div className="actions">{action}</div>}
-        </>,
-        status,
-      )}
+      actions={action}
+      data={readingUpdateState(<KeyValues rows={rows} />, status)}
     />
   );
 }

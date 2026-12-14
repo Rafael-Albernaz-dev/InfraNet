@@ -9,6 +9,7 @@ export function enlaceFixtureOperations(result: (data: object) => unknown) {
   const newScene =
     scene === 'sessao-enlace-rev11' || scene === 'ficha-ap-norte-cliente-rev11';
   const phase = params.get('enlace') || (newScene ? 'suggested' : 'ready');
+  const rev1215 = /^r1215-(17|18)-/.test(scene);
   const binding = {
     concentrator_id: 'CCR-CENTRO',
     interface: 'vlan1005-p05',
@@ -27,12 +28,19 @@ export function enlaceFixtureOperations(result: (data: object) => unknown) {
           interface: 'vlan1005-p05',
           login: newScene ? 'cliente-0016' : 'cliente-0001',
           mac: newScene ? '02:00:5E:00:00:16' : undefined,
-          address: newScene ? '198.51.100.25' : '192.0.2.201',
-          station: newScene ? stationEvidence() : undefined,
+          address: enlaceAddress(newScene, rev1215),
+          station: capturedStation(newScene, rev1215),
           station_signal:
-            scene === 'sessao-enlace-rev11'
-              ? { rx: -71, seen: true, at: new Date(Date.now()).toISOString() }
+            rev1215 || scene === 'sessao-enlace-rev11'
+              ? {
+                  rx: rev1215 ? -58 : -71,
+                  seen: true,
+                  at: new Date(Date.now()).toISOString(),
+                }
               : undefined,
+          station_observed_at: rev1215
+            ? new Date(Date.now() - 120_000).toISOString()
+            : undefined,
           ap_ids: binding.ap_ids,
           link:
             phase === 'ready'
@@ -42,6 +50,20 @@ export function enlaceFixtureOperations(result: (data: object) => unknown) {
         },
       }),
   };
+}
+
+function enlaceAddress(newScene: boolean, rev1215: boolean) {
+  if (rev1215) return '198.51.100.10';
+  return newScene ? '198.51.100.25' : '192.0.2.201';
+}
+
+function capturedStation(newScene: boolean, rev1215: boolean) {
+  if (rev1215)
+    return {
+      ...stationEvidence(),
+      metrics: [{ name: 'ccq_tx', value: 92, unit: '%' }],
+    };
+  return newScene ? stationEvidence() : undefined;
 }
 
 function fixtureChoices(phase: string, single: boolean) {

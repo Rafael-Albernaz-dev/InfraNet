@@ -91,3 +91,17 @@ export const layoutWave = (i: number, base: number, amp: number) =>
         0.3 * Math.sin(i / 1.1 + 1) +
         0.15 * Math.sin(i * 1.7))
   ).toFixed(2);
+export function layoutFixtureResult(data = {}) {
+  return {
+    code: 'OK',
+    profile_id: 'visual',
+    activation_id: 'fixture',
+    data: {
+      devices: [],
+      credentials: [],
+      vault_available: true,
+      next_cursor: 0,
+      ...data,
+    },
+  };
+}

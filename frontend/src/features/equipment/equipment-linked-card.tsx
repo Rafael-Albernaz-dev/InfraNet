@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useOwnerDocument } from '../../shared/hooks/use-owner-document';
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
 import {
   pppCatalogAPI,
   type PPPEntry,
@@ -23,7 +25,7 @@ type LinkedResult =
   | { status: 'error'; technical: string }
   | {
       status: 'ready';
-      apDeviceIds: string[];
+      apDevices: Record<string, string>;
       apNames: string[];
       cpeCount: number;
       fetchedAt: string;
@@ -59,7 +61,11 @@ async function fetchAllPPPEntries(
       cursor,
     );
     if (!isAlive()) return { ok: false, code: 'CANCELLED' };
-    if (res.code !== 'OK')
+    if (
+      res.code !== 'OK' ||
+      res.profile_id !== q.profile ||
+      res.activation_id !== q.activation
+    )
       return { ok: false, code: res.code || 'UNAVAILABLE' };
     const pageEntries = res.data?.entries || [];
     entries.push(...pageEntries);
@@ -73,18 +79,18 @@ async function fetchAllPPPEntries(
 }
 
 function extractServerAPRefs(entries: PPPEntry[], selfId: string) {
-  const apDeviceIds = new Set<string>();
+  const apDevices: Record<string, string> = {};
   const apNames = new Set<string>();
   for (const entry of entries) {
-    for (const id of Object.keys(entry.ap_devices || {})) {
-      if (id && id !== selfId) apDeviceIds.add(id);
+    for (const [id, name] of Object.entries(entry.ap_devices || {})) {
+      if (id && id !== selfId && name) apDevices[id] = name;
     }
     for (const name of entry.aps || []) {
       if (name) apNames.add(name);
     }
   }
   return {
-    apDeviceIds: Array.from(apDeviceIds),
+    apDevices,
     apNames: Array.from(apNames),
   };
 }
@@ -137,77 +143,70 @@ function useLinkedEquipment(
   device: Device,
 ) {
   const [state, setState] = useState<LinkedState>();
-  const [reloadNonce, setReloadNonce] = useState(0);
-  const key = `${profile}|${activation}|${device.id}|${device.revision}|${reloadNonce}`;
-  useEffect(() => {
-    if (!profile || device.role !== 'concentrator') return;
-    let alive = true;
-    const isAlive = () => alive;
-    const query: LinkedQuery = { profile, activation, deviceId: device.id };
-    void Promise.all([
-      fetchAllPPPEntries(query, 'servers', isAlive),
-      fetchAllPPPEntries(query, 'sessions', isAlive),
-    ])
-      .then(([serversRes, sessionsRes]) => {
-        if (!alive) return;
-        if (!serversRes.ok) {
+  const [doc, attachRoot] = useOwnerDocument();
+  const key = JSON.stringify([profile, activation, device.id, device.revision]);
+  const { retry } = useScreenRead({
+    doc,
+    enabled: Boolean(profile && device.role === 'concentrator'),
+    scope: key,
+    cadence: 10_000,
+    read: async (isAlive) => {
+      const query: LinkedQuery = { profile, activation, deviceId: device.id };
+      await Promise.all([
+        fetchAllPPPEntries(query, 'servers', isAlive),
+        fetchAllPPPEntries(query, 'sessions', isAlive),
+      ])
+        .then(([serversRes, sessionsRes]) => {
+          if (!isAlive()) return;
+          if (!serversRes.ok) {
+            setState({
+              key,
+              result: { status: 'error', technical: serversRes.code },
+            });
+            return;
+          }
+          if (!sessionsRes.ok) {
+            setState({
+              key,
+              result: { status: 'error', technical: sessionsRes.code },
+            });
+            return;
+          }
+          const refs = extractServerAPRefs(serversRes.entries, device.id);
           setState({
             key,
-            result: { status: 'error', technical: serversRes.code },
+            result: {
+              status: 'ready',
+              apDevices: refs.apDevices,
+              apNames: refs.apNames,
+              cpeCount: countLinkedCPEs(sessionsRes.entries),
+              fetchedAt: new Date().toISOString(),
+            },
           });
-          return;
-        }
-        if (!sessionsRes.ok) {
-          setState({
-            key,
-            result: { status: 'error', technical: sessionsRes.code },
-          });
-          return;
-        }
-        const refs = extractServerAPRefs(serversRes.entries, device.id);
-        setState({
-          key,
-          result: {
-            status: 'ready',
-            apDeviceIds: refs.apDeviceIds,
-            apNames: refs.apNames,
-            cpeCount: countLinkedCPEs(sessionsRes.entries),
-            fetchedAt: new Date().toISOString(),
-          },
+        })
+        .catch((err: unknown) => {
+          if (!isAlive()) return;
+          const technical = err instanceof Error ? err.message : 'UNAVAILABLE';
+          setState({ key, result: { status: 'error', technical } });
         });
-      })
-      .catch((err: unknown) => {
-        if (!alive) return;
-        const technical = err instanceof Error ? err.message : 'UNAVAILABLE';
-        setState({ key, result: { status: 'error', technical } });
-      });
-    return () => {
-      alive = false;
-    };
-  }, [
-    profile,
-    activation,
-    device.id,
-    device.revision,
-    device.role,
-    reloadNonce,
-    key,
-  ]);
+    },
+  });
 
   const result: LinkedResult =
     state?.key === key ? state.result : { status: 'loading' };
-  const retry = () => setReloadNonce((n) => n + 1);
-  return { result, retry };
+  return { result, retry, attachRoot };
 }
 
 function LinkedDevicesList({
   devices,
+  unresolved,
   openEquipment,
 }: {
   devices: Device[];
+  unresolved: [string, string][];
   openEquipment: (id: string) => void;
 }) {
-  if (!devices.length) {
+  if (!devices.length && !unresolved.length) {
     return <span title="Nenhum equipamento cadastrado atrás deste">—</span>;
   }
   return (
@@ -239,6 +238,17 @@ function LinkedDevicesList({
           </DeviceLink>
         );
       })}
+      {unresolved.map(([id, name]) => (
+        <DeviceLink
+          key={id}
+          id={id}
+          name={name}
+          className="lin-btn"
+          as="link"
+          onOpen={openEquipment}
+          title="AP vinculado · estado ainda indisponível"
+        />
+      ))}
     </div>
   );
 }
@@ -251,7 +261,7 @@ export function EquipmentLinkedCard(p: {
   openEquipment: (id: string) => void;
   onViewCPEs: () => void;
 }) {
-  const { result, retry } = useLinkedEquipment(
+  const { result, retry, attachRoot } = useLinkedEquipment(
     p.profile,
     p.activation,
     p.device,
@@ -270,7 +280,7 @@ export function EquipmentLinkedCard(p: {
   } else {
     age = readingAge(result.fetchedAt);
     const linkedDevices = resolveLinkedDevices(
-      result.apDeviceIds,
+      Object.keys(result.apDevices),
       result.apNames,
       p.devices,
       p.device.id,
@@ -286,6 +296,9 @@ export function EquipmentLinkedCard(p: {
                 <LinkedDevicesList
                   key="aps"
                   devices={linkedDevices}
+                  unresolved={Object.entries(result.apDevices).filter(
+                    ([id]) => !linkedDevices.some((device) => device.id === id),
+                  )}
                   openEquipment={p.openEquipment}
                 />,
               ],
@@ -310,6 +323,7 @@ export function EquipmentLinkedCard(p: {
   }
   return (
     <DataBlock
+      rootRef={attachRoot}
       title="Equipamentos ligados"
       note="Pela cadeia e pelos APs ligados em PPP › Servidores PPPoE. Um clique abre a ficha."
       source="cadastro local"

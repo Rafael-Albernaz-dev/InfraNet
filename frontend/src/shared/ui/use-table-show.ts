@@ -94,7 +94,7 @@ function computeShowEvaluation(
 export function useTableShow(
   config: TableShowConfig | undefined,
   rows: TableRow[],
-  forceShown?: string,
+  forceShown?: string | readonly string[],
 ): TableShowResult {
   const port = useContext(TablePreferences);
   const userKey = port?.account || port?.scope || 'anon';
@@ -134,10 +134,11 @@ export function useTableShow(
       localStorage.removeItem(storageKey);
     }
   }, [config, storageKey]);
-  const effectiveShownMap = useMemo(
-    () => (forceShown ? { ...shownMap, [forceShown]: true } : shownMap),
-    [shownMap, forceShown],
-  );
+  const effectiveShownMap = useMemo(() => {
+    if (!forceShown) return shownMap;
+    const ids = typeof forceShown === 'string' ? [forceShown] : forceShown;
+    return { ...shownMap, ...Object.fromEntries(ids.map((id) => [id, true])) };
+  }, [shownMap, forceShown]);
   const evaluated = useMemo(
     () => computeShowEvaluation(rows, config, effectiveShownMap),
     [rows, config, effectiveShownMap],

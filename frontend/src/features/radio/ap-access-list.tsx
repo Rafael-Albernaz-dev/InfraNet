@@ -30,7 +30,11 @@ function accessRuleValue(key: string, value: string) {
 }
 function AccessRules({ result }: { result: PPReadResult }) {
   return (
-    <DataTable tableId="ap-access-list" aria-label="Access list">
+    <DataTable
+      tableId="ap-access-list"
+      aria-label="Access list"
+      className="ap-access-list-table"
+    >
       <thead>
         <tr>
           {columns.map(([id, label]) => (

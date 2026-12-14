@@ -3,6 +3,10 @@ import { SummaryAccess } from '../../features/equipment/equipment-summary-common
 import { ConfigSummary } from '../../features/equipment/config-backup';
 import { ConcentratorRead } from '../../features/pppoe/pppoe-diag-concentrator-read';
 import { ConcentratorSummaryResources } from '../../features/concentrator/concentrator-summary-resources';
+import {
+  ConcentratorSummaryPools,
+  ConcentratorSummaryTraffic,
+} from '../../features/concentrator/concentrator-summary-network';
 import { hasLiveSummaryResources } from './equipment-summary-refresh';
 import type { Props } from './equipment-detail';
 import { EquipmentReading } from '../../features/equipment/equipment-reading';
@@ -15,18 +19,15 @@ import {
   runningEquipmentQuery,
 } from './equipment-query-policy';
 import { DataBlock } from '../../shared/ui/DataBlock';
+import type { PPPoETab } from '../../features/pppoe/pppoe-view-state';
 
-export function SummaryTab({
-  p,
-  onSessions,
-  onServers,
-  onAccess,
-}: {
+type SummaryProps = {
   p: Props;
-  onSessions?: () => void;
-  onServers?: () => void;
+  onPPP?: (tab: PPPoETab) => void;
   onAccess?: () => void;
-}) {
+};
+
+export function SummaryTab({ p, onPPP, onAccess }: SummaryProps) {
   if (!p.selected.fingerprint && !p.selected.result)
     return (
       <DataBlock
@@ -47,7 +48,7 @@ export function SummaryTab({
         device={p.selected}
         devices={p.devices}
         openEquipment={p.openById}
-        onViewCPEs={() => onSessions?.()}
+        onViewCPEs={() => onPPP?.('sessions')}
       />
     ) : undefined;
   return p.selected.result ? (
@@ -56,6 +57,15 @@ export function SummaryTab({
       focus={false}
       section="summary"
       before={linkedCard}
+      traffic={
+        linkedCard && (
+          <ConcentratorSummaryTraffic
+            profile={p.profile}
+            activation={p.activation}
+            device={p.selected}
+          />
+        )
+      }
       resources={
         hasLiveSummaryResources(p.selected) ? (
           <LiveResources p={p} />
@@ -68,26 +78,7 @@ export function SummaryTab({
         retry: () => void p.startOperation('query', p.selected),
         disabled: equipmentReadBlocked(p),
       }}
-      statistics={
-        <>
-          <EquipmentSummaryStatistics
-            profile={p.profile}
-            activation={p.activation}
-            device={p.selected}
-            onSessions={onSessions}
-            onServers={onServers}
-          />
-          <ConfigSummary />
-          <SummaryAccess
-            device={p.selected}
-            edit={onAccess}
-            credential={
-              p.credentials.find((c) => c.id === p.selected.credential_id)
-                ?.alias
-            }
-          />
-        </>
-      }
+      statistics={<SummaryStatistics p={p} onPPP={onPPP} onAccess={onAccess} />}
     />
   ) : (
     <>
@@ -115,6 +106,41 @@ export function SummaryTab({
   );
 }
 
+function SummaryStatistics({ p, onPPP, onAccess }: SummaryProps) {
+  return (
+    <>
+      <EquipmentSummaryStatistics
+        profile={p.profile}
+        activation={p.activation}
+        device={p.selected}
+        onSessions={onPPP && (() => onPPP('sessions'))}
+        onServers={onPPP && (() => onPPP('servers'))}
+        onCatalog={onPPP && (() => onPPP('secrets'))}
+        onHistory={onPPP && (() => onPPP('history'))}
+        onPlans={onPPP && (() => onPPP('profiles'))}
+        configuration={<ConfigSummary />}
+        pools={
+          p.selected.role === 'concentrator' && (
+            <ConcentratorSummaryPools
+              profile={p.profile}
+              activation={p.activation}
+              device={p.selected}
+              blockReason={equipmentReadBlockReason(p)}
+            />
+          )
+        }
+      />
+      <SummaryAccess
+        device={p.selected}
+        edit={onAccess}
+        credential={
+          p.credentials.find((c) => c.id === p.selected.credential_id)?.alias
+        }
+      />
+    </>
+  );
+}
+
 function LiveResources({ p }: { p: Props }) {
   return (
     <ConcentratorRead
@@ -122,7 +148,7 @@ function LiveResources({ p }: { p: Props }) {
       activation={p.activation}
       device={p.selected}
       scope="conc-summary"
-      title="Recursos"
+      title="Recursos e saúde"
       blockReason={equipmentReadBlockReason(p)}
       embedded
     >

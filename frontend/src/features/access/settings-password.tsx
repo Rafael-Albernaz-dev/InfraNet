@@ -80,7 +80,8 @@ export function SettingsPassword({ p }: { p: DesktopProps }) {
   return (
     <DataBlock
       title="Senha"
-      source="conta local"
+      source=""
+      className="account-password-block"
       data={{ state: 'ready', content: form }}
     />
   );

@@ -147,14 +147,7 @@ function SheetContent({
       />
     );
   if (tab === 'Resumo')
-    return (
-      <SummaryTab
-        p={p}
-        onSessions={() => onPPP('sessions')}
-        onServers={() => onPPP('servers')}
-        onAccess={() => onTab('Acesso')}
-      />
-    );
+    return <SummaryTab p={p} onPPP={onPPP} onAccess={() => onTab('Acesso')} />;
   if (tab === 'Interfaces')
     return (
       <ConcentratorInterfacesTab p={p} subTab={subTab} onSubTab={onSubTab} />

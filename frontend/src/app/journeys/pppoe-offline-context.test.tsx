@@ -150,7 +150,7 @@ it('stable context shows negotiated IPv6 and unavailable fields without invented
     await screen.findByRole('button', { name: 'Detalhar duplicado row-1' }),
   );
   await waitForSessionReady();
-  fireEvent.click(await screen.findByRole('tab', { name: 'Resumo' }));
+  fireEvent.click(await screen.findByRole('tab', { name: 'Cadastro' }));
   expect(
     await screen.findByTitle('Sem prefixo IPv6 delegado'),
   ).toBeInTheDocument();

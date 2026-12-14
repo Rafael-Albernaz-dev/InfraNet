@@ -9,6 +9,7 @@ export function InventoryPulseCell({
   device: Device;
   now: number;
 }) {
+  if (!device.active) return <span className="muted">Inativo</span>;
   const p = device.pulse;
   const age = p?.checked_at
     ? Math.max(0, (now - Date.parse(p.checked_at)) / 1000)

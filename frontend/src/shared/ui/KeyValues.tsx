@@ -12,9 +12,19 @@ function valueText(value: ReactNode): string {
   return '';
 }
 
-export function KeyValues({ rows }: { rows: Row[] }) {
+export function KeyValues({
+  rows,
+  compact = false,
+}: {
+  rows: Row[];
+  compact?: boolean;
+}) {
   return (
-    <dl className="kv" data-dense={rows.length > 8 || undefined}>
+    <dl
+      className="kv"
+      data-dense={rows.length > 8 || undefined}
+      data-compact={compact || undefined}
+    >
       {rows.map(([label, value, action]) => {
         const content = value ?? 'Não informado nesta leitura';
         return (

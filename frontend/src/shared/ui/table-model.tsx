@@ -33,6 +33,7 @@ export type TableFilter = {
   label: string;
   options: { value: string; label: string }[];
   checkbox?: boolean;
+  multiple?: boolean;
   always?: boolean;
   hidden?: boolean;
   matches?: (row: TableRow, value: string) => boolean;

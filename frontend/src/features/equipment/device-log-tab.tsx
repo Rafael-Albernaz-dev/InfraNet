@@ -198,6 +198,7 @@ export function LogTableSection(p: {
       />
       <DataTable
         tableId={`${p.eventContext ? 'event-log' : 'log'}-${p.deviceId}`}
+        className="device-log-table"
         aria-label="Log do equipamento"
         defaultColumns={['when', 'severity', 'message', 'event']}
         showConfig={p.eventContext ? undefined : LOG_SHOW_CONFIG}

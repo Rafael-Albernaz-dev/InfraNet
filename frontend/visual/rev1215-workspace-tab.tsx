@@ -13,6 +13,8 @@ export function rev1215WorkspaceTab(
       '01': 'Visão geral',
       '02': 'Equipamentos',
       '03': 'Grupos',
+      '05': 'Configurações',
+      '06': 'Configurações',
       '07': 'PPP · Sessões PPPoE',
       '18': 'cliente-0001',
       '19': 'cliente-0001',

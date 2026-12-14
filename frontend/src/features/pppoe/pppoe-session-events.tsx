@@ -8,10 +8,12 @@ import { eventRoute } from '../../shared/event-navigation';
 import { useScreenRead } from '../../shared/hooks/use-screen-read';
 import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
+import type { TableFilter } from '../../shared/ui/table-model';
 import { useWorkspace } from '../../shared/workspace-context';
 import type { Device } from '../equipment/equipment-api';
 import { eventDestination } from '../monitoring/event-actions';
-import { eventKindLabel, eventWhenText } from '../monitoring/events-format';
+import { eventKindLabel } from '../monitoring/events-format';
+import { formatDate } from '../equipment/network-format';
 import {
   EventDurationCell,
   EventPriorityLabel,
@@ -30,7 +32,9 @@ function SessionEventsTable({ rows }: { rows: EventRow[] }) {
   return (
     <DataTable
       tableId="session-events"
+      className="session-events-table"
       aria-label="Eventos deste login"
+      filters={typeFilters(rows)}
       emptyMessage={() => 'Nenhum evento deste login no período'}
     >
       <thead>
@@ -58,6 +62,7 @@ function SessionEventsTable({ rows }: { rows: EventRow[] }) {
                 [event.started_at, event.kind, event.subject].join('|')
               }
               tabIndex={open ? 0 : undefined}
+              data-kind={event.kind}
               onDoubleClick={open}
               onKeyDown={
                 open &&
@@ -67,7 +72,7 @@ function SessionEventsTable({ rows }: { rows: EventRow[] }) {
               }
             >
               <td data-number={Date.parse(event.started_at) || ''}>
-                {eventWhenText(event)}
+                {formatDate(event.started_at)}
               </td>
               <td>
                 <EventPriorityLabel severity={event.severity} />
@@ -85,6 +90,21 @@ function SessionEventsTable({ rows }: { rows: EventRow[] }) {
       </tbody>
     </DataTable>
   );
+}
+
+function typeFilters(rows: EventRow[]): TableFilter[] {
+  const kinds = Array.from(new Set(rows.map((event) => event.kind)));
+  return [
+    {
+      id: 'type',
+      label: 'Tipo',
+      options: kinds.map((kind) => ({
+        value: kind,
+        label: eventKindLabel(kind),
+      })),
+      matches: (row, kind) => row.props['data-kind'] === kind,
+    },
+  ];
 }
 
 function eventData(

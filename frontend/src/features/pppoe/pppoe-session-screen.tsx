@@ -45,6 +45,8 @@ type SessionInformationTabProps = {
   onTraffic: () => void;
   onLog: () => void;
   onConnections: () => void;
+  onLink: () => void;
+  onRegistration: () => void;
   beforePing: () => Promise<void>;
   afterPing: () => void;
 };
@@ -61,11 +63,6 @@ function SessionInformationTab(p: SessionInformationTabProps) {
           fastTrack={p.fastTrack}
           openEquipment={p.openEquipment}
         />
-        <SessionPlanBlock
-          selected={selected}
-          current={current}
-          fastTrack={p.fastTrack}
-        />
         <SessionQualityBlock
           {...p}
           observation={current.observation_id}
@@ -74,6 +71,12 @@ function SessionInformationTab(p: SessionInformationTabProps) {
             onTraffic: p.onTraffic,
             onConnections: p.onConnections,
           }}
+        />
+        <SessionPlanBlock
+          selected={selected}
+          current={current}
+          fastTrack={p.fastTrack}
+          onRegistration={p.onRegistration}
         />
         <SessionLinkPanel
           compact
@@ -86,6 +89,7 @@ function SessionInformationTab(p: SessionInformationTabProps) {
           identity={{ login: selected.login, caller_id: selected.caller_id }}
           blocked={disabled || isOffline}
           onOpenEquipment={p.openEquipment}
+          onOpenLink={p.onLink}
         />
       </div>
       <div className="sp10" />
@@ -222,6 +226,8 @@ function SessionDetailContent(
       onTraffic={() => p.setDetailTab('traffic')}
       onLog={() => p.setDetailTab('log')}
       onConnections={() => p.setDetailTab('history')}
+      onLink={() => p.setDetailTab('link')}
+      onRegistration={() => p.setDetailTab('registration')}
       beforePing={p.live.cancel}
       afterPing={() => {
         if (!disabled && selected.state !== 'OFFLINE')

@@ -9,6 +9,7 @@ import {
 import type { useEquipmentState } from '../equipment/equipment-state';
 import { InventoryBulkDialog } from './inventory-bulk-dialog';
 import { InventoryAccessTable } from './inventory-access-table';
+import { InventoryExportButton } from './inventory-export';
 import { Button } from '../../shared/ui/Button';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { ScreenReadStatus } from '../../shared/ui/ScreenReadStatus';
@@ -175,11 +176,17 @@ function InventoryHeader({
               Por grupo
             </Button>
           </div>
-          <span className="muted">
+          <span className={pausedAt ? 'ch-vivo' : 'ch-vivo on'}>
+            <i />
             {pausedAt
               ? `Parada: dados até ${pausedAt}`
               : 'Atualiza sozinha a cada 5 s'}
           </span>
+          <InventoryExportButton
+            profile={p.profile}
+            activation={p.activation}
+            disabled={!p.ready || !p.connected}
+          />
           <Button
             kind="primary"
             data-add-trigger

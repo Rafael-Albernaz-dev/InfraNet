@@ -332,6 +332,17 @@ const accessCode: Record<string, string> = {
   senha: RadioCodes.REMOTE_AUTH_FAILED,
 };
 
+function pulseTimes(id: string, now: string, state: string, at: string) {
+  const online = state === 'ONLINE' || state === 'SEM ACESSO';
+  const lastReply = id === 'AP-SUL' ? '2026-11-11T22:47:00-03:00' : '';
+  return {
+    state: online ? 'ONLINE' : 'OFFLINE',
+    checked_at: now,
+    since: at || now,
+    last_reply: online ? now : lastReply,
+  };
+}
+
 function registrationCounts(
   role: string,
   online: string,
@@ -389,21 +400,33 @@ export function rev1215Inventory(time: number): Device[] {
       active: id !== 'ENERGIA-NORTE',
       transport: RadioTransports.ssh,
       credential_id: credential.replace('leitura-', ''),
-      fingerprint: '',
+      fingerprint: version ? 'SHA256:xxxx…xxxx' : '',
       trust_origin: '',
       group_id: group?.id || '',
       group_path: path,
-      pulse: {
-        state:
-          state === 'OFFLINE' || state === 'PROCURANDO' ? 'OFFLINE' : 'ONLINE',
-        checked_at: now,
-        since: at || now,
-      },
+      pulse: pulseTimes(id, now, state, at),
+      maintenance:
+        id === 'AP-SUL'
+          ? {
+              until: new Date(time + 6 * 3600_000).toISOString(),
+              reason: 'troca de rádio',
+            }
+          : undefined,
       access_failure:
         state === 'SEM ACESSO' || state === 'PROCURANDO'
           ? { code, at: now }
           : undefined,
       pppoe: registrationCounts(role, online, offline, at),
+      radio_summary:
+        role === RadioRoles.ap && online
+          ? {
+              clients: Number(online),
+              observed_at: at,
+              version,
+              uptime: uptime.replaceAll(' ', ''),
+              cpu: percentage(cpu),
+            }
+          : undefined,
       result:
         version || board
           ? {

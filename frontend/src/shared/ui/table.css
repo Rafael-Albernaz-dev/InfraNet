@@ -197,6 +197,11 @@ button.most-on {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.inventory-standard td.inventory-device-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .rolavel .table-text-long[title] {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -208,7 +213,7 @@ button.most-on {
 .inventory-standard th,
 .ppp-sessions-table th,
 .ai-history-table th {
-  white-space: normal;
+  white-space: nowrap;
 }
 .inventory-standard th[data-column] {
   width: 105px;
@@ -217,29 +222,29 @@ button.most-on {
   width: 34px;
 }
 .inventory-standard th[data-column='equipment'] {
-  width: 134px;
+  width: 14%;
 }
 .inventory-standard th[data-column='status'] {
-  width: 98px;
+  width: 6.4%;
 }
 .inventory-standard th[data-column='last_online'] {
-  width: 177px;
+  width: 15.9%;
 }
 .inventory-standard th[data-column='group'] {
-  width: 140px;
+  width: 22.5%;
 }
 .inventory-standard th[data-column='role'] {
-  width: 130px;
+  width: 11.7%;
 }
 .inventory-standard th[data-column='model'] {
   width: 99px;
 }
 .inventory-standard th[data-column='address'] {
-  width: 112px;
+  width: 7.9%;
 }
 .inventory-standard th[data-column='online'],
 .inventory-standard th[data-column='offline'] {
-  width: 75px;
+  width: 11.2%;
 }
 .inventory-standard th[data-column='uptime'] {
   width: 98px;
@@ -247,10 +252,28 @@ button.most-on {
 .inventory-standard th[data-column='cpu'] {
   width: 51px;
 }
+.inventory-standard .visao-grupo th[data-column='equipment'] {
+  width: 19.5%;
+}
+.inventory-standard .visao-grupo th[data-column='status'] {
+  width: 14%;
+}
+.inventory-standard .visao-grupo th[data-column='last_online'] {
+  width: 23%;
+}
+.inventory-standard .visao-grupo th[data-column='role'] {
+  width: 17%;
+}
+.inventory-standard .visao-grupo th[data-column='address'] {
+  width: 13%;
+}
+.inventory-standard .visao-grupo th[data-column='online'] {
+  width: auto;
+}
 .ppp-sessions-table th[data-column] {
   width: 105px;
 }
-.ppp-sessions-table th[data-column='name'] {
+.ppp-sessions-table th:is([data-column='name'], [data-column='login']) {
   width: 113px;
 }
 .ppp-sessions-table th[data-column='client'],
@@ -260,7 +283,7 @@ button.most-on {
 .ppp-sessions-table th[data-column='address'] {
   width: 120px;
 }
-.ppp-sessions-table th[data-column='profile'] {
+.ppp-sessions-table th:is([data-column='profile'], [data-column='plan']) {
   width: 167px;
 }
 .ppp-sessions-table th[data-column='upload'] {
@@ -321,6 +344,93 @@ button.most-on {
 .session-ppp-log-table th[data-column='when'] {
   width: 145px;
 }
+.session-ppp-log-table th[data-column='column-0'] {
+  width: 11.1%;
+}
+.session-ppp-log-table th[data-column='column-1'] {
+  width: 21.8%;
+}
+.session-ppp-log-table th[data-column='column-2'] {
+  width: 44%;
+}
+.session-ppp-log-table th[data-column='column-3'] {
+  width: 12%;
+}
+.session-ppp-log-table th[data-column='column-4'] {
+  width: 10.9%;
+}
+.session-ppp-log-table:not(:has(th[data-column='column-4']))
+  th[data-column='column-0'] {
+  width: 14.5%;
+}
+.session-ppp-log-table:not(:has(th[data-column='column-4']))
+  th[data-column='column-1'] {
+  width: 28.4%;
+}
+.session-ppp-log-table:not(:has(th[data-column='column-4']))
+  th[data-column='column-2'] {
+  width: 57.1%;
+}
+.session-events-table {
+  table-layout: fixed;
+}
+.session-events-table th[data-column='column-0'] {
+  width: 10.3%;
+}
+.session-events-table th[data-column='column-1'] {
+  width: 11%;
+}
+.session-events-table th[data-column='column-2'] {
+  width: 18.3%;
+}
+.session-events-table th[data-column='column-4'] {
+  width: 9.5%;
+}
+.session-connections-table th[data-column='column-0'] {
+  width: 11.7%;
+}
+.session-connections-table th[data-column='column-1'] {
+  width: 14.6%;
+}
+.session-connections-table th[data-column='column-2'] {
+  width: 11.7%;
+}
+.session-connections-table th[data-column='column-3'] {
+  width: 16.4%;
+}
+.session-connections-table th[data-column='column-4'] {
+  width: 13.5%;
+}
+.session-connections-table th[data-column='column-7'] {
+  width: 16.4%;
+}
+.session-connections-table th[data-column='column-10'] {
+  width: 15.4%;
+}
+.device-log-table th[data-column='when'] {
+  width: 10%;
+}
+.device-log-table th[data-column='severity'] {
+  width: 9.2%;
+}
+.device-log-table th[data-column='event'] {
+  width: 17.8%;
+}
+.ap-access-list-table th[data-column='column-0'] {
+  width: 18.2%;
+}
+.ap-access-list-table th[data-column='column-1'] {
+  width: 12.76%;
+}
+.ap-access-list-table th[data-column='column-2'] {
+  width: 14.8%;
+}
+.ap-access-list-table th[data-column='column-3'] {
+  width: 16.4%;
+}
+.ap-access-list-table th[data-column='column-4'] {
+  width: 20.7%;
+}
 tr.sel12 > td {
   background: var(--acento-suave);
 }
@@ -329,4 +439,47 @@ tr.sel12 > td {
 }
 .ppp-sessions-table tbody tr {
   height: 32px;
+}
+@media (min-width: 1280px) {
+  .ppp-sessions-table:not(
+    :has(
+      th[data-column='client'],
+      th[data-column='uptime'],
+      th[data-column='linked_device']
+    )
+  ) {
+    table-layout: fixed;
+  }
+  .ppp-sessions-table thead th:is([data-column='name'], [data-column='login']) {
+    width: 10.28%;
+  }
+  .ppp-sessions-table thead th[data-column='address'] {
+    width: 9.85%;
+  }
+  .ppp-sessions-table
+    thead
+    th:is([data-column='profile'], [data-column='plan']) {
+    width: 19.7%;
+  }
+  .ppp-sessions-table thead th[data-column='download'] {
+    width: 8.91%;
+  }
+  .ppp-sessions-table thead th[data-column='upload'] {
+    width: 7.71%;
+  }
+  .ppp-sessions-table thead th[data-column='state'] {
+    width: 12.76%;
+  }
+  .ppp-sessions-table thead th[data-column='signal_ap'] {
+    width: 9.5%;
+  }
+  .ppp-sessions-table thead th[data-column='signal_cpe'] {
+    width: 10.11%;
+  }
+  .ppp-sessions-table thead th[data-column='concentrator'] {
+    width: 11.13%;
+  }
+}
+.ppp-sessions-table .cell-nowrap > .muted {
+  font-size: 12px;
 }
