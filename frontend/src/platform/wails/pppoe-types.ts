@@ -230,6 +230,15 @@ export type PPPSource = {
   read_at?: string;
   fresh: boolean;
 };
+export type PPAvailabilityWindow = {
+  base_seconds: number;
+  no_base: boolean;
+  percent?: number;
+};
+export type PPSessionAvailability = {
+  days_7: PPAvailabilityWindow;
+  days_30: PPAvailabilityWindow;
+};
 export type PPResult = {
   code: string;
   profile_id: string;
@@ -248,6 +257,7 @@ export type PPResult = {
     diagnostic?: PDDiagnostic;
     diagnostic_rows?: PDRow[];
     history?: PPSessionHistory[];
+    availability?: PPSessionAvailability;
     rows?: PPRow[];
     groups?: PPGroup[];
     read?: PPReadResult;

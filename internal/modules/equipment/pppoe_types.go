@@ -254,6 +254,8 @@ type PPView struct {
 	Entity               string              `json:"-"`
 	Effect               string              `json:"effect_state,omitempty"`
 	ExportRows           []PPExportRow       `json:"export_rows,omitempty"`
+
+	Availability *PPSessionAvailability `json:"availability,omitempty"`
 }
 
 type PPExportRow struct {

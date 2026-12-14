@@ -31,19 +31,30 @@ func (s *Store) PPSessionHistory(ctx context.Context, company string, in equipme
 	if !validHistoryQuery(in) {
 		return v, equipment.Invalid
 	}
+	tx, err := s.unit.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return v, equipment.Unavailable
+	}
+	defer tx.Rollback()
+	return querySessionHistory(ctx, tx, in, s.clockNow(), v)
+}
+
+func querySessionHistory(
+	ctx context.Context, tx *sql.Tx, in equipment.PPInput, now time.Time, v equipment.PPView,
+) (equipment.PPView, equipment.Code) {
 	generationQuery := "SELECT generation FROM session_history_generation WHERE singleton=1"
-	if err := s.unit.QueryRowContext(ctx, generationQuery).Scan(&v.HistoryGeneration); err != nil {
+	if err := tx.QueryRowContext(ctx, generationQuery).Scan(&v.HistoryGeneration); err != nil {
 		return v, equipment.Unavailable
 	}
 	if in.HistoryGeneration != "" && in.HistoryGeneration != v.HistoryGeneration {
 		return v, equipment.CursorInvalid
 	}
-	cut := historyCutoff(s.clockNow(), in.HistoryPeriod, in.HistoryDays)
+	cut := historyCutoff(now, in.HistoryPeriod, in.HistoryDays)
 	where, order, args := historyQuerySQL(in, cut)
-	if err := s.unit.QueryRowContext(ctx, "SELECT count(*)"+where, args...).Scan(&v.Total); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT count(*)"+where, args...).Scan(&v.Total); err != nil {
 		return v, equipment.Unavailable
 	}
-	rows, err := s.unit.QueryContext(ctx,
+	rows, err := tx.QueryContext(ctx,
 		"SELECT id,kind,device_id,login,connected_at,disconnected_at,reason,row_json"+where+order+" LIMIT ? OFFSET ?",
 		append(args, equipment.PageSize, in.Offset)...)
 	if err != nil {
@@ -53,8 +64,14 @@ func (s *Store) PPSessionHistory(ctx context.Context, company string, in equipme
 	if code != equipment.OK {
 		return v, code
 	}
-	if code = fillHistoryOutages(ctx, s.unit, items); code != equipment.OK {
+	if code = fillHistoryOutages(ctx, tx, items); code != equipment.OK {
 		return v, code
+	}
+	if in.Login != "" {
+		v.Availability, err = historyAvailability(ctx, tx, in.Login, now)
+		if err != nil {
+			return v, equipment.Unavailable
+		}
 	}
 	v.History = items
 	v.NextOffset = in.Offset + len(v.History)
@@ -83,11 +100,13 @@ func scanHistoryRows(rows *sql.Rows) ([]equipment.PPSessionHistory, equipment.Co
 
 func historyQuerySQL(in equipment.PPInput, cut string) (string, string, []any) {
 	if in.Login != "" {
-		clauses := []string{"(login=? OR kind='gap')", "(disconnected_at='' OR disconnected_at>=?)"}
+		clauses := []string{"login IN (?, '')", "(login<>'' OR kind='gap')", "(disconnected_at='' OR disconnected_at>=?)"}
 		args := []any{in.Login, cut}
 		if in.DeviceID != "" {
 			clauses = append(clauses, "device_id=?")
 			args = append(args, in.DeviceID)
+		} else {
+			clauses = append(clauses, "device_id IN (SELECT id FROM devices)")
 		}
 		if in.HistoryReason != "" {
 			clauses = append(clauses, "reason=?")
@@ -134,7 +153,7 @@ func historyCutoff(now time.Time, period string, days int) string {
 	return ""
 }
 
-func fillHistoryOutages(ctx context.Context, db *sql.DB, items []equipment.PPSessionHistory) equipment.Code {
+func fillHistoryOutages(ctx context.Context, db queryer, items []equipment.PPSessionHistory) equipment.Code {
 	for i := range items {
 		if items[i].Kind != "session" || items[i].Disconnected == "" {
 			continue
@@ -149,7 +168,7 @@ func fillHistoryOutages(ctx context.Context, db *sql.DB, items []equipment.PPSes
 	return equipment.OK
 }
 
-func sessionOutage(ctx context.Context, db *sql.DB, item equipment.PPSessionHistory) (*int64, bool, error) {
+func sessionOutage(ctx context.Context, db queryer, item equipment.PPSessionHistory) (*int64, bool, error) {
 	disc, err := time.Parse(time.RFC3339Nano, item.Disconnected)
 	if err != nil {
 		return nil, false, nil
