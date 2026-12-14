@@ -176,6 +176,7 @@ func (s *Server) loadEventsView(
 		DeviceID: in.DeviceID, Kind: in.Kind, Source: in.Source,
 		Priority: in.Priority, OpenOnly: in.OpenOnly, EventID: in.EventID,
 		Offset: in.Offset, Limit: limit,
+		HideGrouped: in.DeviceID == "" && in.EventID == "" && in.Kind != "PPP_SESSION",
 	}
 	if query.EventID != "" {
 		query.From = ""

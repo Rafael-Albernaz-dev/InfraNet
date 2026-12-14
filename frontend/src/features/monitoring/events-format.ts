@@ -43,6 +43,13 @@ const KIND_LABELS: Record<string, string> = {
   BURST: 'Queda massiva',
   STORAGE_LIMIT: 'Limite de armazenamento',
   CPU_HIGH: 'CPU alta',
+  PORT_FLAPPING: 'Porta oscilando',
+  LATENCY_HIGH: 'Latência alta',
+  PACKET_LOSS: 'Perda de pacotes',
+  SECTOR_EMPTY: 'Setor sem clientes',
+  AP_FULL: 'Painel lotado',
+  PPP_AUTH_REFUSED: 'Senha PPPoE recusada',
+  CONFIG_CHANGED: 'Configuração mudou de fato',
   CLIENT_FLAPPING: 'Cliente caiu várias vezes',
   ANOMALY: 'Anomalia',
   HEALTH_SPIKE: 'Pico de uso',
@@ -411,10 +418,25 @@ const NETWORK_DETAILS: Record<string, (row: EventRow) => string> = {
   READ_FAILING: formatReadFailing,
 };
 
+const DETECTOR_DETAILS: Record<string, (row: EventRow) => string> = {
+  PORT_FLAPPING: (row) => `${row.count ?? 1} quedas de link`,
+  LATENCY_HIGH: () => 'Latência média acima de 150 ms',
+  PACKET_LOSS: () => 'Perda acima de 20%',
+  SECTOR_EMPTY: () => 'Duas leituras com zero clientes',
+  AP_FULL: () => 'Ocupação acima do limite de aviso',
+  CLIENT_FLAPPING: (row) => `${row.count ?? 1} quedas da sessão PPPoE`,
+  PPP_AUTH_REFUSED: (row) => `${row.count ?? 1} recusas de autenticação`,
+  CPU_HIGH: () => 'CPU acima de 90%',
+  CONFIG_CHANGED: () => 'Diferença entre versões salvas',
+};
+
 export function eventDetailText(row: EventRow): string {
   if (row.details?.summary) return row.details.summary;
+  const detector = row.event_id?.startsWith('detector:')
+    ? DETECTOR_DETAILS[row.kind]
+    : undefined;
   const formatter =
-    LOG_DETAIL_FORMATTERS[row.kind] || NETWORK_DETAILS[row.kind];
+    detector || LOG_DETAIL_FORMATTERS[row.kind] || NETWORK_DETAILS[row.kind];
   if (formatter) return formatter(row);
   return appendEventCount(baseEventDetail(row), row.count);
 }

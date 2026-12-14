@@ -154,7 +154,13 @@ function EventEvidence({ row, eventClock, logUnavailable }: EvidenceProps) {
                 </thead>
                 <tbody>
                   {row.evidence.map((proof) => (
-                    <tr key={JSON.stringify([proof.at, proof.source])}>
+                    <tr
+                      key={JSON.stringify([
+                        proof.at,
+                        proof.source,
+                        proof.summary,
+                      ])}
+                    >
                       <td>{eventClock(proof.at, row.state === 'point')}</td>
                       <td>{eventSourceLabel(proof.source)}</td>
                       <td className="mono">{proof.summary}</td>

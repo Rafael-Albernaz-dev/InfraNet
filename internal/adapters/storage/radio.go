@@ -7,6 +7,10 @@ import (
 	"infradesktop/internal/modules/equipment"
 )
 
+func defaultRadioProfile(device string) *equipment.RadioProfile {
+	return &equipment.RadioProfile{DeviceID: device, Family: equipment.RadioUnsupported, Warning: 15, Critical: 20}
+}
+
 func radioCurrent(ctx context.Context, q queryer, device string) (*equipment.RadioReading, *equipment.RadioProfile, equipment.Code) {
 	var body string
 	var reading *equipment.RadioReading
@@ -19,7 +23,7 @@ func radioCurrent(ctx context.Context, q queryer, device string) (*equipment.Rad
 	} else if err != sql.ErrNoRows {
 		return nil, nil, equipment.Unavailable
 	}
-	profile := &equipment.RadioProfile{DeviceID: device, Family: equipment.RadioUnsupported, Warning: 15, Critical: 20}
+	profile := defaultRadioProfile(device)
 	err = q.QueryRowContext(ctx, "SELECT body FROM radio_profiles WHERE device_id=?", device).Scan(&body)
 	if err == nil {
 		if json.Unmarshal([]byte(body), profile) != nil {

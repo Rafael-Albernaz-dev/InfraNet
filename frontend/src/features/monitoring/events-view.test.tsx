@@ -275,12 +275,19 @@ describe('EventsView router log kinds', () => {
 });
 
 describe('Eventos gerais · Mostrar', () => {
-  it('filtra quedas, CPU alta e substituição nos grupos da lista', async () => {
+  it('filtra os tipos de detector nos grupos da lista', async () => {
     vi.mocked(eventsAPI.list).mockResolvedValue(
       okEvents([
         makeRow({ kind: 'BURST' }),
         makeRow({ kind: 'CLIENT_FLAPPING' }),
         makeRow({ kind: 'CPU_HIGH' }),
+        makeRow({ kind: 'PORT_FLAPPING' }),
+        makeRow({ kind: 'LATENCY_HIGH' }),
+        makeRow({ kind: 'PACKET_LOSS' }),
+        makeRow({ kind: 'SECTOR_EMPTY' }),
+        makeRow({ kind: 'AP_FULL' }),
+        makeRow({ kind: 'PPP_AUTH_REFUSED' }),
+        makeRow({ kind: 'CONFIG_CHANGED' }),
         makeRow({ kind: 'REPLACED' }),
       ]),
     );
@@ -289,8 +296,17 @@ describe('Eventos gerais · Mostrar', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mostrar' }));
     const menu = within(screen.getByRole('menu', { name: 'Mostrar' }));
     const groups = [
-      ['Quedas e voltas', ['Queda massiva', 'Cliente caiu várias vezes']],
-      ['Saúde e anomalias', ['CPU alta']],
+      [
+        'Quedas e voltas',
+        ['Queda massiva', 'Cliente caiu várias vezes', 'Setor sem clientes'],
+      ],
+      [
+        'Saúde e anomalias',
+        ['CPU alta', 'Porta oscilando', 'Latência alta', 'Perda de pacotes'],
+      ],
+      ['Clientes', ['Painel lotado']],
+      ['Acessos e terminal', ['Senha PPPoE recusada']],
+      ['Mudanças e reinícios', ['Configuração mudou de fato']],
       ['Outros', ['Equipamento substituído']],
     ] as const;
     for (const [name, labels] of groups) {

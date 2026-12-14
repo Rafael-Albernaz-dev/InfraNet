@@ -297,7 +297,7 @@ func (s *Server) collectUnifiedInspectEvents(
 
 func inspectEventSubjectIsLogin(kind string) bool {
 	switch kind {
-	case "PPP_SESSION", "AP_CHANGED", "WALLET_REMOVED":
+	case "PPP_SESSION", "AP_CHANGED", "WALLET_REMOVED", "CLIENT_FLAPPING", "PPP_AUTH_REFUSED":
 		return true
 	default:
 		return false
@@ -359,7 +359,7 @@ func matchesInspectEventKind(kind, filter string) bool {
 	case "gap", "gaps", "lacuna", "lacunas":
 		return k == "gap" || k == "collection_gap" || k == "log_gap"
 	case "port", "ports", "porta", "portas":
-		return k == "port_down" || k == "port_up" || k == "port_speed" || k == "port_change"
+		return k == "port_down" || k == "port_up" || k == "port_speed" || k == "port_change" || k == "port_flapping"
 	default:
 		return k == f
 	}

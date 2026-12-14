@@ -123,7 +123,10 @@ func fillEventDetails(ctx context.Context, tx *sql.Tx, table string, row *equipm
 		return err
 	}
 	row.Earlier, err = loadEarlierEvents(ctx, tx, table, row)
-	return err
+	if err != nil {
+		return err
+	}
+	return loadGroupedEventDetails(ctx, tx, row)
 }
 
 func loadEarlierEvents(ctx context.Context, tx *sql.Tx, table string, row *equipment.EventRow) ([]equipment.EventOccurrence, error) {
@@ -215,6 +218,10 @@ func buildEventsWhere(q equipment.EventQuery) eventFilter {
 	clauses := []string{
 		"NOT (e.kind='PPP_SESSION' AND e.ended_at='')",
 		"NOT (e.kind='LOG_GAP' AND e.before_value='' AND e.after_value='')",
+	}
+	if q.HideGrouped {
+		clauses = append(clauses, `NOT EXISTS(SELECT 1 FROM event_records child JOIN event_records parent
+			ON parent.event_id=child.parent_id WHERE child.event_id=e.event_id)`)
 	}
 	args := []any{}
 	stamp := "e.sort_at"

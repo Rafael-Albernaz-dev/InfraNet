@@ -105,3 +105,31 @@ func TestInspectorEventsShowsUnifiedNewKinds(t *testing.T) {
 		t.Fatalf("filtered inspector events: code=%s events=%+v", fcode, onlyPort)
 	}
 }
+
+func TestDiagnosticEventsReadDetectorEpisodeAndSubjectThroughIPC(t *testing.T) {
+	fx := newInspectFixture(t)
+	ctx := t.Context()
+	if code := fx.inspector.Login(ctx, "isolated-inspect-password"); code != foundation.OK {
+		t.Fatal(code)
+	}
+	target, code := fx.store.ReadPPTarget(ctx, fx.companyID, fx.concID, false)
+	if code != equipment.OK {
+		t.Fatal(code)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	log := equipment.DeviceLog{MaxID: 3}
+	for i := 1; i <= 3; i++ {
+		log.Lines = append(log.Lines, equipment.LogLine{ID: uint64(i), At: now.Add(-time.Duration(i) * time.Minute),
+			Topics: "pppoe,ppp,info", Message: "user fixture-login authentication failed"})
+	}
+	if code := fx.store.SaveDeviceLog(ctx, fx.companyID, target, log); code != equipment.OK {
+		t.Fatal(code)
+	}
+	if code := fx.store.RunEventDetectors(ctx, fx.companyID, now); code != equipment.OK {
+		t.Fatal(code)
+	}
+	rows, result := fx.inspector.AIDiagnosticEvents(ctx, fx.concID, 24*time.Hour, "PPP_AUTH_REFUSED")
+	if result != foundation.OK || len(rows) != 1 || rows[0].State != equipment.EventOpen || rows[0].Login != "fixture-login" {
+		t.Fatalf("diagnostic episode %s: %+v", result, rows)
+	}
+}

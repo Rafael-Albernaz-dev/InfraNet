@@ -125,9 +125,9 @@ func TestPreparationHidesOnlyLegacyEmptyLogGap(t *testing.T) {
 
 func TestPreparationCountsOnlyEventsExplicitlyOpen(t *testing.T) {
 	events := []domaidiag.StoredEvent{
-		{Kind: "PORT_DOWN", State: equipment.EventClosed, DeviceID: "fixture"},
-		{Kind: "PORT_DOWN", State: equipment.EventOpen, DeviceID: "fixture"},
-		{Kind: "LOG_GAP", State: equipment.EventPoint, DeviceID: "fixture", Reason: "Lacuna anterior"},
+		{Kind: "LATENCY_HIGH", State: equipment.EventClosed, DeviceID: "fixture"},
+		{Kind: "CLIENT_FLAPPING", State: equipment.EventOpen, DeviceID: "fixture"},
+		{Kind: "CONFIG_CHANGED", State: equipment.EventPoint, DeviceID: "fixture"},
 	}
 	if got := eventSummary(events, map[string]string{"fixture": "Roteador"}); len(got) != 1 || got[0] != "Roteador alertas_abertos=1\n" {
 		t.Fatalf("open alerts: %v", got)

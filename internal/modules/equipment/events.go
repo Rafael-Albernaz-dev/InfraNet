@@ -67,16 +67,17 @@ type EventCounts struct {
 }
 
 type EventQuery struct {
-	From     string          `json:"from,omitempty"`
-	To       string          `json:"to,omitempty"`
-	DeviceID string          `json:"device_id,omitempty"`
-	Kind     string          `json:"kind,omitempty"`
-	Source   string          `json:"source,omitempty"`
-	Priority []EventSeverity `json:"priority,omitempty"`
-	OpenOnly bool            `json:"open_only,omitempty"`
-	EventID  string          `json:"event_id,omitempty"`
-	Offset   int             `json:"offset,omitempty"`
-	Limit    int             `json:"limit,omitempty"`
+	From        string          `json:"from,omitempty"`
+	To          string          `json:"to,omitempty"`
+	DeviceID    string          `json:"device_id,omitempty"`
+	Kind        string          `json:"kind,omitempty"`
+	Source      string          `json:"source,omitempty"`
+	Priority    []EventSeverity `json:"priority,omitempty"`
+	OpenOnly    bool            `json:"open_only,omitempty"`
+	HideGrouped bool            `json:"-"`
+	EventID     string          `json:"event_id,omitempty"`
+	Offset      int             `json:"offset,omitempty"`
+	Limit       int             `json:"limit,omitempty"`
 }
 
 type EventEvidence struct {
