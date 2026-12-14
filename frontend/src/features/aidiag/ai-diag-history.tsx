@@ -21,6 +21,15 @@ export function AIDiagHistory({
         content: (
           <DataTable
             tableId="iahist"
+            defaultColumns={[
+              'column-0',
+              'column-1',
+              'column-2',
+              'column-3',
+              'column-4',
+              'column-5',
+              'column-6',
+            ]}
             className="ai-history-table"
             aria-label="Perguntas anteriores"
             emptyMessage={() => 'Nenhuma pergunta ainda'}

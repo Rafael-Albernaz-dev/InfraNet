@@ -1,3 +1,8 @@
+import {
+  OverviewShortcutContext,
+  readOverviewShortcut,
+} from '../shared/overview-shortcut';
+import { OverviewPage } from './pages/overview';
 import { useCallback } from 'react';
 import { TablePreferenceProvider } from './table-preference-provider';
 import { NetworkPulseProvider } from '../features/equipment/network-pulse';
@@ -172,15 +177,18 @@ function buildWorkspaceCache(
     render: (key: string, active: boolean) => {
       const route = routes.get(key);
       return (
-        route &&
-        renderRetainedWorkspace({
-          key: route,
-          active,
-          inventoryProps,
-          props,
-          ws,
-          openEquipment,
-        })
+        route && (
+          <OverviewShortcutContext.Provider value={readOverviewShortcut(route)}>
+            {renderRetainedWorkspace({
+              key: route,
+              active,
+              inventoryProps,
+              props,
+              ws,
+              openEquipment,
+            })}
+          </OverviewShortcutContext.Provider>
+        )
       );
     },
   };
@@ -244,6 +252,13 @@ function buildDesktopProps(
     inventoryDetailOpen: inv.inventoryDetail,
     openEquipment,
     inventoryHasDevices: hasDevices,
+    overview: (
+      <OverviewPage
+        profile={view.profile_id}
+        activation={view.activation_id}
+        connected={connected}
+      />
+    ),
     ...workspacePages,
     settingsTab: ws.settingsTab,
     onSettingsTab: ws.openSettingsTab,

@@ -1,5 +1,14 @@
+import { useState } from 'react';
+import type {
+  MonitoringSeriesKind,
+  MonitoringWindow,
+} from '../../platform/wails/monitoring';
+import { Tabs } from '../../shared/ui/Tabs';
 import { MonitoringSeriesCard } from './monitoring-series-card';
-import type { ActiveChartRange } from './monitoring-series-format';
+import {
+  MONITORING_WINDOWS,
+  type ActiveChartRange,
+} from './monitoring-series-format';
 
 type Props = {
   profile: string;
@@ -9,56 +18,39 @@ type Props = {
   onOpenLog?: () => void;
 };
 
-export function MonitoringHealthTab({
-  profile,
-  activation,
-  deviceId,
-  onActiveRange,
-  onOpenLog,
-}: Props) {
+const healthSeries: [MonitoringSeriesKind, string][] = [
+  ['cpu', 'CPU'],
+  ['mem', 'Memória em uso'],
+  ['temp', 'Temperatura'],
+  ['volt', 'Tensão de entrada'],
+];
+
+export function MonitoringHealthTab(props: Props) {
+  const [period, setPeriod] = useState<MonitoringWindow>('24h');
   return (
     <div>
-      <MonitoringSeriesCard
-        profile={profile}
-        activation={activation}
-        deviceId={deviceId}
-        kind="cpu"
-        title="CPU"
-        onActiveRange={onActiveRange}
-        onOpenLog={onOpenLog}
+      <Tabs
+        label="Período de Saúde"
+        sub
+        items={MONITORING_WINDOWS}
+        value={period}
+        onChange={(next) => setPeriod(next as MonitoringWindow)}
       />
-      <div className="sp10" />
-      <MonitoringSeriesCard
-        profile={profile}
-        activation={activation}
-        deviceId={deviceId}
-        kind="mem"
-        title="Memória em uso"
-        onOpenLog={onOpenLog}
-      />
-      <div className="sp10" />
-      <MonitoringSeriesCard
-        profile={profile}
-        activation={activation}
-        deviceId={deviceId}
-        kind="temp"
-        title="Temperatura"
-        onOpenLog={onOpenLog}
-      />
-      <div className="sp10" />
-      <MonitoringSeriesCard
-        profile={profile}
-        activation={activation}
-        deviceId={deviceId}
-        kind="volt"
-        title="Tensão de entrada"
-        onOpenLog={onOpenLog}
-      />
+      <div className="grid chart-grid">
+        {healthSeries.map(([kind, title], index) => (
+          <MonitoringSeriesCard
+            {...props}
+            key={kind}
+            kind={kind}
+            title={title}
+            period={period}
+            onActiveRange={index === 0 ? props.onActiveRange : undefined}
+          />
+        ))}
+      </div>
       <p className="muted">
-        Variação grande (ex.: tensão caindo 1,5 V em 1 min, CPU subindo 40
-        pontos) vira evento e aparece marcada aqui e em Eventos. Campo que a
-        versão não informa aparece como &quot;—&quot; com &quot;Esta versão não
-        informa&quot;.
+        ↻ Reinício · ✎ Mudança de configuração · ■ Sem resposta. As marcas levam
+        ao Log. Variações de CPU e tensão aparecem em Eventos.
       </p>
     </div>
   );

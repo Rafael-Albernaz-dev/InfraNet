@@ -4,6 +4,7 @@ import {
   concFields,
   flag,
   matchingRows,
+  poolRows,
   value,
   type Column,
   type Fields,
@@ -111,19 +112,6 @@ function cacheUsage(row: Fields) {
   if (row['cache-used'] && row['cache-size'])
     return `${row['cache-used']} de ${row['cache-size']}`;
   return row['cache-size'];
-}
-
-function poolRows(result: PPReadResult) {
-  const counts = matchingRows(result, 'ipv4-used');
-  const profiles = matchingRows(result, 'pool-profile');
-  return matchingRows(result, 'ipv4-pools').map((row) => ({
-    ...row,
-    count: counts.find((entry) => entry.name === row.name)?.count,
-    profiles: profiles
-      .filter((entry) => entry.pool === row.name)
-      .map((entry) => entry.name)
-      .join(', '),
-  }));
 }
 
 const ipv4Columns: Column[] = [

@@ -1,16 +1,20 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useOwnerDocument } from '../../shared/hooks/use-owner-document';
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
+import { Button } from '../../shared/ui/Button';
+import { PPPReadingAge } from './ppp-reading-age';
+import { formatInstantRate } from './live-rate-cache';
+import type { PPReadRow } from '../../platform/wails/pppoe-types';
 import {
   pppoeAPI,
   type PPSessionHistory,
   type PPRow,
 } from '../../platform/wails/presentation';
 import type { PingMeasurement } from '../../platform/wails/console';
-import { Button } from '../../shared/ui/Button';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { KeyValues } from '../../shared/ui/KeyValues';
 import { FieldValue } from '../../shared/format/field-value';
 import type { Device } from '../equipment/equipment-api';
-import { readingAge } from '../equipment/equipment-reading-format';
 import {
   formatDate,
   formatLatency,
@@ -50,43 +54,37 @@ function useSessionDropHistory(
   activation: string,
   deviceId: string,
   login: string,
-): { rows?: PPSessionHistory[]; at?: string } | undefined {
+) {
+  const [doc, setRoot] = useOwnerDocument();
   const [historyState, setHistoryState] = useState<{
     key: string;
-    rows?: PPSessionHistory[];
+    rows: PPSessionHistory[];
     at?: string;
   }>();
   const key = JSON.stringify([profile, deviceId, login]);
-  useEffect(() => {
-    let alive = true;
-    void Promise.resolve()
-      .then(() =>
-        pppoeAPI.history(profile, activation, deviceId, login, '', 7, ''),
+  const scope = JSON.stringify([key, activation]);
+  useScreenRead({
+    doc,
+    enabled: Boolean(profile && login),
+    scope,
+    cadence: 10000,
+    read: async (current) => {
+      const res = await pppoeAPI
+        .history(profile, activation, deviceId, login, '', 7, '')
+        .catch(() => undefined);
+      if (
+        current() &&
+        res?.code === 'OK' &&
+        res.profile_id === profile &&
+        res.activation_id === activation
       )
-      .then((res) => {
-        if (!alive || !res) return;
-        if (
-          res.code === 'OK' &&
-          res.profile_id === profile &&
-          res.activation_id === activation
-        ) {
-          const data = res.data as
-            (NonNullable<typeof res.data> & { at?: string }) | undefined;
-          setHistoryState({
-            key,
-            rows: data?.history || [],
-            at: typeof data?.at === 'string' ? data.at : undefined,
-          });
-        }
-      })
-      .catch(() => {
-        // Keep quality block usable even if history fetch fails.
-      });
-    return () => {
-      alive = false;
-    };
-  }, [profile, activation, deviceId, login, key]);
-  return historyState?.key === key ? historyState : undefined;
+        setHistoryState({ key, rows: res.data?.history || [] });
+    },
+  });
+  return {
+    history: historyState?.key === key ? historyState : undefined,
+    setRoot,
+  };
 }
 
 function pingQualityValue(
@@ -100,6 +98,28 @@ function pingQualityValue(
   return <FieldValue reason="Nenhum ping nesta sessão" />;
 }
 
+function qualityRows(
+  history: PPSessionHistory[] | undefined,
+  ping: ReactNode,
+): InfoRows {
+  const summary = history && summarizeDrops(history);
+  return [
+    ['Latência / perda (ping pelo concentrador)', ping],
+    [
+      'Quedas 24 h · 7 dias',
+      summary ? `${summary.drops24h} · ${summary.drops7d}` : '—',
+    ],
+    ['Última queda', latestDropCell(history, summary?.latest)],
+    ['Disponibilidade 7 dias', <FieldValue reason={NOT_COLLECTED} />],
+  ];
+}
+
+function currentVelocity(session: PPRow, sample?: PPReadRow) {
+  if (session.state === 'OFFLINE')
+    return <FieldValue reason="Sessão OFFLINE" />;
+  return `↓ ${formatInstantRate(sample?.download ?? session.download)} · ↑ ${formatInstantRate(sample?.upload ?? session.upload)}`;
+}
+
 export function SessionQualityBlock(p: {
   profile: string;
   activation: string;
@@ -107,19 +127,21 @@ export function SessionQualityBlock(p: {
   observation: string;
   selected: PPRow;
   disabled: boolean;
-  onHistory: () => void;
   beforePing?: () => Promise<void>;
   afterPing?: () => void;
+  overview?: {
+    sample?: PPReadRow;
+    onTraffic: () => void;
+    onConnections: () => void;
+  };
 }) {
   const { profile, activation, device, selected } = p;
-  const history = useSessionDropHistory(
+  const { history, setRoot } = useSessionDropHistory(
     profile,
     activation,
     device.id,
     selected.login,
   );
-  const loaded = history?.rows;
-  const summary = loaded ? summarizeDrops(loaded) : undefined;
   const isOffline = selected.state === 'OFFLINE';
   const sessionKey = JSON.stringify([
     device.id,
@@ -130,35 +152,32 @@ export function SessionQualityBlock(p: {
   const [ping, setPing] = useState<{ key: string; sample?: PingMeasurement }>();
   const sample =
     !isOffline && ping?.key === sessionKey ? ping.sample : undefined;
-  const rows: InfoRows = [
-    [
-      'Latência / perda (ping pelo concentrador)',
-      pingQualityValue(sample, !isOffline && ping?.key === sessionKey),
-    ],
-    [
-      'Quedas 24 h · 7 dias',
-      summary ? `${summary.drops24h} · ${summary.drops7d}` : 'Carregando…',
-    ],
-    ['Última queda', latestDropCell(loaded, summary?.latest)],
-    [
-      'Disponibilidade 7 dias',
-      <FieldValue key="avail" reason={NOT_COLLECTED} />,
-    ],
-  ];
+  const rows = qualityRows(
+    history?.rows,
+    pingQualityValue(sample, !isOffline && ping?.key === sessionKey),
+  );
+  if (p.overview)
+    rows.unshift(['Velocidade', currentVelocity(selected, p.overview.sample)]);
   return (
     <DataBlock
-      title="Qualidade"
+      rootRef={setRoot}
+      title={p.overview ? 'Agora' : 'Quedas e disponibilidade'}
+      actions={
+        p.overview && (
+          <>
+            <Button onClick={p.overview.onTraffic}>Ver tráfego</Button>
+            <Button onClick={p.overview.onConnections}>Ver conexões</Button>
+          </>
+        )
+      }
       source="coleta local"
-      age={readingAge(history?.at)}
+      age={<PPPReadingAge at={history?.at} />}
       data={{
         state: 'ready',
         content: (
           <>
             <KeyValues rows={rows} />
             <div className="actions">
-              <Button className="link-control" onClick={p.onHistory}>
-                Ver histórico
-              </Button>
               <SessionPing
                 key={p.observation + '|' + selected.row_id}
                 profile={profile}

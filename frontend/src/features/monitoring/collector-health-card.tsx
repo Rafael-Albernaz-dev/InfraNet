@@ -1,3 +1,4 @@
+import { DataBlock } from '../../shared/ui/DataBlock';
 import { useState } from 'react';
 import type {
   CollectorReadHealth,
@@ -89,17 +90,12 @@ export function CollectorHealthCard(p: {
         ['Serviço de Rede', nsNode],
       ];
   return (
-    <section
-      ref={setContainer}
-      className="card collector-health-card"
-      aria-label="Saúde da coleta"
-    >
-      <h2>Saúde da coleta</h2>
-      <p className="muted">
-        Se o coletor está conseguindo ler cada equipamento. Atualiza sozinho a
-        cada 10 s.
-      </p>
-      <KeyValues rows={rows} />
-    </section>
+    <DataBlock
+      rootRef={setContainer}
+      title="Saúde da coleta"
+      source="coleta local"
+      note="Situação da leitura dos equipamentos. Atualiza a cada 10 s."
+      data={{ state: 'ready', content: <KeyValues rows={rows} /> }}
+    />
   );
 }

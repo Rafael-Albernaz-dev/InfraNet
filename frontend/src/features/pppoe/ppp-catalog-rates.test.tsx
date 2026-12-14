@@ -171,7 +171,7 @@ it.each(['OBSERVATION_UNAVAILABLE', 'OBSERVATION_INCOMPATIBLE'])(
     });
     const controls = screen.getByRole('button', { name: 'Colunas' });
     await act(async () => controls.click());
-    for (const name of ['Cliente', 'Plano', 'Caller ID']) {
+    for (const name of ['Plano', 'Caller ID']) {
       await act(async () => screen.getByRole('checkbox', { name }).click());
     }
     const downloadHeader = within(

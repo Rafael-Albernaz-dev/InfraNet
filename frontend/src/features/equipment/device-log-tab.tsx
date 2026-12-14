@@ -199,6 +199,7 @@ export function LogTableSection(p: {
       <DataTable
         tableId={`${p.eventContext ? 'event-log' : 'log'}-${p.deviceId}`}
         aria-label="Log do equipamento"
+        defaultColumns={['when', 'severity', 'message', 'event']}
         showConfig={p.eventContext ? undefined : LOG_SHOW_CONFIG}
         ready={!p.busy}
         emptyMessage={() => p.emptyText || 'Nenhuma linha de log encontrada'}
@@ -217,12 +218,8 @@ export function LogTableSection(p: {
           {rows.map((row, index) => renderLogRow(row, index, p.eventContext))}
         </tbody>
       </DataTable>
-      {(!p.eventContext || rows.some(p.eventContext.matches)) && (
-        <p className="muted">
-          {p.eventContext
-            ? 'As linhas marcadas são as deste evento.'
-            : DEVICE_LOG_FOOTER}
-        </p>
+      {p.eventContext && rows.some(p.eventContext.matches) && (
+        <p className="muted">As linhas marcadas são as deste evento.</p>
       )}
     </>
   );
@@ -323,6 +320,7 @@ export function DeviceLogTab({
     <div ref={setContainer}>
       <DataBlock
         title="Log do equipamento"
+        note={DEVICE_LOG_FOOTER}
         source={live ? 'SSH' : 'leitura salva'}
         age={live ? 'ao vivo' : undefined}
         readStatus={readStatus}

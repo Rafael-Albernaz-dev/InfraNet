@@ -22,6 +22,19 @@ export function matchingRows(
   });
 }
 
+export function poolRows(result: PPReadResult): Fields[] {
+  const counts = matchingRows(result, 'ipv4-used');
+  const profiles = matchingRows(result, 'pool-profile');
+  return matchingRows(result, 'ipv4-pools').map((row) => ({
+    ...row,
+    count: counts.find((entry) => entry.name === row.name)?.count,
+    profiles: profiles
+      .filter((entry) => entry.pool === row.name)
+      .map((entry) => entry.name)
+      .join(', '),
+  }));
+}
+
 export function concFields(result: PPReadResult, kind: string): Fields {
   return matchingRows(result, kind)[0] || {};
 }

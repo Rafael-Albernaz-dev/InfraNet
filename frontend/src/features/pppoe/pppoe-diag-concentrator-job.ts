@@ -13,6 +13,7 @@ import {
   type PPResult,
 } from '../../platform/wails/presentation';
 import { ppReadMessage } from './pppoe-context-actions';
+import { rememberPoolSample } from './pppoe-pool-samples';
 
 export type ConcRequest = {
   profile: string;
@@ -114,6 +115,7 @@ async function start(request: Ticket, signal: AbortSignal): Promise<Reading> {
 type Samples = Record<string, Reading & { previous?: PPReadResult }>;
 
 function interval(scope: string) {
+  if (scope === 'ap-access-list') return 10000;
   return [
     'conc-health',
     'conc-summary',
@@ -187,6 +189,7 @@ function watchConcentrator(
     if (controller.signal.aborted) return;
     if (result) {
       options.progress(0);
+      if (result.state === 'ready') rememberPoolSample(ticket, result.result);
       receive(ticket.scope, result);
     }
     if (

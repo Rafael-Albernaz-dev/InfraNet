@@ -207,6 +207,7 @@ it.each([
       .getAllByText('10 / 5 Mbps')
       .find((element) => element.closest('.kv')),
   ).toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: 'Cadastro' }));
   expect(
     screen.getAllByRole('button', { name: 'Ver evidência do secret' }),
   ).toHaveLength(1);
@@ -378,6 +379,8 @@ it('VLAN peak uses raw counts, a configurable drop threshold and optional plan c
     await screen.findByRole('cell', { name: 'X-service' })
   ).closest('tr')!;
   expect(within(group).getByRole('cell', { name: '4' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Pico 7 dias' }));
   expect(within(group).getByRole('cell', { name: '10' })).toBeVisible();
   expect(within(group).getByText('60%')).toHaveClass('st-off');
   fireEvent.change(screen.getByLabelText('Queda local'), {
@@ -385,14 +388,14 @@ it('VLAN peak uses raw counts, a configurable drop threshold and optional plan c
   });
   expect(within(group).getByText('60%')).not.toHaveClass('st-off');
   fireEvent.click(screen.getByRole('tab', { name: 'Sessões PPPoE' }));
-  await screen.findByText('100 / 50 Mbps');
+  await screen.findByText('100/50 Mbps');
   expect(
     screen.queryByLabelText('Mostrar plano/limite'),
   ).not.toBeInTheDocument();
   expect(
     screen.getByRole('columnheader', { name: 'Plano' }),
   ).toBeInTheDocument();
-  expect(screen.getByText('100 / 50 Mbps').closest('td')).toHaveAttribute(
+  expect(screen.getByText('100/50 Mbps').closest('td')).toHaveAttribute(
     'title',
     '100.000.000 bit/s download / 50.000.000 bit/s upload',
   );

@@ -30,9 +30,12 @@ const row: PPRow = {
 it('always shows the disabled SGP plan with applied queue and warns only when both rates are known', () => {
   const view = render(<PPPoESessionsTable rows={[row]} onDetail={() => {}} />);
   expect(screen.getByText('SGP-PLANO-ID3')).toBeVisible();
-  expect(screen.getByText('1 / 1 Mbps · diferente do plano')).toHaveClass(
-    'diverge',
+  expect(screen.getByText('≠ plano')).toHaveClass('diverge');
+  expect(screen.getByText('≠ plano')).toHaveAttribute(
+    'title',
+    expect.stringContaining('aplicada'),
   );
+  expect(screen.getByText('1/1 Mbps')).toBeVisible();
   view.rerender(
     <PPPoESessionsTable
       rows={[
@@ -41,8 +44,8 @@ it('always shows the disabled SGP plan with applied queue and warns only when bo
       onDetail={() => {}}
     />,
   );
-  expect(screen.getByText('1 / 1 Mbps')).toBeVisible();
-  expect(screen.queryByText(/diferente do plano/)).not.toBeInTheDocument();
+  expect(screen.getByText('1/1 Mbps')).toBeVisible();
+  expect(screen.queryByText('≠ plano')).not.toBeInTheDocument();
   view.rerender(
     <PPPoESessionsTable
       rows={[
@@ -58,7 +61,7 @@ it('always shows the disabled SGP plan with applied queue and warns only when bo
       onDetail={() => {}}
     />,
   );
-  expect(screen.queryByText(/diferente do plano/)).not.toBeInTheDocument();
+  expect(screen.queryByText('≠ plano')).not.toBeInTheDocument();
 });
 it('identifies the SGP plan and applied speed in session information', () => {
   render(
@@ -97,7 +100,15 @@ it('shows the loading spinner and skeleton blocks while waiting for the first se
   );
   expect(screen.getByText('Carregando sessão…')).toHaveClass('spin');
   expect(view.container.querySelectorAll('.skel')).toHaveLength(6);
-  expect(screen.getAllByRole('tab')).toHaveLength(4);
+  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+    'Resumo',
+    'Tráfego',
+    'Conexões',
+    'Log PPP',
+    'Eventos',
+    'Enlace',
+    'Cadastro',
+  ]);
   view.rerender(
     <SessionLoading
       login="synthetic"

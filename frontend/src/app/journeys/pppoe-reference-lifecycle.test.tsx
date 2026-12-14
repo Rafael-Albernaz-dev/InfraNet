@@ -273,6 +273,8 @@ it('fields, offline reason and previous page use stored data', async () => {
   );
   showPP();
   await screen.findByRole('cell', { name: /^OFFLINE/ });
+  fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Conectado há' }));
   expect(
     screen.getByRole('columnheader', { name: 'Conectado há' }),
   ).toBeInTheDocument();

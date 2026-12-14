@@ -88,6 +88,8 @@ it('shows an identified CPE family in the inventory without an origin badge', as
       { name: /^CPEs/i },
     ),
   );
+  fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Modelo' }));
   const row = await screen.findByRole('row', { name: /Antena de teste/ });
   expect(row).toHaveTextContent('Intelbras WOM (família)');
   expect(row).not.toHaveTextContent('criada pelo Enlace');

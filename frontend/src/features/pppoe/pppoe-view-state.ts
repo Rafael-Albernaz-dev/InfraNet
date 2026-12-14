@@ -1,3 +1,4 @@
+import type { SessionDetailTab } from '../../shared/session-detail-tabs';
 import { signalColumns } from '../equipment/ap-station-signal-label';
 import { SESSION_DEFAULT_COLUMNS, sessionQuery } from './session-table-control';
 import { useLocalTablePreference } from '../../shared/ui/use-local-table-preference';
@@ -23,9 +24,7 @@ function usePPPoEPageStatus() {
   >('loading');
   const [statusFailed, setStatusFailed] = useState(false);
   const [statusRetry, retryStatus] = useState(0);
-  const [detailTab, setDetailTab] = useState<
-    'traffic' | 'information' | 'link' | 'history'
-  >('information');
+  const [detailTab, setDetailTab] = useState<SessionDetailTab>('information');
   const [initialFailed, setInitialFailed] = useState(false);
   const [current, setCurrent] = useState<PPObservation>();
   const [blockedCount, setBlockedCount] = useState<number>();

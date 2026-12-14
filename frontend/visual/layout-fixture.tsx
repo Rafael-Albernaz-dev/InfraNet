@@ -1,3 +1,11 @@
+import * as rev1215 from './rev1215-layout-data';
+import { layoutFixtureInventory } from './layout-fixture-inventory';
+import {
+  overviewOperations,
+  overviewLink,
+  overviewNow,
+  seedOverviewPoolReading,
+} from './rev1215-overview-fixture';
 import {
   isRev9aScene,
   radioAndPPPFixtureOperations,
@@ -16,11 +24,7 @@ import { createRadioLayoutReading } from './radio-layout-reading';
 import { importFixtureOperations } from './inventory-import-layout-fixture';
 import { trashedFixtureDevices } from './workspace-fixture-data';
 import { monitoringFixtureOperations } from './monitoring-layout-fixture';
-import {
-  prepareBase5Devices,
-  createBase5List,
-  prepareBase5Scene,
-} from './inventory-layout-fixture';
+import { createBase5List, prepareBase5Scene } from './inventory-layout-fixture';
 import {
   collectorEvents,
   collectorFixtureOperations,
@@ -31,7 +35,6 @@ import { concentratorLayoutRead } from './concentrator-layout-fixture';
 import savedReadings from './layout-readings.json';
 import {
   RadioRoles,
-  RadioCodes,
   RadioModes,
   RadioTransports,
   RadioFamilies,
@@ -41,11 +44,14 @@ const params = new URLSearchParams(location.search);
 const visualScene = params.get('fixtureScene') || params.get('scene') || '';
 const apScene = visualScene.startsWith('ficha-ap-norte');
 const isBase5Scene = base5Scenes.has(visualScene);
-const time = Date.parse(
-  visualScene === 'sessao-trafego-ao-vivo'
-    ? '2026-11-04T16:47:40Z'
-    : '2026-11-04T12:00:00Z',
-);
+const time =
+  visualScene === 'visao'
+    ? overviewNow
+    : Date.parse(
+        visualScene === 'sessao-trafego-ao-vivo'
+          ? '2026-11-04T16:47:40Z'
+          : '2026-11-04T12:00:00Z',
+      );
 const isRev9aPPP = isRev9aScene(visualScene);
 const sessions = resolveVisualSessions(visualScene, time);
 const entries = [
@@ -59,7 +65,7 @@ const entries = [
   ['AP-SUL', RadioRoles.ap, '192.0.2.21', '6.48', '', undefined, 86400 * 9],
   ['EQP-0001', 'other', '192.0.2.80', '', '', undefined, 0],
 ];
-const devices = entries.map(
+const baseDevices = entries.map(
   ([name, role, address, version, uptime, cpu, age]) => ({
     id: name,
     name,
@@ -108,34 +114,17 @@ const devices = entries.map(
       : undefined,
   }),
 ) as Device[];
-if (isBase5Scene) prepareBase5Devices(devices, visualScene, time);
-if (apScene) {
-  const ap = devices.find((d) => d.id === 'AP-NORTE');
-  if (ap?.result) {
-    ap.group_path = 'Região Norte › Torre Norte › Painel 04';
-    ap.result.observed_at = new Date(time - 48000).toISOString();
-    ap.pulse = {
-      state: 'ONLINE',
-      checked_at: new Date(time - 48000).toISOString(),
-    } as Device['pulse'];
-  }
-}
-if (apScene) {
-  const cpe = devices.find((d) => d.id === 'CPE-0001');
-  if (cpe)
-    devices.push({
-      ...cpe,
-      id: 'CPE-0004',
-      name: 'CPE-0004',
-      address: '192.0.2.104',
-      last_attempt: {
-        code: RadioCodes.REMOTE_AUTH_FAILED,
-        at: new Date(time).toISOString(),
-        device_revision: cpe.revision,
-      } as Device['last_attempt'],
-    });
-}
+const requestedScene = params.get('scene') || '';
+const rev1215InventoryScene = /^r1215-0[23]-/.test(requestedScene);
+const devices = layoutFixtureInventory(
+  baseDevices,
+  visualScene,
+  requestedScene,
+  time,
+);
 const credentials = visualCredentials(visualScene);
+const sessionCpeLink = (id: string) =>
+  id === 'CPE-0001' ? sessionLinkFixture(time) : undefined;
 const current = {
   observation_id: 'observation',
   count: sessions.length,
@@ -145,6 +134,12 @@ const current = {
   quality: { status: 'complete' },
 };
 const radioReading = createRadioLayoutReading(devices, time, visualScene);
+const readEndAt = (scope: string, now: number, fallback: string) =>
+  new Date(
+    now -
+      ({ traffic: 0, 'ap-access-list': 48_000 }[scope] ??
+        now - Date.parse(fallback)),
+  ).toISOString();
 function visualLiveSessionRows() {
   return resolveVisualLiveRows(visualScene, sessions);
 }
@@ -153,6 +148,7 @@ function read(scope: string) {
   const at = new Date(time - 360000).toISOString();
   const extra = savedReadings as Record<string, object[]>;
   const rows =
+    (scope === 'ap-access-list' ? rev1215.accessListFixture() : undefined) ||
     (scope === RadioModes.live ? visualLiveSessionRows() : extra[scope]) ||
     (scope === 'traffic'
       ? [
@@ -201,7 +197,7 @@ function read(scope: string) {
     scope,
     rows,
     started_at: new Date(time - 60000).toISOString(),
-    ended_at: scope === 'traffic' ? new Date(time).toISOString() : at,
+    ended_at: readEndAt(scope, time, at),
     pools_available: true,
     uplinks_available: true,
     pool_total: 1,
@@ -257,6 +253,7 @@ function pppoeSessionFixtureOps(result: (data: object) => unknown) {
 
 export function installFixture() {
   Date.now = () => time;
+  if (visualScene === 'visao') seedOverviewPoolReading();
   const result = (data = {}) => ({
     code: 'OK',
     profile_id: 'visual',
@@ -335,7 +332,7 @@ export function installFixture() {
             _cursor: number,
             inactive: boolean,
           ) =>
-            isBase5Scene
+            isBase5Scene || rev1215InventoryScene
               ? listInventory(
                   search,
                   _cursor,
@@ -446,7 +443,8 @@ export function installFixture() {
           GetRadio: async (_p: string, _a: string, d: string) =>
             result({
               reading: radioReading(d),
-              link: d === 'CPE-0001' ? sessionLinkFixture(time) : undefined,
+              link:
+                visualScene === 'visao' ? overviewLink(d) : sessionCpeLink(d),
               interface_aps:
                 apScene && d === 'AP-NORTE'
                   ? [
@@ -465,7 +463,7 @@ export function installFixture() {
                 family: RadioFamilies.routerOSWirelessV6,
                 confirmed: true,
                 warning: 24,
-                critical: 32,
+                critical: visualScene === 'visao' && d === 'AP-NORTE' ? 20 : 32,
               },
             }),
           GetPPPoEDiagnostic: async (
@@ -580,6 +578,8 @@ export function installFixture() {
           ListEvents: async () => result(collectorEvents(visualScene, time)),
           ...aiDiagFixtureOperations(visualScene),
           ...monitoringFixtureOperations(),
+          ...rev1215.fixtureOperations(params.get('scene'), time, result),
+          ...(visualScene === 'visao' && overviewOperations(result)),
         },
       },
     },

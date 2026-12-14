@@ -51,6 +51,7 @@ function Session({ activation }: { activation: string }) {
   return (
     <SessionRoute.Provider value={route}>
       <PPPMenuSession
+        sessionTab="history"
         profile="company"
         activation={activation}
         openEquipment={() => {}}

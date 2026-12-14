@@ -275,16 +275,6 @@ export function EquipmentLinkedCard(p: {
       p.devices,
       p.device.id,
     );
-    const cpesContent = result.cpeCount ? (
-      <>
-        {result.cpeCount} vinculadas{' '}
-        <Button className="link-control" onClick={p.onViewCPEs}>
-          Ver
-        </Button>
-      </>
-    ) : (
-      <span title="Nenhuma CPE vinculada">—</span>
-    );
     data = {
       state: 'ready',
       content: (
@@ -299,13 +289,21 @@ export function EquipmentLinkedCard(p: {
                   openEquipment={p.openEquipment}
                 />,
               ],
-              ['CPEs', cpesContent],
+              [
+                'CPEs',
+                result.cpeCount ? (
+                  `${result.cpeCount} vinculadas`
+                ) : (
+                  <span title="Nenhuma CPE vinculada">—</span>
+                ),
+                result.cpeCount ? (
+                  <Button className="link-control" onClick={p.onViewCPEs}>
+                    Ver
+                  </Button>
+                ) : undefined,
+              ],
             ]}
           />
-          <p className="muted">
-            Pela cadeia e pelos APs ligados em PPP › Servidores PPPoE. Um clique
-            abre a ficha.
-          </p>
         </>
       ),
     };
@@ -313,6 +311,7 @@ export function EquipmentLinkedCard(p: {
   return (
     <DataBlock
       title="Equipamentos ligados"
+      note="Pela cadeia e pelos APs ligados em PPP › Servidores PPPoE. Um clique abre a ficha."
       source="cadastro local"
       age={age}
       data={data}

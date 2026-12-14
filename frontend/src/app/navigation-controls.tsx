@@ -1,8 +1,9 @@
+import type { SessionDetailTab } from '../shared/session-detail-tabs';
 import { createContext } from 'react';
 import type { PPPScreen } from '../platform/wails/ppp-catalog';
 
 export type EventsSubPage = 'general' | 'drops' | 'logs';
-export type SessionDetailTab = 'information' | 'traffic' | 'link' | 'history';
+export type { SessionDetailTab } from '../shared/session-detail-tabs';
 
 export type NavigationControls = {
   back: () => void;

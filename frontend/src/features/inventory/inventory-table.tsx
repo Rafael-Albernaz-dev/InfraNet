@@ -26,6 +26,11 @@ import {
   inventoryFilters,
   normalizeInventoryPreference,
 } from './inventory-table-filters';
+import {
+  useInventoryOverviewFilter,
+  type OverviewInventoryScope,
+} from './inventory-overview-filter';
+import { OverviewFilter } from '../../shared/ui/OverviewFilter';
 import { GroupedInventoryView } from './inventory-grouped';
 import { Checkbox } from '../../shared/ui/Checkbox';
 import {
@@ -172,6 +177,7 @@ function useSyncedInventoryControls(
   rows: TableRow[],
   p: InventoryState,
   filters: ReturnType<typeof inventoryFilters>,
+  showCpes: boolean,
 ) {
   const activePref = useInventoryPreference(preference);
   const preferenceState = activePref.state;
@@ -180,7 +186,11 @@ function useSyncedInventoryControls(
       filterTableRows(rows, inventoryTableColumns, preferenceState, filters),
     [rows, preferenceState, filters],
   );
-  const show = useTableShow(INVENTORY_SHOW_CONFIG, baseMatched);
+  const show = useTableShow(
+    INVENTORY_SHOW_CONFIG,
+    baseMatched,
+    showCpes ? 'cpes' : undefined,
+  );
   const sortedVisible = useMemo(
     () =>
       sortTableRows(
@@ -229,13 +239,19 @@ export function InventoryTable({
   preference,
   viewMode = 'table',
   topNotice,
+  overviewScope,
 }: {
   p: InventoryState;
   preference?: ReturnType<typeof useTablePreference>;
   viewMode?: 'table' | 'group';
   topNotice?: (noAccessCount: number) => ReactNode;
+  overviewScope?: OverviewInventoryScope;
 }) {
-  const rows = useInventoryRows(p);
+  const { filter, filteredRows } = useInventoryOverviewFilter(
+    useInventoryRows(p),
+    p.devices,
+    overviewScope,
+  );
   const { models, groups } = p;
   const filters = useMemo(
     () => inventoryFilters({ models, groups }),
@@ -249,7 +265,13 @@ export function InventoryTable({
     changeWithRoleSync,
     prefForControls,
     tableContent,
-  } = useSyncedInventoryControls(preference, rows, p, filters);
+  } = useSyncedInventoryControls(
+    preference,
+    filteredRows,
+    p,
+    filters,
+    filter === 'cpe-offline',
+  );
   const cpeCount = useMemo(
     () =>
       baseMatched.filter((r) => r.props['data-role'] === RadioRoles.cpe).length,
@@ -264,6 +286,7 @@ export function InventoryTable({
   return (
     <>
       {topNotice?.(noAccessCount)}
+      {filter && <OverviewFilter shortcut={filter} />}
       <div className="inventory-standard">
         {p.total >= 5000 && <p role="status">Limite de 5.000 equipamentos</p>}
         {viewMode === 'group' ? (

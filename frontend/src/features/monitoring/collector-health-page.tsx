@@ -139,7 +139,6 @@ function HealthTable(p: {
 }) {
   return (
     <>
-      <p className="muted">{DESCRIPTION}</p>
       <DataTable
         tableId="saude"
         aria-label="Saúde da coleta"
@@ -242,6 +241,7 @@ export function CollectorHealthPage(p: {
       )}
       <DataBlock
         title="Por equipamento"
+        note={DESCRIPTION}
         source="coletor"
         age={age}
         readStatus={readStatus}

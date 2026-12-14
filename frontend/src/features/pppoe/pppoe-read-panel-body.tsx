@@ -74,17 +74,14 @@ export function ReadPanelBody({ s, props }: ReadViewProps) {
         props.evidence !== 'secret' && <p>Ainda sem leitura</p>
       )}
       <PPReadStatusBanners s={s} pProps={props} />
-      <div className="actions">
-        <PPReadActionButtons s={s} pProps={props} />
-      </div>
+      {props.evidence !== 'secret' && (
+        <div className="actions">
+          <PPReadActionButtons s={s} pProps={props} />
+        </div>
+      )}
       {props.evidence === 'log' && (
         <p className="muted">
           Até 50 eventos, com horário informado pelo equipamento.
-        </p>
-      )}
-      {props.evidence === 'secret' && (
-        <p className="muted">
-          Só nesta consulta. Não é salva nem exportada; a senha nunca é exibida.
         </p>
       )}
     </>

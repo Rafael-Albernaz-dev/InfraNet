@@ -42,7 +42,7 @@ it('shows blocked count, Bloqueado tag, offline age, and wallet footer on Sessõ
         remote_id: '*1',
         session_id: 's1',
         login: 'cliente-0006',
-        address: '10.24.0.6',
+        address: '10.88.0.6',
         caller_id: '',
         state: 'ONLINE',
         blocked: true,
@@ -104,7 +104,7 @@ it('shows blocked count, Bloqueado tag, offline age, and wallet footer on Sessõ
   expect(within(blockedRow).getByText('Bloqueado')).toHaveClass('tag');
   const offlineRow = screen.getByText('cliente-0007').closest('tr')!;
   expect(within(offlineRow).getByText(/há 3 d/)).toBeVisible();
-  expect(screen.getByText(PPP_SESSIONS_FOOTER)).toBeVisible();
+  expect(screen.getByTitle(PPP_SESSIONS_FOOTER)).toBeVisible();
 });
 
 it('shows wallet counts, Sem sessão vista, Bloqueado, and switches to non-clickable italic Removidos', async () => {

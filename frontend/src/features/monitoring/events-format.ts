@@ -33,6 +33,9 @@ export const EVENT_SOURCE_OPTIONS: { value: string; label: string }[] = [
   { value: 'inferred', label: 'inferido' },
 ];
 
+export const DEVICE_EVENTS_NOTE =
+  'Os eventos deste equipamento: os mesmos de Eventos, já filtrados por ele. Inclui vínculo, desvínculo e senha recusada.';
+
 export const EVENTS_FOOTER =
   'Duplo clique numa linha mostra o que aconteceu, quem foi afetado e a prova. ' +
   'A lista abre com Crítico e Médio. Baixo fica guardado e aparece com um clique. Guardados por 1 ano.';

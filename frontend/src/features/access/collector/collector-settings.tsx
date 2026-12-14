@@ -1,3 +1,4 @@
+import { BlockSection } from '../../../shared/ui/BlockSection';
 import { useState, type ReactNode } from 'react';
 import { collectorAPI } from '../../../platform/wails/collector';
 import { Button } from '../../../shared/ui/Button';
@@ -40,11 +41,7 @@ export function CollectorCard() {
     }
   };
   return (
-    <section
-      className="card collector-settings"
-      aria-label="Coletor desta empresa"
-    >
-      <h2>Coletor desta empresa</h2>
+    <BlockSection title="Coletor desta empresa" className="collector-settings">
       <p className="muted">
         Quem lê os equipamentos o tempo todo e guarda o histórico que o MCP e a
         IA consultam.
@@ -100,7 +97,7 @@ export function CollectorCard() {
         )}
       </div>
       {feedback && <p role="status">{feedback}</p>}
-    </section>
+    </BlockSection>
   );
 }
 

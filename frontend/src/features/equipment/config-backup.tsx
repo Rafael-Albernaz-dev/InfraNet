@@ -93,10 +93,6 @@ export function ConfigSummary() {
         <dd>{s.view?.versions.length || 0} de 30</dd>
       </dl>
       <ConfigFeedback s={s} />
-      <div className="actions">
-        <ConfigSave s={s} />
-        <Button onClick={s.open}>Ver versões</Button>
-      </div>
     </>
   );
   return (
@@ -106,9 +102,12 @@ export function ConfigSummary() {
       source="cópia local"
       age={last ? readingAge(last.created_at) : ''}
       actions={
-        !s.loading && !s.error && !s.view?.supported ? (
-          <ConfigSave s={s} />
-        ) : undefined
+        !s.loading && (
+          <>
+            <ConfigSave s={s} />
+            {s.view?.supported && <Button onClick={s.open}>Ver versões</Button>}
+          </>
+        )
       }
       data={configData(s, content)}
     />

@@ -279,10 +279,8 @@ export const defaultColumns = [
   'last_online',
   'role',
   'group',
-  'model',
   'address',
   'online',
-  'offline',
 ];
 export const columnById = (id: string) => columns.find((c) => c.id === id);
 

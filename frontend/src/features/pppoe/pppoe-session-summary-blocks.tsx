@@ -1,23 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import {
-  deviceLogAPI,
-  type LogRow,
-  type PPReadRow,
-  type PPRow,
-} from '../../platform/wails/presentation';
+import type { ReactNode } from 'react';
+import { type PPRow } from '../../platform/wails/presentation';
 import type { PPObservation } from '../../platform/wails/pppoe-types';
-import { Button } from '../../shared/ui/Button';
 import { DeviceLink } from '../../shared/ui/ResourceLink';
-import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
-import { DataTable } from '../../shared/ui/DataTable';
+import { DataBlock } from '../../shared/ui/DataBlock';
 import { KeyValues } from '../../shared/ui/KeyValues';
 import { FieldValue } from '../../shared/format/field-value';
 import type { Device } from '../equipment/equipment-api';
-import {
-  logRowKey,
-  logWhenStamp,
-  logWhenText,
-} from '../equipment/device-log-format';
 import { readingAge } from '../equipment/equipment-reading-format';
 import {
   exactRate,
@@ -25,7 +13,6 @@ import {
   uptimeTitle,
 } from '../equipment/network-format';
 import { formatPPUptime } from '../equipment/pppoe-format';
-import { formatInstantRate } from './live-rate-cache';
 import { OfflineEvidence } from './pppoe-context';
 import { appliedSpeed, planDiffers, sessionPlan } from './pppoe-plan';
 import { SessionStateBadge } from './ppp-wallet-ui';
@@ -163,23 +150,37 @@ function planLimitCell(selected: PPRow, fastTrack?: number): ReactNode {
   );
 }
 
+function registrationRows(selected: PPRow): InfoRows {
+  const current = selected.context;
+  const state = current?.secret_state;
+  const profile =
+    (state === 'active' && current?.profile) ||
+    selected.catalog_profile ||
+    UNKNOWN;
+  const labels: Record<string, string> = {
+    active: 'Ativo',
+    disabled: 'Desativado',
+  };
+  return [
+    ['Perfil PPP', profile],
+    ['Pool', <FieldValue key="pool" reason={NOT_COLLECTED} />],
+    ['Cadastro no roteador', labels[state || ''] || '—'],
+  ];
+}
+
 export function SessionPlanBlock(p: {
   selected: PPRow;
   current: PPObservation;
   fastTrack?: number;
+  registration?: boolean;
 }) {
   const { selected, current, fastTrack } = p;
   const c = selected.context;
-  const verifiedProfile =
-    c?.secret_state === 'active' && c.profile
-      ? c.profile
-      : selected.catalog_profile || UNKNOWN;
   const rows: InfoRows = [
     ['Cliente', selected.client || UNKNOWN],
     ['Plano (ERP)', sessionPlan(c, selected.catalog_profile)],
     ['Limite aplicado agora', planLimitCell(selected, fastTrack)],
-    ['Perfil PPP', verifiedProfile],
-    ['Pool', <FieldValue key="pool" reason={NOT_COLLECTED} />],
+    ...(p.registration ? registrationRows(selected) : []),
     [
       'Situação',
       selected.blocked ? (
@@ -191,7 +192,7 @@ export function SessionPlanBlock(p: {
   ];
   return (
     <DataBlock
-      title="Plano e cadastro"
+      title={p.registration ? 'Plano e cadastro' : 'Plano'}
       source="SSH"
       age={readingAge(current.provenance.ended_at)}
       data={{
@@ -209,173 +210,6 @@ export function SessionPlanBlock(p: {
           </>
         ),
       }}
-    />
-  );
-}
-
-export function SessionConsumptionBlock(p: {
-  selected: PPRow;
-  sample?: PPReadRow;
-  onTraffic: () => void;
-}) {
-  const offline = p.selected.state === 'OFFLINE';
-  const dl = formatInstantRate(p.sample?.download ?? p.selected.download);
-  const ul = formatInstantRate(p.sample?.upload ?? p.selected.upload);
-  const rows: InfoRows = [
-    [
-      'Agora',
-      offline ? <FieldValue reason="Sessão OFFLINE" /> : `↓ ${dl} · ↑ ${ul}`,
-    ],
-    ['Nesta sessão', <FieldValue key="sess" reason={NOT_COLLECTED} />],
-    ['Hoje', <FieldValue key="today" reason={NOT_COLLECTED} />],
-    ['Últimos 30 dias', <FieldValue key="30d" reason={NOT_COLLECTED} />],
-    ['Pico 24 h', <FieldValue key="peak" reason={NOT_COLLECTED} />],
-  ];
-  return (
-    <DataBlock
-      title="Consumo"
-      source="coleta local"
-      age={offline ? '—' : 'ao vivo'}
-      data={{
-        state: 'ready',
-        content: (
-          <>
-            <KeyValues rows={rows} />
-            <div className="actions">
-              <Button className="link-control" onClick={p.onTraffic}>
-                Ver gráfico
-              </Button>
-            </div>
-          </>
-        ),
-      }}
-    />
-  );
-}
-
-function SessionPPPLogTable({ rows }: { rows: LogRow[] }) {
-  return (
-    <>
-      <DataTable
-        tableId="session-ppp-log"
-        className="session-ppp-log-table"
-        aria-label="Log PPP deste login"
-        emptyMessage={() =>
-          'Nenhuma linha de log PPP encontrada para este login.'
-        }
-      >
-        <thead>
-          <tr>
-            <th data-column="when">Quando</th>
-            <th data-column="message">Mensagem</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, index) => {
-            const rowKey = logRowKey(row, index);
-            const stamp = logWhenStamp(row);
-            const stampMs = stamp ? Date.parse(stamp) : NaN;
-            return (
-              <tr key={rowKey} data-row-id={rowKey}>
-                <td data-number={Number.isFinite(stampMs) ? stampMs : ''}>
-                  {stamp ? formatDate(stamp) : logWhenText(row)}
-                </td>
-                <td className="table-text-long" title={row.message}>
-                  {row.message}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </DataTable>
-      <p className="muted">
-        Do log do concentrador, lido a cada 1 min. Sem botão.
-      </p>
-    </>
-  );
-}
-
-function sessionLogBlockState(
-  current: { rows?: LogRow[]; error?: string } | undefined,
-  retry: () => void,
-): DataState {
-  if (!current) return { state: 'loading' };
-  if (current.error) {
-    return {
-      state: 'failed',
-      reason: 'Não foi possível carregar o log PPP deste login.',
-      technical: current.error,
-      retry,
-    };
-  }
-  return {
-    state: 'ready',
-    content: <SessionPPPLogTable rows={current.rows || []} />,
-  };
-}
-
-export function SessionPPPLogBlock(p: {
-  profile: string;
-  activation: string;
-  device: Device;
-  login: string;
-}) {
-  const { profile, activation, device, login } = p;
-  const [state, setState] = useState<{
-    key: string;
-    rows?: LogRow[];
-    at?: string;
-    error?: string;
-  }>();
-  const [reload, bump] = useState(0);
-  const key = JSON.stringify([profile, device.id, login]);
-  useEffect(() => {
-    if (!profile || !device.id || !login) return;
-    let alive = true;
-    void Promise.resolve()
-      .then(() =>
-        deviceLogAPI.list(profile, activation, {
-          device_id: device.id,
-          category: 'ppp',
-          login,
-          period: '7d',
-          limit: 100,
-        }),
-      )
-      .then((res) => {
-        if (!alive || !res) return;
-        if (
-          res.code === 'OK' &&
-          res.data &&
-          res.profile_id === profile &&
-          res.activation_id === activation
-        ) {
-          setState({ key, rows: res.data.rows || [], at: res.data.at });
-        } else {
-          setState((last) =>
-            last?.key === key && last.rows ? last : { key, error: res.code },
-          );
-        }
-      })
-      .catch(() => {
-        if (alive)
-          setState((last) =>
-            last?.key === key && last.rows
-              ? last
-              : { key, error: 'SERVICE_UNAVAILABLE' },
-          );
-      });
-    return () => {
-      alive = false;
-    };
-  }, [profile, activation, device.id, login, key, reload]);
-  const current = state?.key === key ? state : undefined;
-  return (
-    <DataBlock
-      title="Log PPP deste login"
-      source={`log do ${device.name}`}
-      age={readingAge(current?.at)}
-      data={sessionLogBlockState(current, () => bump((n) => n + 1))}
     />
   );
 }

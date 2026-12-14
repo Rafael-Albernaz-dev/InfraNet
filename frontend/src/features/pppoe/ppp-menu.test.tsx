@@ -274,7 +274,7 @@ it('returns from a session to the same PPP search filters and page', async () =>
   ).toBeInTheDocument();
 });
 
-it('shows Portuguese per-concentrator error and keeps Atualizar enabled while reading', async () => {
+it('shows Portuguese per-concentrator errors during automatic reading', async () => {
   let resolveSecond: ((r: PPResult) => void) | undefined;
   let starts = 0;
   vi.mocked(pppoeReadAPI.start).mockImplementation(async (_p, _a, id) => {
@@ -311,13 +311,13 @@ it('shows Portuguese per-concentrator error and keeps Atualizar enabled while re
   });
 
   render(<Harness available />);
-  const refreshBtn = screen.getByRole('button', { name: 'Atualizar' });
-  expect(refreshBtn).not.toBeDisabled();
+  expect(
+    screen.queryByRole('button', { name: 'Atualizar' }),
+  ).not.toBeInTheDocument();
   await waitFor(() => expect(starts).toBe(2));
   const alert = await screen.findByRole('alert');
   expect(alert).toHaveTextContent('Senha recusada pelo CCR 1');
   expect(alert).not.toHaveTextContent(RadioCodes.REMOTE_AUTH_FAILED);
-  expect(refreshBtn).not.toBeDisabled();
 
   resolveSecond?.({
     code: 'OK',

@@ -17,7 +17,8 @@ import type {
 import { TableShowControl, TableShowFooter } from './table-show';
 import { type TableShowResult, useTableShow } from './use-table-show';
 import { useTablePreference } from './table-preferences';
-import { TableControls, TablePager } from './TableControls';
+import { TableControls } from './TableControls';
+import { TablePager } from './Pager';
 import { Button } from './Button';
 import { useTableHorizontalDrag } from './use-table-pan';
 import { renderTableRow } from './table-render-row';

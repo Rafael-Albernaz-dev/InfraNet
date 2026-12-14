@@ -226,7 +226,11 @@ describe('EventsView formatting and actions', () => {
     ]) {
       expect(table.getByText(expected)).toBeVisible();
     }
-    expect(screen.getByText(EVENTS_FOOTER)).toBeVisible();
+    expect(
+      screen.getByRole('button', {
+        name: `Sobre este bloco: ${EVENTS_FOOTER}`,
+      }),
+    ).toBeVisible();
     expect(
       table.queryByRole('columnheader', { name: 'Fonte' }),
     ).not.toBeInTheDocument();

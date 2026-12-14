@@ -11,6 +11,7 @@ export type EventsQueryInput = {
   device_id?: string;
   kind?: string;
   source?: string;
+  subject?: string;
   priority?: EventSeverity[];
   open_only?: boolean;
   event_id?: string;

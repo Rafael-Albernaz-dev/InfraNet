@@ -252,6 +252,10 @@ func buildEventsWhere(q equipment.EventQuery) eventFilter {
 		clauses = append(clauses, "e.event_id=COALESCE((SELECT event_id FROM event_aliases WHERE source_key=?),?)")
 		args = append(args, q.EventID, q.EventID)
 	}
+	if q.Subject != "" {
+		clauses = append(clauses, "e.subject=?")
+		args = append(args, q.Subject)
+	}
 	if q.Source != "" {
 		clauses = append(clauses, "e.source=?")
 		args = append(args, q.Source)

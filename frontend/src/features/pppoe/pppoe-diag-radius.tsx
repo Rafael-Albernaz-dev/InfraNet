@@ -100,7 +100,7 @@ function RadiusHealth({ rows }: { rows: Fields[] }) {
 const inventoryColumns = [
   ['Flag', 'disabled'],
   ['#', 'number'],
-  ['Comment', 'comment'],
+  ['Comentário', 'comment'],
   ['Service', 'service'],
   ['Called ID', 'called-id'],
   ['Domain', 'domain'],
@@ -120,7 +120,10 @@ const counterColumns = [
   ['Tempo de resposta', 'last-request-rtt'],
 ] as const;
 const radiusColumns = [...inventoryColumns, ...counterColumns];
-const defaultColumns = inventoryColumns.slice(1).map(([, key]) => key);
+const defaultColumns = inventoryColumns
+  .slice(1)
+  .map(([, key]) => key)
+  .filter((key) => key !== 'comment');
 
 function serverCell(
   row: Fields,

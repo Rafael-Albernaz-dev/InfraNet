@@ -17,6 +17,9 @@ import (
 func TestEveryExportedCollectorHasDiagnostic(t *testing.T) {
 	commands := diagnosticCommands(t)
 	commands["ConcVersionCommand"] = deviceparse.ConcVersionCommand
+	commands["AccessListCommand"] = deviceparse.AccessListCommand("/interface wireless access-list", true)
+	commands["AccessListCommand-wifi"] = deviceparse.AccessListCommand("/interface wifi access-list", false)
+	commands["AccessListCommand-wifiwave2"] = deviceparse.AccessListCommand("/interface wifiwave2 access-list", false)
 	commands["ConcSummaryCommand"] = deviceparse.ConcSummaryCommand
 	commands["ConcServicesCommand"] = deviceparse.ConcServicesCommand
 	commands["ConcServicesFieldsCommand"] = deviceparse.ConcServicesFieldsCommand

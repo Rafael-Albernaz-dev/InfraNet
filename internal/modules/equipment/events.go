@@ -78,6 +78,7 @@ type EventQuery struct {
 	EventID     string          `json:"event_id,omitempty"`
 	Offset      int             `json:"offset,omitempty"`
 	Limit       int             `json:"limit,omitempty"`
+	Subject     string          `json:"subject,omitempty"`
 }
 
 type EventEvidence struct {
@@ -186,6 +187,7 @@ type EventsInput struct {
 	EventID  string          `json:"event_id,omitempty"`
 	Offset   int             `json:"offset,omitempty"`
 	Limit    int             `json:"limit,omitempty"`
+	Subject  string          `json:"subject,omitempty"`
 }
 
 type EventsView struct {

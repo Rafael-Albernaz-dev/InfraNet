@@ -54,14 +54,27 @@ export function ConcTable({
   columns,
   rows,
   disabledRows,
+  hiddenColumns,
 }: {
   title: string;
   columns: readonly Column[];
   rows: Fields[];
   disabledRows?: boolean;
+  hiddenColumns?: string[];
 }) {
   return (
-    <DataTable className="tbl" aria-label={title}>
+    <DataTable
+      className="tbl"
+      aria-label={title}
+      defaultColumns={
+        hiddenColumns &&
+        columns.flatMap(([label], i) =>
+          hiddenColumns.includes(label)
+            ? []
+            : [`column-${i + Number(Boolean(disabledRows))}`],
+        )
+      }
+    >
       <thead>
         <tr>
           {disabledRows && <th aria-label="Flag" />}

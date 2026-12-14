@@ -1,3 +1,4 @@
+import type { SessionDetailTab } from '../../shared/session-detail-tabs';
 import { createContext } from 'react';
 import type { PPResult } from '../../platform/wails/presentation';
 
@@ -12,7 +13,7 @@ export type SessionRouteTarget = {
   originPPP?: boolean;
   enlaceEntry?: EnlaceEntry;
   inSheet?: boolean;
-  tab?: 'information' | 'traffic' | 'link' | 'history';
+  tab?: SessionDetailTab;
 };
 export type SessionNavigation = {
   active: boolean;

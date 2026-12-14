@@ -1,20 +1,26 @@
+import { SessionQualityBlock } from './pppoe-session-quality';
+import { SessionPPPLogBlock } from './pppoe-session-log';
+import {
+  SessionConnections,
+  SessionRegistration,
+} from './pppoe-session-panels';
+import { SessionEventsBlock } from './pppoe-session-events';
+import {
+  sessionTabs,
+  type SessionDetailTab,
+} from '../../shared/session-detail-tabs';
 import { WorkspaceTitle } from '../../shared/ui/WorkspaceTitle';
 import { RadioModes } from '../equipment/radio-contract';
 import { usePPReadState, type ReadState } from './pppoe-read-state';
 import { ReadPanelBody } from './pppoe-read-panel-body';
-import { SessionHistory } from './session-history';
 import type { PPRow } from '../../platform/wails/presentation';
 import type { Device } from '../equipment/equipment-api';
-import { PPPoEReadPanel } from './pppoe-diagnostics';
 import { formatPPUptime } from '../equipment/pppoe-format';
 import { SessionHeader } from './pppoe-session-header';
 import {
-  SessionConsumptionBlock,
   SessionCoreBlock,
   SessionPlanBlock,
-  SessionPPPLogBlock,
 } from './pppoe-session-summary-blocks';
-import { SessionQualityBlock } from './pppoe-session-quality';
 import type { PPPoESessionDetailProps } from './pppoe-session-props';
 import type {
   PPObservation,
@@ -37,73 +43,60 @@ type SessionInformationTabProps = {
   fastTrack?: number;
   openEquipment?: (id: string) => void;
   onTraffic: () => void;
-  onHistory: () => void;
-  beforePing?: () => Promise<void>;
-  afterPing?: () => void;
+  onLog: () => void;
+  onConnections: () => void;
+  beforePing: () => Promise<void>;
+  afterPing: () => void;
 };
 function SessionInformationTab(p: SessionInformationTabProps) {
   const { selected, current, profile, activation, device, disabled } = p;
   const isOffline = selected.state === 'OFFLINE';
   return (
-    <div className="grid">
-      <SessionCoreBlock
-        selected={selected}
-        current={current}
-        device={device}
-        fastTrack={p.fastTrack}
-        openEquipment={p.openEquipment}
-      />
-      <SessionPlanBlock
-        selected={selected}
-        current={current}
-        fastTrack={p.fastTrack}
-      />
-      <SessionConsumptionBlock
-        selected={selected}
-        sample={p.sample}
-        onTraffic={p.onTraffic}
-      />
-      <SessionQualityBlock
-        profile={profile}
-        activation={activation}
-        device={device}
-        observation={current.observation_id}
-        selected={selected}
-        disabled={disabled}
-        onHistory={p.onHistory}
-        beforePing={p.beforePing}
-        afterPing={p.afterPing}
-      />
-      <SessionLinkPanel
-        compact
-        profile={profile}
-        activation={activation}
-        device={device}
-        observation={current.observation_id}
-        row={selected.row_id}
-        pppoeUptime={formatPPUptime(selected.uptime)}
-        identity={{ login: selected.login, caller_id: selected.caller_id }}
-        blocked={disabled || isOffline}
-        onOpenEquipment={p.openEquipment}
-      />
+    <>
+      <div className="grid chart-grid">
+        <SessionCoreBlock
+          selected={selected}
+          current={current}
+          device={device}
+          fastTrack={p.fastTrack}
+          openEquipment={p.openEquipment}
+        />
+        <SessionPlanBlock
+          selected={selected}
+          current={current}
+          fastTrack={p.fastTrack}
+        />
+        <SessionQualityBlock
+          {...p}
+          observation={current.observation_id}
+          overview={{
+            sample: p.sample,
+            onTraffic: p.onTraffic,
+            onConnections: p.onConnections,
+          }}
+        />
+        <SessionLinkPanel
+          compact
+          profile={profile}
+          activation={activation}
+          device={device}
+          observation={current.observation_id}
+          row={selected.row_id}
+          pppoeUptime={formatPPUptime(selected.uptime)}
+          identity={{ login: selected.login, caller_id: selected.caller_id }}
+          blocked={disabled || isOffline}
+          onOpenEquipment={p.openEquipment}
+        />
+      </div>
+      <div className="sp10" />
       <SessionPPPLogBlock
         profile={profile}
         activation={activation}
         device={device}
         login={selected.login}
+        onFullLog={p.onLog}
       />
-      <PPPoEReadPanel
-        profile={profile}
-        activation={activation}
-        device={device}
-        observation={current.observation_id}
-        rows={[]}
-        logRow={selected.row_id}
-        evidence="secret"
-        panel
-        blocked={disabled || isOffline}
-      />
-    </div>
+    </>
   );
 }
 function SessionDetailNav({
@@ -116,8 +109,8 @@ function SessionDetailNav({
   login: string;
   deviceId: string;
   observationId: string;
-  detailTab: 'traffic' | 'information' | 'link' | 'history';
-  setDetailTab: (t: 'traffic' | 'information' | 'link' | 'history') => void;
+  detailTab: SessionDetailTab;
+  setDetailTab: (t: SessionDetailTab) => void;
 }) {
   return (
     <TabNavContext.Provider
@@ -130,12 +123,7 @@ function SessionDetailNav({
     >
       <Tabs
         label="Detalhes da sessão"
-        items={[
-          ['information', 'Resumo'],
-          ['traffic', 'Tráfego'],
-          ['link', 'Enlace'],
-          ['history', 'Histórico'],
-        ]}
+        items={sessionTabs}
         value={detailTab}
         onChange={setDetailTab}
       />
@@ -186,8 +174,20 @@ function SessionDetailContent(
     openEquipment,
   } = p;
   if (p.detailTab === 'history')
+    return <SessionConnections {...p} beforePing={p.live.cancel} />;
+  if (p.detailTab === 'registration') return <SessionRegistration {...p} />;
+  if (p.detailTab === 'log')
     return (
-      <SessionHistory
+      <SessionPPPLogBlock
+        profile={profile}
+        activation={activation}
+        device={device}
+        login={selected.login}
+      />
+    );
+  if (p.detailTab === 'events')
+    return (
+      <SessionEventsBlock
         profile={profile}
         activation={activation}
         device={device}
@@ -220,7 +220,8 @@ function SessionDetailContent(
       device={device}
       disabled={disabled}
       onTraffic={() => p.setDetailTab('traffic')}
-      onHistory={() => p.setDetailTab('history')}
+      onLog={() => p.setDetailTab('log')}
+      onConnections={() => p.setDetailTab('history')}
       beforePing={p.live.cancel}
       afterPing={() => {
         if (!disabled && selected.state !== 'OFFLINE')

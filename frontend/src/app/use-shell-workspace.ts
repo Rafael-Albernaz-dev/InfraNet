@@ -7,6 +7,11 @@ import {
   type NavigationControls,
 } from './navigation-controls';
 import { workspaceAPI } from '../platform/wails/presentation';
+import {
+  applyOverviewShortcut,
+  readOverviewShortcut,
+  type OverviewShortcut,
+} from '../shared/overview-shortcut';
 import type { EventDestination } from '../shared/event-navigation';
 import type { DeviceContextTarget } from '../shared/workspace-context';
 import {
@@ -170,8 +175,14 @@ function useWorkspaceRouteNavigation(
     eventSelection?.profile === view.profile_id
       ? eventSelection.target
       : undefined;
+  const [shortcut, setShortcut] = useState<{
+    profile: string;
+    value: OverviewShortcut;
+  }>();
   const navigateWorkspaceRoute = useCallback(
-    (rawRoute: string) =>
+    (rawRoute: string) => {
+      const value = readOverviewShortcut(rawRoute);
+      setShortcut(value ? { profile: view.profile_id, value } : undefined);
       createWorkspaceRouteNavigator(
         props,
         setSettingsTab,
@@ -181,7 +192,8 @@ function useWorkspaceRouteNavigation(
           setEventSelection(
             target ? { profile: view.profile_id, target } : undefined,
           ),
-      )(rawRoute),
+      )(rawRoute);
+    },
     [props, setSettingsTab, nav, view.profile_id],
   );
   const openAI = useCallback(
@@ -191,7 +203,15 @@ function useWorkspaceRouteNavigation(
     },
     [props],
   );
-  return { aiScope, eventTarget, navigateWorkspaceRoute, openAI, setAIScope };
+  return {
+    aiScope,
+    eventTarget,
+    navigateWorkspaceRoute,
+    openAI,
+    setAIScope,
+    shortcut:
+      shortcut?.profile === view.profile_id ? shortcut.value : undefined,
+  };
 }
 
 export function useShellWorkspace(props: AuthenticatedShellProps) {
@@ -216,7 +236,7 @@ export function useShellWorkspace(props: AuthenticatedShellProps) {
     (inv.inventoryDetail || Boolean(inv.inventoryTarget.id))
       ? inv.inventoryTarget.id
       : '';
-  const currentRoute = formatWorkspaceRoute({
+  const baseRoute = formatWorkspaceRoute({
     route,
     deviceId: activeDeviceId,
     sheetTab: nav?.sheetTab,
@@ -231,6 +251,7 @@ export function useShellWorkspace(props: AuthenticatedShellProps) {
     sessionObservation: props.selectedSession?.observation,
     sessionTab: nav?.sessionTab,
   });
+  const currentRoute = applyOverviewShortcut(baseRoute, router.shortcut);
   const currentLabel = workspaceRouteLabel(currentRoute, targets.deviceLabels);
   useSecondaryWindowSync(secondary, view, currentLabel, navigateWorkspaceRoute);
   const doc = props.root?.ownerDocument;

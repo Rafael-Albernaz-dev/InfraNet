@@ -1,3 +1,4 @@
+import { BlockSection } from '../../../shared/ui/BlockSection';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   collectorAPI,
@@ -81,12 +82,11 @@ export function CollectorUsers() {
   const edit = (action: CollectorAction, user: string) =>
     setDialog({ mode: 'user', action, user });
   return (
-    <section
-      ref={setRoot}
-      className="card collector-users-card"
-      aria-label="Usuários do coletor"
+    <BlockSection
+      title="Usuários do coletor"
+      className="collector-users-card"
+      rootRef={setRoot}
     >
-      <h2>Usuários do coletor</h2>
       <p className="muted">
         Cada pessoa entra com o próprio usuário e senha. Todos veem todas as
         empresas do coletor. Terminal e leituras ao vivo ficam registrados em
@@ -117,7 +117,7 @@ export function CollectorUsers() {
           updated={refresh}
         />
       )}
-    </section>
+    </BlockSection>
   );
 }
 

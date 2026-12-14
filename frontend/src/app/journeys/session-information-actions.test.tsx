@@ -1,7 +1,7 @@
 import { ConsoleWorkspaceContext } from '../../features/terminal/console-context';
 import { RadioModes } from '../../features/equipment/radio-contract';
 import type { PPRow } from '../../platform/wails/presentation';
-import { createRef } from 'react';
+import { createRef, useState } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { PPPoESessionDetail } from '../../features/pppoe/pppoe-session-screen';
@@ -13,6 +13,7 @@ import {
   radioAPI,
 } from '../../platform/wails/presentation';
 import type { Device } from '../../features/equipment/equipment-api';
+import type { SessionDetailTab } from '../../shared/session-detail-tabs';
 import type { PPObservation } from '../../platform/wails/pppoe-types';
 
 vi.mock('../../platform/wails/presentation', async (importOriginal) =>
@@ -60,15 +61,16 @@ const current = {
   context_omitted: true,
 } as PPObservation;
 const consoleActions = { pick: vi.fn(), terminal: vi.fn(), ping: vi.fn() };
-function renderInformation() {
-  render(
+function Information() {
+  const [tab, setTab] = useState<SessionDetailTab>('information');
+  return (
     <ConsoleWorkspaceContext.Provider value={consoleActions}>
       <PPPoESessionDetail
         selected={selected}
         current={current}
         detailHeadingRef={createRef()}
-        detailTab="information"
-        setDetailTab={() => {}}
+        detailTab={tab}
+        setDetailTab={setTab}
         profile="company"
         activation="active"
         device={device}
@@ -78,9 +80,10 @@ function renderInformation() {
         select={() => {}}
         back={() => {}}
       />
-    </ConsoleWorkspaceContext.Provider>,
+    </ConsoleWorkspaceContext.Provider>
   );
 }
+const renderInformation = () => render(<Information />);
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(deviceLogAPI.list).mockResolvedValue(
@@ -154,12 +157,14 @@ it('loads PPP log table automatically and starts secret evidence from the sessio
       category: 'ppp',
       login: 'usuario sintético',
       period: '7d',
-      limit: 100,
+      offset: 0,
+      limit: 4,
     }),
   );
   expect(
     screen.queryByRole('button', { name: 'Log PPP' }),
   ).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('tab', { name: 'Cadastro' }));
   fireEvent.click(
     screen.getByRole('button', { name: 'Ver evidência do secret' }),
   );

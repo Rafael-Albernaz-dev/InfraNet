@@ -1,3 +1,4 @@
+import { APSubTabs } from './ap-subtabs';
 import { useAPClientLinksRefresh } from './ap-client-links-refresh';
 import { APStationNotice } from './ap-operating-notices';
 import { isAPStationMode } from './ap-station-mode';
@@ -314,7 +315,8 @@ function canPollAPClientLinks(props: RadioEquipmentViewProps) {
   return (
     props.refreshAvailable === true &&
     props.device.role === RadioRoles.ap &&
-    (props.tab === 'Clientes' || props.tab === 'Resumo')
+    ((props.tab === 'Clientes' && props.subTab !== 'Desconexões') ||
+      props.tab === 'Resumo')
   );
 }
 
@@ -328,6 +330,7 @@ export function RadioEquipment(props: RadioEquipmentViewProps) {
   const { radio } = state;
   const registration =
     props.tab === 'Clientes' &&
+    props.subTab !== 'Desconexões' &&
     props.device.role === RadioRoles.ap &&
     Boolean(state.currentDevice.fingerprint);
   const start = () => {
@@ -340,6 +343,7 @@ export function RadioEquipment(props: RadioEquipmentViewProps) {
   useAPRegistrationRefresh(
     state,
     props.tab === 'Clientes' &&
+      props.subTab !== 'Desconexões' &&
       props.device.role === RadioRoles.ap &&
       props.refreshAvailable === true,
     rootRef,
@@ -355,7 +359,9 @@ export function RadioEquipment(props: RadioEquipmentViewProps) {
   useRadioTabRefresh(
     state,
     props.tab || 'Rádio',
-    props.refreshAvailable === true,
+    props.refreshAvailable === true &&
+      props.subTab !== 'Desconexões' &&
+      props.subTab !== 'Listas de acesso',
     start,
     props.refreshDecision,
   );
@@ -403,6 +409,7 @@ function RadioEquipmentFrame({
           state={state}
           start={start}
           tab={props.tab || 'Rádio'}
+          apSubTabs={Boolean(props.tab)}
           subTab={props.subTab}
           onSubTab={props.onSubTab}
           primary={primary}
@@ -421,14 +428,17 @@ function RadioTabContent({
   onSubTab,
   primary,
   actionHost,
+  apSubTabs,
 }: RadioBodyProps & {
   primary: React.ReactNode;
   actionHost?: HTMLElement | null;
+  apSubTabs?: boolean;
 }) {
   if (tab === 'Configuração' || tab === 'Log') return null;
-  return (
+  const action = actionHost ? createPortal(primary, actionHost) : primary;
+  const body = (
     <>
-      {actionHost ? createPortal(primary, actionHost) : primary}
+      {action}
       <RadioEquipmentBody
         state={state}
         start={start}
@@ -438,4 +448,17 @@ function RadioTabContent({
       />
     </>
   );
+  if (!apSubTabs || state.device.role !== RadioRoles.ap) return body;
+  if (tab === 'Clientes' || tab === 'Rádio')
+    return (
+      <APSubTabs
+        state={state}
+        subTab={subTab}
+        onSubTab={onSubTab}
+        body={body}
+        action={action}
+        tab={tab}
+      />
+    );
+  return body;
 }

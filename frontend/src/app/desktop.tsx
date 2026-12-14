@@ -57,8 +57,14 @@ export function Statusbar({
     </p>
   );
 }
-function DesktopMain({ route, p }: { route: RouteName; p: DesktopProps }) {
-  if (route === 'overview') return <h1>Visão geral</h1>;
+function DesktopMain({
+  route,
+  p,
+}: {
+  route: RouteName;
+  p: DesktopWorkspaceProps;
+}) {
+  if (route === 'overview') return p.overview ?? <h1>Visão geral</h1>;
   if (route === 'settings' || route === 'saude') return <Settings p={p} />;
   if (route === 'events') return p.events;
   if (route === 'ai') return p.ai;
@@ -98,6 +104,7 @@ type DesktopWorkspaceCache = {
 
 type DesktopWorkspaceProps = DesktopProps & {
   tabBar?: React.ReactNode;
+  overview?: React.ReactNode;
   secondaryWindow?: boolean;
   workspaceNotice?: string;
   workspaceToast?: string;

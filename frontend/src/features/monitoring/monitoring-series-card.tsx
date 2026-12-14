@@ -1,12 +1,12 @@
+import { deviceRoute, useWorkspace } from '../../shared/workspace-context';
 import { useCallback, useEffect, useState } from 'react';
 import {
-  monitoringSeriesAPI,
   type MonitoringBucketPoint,
   type MonitoringSeriesData,
   type MonitoringSeriesKind,
   type MonitoringWindow,
 } from '../../platform/wails/monitoring';
-import { useScreenRead } from '../../shared/hooks/use-screen-read';
+import { useSeriesRead } from './use-monitoring-series-read';
 import { useScreenActive } from '../../shared/screen-visibility';
 import { Button } from '../../shared/ui/Button';
 import { Chart, type ChartEventMarker } from '../../shared/ui/Chart';
@@ -35,6 +35,7 @@ type Props = {
   title: string;
   iface?: string;
   defaultWindow?: MonitoringWindow;
+  period?: MonitoringWindow;
   onActiveRange?: (range: ActiveChartRange) => void;
   onOpenLog?: () => void;
   onData?: (data: MonitoringSeriesData) => void;
@@ -142,7 +143,7 @@ function SeriesStatsBar({
   );
 }
 
-function SeriesTableView({
+export function SeriesTableView({
   kind,
   span,
   pts,
@@ -185,12 +186,24 @@ type BodyRenderArgs = {
   span: MonitoringWindow;
   data: MonitoringSeriesData;
   showTable: boolean;
+  compact?: boolean;
+  control?: React.ReactNode;
   onZoom: (r: [number, number] | null) => void;
   onMarkerClick?: (m: ChartEventMarker) => void;
 };
 
 function seriesBodyContent(args: BodyRenderArgs) {
-  const { kind, title, span, data, showTable, onZoom, onMarkerClick } = args;
+  const {
+    kind,
+    title,
+    span,
+    data,
+    showTable,
+    onZoom,
+    onMarkerClick,
+    compact,
+    control,
+  } = args;
   if (!data.supported) {
     return (
       <p className="muted">
@@ -210,7 +223,12 @@ function seriesBodyContent(args: BodyRenderArgs) {
     );
   }
   if (showTable) {
-    return <SeriesTableView kind={kind} span={span} pts={pts} />;
+    return (
+      <>
+        {compact && control}
+        <SeriesTableView kind={kind} span={span} pts={pts} />
+      </>
+    );
   }
   const threshold = seriesThreshold(
     kind,
@@ -237,13 +255,16 @@ function seriesBodyContent(args: BodyRenderArgs) {
         onZoomChange={onZoom}
         live={isRealtime ? true : undefined}
         label={title}
+        toolbar={compact ? control : undefined}
       />
       <SeriesStatsBar kind={kind} data={data} />
-      <p className="muted">
-        Cada ponto é a média de {windowPointHint(span)}, com o mínimo e o máximo
-        guardados.
-        {markersNote}
-      </p>
+      {!compact && (
+        <p className="muted">
+          Cada ponto é a média de {windowPointHint(span)}, com o mínimo e o
+          máximo guardados.
+          {markersNote}
+        </p>
+      )}
       {Boolean(data.pruned_at) && (
         <p className="muted">
           Limite de armazenamento atingido: pontos mais antigos foram removidos
@@ -271,7 +292,7 @@ function SeriesBlockBody({
   span: MonitoringWindow;
   kind: MonitoringSeriesKind;
   showTable: boolean;
-  onWindow: (next: string) => void;
+  onWindow?: (next: string) => void;
   onToggleTable: () => void;
   onZoom: (r: [number, number] | null) => void;
   onOpenLog?: () => void;
@@ -306,6 +327,11 @@ function SeriesBlockBody({
       />
     );
   }
+  const tableControl = (
+    <Button onClick={onToggleTable}>
+      {showTable ? 'Ver gráfico' : 'Ver tabela'}
+    </Button>
+  );
   return (
     <DataBlock
       title={title}
@@ -315,28 +341,30 @@ function SeriesBlockBody({
         state: 'ready',
         content: (
           <>
-            <div className="bar">
-              <Tabs
-                label={`Período de ${title}`}
-                sub
-                items={MONITORING_WINDOWS}
-                value={span}
-                onChange={onWindow}
-              />
-              <span className="grow" />
-              <span className="muted">
-                Arraste para ampliar · duplo clique volta
-              </span>
-              <Button onClick={onToggleTable}>
-                {showTable ? 'Ver gráfico' : 'Ver tabela'}
-              </Button>
-            </div>
+            {onWindow && (
+              <div className="bar">
+                <Tabs
+                  label={`Período de ${title}`}
+                  sub
+                  items={MONITORING_WINDOWS}
+                  value={span}
+                  onChange={onWindow}
+                />
+                <span className="grow" />
+                <span className="muted">
+                  Arraste para ampliar · duplo clique volta
+                </span>
+                {tableControl}
+              </div>
+            )}
             {seriesBodyContent({
               kind,
               title,
               span,
               data: result.data,
               showTable,
+              compact: !onWindow,
+              control: tableControl,
               onZoom,
               onMarkerClick: onOpenLog,
             })}
@@ -371,6 +399,14 @@ function mergeLiveSamples(
   };
 }
 
+function openMonitoringLog(
+  workspace: ReturnType<typeof useWorkspace>,
+  device: string,
+) {
+  if (workspace?.openRoute)
+    return () => workspace.openRoute?.(deviceRoute(device, 'Log', 'Histórico'));
+}
+
 export function MonitoringSeriesCard({
   profile,
   activation,
@@ -380,12 +416,15 @@ export function MonitoringSeriesCard({
   title,
   iface,
   defaultWindow = '24h',
+  period,
   onActiveRange,
   onOpenLog,
   onData,
 }: Props) {
+  const workspace = useWorkspace();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
-  const [span, setSpan] = useState<MonitoringWindow>(defaultWindow);
+  const [localSpan, setSpan] = useState<MonitoringWindow>(defaultWindow);
+  const span = period ?? localSpan;
   const [showTable, setShowTable] = useState(false);
   const [zoom, setZoom] = useState<[number, number] | null>(null);
   const [result, setResult] = useState<{
@@ -409,27 +448,15 @@ export function MonitoringSeriesCard({
     setSpan(next as MonitoringWindow);
   }, []);
 
-  useScreenRead({
-    doc: host?.ownerDocument,
-    enabled: Boolean(profile && deviceId),
-    scope: `mseries|${profile}|${activation}|${deviceId}|${kind}|${span}|${iface || ''}|${retryTick}`,
-    cadence: span === '10m' ? 2000 : 10000,
-    read: async (current) => {
-      try {
-        const res = await monitoringSeriesAPI.series(profile, activation, {
-          device_id: deviceId,
-          kind,
-          window: span,
-          interface: iface,
-        });
-        if (!current()) return;
-        setResult(res);
-        if (res.code === 'OK' && res.data) onData?.(res.data);
-      } catch {
-        if (current()) setResult({ code: 'SERVICE_UNAVAILABLE' });
-      }
+  useSeriesRead(
+    { profile, activation, deviceId, kind, iface, onData },
+    {
+      doc: host?.ownerDocument,
+      span,
+      retryTick,
+      setResult,
     },
-  });
+  );
 
   const screenActive = useScreenActive();
   const livePoints = useMonitoringLiveSample({
@@ -453,10 +480,10 @@ export function MonitoringSeriesCard({
         span={span}
         kind={kind}
         showTable={showTable}
-        onWindow={handleWindow}
+        onWindow={period ? undefined : handleWindow}
         onToggleTable={() => setShowTable((v) => !v)}
         onZoom={setZoom}
-        onOpenLog={onOpenLog}
+        onOpenLog={onOpenLog || openMonitoringLog(workspace, deviceId)}
         onRetry={() => setRetryTick((n) => n + 1)}
       />
     </div>

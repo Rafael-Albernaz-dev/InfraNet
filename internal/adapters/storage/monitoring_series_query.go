@@ -336,7 +336,7 @@ func (s monitoringQuery) queryEventMarkers(ctx context.Context, deviceID string,
 	rows, err := s.QueryContext(ctx,
 		`SELECT kind, started_at, subject, before_value, after_value, reason
 		 FROM events WHERE device_id=? AND started_at>=? AND started_at<=?
-		 AND kind IN ('REBOOT','POWER_REBOOT','CONFIG_CHANGE','OFFLINE','HEALTH_SPIKE')
+		 AND kind IN ('REBOOT','POWER_REBOOT','CONFIG_CHANGE','OFFLINE')
 		 ORDER BY started_at ASC LIMIT 40`,
 		deviceID, fromStr, toStr)
 	if err != nil {
@@ -375,9 +375,6 @@ func formatEventMarker(at int64, kind, subj, before, after, reason string) monit
 			det += " · " + subj
 		}
 		return monitoring.EventMarker{At: at, Kind: kind, Label: "Configuração", Detail: det}
-	case "HEALTH_SPIKE":
-		det := strings.TrimSpace(subj + " " + before + " → " + after)
-		return monitoring.EventMarker{At: at, Kind: kind, Label: "Variação", Detail: det}
 	default:
 		det := "Sem resposta ao ping"
 		if reason != "" {

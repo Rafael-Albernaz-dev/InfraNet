@@ -321,7 +321,7 @@ it('shows saved history and its collection gap without inventing subscriber data
     }),
   );
   await openFirstSession();
-  fireEvent.click(screen.getByRole('tab', { name: 'Histórico' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Conexões' }));
   const table = await screen.findByRole('table', {
     name: 'Histórico de conexões',
   });

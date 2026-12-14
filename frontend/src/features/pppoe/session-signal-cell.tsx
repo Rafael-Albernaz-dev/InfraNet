@@ -21,10 +21,7 @@ export function SessionSignalValue({
   const now = useDisplayNow(ticking ? 1000 : 0);
   const label = sessionSignalLabel(row, side, live, now);
   return (
-    <span
-      className={label.unlinked ? 'st-aviso' : undefined}
-      title={label.title}
-    >
+    <span className={label.unlinked ? 'muted' : undefined} title={label.title}>
       {label.text}
     </span>
   );

@@ -41,28 +41,26 @@ td.lin-menu {
   flex-wrap: wrap;
   margin-bottom: 8px;
 }
-.tb-tools .grow {
-  flex: 1;
+@media (min-width: 1280px) {
+  .tb-tools:not(.grid .tb-tools) {
+    flex-wrap: nowrap;
+  }
 }
 .tb-tools-end {
   display: inline-flex;
+  flex: none;
   gap: 8px;
   align-items: center;
   margin-left: auto;
 }
 .tb-busca {
+  flex: 0 1 260px;
   width: 260px;
+  min-width: 120px;
 }
-.ppp-menu .tb-busca {
-  width: 180px;
-}
-.tb-tools select {
-  max-width: 165px;
-}
-.inventory-standard .tb-busca {
-  flex: 0 1 180px;
-  min-width: 140px;
-  max-width: 200px;
+.tb-tools > :not(.tb-busca) {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 button.most-on {
   border-color: var(--acento);
@@ -298,27 +296,6 @@ button.most-on {
   white-space: nowrap;
   width: auto;
 }
-.ppp-menu
-  [role='group']:has(
-    .ppp-sessions-table
-      th:is([data-column='signal_ap'], [data-column='signal_cpe'])
-  )
-  .tb-busca {
-  width: 260px;
-}
-.ppp-menu
-  [role='group']:has(
-    .ppp-sessions-table
-      th:is([data-column='signal_ap'], [data-column='signal_cpe'])
-  )
-  .tb-tools-end {
-  margin-left: 0;
-}
-.ppp-menu
-  [role='group']:has(.ppp-sessions-table)
-  select[aria-label='Concentrador'] {
-  max-width: none;
-}
 .ai-history-table th[data-column='column-0'],
 .ai-history-table th[data-column='column-1'] {
   width: 85px;
@@ -346,4 +323,10 @@ button.most-on {
 }
 tr.sel12 > td {
   background: var(--acento-suave);
+}
+.cell-nowrap {
+  white-space: nowrap;
+}
+.ppp-sessions-table tbody tr {
+  height: 32px;
 }

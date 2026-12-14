@@ -125,10 +125,10 @@ it('persists a hidden column after remount and closes the menu only on escape or
   await screen.findByRole('checkbox', { name: 'Selecionar Synthetic AP' });
   fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
   const menu = screen.getByRole('menu', { name: 'Colunas' });
-  fireEvent.click(within(menu).getByRole('checkbox', { name: 'Modelo' }));
+  fireEvent.click(within(menu).getByRole('checkbox', { name: 'Papel' }));
   await waitFor(() =>
     expect(
-      screen.queryByRole('columnheader', { name: 'Modelo' }),
+      screen.queryByRole('columnheader', { name: 'Papel' }),
     ).not.toBeInTheDocument(),
   );
   expect(screen.getByRole('menu', { name: 'Colunas' })).toBeVisible();
@@ -151,7 +151,7 @@ it('persists a hidden column after remount and closes the menu only on escape or
   render(<Subject profile="X" activation="a" connected />);
   await waitFor(() =>
     expect(
-      screen.queryByRole('columnheader', { name: 'Modelo' }),
+      screen.queryByRole('columnheader', { name: 'Papel' }),
     ).not.toBeInTheDocument(),
   );
   expect(savedColumns()).not.toContain('model');
@@ -217,10 +217,8 @@ it('reorders visible columns and restores the default order', async () => {
       'last_online',
       'role',
       'group',
-      'model',
       'address',
       'online',
-      'offline',
     ]),
   );
 });

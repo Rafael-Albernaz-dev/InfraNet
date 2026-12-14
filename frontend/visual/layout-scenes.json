@@ -3,7 +3,7 @@
     "id": "r1212-01",
     "allowTableOverflow": true,
     "fixtureScene": "ppp-sessoes-rev9a",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1212",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "r1212-01-sessoes-todas",
     "route": "pppoe",
     "fullPage": false,
@@ -88,7 +88,7 @@
         "name": "cliente-0016"
       }
     ],
-    "ready": "Log PPP deste login"
+    "ready": "Últimas linhas do log PPP"
   },
   {
     "referenceDir": "frontend/visual/reference/rev1212",
@@ -128,7 +128,7 @@
   },
   {
     "id": "ficha-ccr-centro-firewall-address-lists",
-    "referenceDir": "docs/contracts/wireframe/capturas-b2-ancoras",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "ficha-ccr-centro-firewall-address-lists",
     "route": "ficha",
     "device": "CCR-CENTRO",
@@ -139,7 +139,7 @@
   },
   {
     "id": "ficha-ccr-centro-saude",
-    "referenceDir": "docs/contracts/wireframe/capturas-b2-ancoras",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "ficha-ccr-centro-saude",
     "route": "ficha",
     "device": "CCR-CENTRO",
@@ -150,7 +150,7 @@
   },
   {
     "id": "ficha-ccr-centro-alteracoes",
-    "referenceDir": "docs/contracts/wireframe/capturas-b2-ancoras",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "ficha-ccr-centro-alteracoes",
     "route": "ficha",
     "device": "CCR-CENTRO",
@@ -167,13 +167,13 @@
   },
   {
     "id": "ws-barra-abas",
-    "referenceDir": "docs/contracts/wireframe/capturas-ws-ancoras",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "ws-barra-abas",
     "route": "ficha"
   },
   {
     "id": "ws-lixeira",
-    "referenceDir": "docs/contracts/wireframe/capturas-ws-ancoras",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "ws-lixeira",
     "route": "lixeira"
   },
@@ -224,7 +224,7 @@
         "name": "Convidar usuário"
       }
     ],
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras"
+    "referenceDir": "docs/contracts/app-0.7.18"
   },
   {
     "id": "collector-invite-code",
@@ -250,7 +250,7 @@
       }
     ],
     "ready": "Convite de tecnico-05",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras"
+    "referenceDir": "docs/contracts/app-0.7.18"
   },
   {
     "id": "collector-reset",
@@ -274,7 +274,7 @@
     "themes": ["claro"],
     "fullPage": true,
     "referenceQuery": "?coletor=servidor&papel=tecnico",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras"
+    "referenceDir": "docs/contracts/app-0.7.18"
   },
   {
     "id": "collector-login",
@@ -438,7 +438,7 @@
   },
   {
     "id": "collector-1b-identity",
-    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "collector-1b-identity",
     "route": "empresas",
     "fullPage": false,
@@ -668,7 +668,7 @@
   },
   {
     "id": "collector-1b-invite-read",
-    "referenceDir": "docs/contracts/wireframe/capturas-empresas",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "emp-16-convite-lido",
     "route": "login",
     "fullPage": false,
@@ -691,7 +691,7 @@
   },
   {
     "id": "collector-1b-settings",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "cfg129-coletor",
     "route": "config",
     "fullPage": false,
@@ -811,7 +811,7 @@
   },
   {
     "id": "cfg129-conta",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "cfg129-conta",
     "route": "config",
     "fullPage": false,
@@ -819,7 +819,7 @@
   },
   {
     "id": "cfg129-rede-nao-vinculada",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "cfg129-rede-nao-vinculada",
     "route": "config",
     "fullPage": true,
@@ -844,7 +844,7 @@
   },
   {
     "id": "cfg129-rede-enviando",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "cfg129-rede-enviando",
     "route": "config",
     "fullPage": true,
@@ -861,7 +861,7 @@
   },
   {
     "id": "cfg129-rede-fora",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "cfg129-rede-fora",
     "route": "config",
     "themes": ["claro"],
@@ -870,7 +870,7 @@
   },
   {
     "id": "cfg129-rede-revogado",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "cfg129-rede-revogado",
     "route": "config",
     "themes": ["claro"],
@@ -879,7 +879,7 @@
   },
   {
     "id": "cfg129-rede-tecnico",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev129-ancoras",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "cfg129-rede-tecnico",
     "route": "config",
     "themes": ["claro"],
@@ -1359,7 +1359,7 @@
   },
   {
     "id": "r1210-18-eventos-mostrar",
-    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "r1213-25-eventos-mostrar",
     "route": "eventos",
     "fixtureScene": "r1213-01-eventos",
@@ -1898,7 +1898,7 @@
   {
     "id": "r1213-01-eventos",
     "reference": "r1213-01-eventos",
-    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "route": "eventos",
     "themes": ["claro", "escuro"],
     "fullPage": false,
@@ -1916,7 +1916,7 @@
   {
     "id": "r1213-02-eventos-com-baixo",
     "reference": "r1213-02-eventos-com-baixo",
-    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "route": "eventos",
     "themes": ["claro"],
     "fullPage": false,
@@ -1939,7 +1939,7 @@
   {
     "id": "r1213-03-so-em-curso",
     "reference": "r1213-03-so-em-curso",
-    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "route": "eventos",
     "themes": ["claro"],
     "fullPage": false,
@@ -1962,7 +1962,7 @@
   {
     "id": "r1213-04-sem-evento-grave",
     "reference": "r1213-04-sem-evento-grave",
-    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "route": "eventos",
     "themes": ["claro"],
     "fullPage": false,
@@ -1982,7 +1982,7 @@
   {
     "id": "r1213-05-ficha-porta",
     "reference": "r1213-05-ficha-porta",
-    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "route": "eventos",
     "themes": ["claro", "escuro"],
     "fullPage": true,
@@ -2004,7 +2004,7 @@
   {
     "id": "r1213-08-ficha-simples",
     "reference": "r1213-08-ficha-simples",
-    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "route": "eventos",
     "themes": ["claro"],
     "fullPage": true,
@@ -2026,7 +2026,7 @@
   {
     "id": "r1213-11-botao-direito",
     "reference": "r1213-11-botao-direito",
-    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "route": "eventos",
     "themes": ["claro", "escuro"],
     "fullPage": false,
@@ -2049,7 +2049,7 @@
   {
     "id": "r1213-17-log-no-horario",
     "reference": "r1213-17-log-no-horario",
-    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "route": "eventos",
     "themes": ["claro", "escuro"],
     "fullPage": false,
@@ -2075,7 +2075,7 @@
   {
     "id": "r1213-18-log-sem-linha",
     "reference": "r1213-18-log-sem-linha",
-    "referenceDir": "docs/evidence/rev12-13/capturas",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "route": "eventos",
     "themes": ["claro"],
     "fullPage": false,
@@ -2102,7 +2102,7 @@
   },
   {
     "id": "r1214-01-ping-leitura",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "r1214-01-ping-leitura",
     "route": "config",
     "fullPage": true,
@@ -2110,7 +2110,7 @@
   },
   {
     "id": "r1214-02-padrao-alterado",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "r1214-02-padrao-alterado",
     "route": "config",
     "fullPage": false,
@@ -2127,7 +2127,7 @@
   },
   {
     "id": "r1214-03-padrao-abaixo-do-minimo",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "r1214-03-padrao-abaixo-do-minimo",
     "route": "config",
     "fullPage": false,
@@ -2144,7 +2144,7 @@
   },
   {
     "id": "r1214-04-nova-regra",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "r1214-04-nova-regra",
     "route": "config",
     "fullPage": false,
@@ -2171,7 +2171,7 @@
   },
   {
     "id": "r1214-05-regra-equipamento",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "r1214-05-regra-equipamento",
     "route": "config",
     "fullPage": false,
@@ -2204,7 +2204,7 @@
   },
   {
     "id": "r1214-06-regra-invalida",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "r1214-06-regra-invalida",
     "route": "config",
     "fullPage": false,
@@ -2232,7 +2232,7 @@
   },
   {
     "id": "r1214-07-editar-regra",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "r1214-07-editar-regra",
     "route": "config",
     "fullPage": false,
@@ -2247,7 +2247,7 @@
   },
   {
     "id": "r1214-08-remover-regra",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "r1214-08-remover-regra",
     "route": "config",
     "fullPage": false,
@@ -2262,7 +2262,7 @@
   },
   {
     "id": "r1214-09-so-fora-do-padrao",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "r1214-09-so-fora-do-padrao",
     "route": "config",
     "fullPage": true,
@@ -2278,7 +2278,7 @@
   },
   {
     "id": "r1214-10-tecnico",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "r1214-10-tecnico",
     "route": "config",
     "fullPage": true,
@@ -2287,11 +2287,313 @@
   },
   {
     "id": "r1214-11-neste-computador",
-    "referenceDir": "docs/contracts/wireframe/capturas-rev1214",
+    "referenceDir": "docs/contracts/app-0.7.18",
     "reference": "r1214-11-neste-computador",
     "route": "config",
     "fullPage": false,
     "ready": "Aplicada em",
     "themes": ["claro"]
+  },
+  {
+    "id": "r1215-01-visao-geral",
+    "reference": "r1215-01-visao-geral",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "visao",
+    "themes": ["claro", "escuro"],
+    "route": "visao",
+    "ready": "Concentradores",
+    "fullPage": true
+  },
+  {
+    "id": "r1215-02-equipamentos",
+    "reference": "r1215-02-equipamentos",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "equipamentos",
+    "themes": ["claro"],
+    "route": "equipamentos",
+    "fullPage": false
+  },
+  {
+    "id": "r1215-03-grupos",
+    "reference": "r1215-03-grupos",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "grupos",
+    "themes": ["claro", "escuro"],
+    "route": "grupos",
+    "ready": "Árvore de grupos",
+    "menuActions": [
+      {
+        "selector": "button:has(> span:text-is(\"Região Norte\"))"
+      }
+    ],
+    "fullPage": false
+  },
+  {
+    "id": "r1215-04-eventos",
+    "reference": "r1215-04-eventos",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "r1213-01-eventos",
+    "themes": ["claro"],
+    "route": "eventos",
+    "fullPage": false,
+    "now": "2026-11-19T17:20:40Z",
+    "menuActions": [
+      {
+        "selector": "nav a[href=\"#eventos\"]"
+      }
+    ],
+    "ready": "Eventos da rede"
+  },
+  {
+    "id": "r1215-05-config-conta",
+    "reference": "r1215-05-config-conta",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "cfg129-conta",
+    "themes": ["claro"],
+    "route": "config",
+    "ready": "Código de recuperação",
+    "fullPage": false
+  },
+  {
+    "id": "r1215-06-saude-da-coleta",
+    "reference": "r1215-06-saude-da-coleta",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "collector-health-page",
+    "themes": ["claro"],
+    "route": "saude",
+    "ready": "Por equipamento",
+    "fullPage": true
+  },
+  {
+    "id": "r1215-07-ppp-sessoes",
+    "reference": "r1215-07-ppp-sessoes",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "ppp-sessoes-rev9a",
+    "themes": ["claro", "escuro"],
+    "route": "pppoe",
+    "ready": "Sinal na CPE",
+    "fullPage": false
+  },
+  {
+    "id": "r1215-08-concentrador-resumo",
+    "reference": "r1215-08-concentrador-resumo",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "ficha-ccr-centro-resumo",
+    "themes": ["claro", "escuro"],
+    "route": "ficha",
+    "device": "CCR-CENTRO",
+    "ready": "Equipamentos ligados",
+    "fullPage": true
+  },
+  {
+    "id": "r1215-09-acoes-do-bloco",
+    "reference": "r1215-09-acoes-do-bloco",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "ficha-ccr-centro-resumo",
+    "themes": ["claro"],
+    "route": "ficha",
+    "device": "CCR-CENTRO",
+    "actions": [
+      {
+        "role": "button",
+        "name": "Ações"
+      }
+    ],
+    "fullPage": false
+  },
+  {
+    "id": "r1215-10-saude-2x2",
+    "reference": "r1215-10-saude-2x2",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "ficha-ccr-centro-resumo",
+    "themes": ["claro", "escuro"],
+    "route": "ficha",
+    "device": "CCR-CENTRO",
+    "tab": "Monitoramento",
+    "sub": "Saúde",
+    "ready": "Memória em uso",
+    "fullPage": true
+  },
+  {
+    "id": "r1215-11-sessoes-marcas-7-dias",
+    "reference": "r1215-11-sessoes-marcas-7-dias",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "ficha-ccr-centro-resumo",
+    "themes": ["claro"],
+    "route": "ficha",
+    "device": "CCR-CENTRO",
+    "tab": "Monitoramento",
+    "actions": [
+      {
+        "role": "tab",
+        "name": "7 dias"
+      }
+    ],
+    "fullPage": false
+  },
+  {
+    "id": "r1215-12-log-do-equipamento",
+    "reference": "r1215-12-log-do-equipamento",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "ficha-ccr-centro-resumo",
+    "themes": ["claro"],
+    "route": "ficha",
+    "device": "CCR-CENTRO",
+    "tab": "Log",
+    "fullPage": false
+  },
+  {
+    "id": "r1215-13-ap-resumo",
+    "reference": "r1215-13-ap-resumo",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "ficha-ap-norte-clientes-rev11",
+    "themes": ["claro", "escuro"],
+    "route": "ficha",
+    "device": "AP-NORTE",
+    "fullPage": true
+  },
+  {
+    "id": "r1215-14-ap-desconexoes",
+    "reference": "r1215-14-ap-desconexoes",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "ficha-ap-norte-clientes-rev11",
+    "themes": ["claro"],
+    "route": "ficha",
+    "device": "AP-NORTE",
+    "tab": "Clientes",
+    "sub": "Desconexões",
+    "ready": "Desconexões recentes",
+    "fullPage": false
+  },
+  {
+    "id": "r1215-15-ap-radio-2-colunas",
+    "reference": "r1215-15-ap-radio-2-colunas",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "ficha-ap-norte-clientes-rev11",
+    "themes": ["claro"],
+    "route": "ficha",
+    "device": "AP-NORTE",
+    "tab": "Rádio",
+    "fullPage": false
+  },
+  {
+    "id": "r1215-16-ap-listas-de-acesso",
+    "reference": "r1215-16-ap-listas-de-acesso",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "ficha-ap-norte-clientes-rev11",
+    "themes": ["claro"],
+    "route": "ficha",
+    "device": "AP-NORTE",
+    "tab": "Rádio",
+    "sub": "Listas de acesso",
+    "ready": "Access list (quem pode conectar)",
+    "fullPage": false
+  },
+  {
+    "id": "r1215-17-cpe-resumo",
+    "reference": "r1215-17-cpe-resumo",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "ficha-cpe-0001",
+    "themes": ["claro"],
+    "route": "ficha",
+    "device": "CPE-0001",
+    "fullPage": true
+  },
+  {
+    "id": "r1215-18-sessao-resumo",
+    "reference": "r1215-18-sessao-resumo",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "ppp-sessoes-rev9a",
+    "themes": ["claro", "escuro"],
+    "route": "sessao",
+    "device": "PPP · Sessões PPPoE",
+    "actions": [
+      {
+        "role": "button",
+        "name": "cliente-0001"
+      }
+    ],
+    "ready": "Últimas linhas do log PPP",
+    "fullPage": true
+  },
+  {
+    "id": "r1215-19-sessao-log-ppp",
+    "reference": "r1215-19-sessao-log-ppp",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "ppp-sessoes-rev9a",
+    "themes": ["claro"],
+    "route": "sessao",
+    "device": "PPP · Sessões PPPoE",
+    "actions": [
+      {
+        "role": "button",
+        "name": "cliente-0001"
+      },
+      {
+        "role": "tab",
+        "name": "Log PPP"
+      }
+    ],
+    "fullPage": false
+  },
+  {
+    "id": "r1215-20-sessao-conexoes",
+    "reference": "r1215-20-sessao-conexoes",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "ppp-sessoes-rev9a",
+    "themes": ["claro"],
+    "route": "sessao",
+    "device": "PPP · Sessões PPPoE",
+    "actions": [
+      {
+        "role": "button",
+        "name": "cliente-0001"
+      },
+      {
+        "role": "tab",
+        "name": "Conexões"
+      }
+    ],
+    "fullPage": false
+  },
+  {
+    "id": "r1215-21-sessao-eventos",
+    "reference": "r1215-21-sessao-eventos",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "ppp-sessoes-rev9a",
+    "themes": ["claro"],
+    "route": "sessao",
+    "device": "PPP · Sessões PPPoE",
+    "actions": [
+      {
+        "role": "button",
+        "name": "cliente-0001"
+      },
+      {
+        "role": "tab",
+        "name": "Eventos"
+      }
+    ],
+    "fullPage": false
+  },
+  {
+    "id": "r1215-22-sessao-cadastro",
+    "reference": "r1215-22-sessao-cadastro",
+    "referenceDir": "docs/contracts/app-0.7.18",
+    "fixtureScene": "ppp-sessoes-rev9a",
+    "themes": ["claro"],
+    "route": "sessao",
+    "device": "PPP · Sessões PPPoE",
+    "actions": [
+      {
+        "role": "button",
+        "name": "cliente-0001"
+      },
+      {
+        "role": "tab",
+        "name": "Cadastro"
+      }
+    ],
+    "fullPage": false
   }
 ]

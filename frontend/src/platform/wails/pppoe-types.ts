@@ -158,6 +158,7 @@ export type PPPeerSession = {
   at: string;
 };
 export type PPReadRow = {
+  concentrator?: { fields: Record<string, string | undefined> };
   duplicate?: { a: PPPeerSession; b: PPPeerSession };
   port?: DevicePort;
   before_port?: DevicePort;

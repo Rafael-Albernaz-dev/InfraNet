@@ -23,7 +23,6 @@ import {
 } from './event-priority';
 import type { useEventPriority } from './event-priority-state';
 import {
-  EVENTS_FOOTER,
   EVENTS_PAGE_LIMIT,
   eventDetailText,
   eventDurationSeconds,
@@ -174,7 +173,9 @@ function EventsEmpty(p: {
   counts?: EventsViewData['counts'];
   period: EventPeriod;
   singleDevice?: boolean;
+  overviewFilter?: boolean;
 }) {
+  if (p.overviewFilter) return 'Nenhum evento crítico ou em curso no período.';
   if (!p.priority.onlyHigh || p.singleDevice)
     return 'Nenhum evento encontrado para os filtros atuais.';
   return (
@@ -201,6 +202,7 @@ export function EventsTableContent({
   singleDevice,
   priority,
   period,
+  overviewFilter,
 }: {
   data: EventsViewData;
   preference: ReturnType<typeof useTablePreference>;
@@ -212,6 +214,7 @@ export function EventsTableContent({
   singleDevice?: boolean;
   priority: ReturnType<typeof useEventPriority>;
   period: EventPeriod;
+  overviewFilter?: boolean;
 }) {
   const rows = (data.rows || []).slice(0, EVENTS_PAGE_LIMIT);
   const ws = useWorkspace();
@@ -224,7 +227,7 @@ export function EventsTableContent({
   };
   return (
     <>
-      {!singleDevice && (
+      {!singleDevice && !overviewFilter && (
         <EventPriorityFilters counts={data.counts} {...priority} />
       )}
       <EventsWindowBar
@@ -248,6 +251,7 @@ export function EventsTableContent({
             counts={data.counts}
             singleDevice={singleDevice}
             period={period}
+            overviewFilter={overviewFilter}
           />
         )}
       >
@@ -274,11 +278,6 @@ export function EventsTableContent({
           singleDevice={singleDevice}
         />
       )}
-      <p className="muted">
-        {singleDevice
-          ? 'Os eventos deste equipamento: os mesmos de Eventos, já filtrados por ele. Inclui vínculo, desvínculo e senha recusada.'
-          : EVENTS_FOOTER}
-      </p>
     </>
   );
 }

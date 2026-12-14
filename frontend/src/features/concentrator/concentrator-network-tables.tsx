@@ -145,6 +145,7 @@ export function ConcentratorSwitch({ result }: { result: PPReadResult }) {
         <InventoryTable
           result={result}
           kind="switch-ports"
+          hiddenColumns={['Switch', 'Hosts aprendidos']}
           title="Chip de switch"
           empty="Este modelo não informa portas de switch."
           columns={[
@@ -272,6 +273,7 @@ export function ConcentratorPhysical({
       {ports.length ? (
         <ConcTable
           title="Portas físicas"
+          hiddenColumns={['Autonegociação']}
           columns={columns}
           rows={ports.map((row) => ({ ...row, ...modules.get(row.name) }))}
         />

@@ -87,7 +87,8 @@ export function sessionSignalLabel(
   live?: APStationSignal,
   now = Date.now(),
 ) {
-  if (!row.ap_station) return { text: 'Não vinculado', unlinked: true };
+  if (!row.ap_station)
+    return { text: '—', title: 'CPE não vinculada', unlinked: true };
   if (row.state === 'OFFLINE')
     return { text: '—', title: 'Sessão desconectada' };
   const unavailable = unavailableSignalTitle(row.ap_signal, live, now);

@@ -6,6 +6,7 @@ import (
 )
 
 const (
+	APAccessList        = "ap-access-list"
 	ConcSummary         = "conc-summary"
 	ConcRadius          = "conc-radius"
 	ConcRadiusConfig    = "conc-radius-config"
@@ -39,7 +40,7 @@ const (
 
 func IsConcentratorRead(scope string) bool {
 	switch scope {
-	case ConcSummary, ConcRadius, ConcRadiusConfig, ConcRadiusLive, ConcAddresses, ConcPools, ConcRoutes, ConcDNS, ConcServices,
+	case APAccessList, ConcSummary, ConcRadius, ConcRadiusConfig, ConcRadiusLive, ConcAddresses, ConcPools, ConcRoutes, ConcDNS, ConcServices,
 		ConcResources, ConcCores, ConcHealth, ConcBoard, ConcClock, ConcUsers, ConcUsersLive, ConcFirewallFilter, ConcFirewallNAT,
 		ConcFirewallMangle, ConcAddressLists, ConcAddressListPage, ConcDHCP, ConcBridge, ConcSwitch, ConcHardware, ConcCPUProfile, ConcLicense,
 		ConcHistory, ConcPhysical:

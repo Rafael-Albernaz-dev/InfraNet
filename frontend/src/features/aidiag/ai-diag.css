@@ -12,14 +12,6 @@
   font: inherit;
 }
 
-.ai-settings-card {
-  max-width: 960px;
-}
-
-.ai-settings-card h2 {
-  margin-top: 0;
-}
-
 .ai-provider-table {
   overflow-x: auto;
 }

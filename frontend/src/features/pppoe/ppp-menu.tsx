@@ -1,3 +1,6 @@
+import type { SessionDetailTab } from '../../shared/session-detail-tabs';
+import { OverviewShortcutContext } from '../../shared/overview-shortcut';
+import { OverviewFilter } from '../../shared/ui/OverviewFilter';
 import { PPPMenuNavigation } from './ppp-menu-navigation';
 import { DetailTitle } from '../../shared/ui/DetailTitle';
 import { WorkspaceTitle } from '../../shared/ui/WorkspaceTitle';
@@ -16,7 +19,6 @@ import {
   type Device,
 } from '../equipment/equipment-api';
 import { PPPoE } from './pppoe';
-import { Button } from '../../shared/ui/Button';
 import { pppoeAPI, type PPResult } from '../../platform/wails/presentation';
 import './ppp-menu.css';
 type Props = {
@@ -25,10 +27,8 @@ type Props = {
   devices: Device[];
   available: boolean;
   openEquipment: (id: string) => void;
-  sessionTab?: 'traffic' | 'information' | 'link' | 'history';
-  onSessionTabChange?: (
-    tab: 'traffic' | 'information' | 'link' | 'history',
-  ) => void;
+  sessionTab?: SessionDetailTab;
+  onSessionTabChange?: (tab: SessionDetailTab) => void;
 };
 export function PPPMenu(p: Props) {
   const menu = useContext(PPPMenuNavigation);
@@ -36,6 +36,8 @@ export function PPPMenu(p: Props) {
   const screen =
     menu?.screen && menu.screen !== 'history' ? menu.screen : 'sessions';
   const navigation = useContext(SessionRoute);
+  const showOnline =
+    useContext(OverviewShortcutContext) === 'ppp' && screen === 'sessions';
   const catalog = usePPPCatalogRefresh(p);
   const screenLabel = screens.find(([key]) => key === screen)?.[1] || '';
   return (
@@ -44,20 +46,19 @@ export function PPPMenu(p: Props) {
         <WorkspaceTitle title={`PPP · ${screenLabel}`} />
         <div className="head">
           <h1 className="grow">PPP · {screenLabel}</h1>
-          <Button disabled={!p.available} onClick={catalog.update}>
-            Atualizar
-          </Button>
         </div>
         <p className="muted">
           Todos os concentradores cadastrados. Para ver um só, use o filtro
           Concentrador ou a aba PPP da ficha dele.
         </p>
+        {showOnline && <OverviewFilter shortcut="ppp" />}
         {screens.map(([key]) => (
           <div key={key} hidden={key !== screen}>
             <PPPCatalogPanel
               profile={p.profile}
               activation={p.activation}
               screen={key}
+              onlyOnline={showOnline && key === 'sessions'}
               active={key === screen && !navigation?.active}
               devices={p.devices}
               openEquipment={p.openEquipment}

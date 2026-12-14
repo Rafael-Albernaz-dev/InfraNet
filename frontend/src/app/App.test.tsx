@@ -82,13 +82,20 @@ async function enterCredentials() {
 }
 const emptyHeading = 'Visão geral';
 
-it('opens the overview without fetching inventory that the page does not display', async () => {
+it('reads company-scoped inventory for the overview', async () => {
   vi.mocked(access.status).mockResolvedValue(snapshot(true));
   render(<App />);
   fireEvent.doubleClick(await screen.findByText('Fixture Alpha'));
   await screen.findByRole('heading', { name: emptyHeading });
   await act(async () => {});
-  expect(equipmentAPI.list).not.toHaveBeenCalled();
+  expect(equipmentAPI.list).toHaveBeenCalledWith(
+    'company-one',
+    'a',
+    '',
+    0,
+    false,
+    expect.objectContaining({ all: true }),
+  );
 });
 
 it('pauses collector and session polls while the native window is hidden and resumes on focus', async () => {

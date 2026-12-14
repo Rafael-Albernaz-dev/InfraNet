@@ -279,7 +279,7 @@ it('updates live metrics and credential faults on the existing poll without a cl
   await flush();
   fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
   const columns = within(screen.getByRole('menu', { name: 'Colunas' }));
-  for (const name of ['Última leitura', 'CPU']) {
+  for (const name of ['Última leitura', 'CPU', 'Clientes offline']) {
     fireEvent.click(columns.getByRole('checkbox', { name }));
   }
   const row = screen.getByText(device.name).closest('tr')!;

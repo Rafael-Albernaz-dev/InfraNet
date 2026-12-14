@@ -60,11 +60,14 @@ it('keeps the link when the station has left Registration', () => {
     expect(cell).toHaveAttribute('title', 'O AP não vê este cliente agora');
 });
 
-it('shows both unlinked warnings even when the session is offline', () => {
+it('shows a muted dash with a link explanation for each signal', () => {
   show({ ...row, ap_station: undefined, state: 'OFFLINE' });
-  expect(screen.getAllByText('Não vinculado')).toHaveLength(2);
-  for (const cell of screen.getAllByText('Não vinculado'))
-    expect(cell).toHaveClass('st-aviso');
+  const missing = screen.getAllByTitle('CPE não vinculada');
+  expect(missing).toHaveLength(2);
+  for (const cell of missing) {
+    expect(cell).toHaveTextContent('—');
+    expect(cell).toHaveClass('muted');
+  }
 });
 
 it('hides both old signals while a linked session is offline', () => {

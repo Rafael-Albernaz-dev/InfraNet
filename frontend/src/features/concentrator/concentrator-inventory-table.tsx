@@ -10,12 +10,14 @@ export function InventoryTable({
   title,
   columns,
   empty,
+  hiddenColumns,
 }: {
   result: PPReadResult;
   kind: string;
   title: string;
   columns: readonly Column[];
   empty?: string;
+  hiddenColumns?: string[];
 }) {
   const rows = matchingRows(result, kind);
   const state = result.availability?.[kind];
@@ -44,7 +46,12 @@ export function InventoryTable({
     );
   return (
     <ConcBlock title={title} result={result}>
-      <ConcTable title={title} rows={rows} columns={columns} />
+      <ConcTable
+        title={title}
+        rows={rows}
+        columns={columns}
+        hiddenColumns={hiddenColumns}
+      />
     </ConcBlock>
   );
 }

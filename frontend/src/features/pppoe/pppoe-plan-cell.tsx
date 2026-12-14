@@ -1,7 +1,6 @@
 import type { PPRow } from '../../platform/wails/presentation';
 import { appliedSpeed, planDiffers, sessionPlan } from './pppoe-plan';
 
-/** Renders a session plan name with applied speed and divergence note. */
 export function SessionPlanSummary({
   row,
   fastTrack,
@@ -9,18 +8,25 @@ export function SessionPlanSummary({
   row: PPRow;
   fastTrack?: number;
 }) {
+  const plan = sessionPlan(row.context);
+  const speed = appliedSpeed(row.context).replace(' / ', '/');
+  const differs = planDiffers(row.context);
+  const hint = fastTrack ? ' · limite lido, sujeito a FastTrack' : '';
   return (
-    <>
-      {sessionPlan(row.context)}
-      <small
-        className={`cell-sub${planDiffers(row.context) ? ' diverge' : ''}`}
-      >
-        {appliedSpeed(row.context)}
-        {planDiffers(row.context) && ' · diferente do plano'}
-        {fastTrack !== undefined &&
-          fastTrack > 0 &&
-          ' · limite lido, não garantido'}
+    <span className="cell-nowrap" title={`${plan} · ${speed}${hint}`}>
+      <span>{plan}</span>{' '}
+      <small className="muted">
+        · <span>{speed}</span>
       </small>
-    </>
+      {differs && (
+        <strong
+          className="diverge"
+          title="A velocidade aplicada difere da velocidade cadastrada no plano."
+        >
+          {' '}
+          ≠ plano
+        </strong>
+      )}
+    </span>
   );
 }

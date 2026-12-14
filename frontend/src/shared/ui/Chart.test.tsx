@@ -2,6 +2,7 @@ import { render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createPortal } from 'react-dom';
 import { Chart } from './Chart';
+import { groupChartEvents } from './chart-event-markers';
 import type { ChartProps } from './Chart';
 import { ScreenVisibility } from '../screen-visibility';
 
@@ -111,4 +112,22 @@ it('mede a aba de fundo só depois de anexada e mantém a instância ao alternar
   expect(calls.redraw).toHaveBeenCalled();
   view.unmount();
   portal.remove();
+});
+
+it('agrupa ocorrências a menos de 14 px e ignora as 40 variações de saúde', () => {
+  const markers = [
+    ...Array.from({ length: 40 }, (_, i) => ({
+      at: i,
+      kind: 'HEALTH_SPIKE',
+      label: 'Variação',
+      detail: 'CPU',
+    })),
+    { at: 1, kind: 'REBOOT', label: 'Reinício', detail: 'Reiniciou' },
+    { at: 14, kind: 'CONFIG_CHANGE', label: 'Configuração', detail: 'Mudou' },
+    { at: 28, kind: 'OFFLINE', label: 'Sem resposta', detail: 'Ping' },
+  ];
+  const groups = groupChartEvents(markers, (at) => at + 10, 500);
+  expect(
+    groups.map(({ markers: events }) => events.map(({ label }) => label)),
+  ).toEqual([['Reinício', 'Configuração'], ['Sem resposta']]);
 });

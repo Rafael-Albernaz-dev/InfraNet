@@ -21,19 +21,16 @@ function SavedSessions({ rows = [] }: { rows?: PPRow[] }) {
     />
   );
 }
-it('shows Cliente after Login PPPoE and the wireframe column order before any preference is saved', () => {
+it('shows compact default session columns and keeps optional fields in Colunas', () => {
   const expected = [
     'Login PPPoE',
-    'Cliente',
     'IP',
     'Plano',
     'Download',
     'Upload',
-    'Conectado há',
     'Estado',
     'Sinal no AP',
     'Sinal na CPE',
-    'CPE',
   ];
   const direct = render(<PPPoESessionsTable rows={[]} onDetail={() => {}} />);
   const headers = () =>
@@ -45,12 +42,17 @@ it('shows Cliente after Login PPPoE and the wireframe column order before any pr
   render(<SavedSessions />);
   expect(headers()).toEqual(expected);
   const menu = [...expected];
-  menu.splice(10, 0, 'Concentrador');
+  menu.push('Concentrador');
   expect(
     pppColumns('sessions', true)
       .filter((c) => !c.optional)
       .map((c) => c.label),
   ).toEqual(menu);
+  fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+  for (const name of ['Cliente', 'Conectado há', 'CPE']) {
+    const optional = screen.getByRole('checkbox', { name });
+    expect(optional).not.toBeChecked();
+  }
 });
 
 it('keeps headers and cells aligned when hiding Cliente and Plano and sorting by Download', () => {
@@ -129,10 +131,14 @@ it('adds the signal columns once while keeping the saved order, search and page 
   expect(screen.getByPlaceholderText('Buscar em todas as colunas')).toHaveValue(
     'fixture',
   );
-  expect(screen.getByLabelText('Linhas por página')).toHaveValue('25');
+  expect(screen.queryByLabelText('Linhas por página')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
   fireEvent.click(screen.getByRole('checkbox', { name: 'Sinal na CPE' }));
   view.unmount();
+  expect(JSON.parse(localStorage.getItem(key) || '{}')).toMatchObject({
+    search: 'fixture',
+    page_size: 25,
+  });
   render(<SavedSessions />);
   expect(
     screen.queryByRole('columnheader', { name: 'Sinal na CPE' }),

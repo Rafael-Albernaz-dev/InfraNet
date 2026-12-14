@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { PPPCatalogPanel } from './features/pppoe/ppp-catalog-panel';
 import { pppCatalogAPI } from './platform/wails/presentation';
@@ -31,6 +31,8 @@ it('renders a reason on each unavailable PPPoE server field', async () => {
   });
   render(<PPPCatalogPanel profile="p" activation="a" screen="servers" />);
   const table = await screen.findByRole('table', { name: 'Servidores PPPoE' });
+  fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Pico 7 dias' }));
   expect(
     within(table).getByTitle('Sem amostra nos últimos 7 dias'),
   ).toHaveTextContent('—');

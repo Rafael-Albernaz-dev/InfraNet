@@ -103,6 +103,8 @@ export const radioAPI = {
           offset,
         ) as unknown as Promise<RadioResult>,
     ),
+  firstPage: (p: string, a: string, device: string): Promise<RadioResult> =>
+    GetRadio(p, a, device, '', 0) as unknown as Promise<RadioResult>,
   current: (
     p: string,
     a: string,

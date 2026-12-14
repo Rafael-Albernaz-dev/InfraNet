@@ -48,7 +48,9 @@ it('searches hidden columns over all 500 rows before paging and restores filters
     { target: { value: 'RB' } },
   );
   expect(screen.getByText('Equipamento 450')).toBeVisible();
-  expect(screen.getByText('Página 1 de 1')).toBeVisible();
+  expect(
+    screen.queryByRole('button', { name: 'Próxima' }),
+  ).not.toBeInTheDocument();
   expect(screen.getByText('1 linha')).toBeVisible();
   fireEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }));
   expect(screen.getByText('Página 1 de 10')).toBeVisible();
@@ -120,12 +122,19 @@ it('loads nullable stored defaults and saves the changed arrangement without lea
   );
   await screen.findByDisplayValue('450');
   expect(screen.getByText('Equipamento 450')).toBeVisible();
+  expect(screen.queryByLabelText('Linhas por página')).not.toBeInTheDocument();
+  fireEvent.change(
+    screen.getByRole('textbox', { name: 'Buscar em todas as colunas' }),
+    {
+      target: { value: 'Equipamento' },
+    },
+  );
   fireEvent.change(screen.getByLabelText('Linhas por página'), {
     target: { value: '100' },
   });
   await waitFor(() => expect(save).toHaveBeenCalled());
   expect(save.mock.calls.at(-1)?.[1]).toMatchObject({
-    search: '450',
+    search: 'Equipamento',
     page_size: 100,
   });
 });

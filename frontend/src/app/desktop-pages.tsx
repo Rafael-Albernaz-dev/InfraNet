@@ -1,3 +1,4 @@
+import { DataBlock } from '../shared/ui/DataBlock';
 import { useState } from 'react';
 import type {
   Company,
@@ -196,12 +197,18 @@ function SettingsAccountTab({
     <>
       <SettingsPassword p={p} />
       {!technician && (
-        <div className="card settings-card">
-          <h2>Código de recuperação</h2>
-          <Button onClick={p.security} disabled={p.busy || !p.connected}>
-            Gerar novo código
-          </Button>
-        </div>
+        <DataBlock
+          title="Código de recuperação"
+          source="conta local"
+          data={{
+            state: 'ready',
+            content: (
+              <Button onClick={p.security} disabled={p.busy || !p.connected}>
+                Gerar novo código
+              </Button>
+            ),
+          }}
+        />
       )}
     </>
   );

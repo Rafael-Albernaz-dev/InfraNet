@@ -12,7 +12,7 @@ import (
 )
 
 var eventsFields = map[string][]string{
-	"events.list": {"period", "device_id", "kind", "source", "priority", "open_only", "event_id", "offset", "limit"},
+	"events.list": {"period", "device_id", "kind", "source", "priority", "open_only", "event_id", "offset", "limit", "subject"},
 }
 
 type eventPageLister interface {
@@ -62,7 +62,7 @@ func validEventsInput(in equipment.EventsInput) bool {
 	if in.DeviceID != "" && !access.ValidCompanyID(in.DeviceID) {
 		return false
 	}
-	if !validEventSelection(in) {
+	if len(in.Subject) > 256 || !validEventSelection(in) {
 		return false
 	}
 	return in.Offset >= 0 && in.Limit >= 0 && in.Limit <= equipment.EventMaxLimit
@@ -173,7 +173,7 @@ func (s *Server) loadEventsView(
 	}
 	query := equipment.EventQuery{
 		From:     equipment.PPTime(eventsPeriodFrom(now, in.Period)),
-		DeviceID: in.DeviceID, Kind: in.Kind, Source: in.Source,
+		DeviceID: in.DeviceID, Kind: in.Kind, Source: in.Source, Subject: in.Subject,
 		Priority: in.Priority, OpenOnly: in.OpenOnly, EventID: in.EventID,
 		Offset: in.Offset, Limit: limit,
 		HideGrouped: in.DeviceID == "" && in.EventID == "" && in.Kind != "PPP_SESSION",

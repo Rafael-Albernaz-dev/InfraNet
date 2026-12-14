@@ -99,6 +99,7 @@ it('shows the collected SSID and AP metrics in the radio detail', async () => {
     />,
   );
   expect(await screen.findByText('Lab')).toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: 'Desempenho' }));
   for (const [label, value] of [
     ['Ruído', '-95 dBm'],
     ['Sinal', '-70 dBm'],

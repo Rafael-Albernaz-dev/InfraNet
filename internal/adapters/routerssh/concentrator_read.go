@@ -32,6 +32,9 @@ func (a Adapter) readConcentrator(
 		return nil, code
 	}
 	defer conn.close()
+	if scope == equipment.APAccessList {
+		return collectAPAccessList(conn, options.device, origin)
+	}
 	if scope == equipment.ConcSummary {
 		return collectSummaryResources(ctx, conn, options.device.Address, origin)
 	}
@@ -54,6 +57,9 @@ func (a Adapter) readConcentrator(
 func allowsConcentratorRead(device equipment.Device, scope string) bool {
 	if device.Transport != equipment.TransportSSH {
 		return false
+	}
+	if scope == equipment.APAccessList {
+		return device.Role == equipment.RoleAP
 	}
 	if device.Role == equipment.RoleEdge {
 		return scope == equipment.ConcHealth || scope == equipment.ConcSummary

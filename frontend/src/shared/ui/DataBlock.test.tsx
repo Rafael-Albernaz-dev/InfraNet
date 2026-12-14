@@ -102,3 +102,33 @@ describe('bloco de dado com um único estado', () => {
     expect(view.container.querySelector('.bb .spin')).toBeNull();
   });
 });
+
+it('agrupa duas ações do bloco num controle com nome e estado acessíveis', () => {
+  const refresh = vi.fn();
+  render(
+    <DataBlock
+      title="Rádio"
+      source="SSH"
+      note="Regras na ordem do equipamento"
+      data={{ state: 'ready', content: 'Leitura' }}
+      actions={
+        <>
+          <button onClick={refresh}>Atualizar</button>
+          <button>Ver Log</button>
+        </>
+      }
+    />,
+  );
+  expect(
+    screen.getByRole('button', { name: /Sobre este bloco/ }),
+  ).toHaveAttribute('title', 'Regras na ordem do equipamento');
+  const trigger = screen.getByRole('button', { name: 'Ações' });
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(trigger);
+  const menu = screen.getByRole('menu', { name: 'Ações' });
+  fireEvent.click(menu.querySelector('button')!);
+  expect(refresh).toHaveBeenCalledOnce();
+  fireEvent.keyDown(trigger, { key: 'Escape' });
+  expect(trigger).toHaveFocus();
+  expect(trigger).toHaveAttribute('aria-expanded', 'false');
+});

@@ -18,15 +18,12 @@ export type SessionTableControl = {
   pageState: string;
 };
 export const SESSION_DEFAULT_COLUMNS = [
-  'client',
   'address',
   'plan',
   'download',
   'upload',
-  'uptime',
   'state',
   ...signalColumns,
-  'linked_device',
 ];
 export function sessionQuery(p: TablePreference): Partial<PPQuery> {
   return {

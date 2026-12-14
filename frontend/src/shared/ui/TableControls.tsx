@@ -156,67 +156,11 @@ export function TableControls(p: Props) {
       {(p.state.search || hasFilter) && (
         <Button onClick={clearFilters}>Limpar filtros</Button>
       )}
-      <span className="grow" />
       <div className="tb-tools-end">
         {p.showControl}
         <TableColumns {...p} />
         {p.toolbarEnd}
       </div>
-    </div>
-  );
-}
-export function TablePager(p: {
-  page: number;
-  pages: number;
-  total: number;
-  size: number;
-  onPage: (page: number) => void;
-  resize: (size: number) => void;
-  disabled?: boolean;
-}) {
-  return (
-    <div className="pager">
-      <Button disabled={p.disabled || p.page <= 1} onClick={() => p.onPage(1)}>
-        Início
-      </Button>
-      <Button
-        disabled={p.disabled || p.page <= 1}
-        onClick={() => p.onPage(p.page - 1)}
-      >
-        Anterior
-      </Button>
-      <span>
-        Página {p.page} de {p.pages}
-      </span>
-      <Button
-        disabled={p.disabled || p.page >= p.pages}
-        onClick={() => p.onPage(p.page + 1)}
-      >
-        Próxima
-      </Button>
-      {!p.disabled && (
-        <span
-          className="muted"
-          role="status"
-          aria-label={`${p.total} resultados`}
-        >
-          {p.total} {p.total === 1 ? 'linha' : 'linhas'}
-        </span>
-      )}
-      <label className="tam">
-        Linhas por página{' '}
-        <Select
-          aria-label="Linhas por página"
-          value={p.size}
-          onChange={(e) => p.resize(Number(e.target.value))}
-        >
-          {[25, 50, 100, 200].map((n) => (
-            <option key={n} value={n}>
-              {n}
-            </option>
-          ))}
-        </Select>
-      </label>
     </div>
   );
 }

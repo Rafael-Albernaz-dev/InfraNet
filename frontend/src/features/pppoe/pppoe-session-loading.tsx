@@ -1,20 +1,23 @@
+import {
+  sessionTabs,
+  type SessionDetailTab,
+} from '../../shared/session-detail-tabs';
 import { useState } from 'react';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import { Tabs } from '../../shared/ui/Tabs';
 import { ScreenReadStatus } from '../../shared/ui/ScreenReadStatus';
 import type { ScreenReadStatus as ReadStatus } from '../../shared/read-deadline';
 
-type SessionTab = 'traffic' | 'information' | 'link' | 'history';
 export function SessionLoading(p: {
-  tab?: SessionTab;
-  onTab?: (tab: SessionTab) => void;
+  tab?: SessionDetailTab;
+  onTab?: (tab: SessionDetailTab) => void;
   login?: string;
   device: string;
   error?: string;
   readStatus?: ReadStatus;
   back: () => void;
 }) {
-  const [tab, setTab] = useState<SessionTab>('information');
+  const [tab, setTab] = useState<SessionDetailTab>('information');
   const status = p.readStatus;
   return (
     <section
@@ -32,12 +35,7 @@ export function SessionLoading(p: {
         <>
           <Tabs
             label="Detalhes da sessão"
-            items={[
-              ['information', 'Resumo'],
-              ['traffic', 'Tráfego'],
-              ['link', 'Enlace'],
-              ['history', 'Histórico'],
-            ]}
+            items={sessionTabs}
             value={p.tab || tab}
             onChange={p.onTab || setTab}
           />

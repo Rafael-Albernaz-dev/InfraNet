@@ -1,3 +1,4 @@
+import type { SessionDetailTab } from '../../shared/session-detail-tabs';
 import type { PPRow } from '../../platform/wails/presentation';
 import type { Device } from '../equipment/equipment-api';
 import type { PPObservation } from '../../platform/wails/pppoe-types';
@@ -9,8 +10,8 @@ export type PPPoESessionDetailProps = {
   embedded?: boolean;
   enlaceEntry?: EnlaceEntry;
   detailHeadingRef: React.RefObject<HTMLHeadingElement | null>;
-  detailTab: 'traffic' | 'information' | 'link' | 'history';
-  setDetailTab: (t: 'traffic' | 'information' | 'link' | 'history') => void;
+  detailTab: SessionDetailTab;
+  setDetailTab: (t: SessionDetailTab) => void;
   profile: string;
   activation: string;
   device: Device;

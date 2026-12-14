@@ -394,3 +394,27 @@ func seedLegacyPoints(t *testing.T, j *journey, now time.Time) {
 		t.Fatalf("seed 150 devices failed: %s", code)
 	}
 }
+
+func TestChartMarkersExcludeHealthSpikesAndKeepEvents(t *testing.T) {
+	j, target := ppStoreSetup(t)
+	ctx := t.Context()
+	now := time.Now().UTC().Truncate(time.Second)
+	for i := range 40 {
+		at := equipment.PPTime(now.Add(time.Duration(i-45) * time.Second))
+		aceiteC2Exec(t, j, `INSERT INTO device_events(device_id,kind,at,subject,source)
+			VALUES(?,'HEALTH_SPIKE',?,'CPU','collector')`, target.Device.ID, at)
+	}
+	rebootAt := equipment.PPTime(now.Add(-time.Second))
+	aceiteC2Exec(t, j, `INSERT INTO device_events(device_id,kind,at,subject,source)
+		VALUES(?,'REBOOT',?,'fixture','collector')`, target.Device.ID, rebootAt)
+	markers := (monitoringQuery{j.st.unit}).queryEventMarkers(ctx, target.Device.ID, now.Add(-time.Hour).Unix(), now.Unix())
+	if len(markers) != 1 || markers[0].Kind != "REBOOT" {
+		t.Fatalf("expected only the reboot marker; got %d markers", len(markers))
+	}
+	_, count, _, code := j.st.ListEventPage(ctx, companyX, equipment.EventQuery{
+		DeviceID: target.Device.ID, Kind: "HEALTH_SPIKE",
+	})
+	if code != equipment.OK || count != 40 {
+		t.Fatalf("expected all 40 spike events, got %d (%s)", count, code)
+	}
+}

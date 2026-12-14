@@ -1,3 +1,4 @@
+import { sessionTabs } from '../shared/session-detail-tabs';
 import { eventRoute, type EventDestination } from '../shared/event-navigation';
 import type { RouteName } from '../features/access/desktop-model';
 import {
@@ -74,28 +75,19 @@ const PPP_SCREEN_LABELS: Record<PPPMenuScreen, string> = {
   l2tp: 'PPP · L2TP Secrets',
 };
 
-const SESSION_TAB_FROM_ARG: Record<string, SessionDetailTab> = {
-  Resumo: 'information',
-  information: 'information',
-  Tráfego: 'traffic',
-  traffic: 'traffic',
-  Enlace: 'link',
-  link: 'link',
-  Histórico: 'history',
-  history: 'history',
-};
-
-const SESSION_TAB_LABELS: Record<SessionDetailTab, string> = {
-  information: 'Resumo',
-  traffic: 'Tráfego',
-  link: 'Enlace',
-  history: 'Histórico',
-};
+const SESSION_TAB_FROM_ARG = new Map<string, SessionDetailTab>(
+  sessionTabs.flatMap(([key, label]) => [
+    [key, key],
+    [label, key],
+  ]),
+);
+SESSION_TAB_FROM_ARG.set('Histórico', 'history');
+const SESSION_TAB_LABELS = new Map<SessionDetailTab, string>(sessionTabs);
 
 export function sessionTabLabel(tab?: string): string {
   if (!tab) return 'Resumo';
-  const mapped = SESSION_TAB_FROM_ARG[tab];
-  return mapped ? SESSION_TAB_LABELS[mapped] : tab;
+  const mapped = SESSION_TAB_FROM_ARG.get(tab);
+  return mapped ? (SESSION_TAB_LABELS.get(mapped) ?? tab) : tab;
 }
 
 const STATIC_ROUTE_MAP: Record<string, RouteName> = {
@@ -120,7 +112,7 @@ function parseSessionRoute(
       login: decoded,
       device: params.get('device') || '',
       observation: params.get('obs') || '',
-      tab: SESSION_TAB_FROM_ARG[rawTab] || undefined,
+      tab: SESSION_TAB_FROM_ARG.get(rawTab) || undefined,
     },
   };
 }
@@ -193,7 +185,7 @@ function formatSessionWorkspaceRoute(p: {
   if (p.sessionDevice) params.set('device', p.sessionDevice);
   if (p.sessionObservation) params.set('obs', p.sessionObservation);
   if (p.sessionTab && p.sessionTab !== 'information') {
-    params.set('aba', SESSION_TAB_LABELS[p.sessionTab]);
+    params.set('aba', sessionTabLabel(p.sessionTab));
   }
   const qs = params.toString();
   return `sessao/${encodeURIComponent(p.sessionLogin)}${qs ? '?' + qs : ''}`;

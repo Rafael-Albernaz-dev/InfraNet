@@ -1,3 +1,4 @@
+import { BlockSection } from '../../shared/ui/BlockSection';
 import { useState } from 'react';
 import type {
   NetworkServiceRecentCall,
@@ -54,11 +55,10 @@ function StatusSpan(p: {
 
 function WhatGoesCard() {
   return (
-    <section
-      className="card network-service-card"
-      aria-label="O que vai e o que nunca vai"
+    <BlockSection
+      title="O que vai e o que nunca vai"
+      className="network-service-card"
     >
-      <h2>O que vai e o que nunca vai</h2>
       <div className="network-service-columns">
         <div>
           <b>Vai</b>
@@ -89,14 +89,13 @@ function WhatGoesCard() {
           </p>
         </div>
       </div>
-    </section>
+    </BlockSection>
   );
 }
 
 function LocalModeCard(p: { onMigrate?: () => void }) {
   return (
-    <section className="card network-service-card" aria-label="Serviço de Rede">
-      <h2>Serviço de Rede</h2>
+    <BlockSection title="Serviço de Rede" className="network-service-card">
       <p className="muted">{PC_INTRO}</p>
       <KeyValues
         rows={[
@@ -118,7 +117,7 @@ function LocalModeCard(p: { onMigrate?: () => void }) {
         Depois de levar a empresa para o coletor, volte aqui para vincular com o
         token gerado no Serviço de Rede.
       </p>
-    </section>
+    </BlockSection>
   );
 }
 
@@ -202,8 +201,7 @@ function UnlinkedCard(p: {
 }) {
   const label = unlinkedStatusLabel(p.linking, p.loading);
   return (
-    <section className="card network-service-card" aria-label="Serviço de Rede">
-      <h2>Serviço de Rede</h2>
+    <BlockSection title="Serviço de Rede" className="network-service-card">
       <p className="muted">{INTRO}</p>
       <StaleCollectorNotice
         error={p.error}
@@ -231,7 +229,7 @@ function UnlinkedCard(p: {
           )}
         </div>
       )}
-    </section>
+    </BlockSection>
   );
 }
 
@@ -247,8 +245,7 @@ function LinkedCard(p: {
   const sit = formatNetworkServiceSituation(p.status, p.nowMs);
   const revoked = classifyNetworkServiceState(p.status) === 'revoked';
   return (
-    <section className="card network-service-card" aria-label="Serviço de Rede">
-      <h2>Serviço de Rede</h2>
+    <BlockSection title="Serviço de Rede" className="network-service-card">
       <p className="muted">{INTRO}</p>
       <StaleCollectorNotice
         error={p.error}
@@ -284,7 +281,7 @@ function LinkedCard(p: {
         </div>
       )}
       <RecentCallsTable calls={p.status.recent_calls || []} />
-    </section>
+    </BlockSection>
   );
 }
 

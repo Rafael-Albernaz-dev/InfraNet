@@ -2,16 +2,8 @@
 .collector-users-card,
 .collector-health-card,
 .network-service-card {
-  max-width: 960px;
+  margin-bottom: 12px;
 }
-
-.collector-settings h2,
-.collector-users-card h2,
-.collector-health-card h2,
-.network-service-card h2 {
-  margin-top: 0;
-}
-
 .cfg-aba {
   margin-top: 12px;
 }

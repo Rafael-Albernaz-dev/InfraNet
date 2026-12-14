@@ -1,3 +1,4 @@
+import { BlockSection } from '../../shared/ui/BlockSection';
 import { useCallback, useEffect, useState } from 'react';
 import { aiDiagAPI, type AIStatusResult } from '../../platform/wails/aidiag';
 import { Select } from '../../shared/ui/Select';
@@ -45,8 +46,11 @@ export function AISettings() {
   const active = status?.clis.find((cli) => cli.id === editing?.id);
   const settings = status?.settings;
   return (
-    <section className="card ai-settings-card" id="cfg-ia">
-      <h2>Inteligência artificial (IA)</h2>
+    <BlockSection
+      title="Inteligência artificial (IA)"
+      className="ai-settings-card"
+      id="cfg-ia"
+    >
       <p className="muted">
         A IA roda neste computador com a assinatura da CLI que você vincular
         (sem chave de API). Ela só lê, pelo MCP do InfraNet, numa pasta isolada,
@@ -86,7 +90,7 @@ export function AISettings() {
           }}
         />
       )}
-    </section>
+    </BlockSection>
   );
 }
 

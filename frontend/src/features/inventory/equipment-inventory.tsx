@@ -1,3 +1,4 @@
+import { useOwnerDocument } from '../../shared/hooks/use-owner-document';
 import { useState } from 'react';
 import type { Device } from '../equipment/equipment-api';
 import { formatClock } from '../equipment/equipment-reading-format';
@@ -43,6 +44,7 @@ function readInventoryViewMode(profile: string): InventoryViewMode {
 }
 
 export function EquipmentInventoryPane(p: Props) {
+  const [doc, attachRoot] = useOwnerDocument();
   const [bulk, setBulk] = useState<'block' | 'credential'>();
   const [selectedRows, setSelectedRows] = useState<Record<string, Device>>({});
   const [viewState, setViewState] = useState<{
@@ -72,7 +74,7 @@ export function EquipmentInventoryPane(p: Props) {
   const collectorStopped = status.selected && !status.connected;
   const starting = !p.ready && !p.listError && p.connected;
   return (
-    <section hidden={p.detailOpen}>
+    <section hidden={p.detailOpen} ref={attachRoot}>
       <InventoryHeader
         p={p}
         starting={starting}
@@ -108,7 +110,11 @@ export function EquipmentInventoryPane(p: Props) {
         pulseNotice(p.pulseReading)
       )}
       {(p.ready || p.listError || !p.connected) && (
-        <InventoryAccessTable p={state} viewMode={viewMode} />
+        <InventoryAccessTable
+          p={state}
+          viewMode={viewMode}
+          overviewScope={{ profile: p.profile, activation: p.activation, doc }}
+        />
       )}
       {bulk && selected.length > 0 && (
         <InventoryBulkDialog

@@ -1,15 +1,41 @@
-import { Fragment } from 'react';
+import { Fragment, isValidElement } from 'react';
 import type { ReactNode } from 'react';
 
-export function KeyValues({ rows }: { rows: [string, ReactNode][] }) {
+type Row = [label: string, value: ReactNode, action?: ReactNode];
+
+function valueText(value: ReactNode): string {
+  if (typeof value === 'string' || typeof value === 'number')
+    return String(value);
+  if (Array.isArray(value)) return value.map(valueText).join('');
+  if (isValidElement<{ children?: ReactNode }>(value))
+    return valueText(value.props.children);
+  return '';
+}
+
+export function KeyValues({ rows }: { rows: Row[] }) {
   return (
-    <dl className="kv">
-      {rows.map(([label, value]) => (
-        <Fragment key={label}>
-          <dt>{label}</dt>
-          <dd>{value ?? 'Não informado nesta leitura'}</dd>
-        </Fragment>
-      ))}
+    <dl className="kv" data-dense={rows.length > 8 || undefined}>
+      {rows.map(([label, value, action]) => {
+        const content = value ?? 'Não informado nesta leitura';
+        return (
+          <Fragment key={label}>
+            <dt title={label}>{label}</dt>
+            {action ? (
+              <dd className="kv-with-action">
+                <span
+                  className="kv-value"
+                  title={valueText(content) || undefined}
+                >
+                  {content}
+                </span>
+                <span className="kv-action">{action}</span>
+              </dd>
+            ) : (
+              <dd title={valueText(content) || undefined}>{content}</dd>
+            )}
+          </Fragment>
+        );
+      })}
     </dl>
   );
 }

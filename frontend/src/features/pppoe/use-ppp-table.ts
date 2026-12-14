@@ -22,6 +22,7 @@ export type PPPTableInput = {
   device?: string;
   refresh?: number;
   active?: boolean;
+  onlyOnline?: boolean;
 };
 type PPPTarget = {
   profile: string;
@@ -205,7 +206,9 @@ export function usePPPTable(p: PPPTableInput, doc: Document | null) {
   const body = JSON.stringify({
     screen: p.screen,
     search: state.search,
-    filters: state.filters,
+    filters: p.onlyOnline
+      ? { ...state.filters, state: 'ONLINE' }
+      : state.filters,
     sort: state.sort?.column || '',
     desc: !!state.sort?.desc,
     page_size: state.page_size,

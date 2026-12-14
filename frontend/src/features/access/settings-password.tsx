@@ -1,3 +1,4 @@
+import { DataBlock } from '../../shared/ui/DataBlock';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import { AccessError } from './access-error';
@@ -26,12 +27,8 @@ export function SettingsPassword({ p }: { p: DesktopProps }) {
     setConfirm('');
     if (await result) setSuccess(true);
   };
-  return (
-    <form
-      className="card settings-card"
-      onSubmit={(event) => void submit(event)}
-    >
-      <h2>Senha</h2>
+  const form = (
+    <form className="block-form" onSubmit={(event) => void submit(event)}>
       <Field
         layout="form"
         label="Senha atual"
@@ -79,5 +76,12 @@ export function SettingsPassword({ p }: { p: DesktopProps }) {
         {p.busy ? 'Alterando senha…' : 'Alterar senha'}
       </Button>
     </form>
+  );
+  return (
+    <DataBlock
+      title="Senha"
+      source="conta local"
+      data={{ state: 'ready', content: form }}
+    />
   );
 }

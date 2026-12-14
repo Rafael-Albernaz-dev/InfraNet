@@ -1,3 +1,5 @@
+import { OverviewPage } from '../src/app/pages/overview';
+import { rev1215WorkspaceTab } from './rev1215-workspace-tab';
 import { ConsoleWorkspaceContext } from '../src/features/terminal/console-context';
 // Isolated synthetic fixture: imports the product views, never the frozen renderer.
 import { useEffect, useState } from 'react';
@@ -36,8 +38,10 @@ import { AIDiagLayoutScene } from './ai-diag-layout-fixture';
 import { Cfg129LayoutScene } from './network-service-fixture';
 const query = new URLSearchParams(location.search);
 const requestedScene = query.get('scene') || 'login';
+const rev1215Scene = requestedScene.startsWith('r1215-');
 const signalDeviceScene = ['r1212-02', 'r1212-03'].includes(requestedScene);
 const scene =
+  rev1215Scene ||
   requestedScene.startsWith('r1212-') ||
   query.get('fixtureScene')?.startsWith('r1213-')
     ? query.get('fixtureScene') || requestedScene
@@ -308,21 +312,23 @@ function Scene() {
           ? 'reset'
           : 'login';
   const [page, setPage] = useState<Page>(
-    scene === 'vitrine'
-      ? 'vitrine'
-      : scene === 'empresas'
-        ? 'companies'
-        : scene === 'config'
-          ? 'settings'
-          : scene === 'visao'
-            ? 'overview'
-            : scene === 'credenciais' || scene.startsWith('credencial-')
-              ? 'credentials'
-              : scene.startsWith('ppp-') ||
-                  scene === 'ficha-ap-norte-cliente-rev11' ||
-                  scene === 'sessao-enlace-rev11'
-                ? 'pppoe'
-                : 'equipment',
+    scene === 'grupos'
+      ? 'grupos'
+      : scene === 'vitrine'
+        ? 'vitrine'
+        : scene === 'empresas'
+          ? 'companies'
+          : scene === 'config'
+            ? 'settings'
+            : scene === 'visao'
+              ? 'overview'
+              : scene === 'credenciais' || scene.startsWith('credencial-')
+                ? 'credentials'
+                : scene.startsWith('ppp-') ||
+                    scene === 'ficha-ap-norte-cliente-rev11' ||
+                    scene === 'sessao-enlace-rev11'
+                  ? 'pppoe'
+                  : 'equipment',
   );
   const [sheetTab, setSheetTab] = useState('');
   const [sheetSubTab, setSheetSubTab] = useState('');
@@ -379,10 +385,22 @@ function Scene() {
           }}
         >
           <WorkspaceContext.Provider
-            value={scene.startsWith('m1211-diag-') ? diagWorkspace : undefined}
+            value={
+              rev1215Scene || scene.startsWith('m1211-diag-')
+                ? diagWorkspace
+                : undefined
+            }
           >
             <Desktop
               page={page}
+              tabBar={rev1215WorkspaceTab(
+                requestedScene,
+                String(page),
+                equipmentId,
+              )}
+              overview={
+                <OverviewPage profile="visual" activation="fixture" connected />
+              }
               navigate={setPage}
               brand={{ name: 'Empresa-0001', accent: 'teal', logo: '' }}
               account="Administrador"
@@ -450,7 +468,7 @@ createRoot(document.getElementById('root')!).render(
     </div>
   ) : (
     <ConsoleWorkspaceContext.Provider
-      value={signalDeviceScene ? signalConsole : undefined}
+      value={signalDeviceScene || rev1215Scene ? signalConsole : undefined}
     >
       <NetworkPulse.Provider value={networkPulse}>
         <Scene />

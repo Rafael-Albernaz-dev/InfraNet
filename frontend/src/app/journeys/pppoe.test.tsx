@@ -228,8 +228,8 @@ it.each(['loading', 'reject'] as const)(
     if (phase === 'reject')
       await act(async () => page.reject(new Error('transport')));
     expect(
-      sessionTable().getByRole('button', { name: 'Próxima' }),
-    ).toBeDisabled();
+      sessionTable().queryByRole('button', { name: 'Próxima' }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole('status', { name: '17 resultados' }),
     ).not.toBeInTheDocument();

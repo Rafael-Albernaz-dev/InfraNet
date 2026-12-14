@@ -163,6 +163,7 @@ export function PPPCatalogPanel(p: CatalogPanelInput) {
         if (node) setOwner(node.ownerDocument);
       }}
       title={pppBlockTitle(p)}
+      note={p.screen === 'sessions' ? PPP_SESSIONS_FOOTER : undefined}
       source={p.device ? 'SSH' : 'SSH · todos os concentradores'}
       age={
         <PPPReadingAge
@@ -387,7 +388,12 @@ function PPPTable({
           </tbody>
         </DataTable>
       </SessionSignals.Provider>
-      <PPPTableFooter screen={p.screen} linkageOnly={p.linkageOnly} />
+      {p.linkageOnly && (
+        <p className="muted">
+          Cada VLAN é ligada aos seus APs uma vez; vale para todos os clientes
+          dela. É a mesma lista de PPP › Servidores PPPoE.
+        </p>
+      )}
     </>
   );
 }
@@ -396,7 +402,9 @@ function catalogTableFilters(
   p: CatalogPanelInput,
   table: ReturnType<typeof usePPPTable>,
 ) {
-  const keys = pppFilters(p.screen, p.linkageOnly);
+  const keys = pppFilters(p.screen, p.linkageOnly).filter(
+    (key) => !p.onlyOnline || key !== 'state',
+  );
   if (!p.device) {
     const dupAt = keys.indexOf('duplicates');
     keys.splice(dupAt < 0 ? keys.length : dupAt, 0, 'concentrator');
@@ -410,26 +418,6 @@ function catalogTableFilters(
         : table.columns.find((c) => c.id === id)?.label || id,
     options: (options?.[id] || []).map((value) => ({ value, label: value })),
   }));
-}
-
-function PPPTableFooter({
-  screen,
-  linkageOnly,
-}: {
-  screen: string;
-  linkageOnly?: boolean;
-}) {
-  return (
-    <>
-      {screen === 'sessions' && <p className="muted">{PPP_SESSIONS_FOOTER}</p>}
-      {linkageOnly && (
-        <p className="muted">
-          Cada VLAN é ligada aos seus APs uma vez; vale para todos os clientes
-          dela. É a mesma lista de PPP › Servidores PPPoE.
-        </p>
-      )}
-    </>
-  );
 }
 
 function tableData(

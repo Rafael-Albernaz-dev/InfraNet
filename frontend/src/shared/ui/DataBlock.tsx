@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { BlockActions, BlockNote } from './block-header-controls';
 import { ErrorBoundary } from './ErrorBoundary';
 import type { ScreenReadStatus as ReadStatus } from '../hooks/use-screen-read';
 import { ScreenReadSkeleton, ScreenReadStatus } from './ScreenReadStatus';
@@ -18,7 +19,7 @@ export type DataState =
       retry: () => void;
       disabled?: boolean;
     }
-  | { state: 'not-supported'; resource: string }
+  | { state: 'not-supported'; resource: string; message?: string }
   | { state: 'unbuilt'; slice: string; label?: string };
 
 function StateContent(p: DataState) {
@@ -59,7 +60,7 @@ function StateContent(p: DataState) {
         </>
       );
     case 'not-supported':
-      return <p>Este modelo não informa {p.resource}</p>;
+      return <p>{p.message || `Este modelo não informa ${p.resource}`}</p>;
     case 'unbuilt':
       return (
         <p>
@@ -73,6 +74,7 @@ export function DataBlock({
   title,
   source,
   age = '',
+  note,
   data,
   actions,
   className,
@@ -82,6 +84,7 @@ export function DataBlock({
   title: string;
   source: string;
   age?: ReactNode;
+  note?: string;
   data: DataState;
   actions?: ReactNode;
   className?: string;
@@ -108,6 +111,7 @@ export function DataBlock({
           source={source}
           data={data}
           age={age}
+          note={note}
           actions={actions}
         />
         <div className="bb">
@@ -133,25 +137,28 @@ function DataBlockHeader({
   source,
   data,
   age,
+  note,
   actions,
 }: {
   title: string;
   source: string;
   data: DataState;
   age: ReactNode;
+  note?: string;
   actions?: ReactNode;
 }) {
   const showAge = data.state !== 'unread' && data.state !== 'loading' && age;
   return (
     <div className="bh">
       <b>{title}</b>
+      {note && <BlockNote note={note} />}
       {data.state === 'refreshing' && (
         <span className="spin" role="status">
           atualizando…
         </span>
       )}
-      {actions && <div className="block-actions">{actions}</div>}
-      <span>
+      {actions && <BlockActions>{actions}</BlockActions>}
+      <span className="block-source" title={source}>
         {source}
         {typeof showAge === 'string' && showAge ? ` · ${showAge}` : showAge}
       </span>

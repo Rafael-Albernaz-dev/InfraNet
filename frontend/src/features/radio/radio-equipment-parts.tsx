@@ -161,7 +161,15 @@ function radioPowerRange(iface: RadioInterface) {
   return `${formatMetric(minimum, 'dBm').replace(' dBm', '')}–${upper}`;
 }
 
-function RadioInterfacePowerDetails({ iface }: { iface: RadioInterface }) {
+export function RadioInterfacePower({ iface }: { iface: RadioInterface }) {
+  return <>{radioPowerRange(iface) || 'Não informado nesta leitura'}</>;
+}
+
+export function RadioInterfacePowerDetails({
+  iface,
+}: {
+  iface: RadioInterface;
+}) {
   return (
     <details className="det">
       <summary>Potência por taxa</summary>

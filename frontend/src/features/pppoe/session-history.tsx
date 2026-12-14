@@ -90,7 +90,19 @@ function HistoryContent({ s, device }: { s: HistoryState; device: Device }) {
   return (
     <>
       <HistoryFilters s={s} />
-      <DataTable plain aria-label="Histórico de conexões">
+      <DataTable
+        tableId="session-connections"
+        aria-label="Histórico de conexões"
+        defaultColumns={[
+          'column-0',
+          'column-1',
+          'column-2',
+          'column-3',
+          'column-4',
+          'column-7',
+          'column-10',
+        ]}
+      >
         <thead>
           <tr>
             {labels.map((label) => (

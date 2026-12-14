@@ -5,12 +5,12 @@ import type { CSSProperties } from 'react';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 
-export type ChartEventMarker = {
-  at: number;
-  kind: string;
-  label: string;
-  detail: string;
-};
+import {
+  groupChartEvents,
+  markerIcon,
+  type ChartEventMarker,
+} from './chart-event-markers';
+export type { ChartEventMarker } from './chart-event-markers';
 
 export type ChartThreshold = {
   value: number;
@@ -37,6 +37,7 @@ export type ChartProps = {
   onZoomChange?: (range: [number, number] | null) => void;
   live?: boolean;
   label: string;
+  toolbar?: React.ReactNode;
 };
 
 type Current = { current: ChartProps };
@@ -105,45 +106,75 @@ function drawMarkers(u: uPlot, p: ChartProps, colors: Palette) {
   }
 }
 
-function markerIcon(kind: string): { icon: string; cls: string } {
-  if (kind === 'REBOOT' || kind === 'POWER_REBOOT') {
-    return { icon: '↻', cls: 'ev-rein' };
+function renderEventTrack(
+  track: HTMLElement,
+  p: ChartProps,
+  groups: ReturnType<typeof groupChartEvents>,
+) {
+  const focused =
+    track.ownerDocument.activeElement?.getAttribute('data-event-at');
+  track.replaceChildren();
+  for (const { x, markers } of groups) {
+    const marker = markers[0];
+    const button = track.ownerDocument.createElement('button');
+    button.type = 'button';
+    button.className =
+      marker.kind === 'OFFLINE' ? 'mon-event ev-off' : 'mon-event';
+    button.dataset.eventAt = String(marker.at);
+    const details = markers
+      .map(
+        (m) =>
+          `${new Date(m.at * 1000).toLocaleString('pt-BR')} · ${m.detail || m.label}`,
+      )
+      .join('\n');
+    button.title = p.onMarkerClick
+      ? `${details}\nclique para ver no Log`
+      : details;
+    button.setAttribute('aria-label', button.title);
+    button.style.left = `${x}px`;
+    const icon = track.ownerDocument.createElement('span');
+    icon.textContent = markerIcon(marker.kind);
+    button.append(icon);
+    if (markers.length > 1) {
+      const count = track.ownerDocument.createElement('small');
+      count.textContent = String(markers.length);
+      button.append(count);
+    }
+    button.onclick = () => p.onMarkerClick?.(marker);
+    track.append(button);
+    if (focused === button.dataset.eventAt)
+      button.focus({ preventScroll: true });
   }
-  if (kind === 'CONFIG_CHANGE') return { icon: '✎', cls: 'ev-cfg' };
-  return { icon: '■', cls: 'ev-off' };
 }
 
 function renderOverlays(u: uPlot, el: HTMLElement, p: ChartProps) {
-  el.querySelectorAll('.mon-mk').forEach((n) => n.remove());
   const dpr = devicePixelRatio || 1;
   const left = u.bbox.left / dpr;
   const boxTop = u.bbox.top / dpr;
   const height = u.bbox.height / dpr;
-  const x0 = u.scales.x.min ?? 0;
-  const x1 = u.scales.x.max ?? 0;
-  const usedX: number[] = [];
-  for (const ev of p.eventMarkers || []) {
-    if (ev.at < x0 || ev.at > x1) continue;
-    const px = left + u.valToPos(ev.at, 'x');
-    if (!Number.isFinite(px)) continue;
-    const { icon, cls } = markerIcon(ev.kind);
-    const lane = usedX.filter((x) => Math.abs(x - px) < 160).length;
-    usedX.push(px);
-    const btn = el.ownerDocument.createElement('button');
-    btn.type = 'button';
-    btn.className = `mon-mk ${cls}`;
-    btn.title = `${p.formatX(ev.at)} · ${ev.detail} · clique para ver no Log`;
-    btn.style.left = `${px}px`;
-    btn.style.top = `${boxTop}px`;
-    btn.style.height = `${height}px`;
-    const tag = el.ownerDocument.createElement('span');
-    tag.style.top = `${2 + lane * 20}px`;
-    if (px > el.clientWidth - 130) tag.className = 'esq';
-    tag.textContent = `${icon} ${ev.label}`;
-    btn.append(tag);
-    btn.onclick = () => p.onMarkerClick?.(ev);
-    el.append(btn);
+  const width = u.bbox.width / dpr;
+  const groups = groupChartEvents(
+    p.eventMarkers || [],
+    (at) => {
+      const { min, max } = u.scales.x;
+      return min != null && max != null && at >= min && at <= max
+        ? u.valToPos(at, 'x')
+        : NaN;
+    },
+    width,
+  );
+  let track = el.querySelector<HTMLElement>('.mon-event-track');
+  if (!track) {
+    track = el.ownerDocument.createElement('div');
+    track.className = 'mon-event-track';
+    el.append(track);
   }
+  track.style.left = `${left}px`;
+  track.style.top = `${boxTop}px`;
+  track.style.width = `${width}px`;
+  track.style.height = `${height}px`;
+  renderEventTrack(track, p, groups);
+  el.querySelector('.mon-lim')?.remove();
   if (!p.threshold) return;
   const py = u.valToPos(p.threshold.value, 'y');
   if (!Number.isFinite(py) || py < 0 || py > height) return;
@@ -432,8 +463,13 @@ export function Chart(props: ChartProps) {
             {props.live ? 'Ao vivo' : 'Parado'}
           </span>
         )}
+        {props.toolbar && (
+          <span className="chart-toolbar">{props.toolbar}</span>
+        )}
       </div>
-      <div ref={host} className="ch-plot" role="img" aria-label={props.label} />
+      <div ref={host} className="ch-plot">
+        <div className="sr-only" role="img" aria-label={props.label} />
+      </div>
     </>
   );
 }

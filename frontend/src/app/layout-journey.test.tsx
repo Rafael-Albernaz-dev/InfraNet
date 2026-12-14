@@ -264,6 +264,38 @@ it('reads only the visible PPP table in the authenticated app', async () => {
     expect.objectContaining({ screen: 'profiles' }),
     '',
   );
+
+  fireEvent.click(
+    within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('link', {
+      name: 'Visão geral',
+    }),
+  );
+  fireEvent.click(
+    await screen.findByRole('button', { name: /Clientes PPPoE/ }),
+  );
+  await screen.findByText('Filtro da Visão geral · Sessões PPPoE online');
+  await waitFor(() =>
+    expect(bindings.ListPPP).toHaveBeenLastCalledWith(
+      'company',
+      'a',
+      '',
+      expect.objectContaining({
+        screen: 'sessions',
+        filters: { state: 'ONLINE' },
+      }),
+      '',
+    ),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Limpar filtro' }));
+  await waitFor(() =>
+    expect(bindings.ListPPP).toHaveBeenLastCalledWith(
+      'company',
+      'a',
+      '',
+      expect.objectContaining({ screen: 'sessions', filters: {} }),
+      '',
+    ),
+  );
 });
 
 it('mantém o percurso de conta, empresa, cadastro, credencial, ficha e sessão ligado aos bindings existentes', async () => {

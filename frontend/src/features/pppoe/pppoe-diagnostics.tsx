@@ -35,9 +35,14 @@ function PPPoEReadContent(props: PPReadPanelProps) {
       <DataBlock
         title={heading}
         actions={
-          props.healthView === 'pools' ? (
+          props.healthView === 'pools' || props.evidence === 'secret' ? (
             <PPReadActionButtons s={s} pProps={props} />
           ) : undefined
+        }
+        note={
+          props.evidence === 'secret'
+            ? 'Só nesta consulta. A evidência não é salva nem exportada. A senha não é exibida.'
+            : undefined
         }
         source={props.panel ? `SSH (${props.device.name})` : 'SSH'}
         age={readAge(props, s)}

@@ -7,6 +7,7 @@ import {
   type EventsQueryInput,
   type EventsResult,
 } from '../../platform/wails/presentation';
+import { readCriticalOrOpen } from './priority-events';
 import { EVENTS_PAGE_LIMIT } from './events-format';
 
 const AUTO_REFRESH_MS = 10_000;
@@ -22,6 +23,7 @@ export type EventsDataInput = {
   offset: number;
   priority?: EventSeverity[];
   openOnly?: boolean;
+  criticalOrOpen?: boolean;
   container: HTMLDivElement | null;
 };
 
@@ -70,6 +72,7 @@ export function useEventsData(p: EventsDataInput) {
     p.offset,
     p.priority?.join(','),
     p.openOnly,
+    p.criticalOrOpen,
   ].join('|');
   const readStatus = useScreenRead({
     doc: p.container?.ownerDocument,
@@ -78,13 +81,16 @@ export function useEventsData(p: EventsDataInput) {
     cadence: p.connected ? AUTO_REFRESH_MS : 0,
     read: async (current) => {
       const { profile, activation } = p;
-      const result = await eventsAPI
-        .list(profile, activation, buildEventsQuery(p))
-        .catch((): EventsResult => ({
-          code: 'SERVICE_UNAVAILABLE',
-          profile_id: profile,
-          activation_id: activation,
-        }));
+      const query = buildEventsQuery(p);
+      const result = await (
+        p.criticalOrOpen
+          ? readCriticalOrOpen(profile, activation, query, current)
+          : eventsAPI.list(profile, activation, query)
+      ).catch((): EventsResult => ({
+        code: 'SERVICE_UNAVAILABLE',
+        profile_id: profile,
+        activation_id: activation,
+      }));
       if (!current() || !isMatchingScope(result, profile, activation)) return;
       const entry = { scope, queryKey, result };
       setStored(entry);

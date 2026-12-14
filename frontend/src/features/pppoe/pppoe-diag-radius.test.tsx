@@ -52,7 +52,6 @@ it('marks a disabled server and masks only configured RADIUS secrets', () => {
   ).toEqual([
     '',
     '#',
-    'Comment',
     'Service',
     'Called ID',
     'Domain',
@@ -62,6 +61,9 @@ it('marks a disabled server and masks only configured RADIUS secrets', () => {
     'Certificate',
   ]);
   fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+  expect(
+    screen.getByRole('checkbox', { name: 'Comentário' }),
+  ).not.toBeChecked();
   expect(
     screen.getByRole('checkbox', { name: 'Requisições' }),
   ).not.toBeChecked();

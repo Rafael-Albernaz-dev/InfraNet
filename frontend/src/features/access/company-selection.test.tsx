@@ -87,7 +87,14 @@ it('a valid company selection still opens its workspace after the service change
       'overview',
     );
     expect(screen.getByRole('heading', { name: 'Visão geral' })).toBeVisible();
-    expect(equipmentAPI.list).not.toHaveBeenCalled();
+    expect(equipmentAPI.list).toHaveBeenCalledWith(
+      'one',
+      'selected-company',
+      '',
+      0,
+      false,
+      expect.objectContaining({ all: true }),
+    );
     const polls = vi.mocked(access.status).mock.calls.length;
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);

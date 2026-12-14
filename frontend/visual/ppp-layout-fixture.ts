@@ -422,6 +422,7 @@ export function pppFixtureOperations(
     GetPPPSummary: async (_p: string, _a: string, device: string) =>
       result({
         total: 0,
+        sources: [{ device_id: 'CCR-CENTRO' }],
         summary: {
           wallet: 0,
           online: device === 'CCR-CENTRO' ? 52 : 62,

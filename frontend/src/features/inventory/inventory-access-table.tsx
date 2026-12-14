@@ -5,6 +5,7 @@ import type { TablePreference } from '../../shared/ui/table-model';
 import { useTablePreference } from '../../shared/ui/table-preferences';
 import { noAccessState } from '../equipment/equipment-access-state';
 import { defaultColumns } from './inventory-columns';
+import type { OverviewInventoryScope } from './inventory-overview-filter';
 import { InventoryTable } from './inventory-table';
 import { normalizeInventoryPreference } from './inventory-table-filters';
 import type { InventoryState } from './inventory-selection-state';
@@ -12,9 +13,11 @@ import type { InventoryState } from './inventory-selection-state';
 export function InventoryAccessTable({
   p,
   viewMode = 'table',
+  overviewScope,
 }: {
   p: InventoryState;
   viewMode?: 'table' | 'group';
+  overviewScope?: OverviewInventoryScope;
 }) {
   const raw = useTablePreference('equipment', {
     columns: defaultColumns.slice(1),
@@ -47,6 +50,7 @@ export function InventoryAccessTable({
       p={p}
       preference={preference}
       viewMode={viewMode}
+      overviewScope={overviewScope}
       topNotice={(count) =>
         count > 0 && (
           <StateNotice>

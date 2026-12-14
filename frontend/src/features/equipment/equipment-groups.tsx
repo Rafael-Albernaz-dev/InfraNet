@@ -57,7 +57,26 @@ function GroupTree({ m }: { m: GroupsModel }) {
     { value: '', label: 'Sem grupo' },
   ];
   return (
-    <div className="card">
+    <DataBlock
+      title="Árvore de grupos"
+      source=""
+      note="Cada equipamento fica em um grupo. Escolher um grupo mostra também os subgrupos."
+      data={{
+        state: 'ready',
+        content: <GroupTreeContent m={m} groups={groups} />,
+      }}
+    />
+  );
+}
+function GroupTreeContent({
+  m,
+  groups,
+}: {
+  m: GroupsModel;
+  groups: { value: string; label: string }[];
+}) {
+  return (
+    <>
       <ul className="equipment-group-tree" aria-label="Grupos">
         {groups.map((g) => {
           const group = m.s.groups.find((item) => item.id === g.value);
@@ -82,11 +101,7 @@ function GroupTree({ m }: { m: GroupsModel }) {
         })}
       </ul>
       <GroupActions m={m} />
-      <p className="muted">
-        Cada equipamento fica em um grupo. Escolher um grupo mostra também o que
-        está nos subgrupos dele.
-      </p>
-    </div>
+    </>
   );
 }
 function GroupAccessCount({ count }: { count: number }) {
@@ -97,7 +112,7 @@ function GroupAccessCount({ count }: { count: number }) {
 
 function GroupActions({ m }: { m: GroupsModel }) {
   return (
-    <div className="actions">
+    <div className="actions actions-two-columns">
       <Button disabled={m.blocked} onClick={() => m.create('')}>
         Novo grupo
       </Button>
@@ -172,6 +187,7 @@ function GroupDevices({ m }: { m: GroupsModel }) {
       )}
       <DataTable
         tableId="groups-equipment"
+        defaultColumns={['column-1', 'column-2', 'column-3', 'column-5']}
         filters={groupsFilters()}
         selection={{ ids: m.checked, change: m.setChecked }}
         emptyMessage={() => 'Nenhum equipamento neste grupo'}

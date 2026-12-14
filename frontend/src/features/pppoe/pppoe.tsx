@@ -1,3 +1,4 @@
+import type { SessionDetailTab } from '../../shared/session-detail-tabs';
 import { useContext, useEffect, useState } from 'react';
 import type { Device } from '../equipment/equipment-api';
 import { SessionRoute } from '../equipment/session-navigation';
@@ -16,10 +17,8 @@ export type PPPoEProps = {
   initialTab?: PPPoETab;
   controlledTab?: PPPoETab;
   onTabChange?: (tab: PPPoETab) => void;
-  controlledDetailTab?: 'traffic' | 'information' | 'link' | 'history';
-  onDetailTabChange?: (
-    tab: 'traffic' | 'information' | 'link' | 'history',
-  ) => void;
+  controlledDetailTab?: SessionDetailTab;
+  onDetailTabChange?: (tab: SessionDetailTab) => void;
   section?: 'sessions' | 'services';
   readBlockReason?: string;
   sessionTarget?: LinkedSessionTarget;
@@ -87,9 +86,7 @@ function PPPoEContent(p: PPPoEProps & { doc?: Document }) {
   } = usePPPoESessionNavigation(s, refs, p);
   const disabled = s.busy || Boolean(s.job);
   const detailTab = p.controlledDetailTab ?? s.detailTab;
-  const setDetailTab = (
-    next: 'traffic' | 'information' | 'link' | 'history',
-  ) => {
+  const setDetailTab = (next: SessionDetailTab) => {
     s.setDetailTab(next);
     p.onDetailTabChange?.(next);
   };

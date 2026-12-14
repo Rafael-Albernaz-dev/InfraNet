@@ -220,13 +220,15 @@ describe('EquipmentDetailPane Log tab placement', () => {
       expect(tabs.map((t) => t.textContent)).toEqual(expectedTabs);
       fireEvent.click(screen.getByRole('tab', { name: 'Log' }));
       expect(await screen.findByText('Log do equipamento')).toBeVisible();
-      expect(screen.getByText(DEVICE_LOG_FOOTER)).toBeVisible();
+      expect(
+        screen.getByRole('button', { name: /Sobre este bloco/ }),
+      ).toHaveAttribute('title', DEVICE_LOG_FOOTER);
     },
   );
 });
 
 describe('DeviceLogTab rendering, filters and export', () => {
-  it('renders 10 category chips, controls, 6 columns, styling, event links and literal footer', async () => {
+  it('renders category filters, compact columns, event links and the note in the header', async () => {
     vi.mocked(deviceLogAPI.list).mockResolvedValue(okLogs(SAMPLE_ROWS));
     render(
       <DeviceLogTab
@@ -253,11 +255,9 @@ describe('DeviceLogTab rendering, filters and export', () => {
     const headers = table.getAllByRole('columnheader');
     expect(headers.map((h) => h.textContent?.trim())).toEqual([
       'Quando',
-      'Categoria',
       'Severidade',
       'Mensagem',
       'Evento',
-      'Repetida',
     ]);
     expect(table.getByText('erro')).toHaveClass('st-off');
     expect(
@@ -265,9 +265,17 @@ describe('DeviceLogTab rendering, filters and export', () => {
     ).toHaveClass('mono');
     const eventLink = table.getByRole('link', { name: 'Falha de login' });
     expect(eventLink).toHaveAttribute('href', '#eventos');
+    expect(table.queryByText('546 vezes')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+    expect(
+      screen.getByRole('checkbox', { name: 'Categoria' }),
+    ).not.toBeChecked();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Repetida' }));
     expect(table.getByText('546 vezes')).toBeVisible();
     expect(table.getAllByText('—').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByText(DEVICE_LOG_FOOTER)).toBeVisible();
+    expect(
+      screen.getByRole('button', { name: /Sobre este bloco/ }),
+    ).toHaveAttribute('title', DEVICE_LOG_FOOTER);
   });
 
   it('triggers deviceLogAPI.list on category and period changes, filters via Mostrar and exports', async () => {

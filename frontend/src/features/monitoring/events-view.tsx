@@ -1,8 +1,10 @@
-import { type SetStateAction, useMemo, useState } from 'react';
+import { type SetStateAction, useContext, useMemo, useState } from 'react';
 import type {
   EventPeriod,
   EventsResult,
 } from '../../platform/wails/presentation';
+import { OverviewShortcutContext } from '../../shared/overview-shortcut';
+import { OverviewFilter } from '../../shared/ui/OverviewFilter';
 import { Button } from '../../shared/ui/Button';
 import { useWorkspace } from '../../shared/workspace-context';
 import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
@@ -11,8 +13,10 @@ import { Select } from '../../shared/ui/Select';
 import type { TableFilter } from '../../shared/ui/table-model';
 import { useTablePreference } from '../../shared/ui/table-preferences';
 import {
+  DEVICE_EVENTS_NOTE,
   EVENT_KIND_OPTIONS,
   EVENT_PERIODS,
+  EVENTS_FOOTER,
   eventBlockAge,
   eventDeviceOptions,
   matchesEventKindFilter,
@@ -210,27 +214,28 @@ function useEventPageOffset(key: string) {
   return { offset, setOffset: (value: number) => setState({ key, value }) };
 }
 
-export function EventsView({
-  profile,
-  activation,
-  connected,
-  openEquipment,
-  deviceId: fixedDeviceId,
-  initialDeviceId,
-}: EventsViewProps) {
+function useEventsQuery(
+  p: Pick<EventsViewProps, 'profile' | 'activation' | 'connected'>,
+  view: {
+    period: EventPeriod;
+    fixedDeviceId?: string;
+    overviewFilter: boolean;
+    container: HTMLDivElement | null;
+    preference: ReturnType<typeof useTablePreference>;
+    priority: ReturnType<typeof useEventPriority>;
+  },
+) {
+  const { profile, activation, connected } = p;
+  const {
+    period,
+    fixedDeviceId,
+    overviewFilter,
+    container,
+    preference,
+    priority,
+  } = view;
   const singleDevice = Boolean(fixedDeviceId);
-  const priority = useEventPriority();
-  const [period, setPeriod] = useState<EventPeriod>('24h');
-  const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const storedPreference = useTablePreference(
-    singleDevice ? 'device-events-history' : 'events',
-    defaultEventsPreference(singleDevice),
-  );
-  const preference = useNavigationDevicePreference(
-    initialDeviceId,
-    singleDevice,
-    storedPreference,
-  );
+  const priorityControls = !singleDevice && !overviewFilter;
   const baseQuery = activeEventQuery(
     preference.state.filters,
     preference.state.search,
@@ -248,8 +253,8 @@ export function EventsView({
       priority.openOnly,
     ].join('|'),
   );
-  const { offset, setOffset } = paging;
-  const { current, previous, retry, readStatus } = useEventsData({
+  const { offset } = paging;
+  const state = useEventsData({
     profile,
     activation,
     connected,
@@ -257,11 +262,54 @@ export function EventsView({
     period,
     deviceId: effectiveDeviceId,
     kind: baseQuery.kind,
-    priority: singleDevice ? undefined : priority.levels,
-    openOnly: !singleDevice && priority.openOnly,
+    priority: priorityControls ? priority.levels : undefined,
+    openOnly: priorityControls && priority.openOnly,
+    criticalOrOpen: overviewFilter,
     offset,
     container,
   });
+  return {
+    ...state,
+    ...paging,
+    hasFilter: !singleDevice || baseQuery.hasFilter,
+  };
+}
+
+export function EventsView({
+  profile,
+  activation,
+  connected,
+  openEquipment,
+  deviceId: fixedDeviceId,
+  initialDeviceId,
+}: EventsViewProps) {
+  const singleDevice = Boolean(fixedDeviceId);
+  const overviewFilter =
+    useContext(OverviewShortcutContext) === 'events' && !singleDevice;
+  const priority = useEventPriority();
+  const [period, setPeriod] = useState<EventPeriod>('24h');
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const storedPreference = useTablePreference(
+    singleDevice ? 'device-events-history' : 'events',
+    defaultEventsPreference(singleDevice),
+  );
+  const preference = useNavigationDevicePreference(
+    initialDeviceId,
+    singleDevice,
+    storedPreference,
+  );
+  const { current, previous, retry, readStatus, offset, setOffset, hasFilter } =
+    useEventsQuery(
+      { profile, activation, connected },
+      {
+        period,
+        fixedDeviceId,
+        overviewFilter,
+        container,
+        preference,
+        priority,
+      },
+    );
   const activeData = current?.data || previous?.data;
   const filters = useMemo(
     () =>
@@ -271,7 +319,6 @@ export function EventsView({
       ),
     [activeData?.devices, activeData?.rows, singleDevice],
   );
-  const hasFilter = !singleDevice || baseQuery.hasFilter;
   const block = singleDevice
     ? { className: 'event-list', title: 'Histórico do equipamento' }
     : { className: 'event-list event-list-general', title: 'Eventos da rede' };
@@ -287,6 +334,7 @@ export function EventsView({
       onOffset={setOffset}
       openEquipment={openEquipment}
       singleDevice={singleDevice}
+      overviewFilter={overviewFilter}
     />
   ) : undefined;
   return (
@@ -294,8 +342,10 @@ export function EventsView({
       {!singleDevice && (
         <EventsPageHeader period={period} onPeriod={setPeriod} />
       )}
+      {overviewFilter && <OverviewFilter shortcut="events" />}
       <DataBlock
         {...block}
+        note={singleDevice ? DEVICE_EVENTS_NOTE : EVENTS_FOOTER}
         source="coleta local"
         age={eventBlockAge(activeData?.at)}
         readStatus={readStatus}

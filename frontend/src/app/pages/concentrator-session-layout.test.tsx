@@ -91,7 +91,7 @@ const sampleRow: PPRow = {
   },
 };
 
-it('renders Session Summary with PPP log table automatically without a Log PPP button or invented numbers', async () => {
+it('renders Session Summary with PPP log table automatically with a link to the full Log PPP and without invented numbers', async () => {
   const noopRef = { current: null };
   const intentRef = { current: 0 };
   render(
@@ -129,10 +129,18 @@ it('renders Session Summary with PPP log table automatically without a Log PPP b
       login: 'cliente-0001',
     }),
   );
-  expect(pppoeAPI.history).toHaveBeenCalled();
+  expect(pppoeAPI.history).toHaveBeenCalledWith(
+    'company',
+    'active',
+    device.id,
+    'cliente-0001',
+    '',
+    7,
+    '',
+  );
   expect(
-    screen.queryByRole('button', { name: /Log PPP/i }),
-  ).not.toBeInTheDocument();
+    screen.getByRole('button', { name: 'Ver o log PPP completo' }),
+  ).toBeVisible();
   expect(screen.queryByText(/212 GB/)).not.toBeInTheDocument();
   expect(
     screen.getByRole('heading', { level: 2, name: /cliente-0001/ }),
