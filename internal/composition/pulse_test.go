@@ -74,7 +74,9 @@ func TestServerCollectsWithoutWindowAndStopsBeforeStoreClose(t *testing.T) {
 	// Loopback ping runs with no client, window, session, credential or SSH adapter.
 	done := make(chan struct{})
 	server.StartBackground(func(ctx context.Context) { <-ctx.Done(); close(done) })
-	until := time.NewTimer(2 * time.Second)
+	// Slot 0 pings the local gateway first, with ping -W 2; where the gateway ignores ICMP
+	// (GitHub runners on Azure) the loopback probe only starts after those 2 s.
+	until := time.NewTimer(5 * time.Second)
 	defer until.Stop()
 	tick := time.NewTicker(time.Millisecond)
 	defer tick.Stop()
