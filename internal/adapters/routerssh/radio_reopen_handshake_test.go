@@ -109,7 +109,7 @@ func TestRadioReopenedLinkMismatchIsFatal(t *testing.T) {
 			case "interface":
 				bad = strings.Replace(bad, "interface=wlan1", "interface=wlan2", 1)
 			case "bssid":
-				bad = strings.Replace(bad, "02:00:00:00:10:05", "64:D1:54:1D:88:30", 1)
+				bad = strings.Replace(bad, "02:00:00:00:10:05", "02:00:00:00:88:30", 1)
 			}
 			ap, err := sshfixture.Start(sshfixture.Config{Command: func(cmd string) (string, bool) {
 				if strings.Contains(cmd, "L07-TICK") {

@@ -35,14 +35,14 @@ func buildWalletViewFixture(now time.Time) (*Service, Device) {
 			obs:     map[string]*PPObservation{c1.ID: freshnessObs(c1.ID, "o1", now.Add(-15*time.Second), 3)},
 			rows: map[string][]PPRow{
 				c1.ID: {
-					{ID: "r1", Login: "ana", Address: "10.24.0.9", State: "ONLINE"},
-					{ID: "r2", Login: "bia", Address: "100.66.4.130", State: "ONLINE"},
-					{ID: "r3", Login: "carla", Address: "100.66.4.131", State: "OFFLINE", AbsentEnd: PPTime(now.Add(-48 * time.Hour))},
+					{ID: "r1", Login: "ana", Address: "10.88.0.9", State: "ONLINE"},
+					{ID: "r2", Login: "bia", Address: "100.64.7.130", State: "ONLINE"},
+					{ID: "r3", Login: "carla", Address: "100.64.7.131", State: "OFFLINE", AbsentEnd: PPTime(now.Add(-48 * time.Hour))},
 				},
 			},
 		},
 		catalog: []equipment.PPPEntry{
-			{ID: "*p1", Kind: "pool", DeviceID: c1.ID, Name: "bloqueados", Ranges: "10.24.0.0/22"},
+			{ID: "*p1", Kind: "pool", DeviceID: c1.ID, Name: "bloqueados", Ranges: "10.88.0.0/22"},
 			{ID: "*s1", Kind: "secret", DeviceID: c1.ID, Name: "ana", Profile: "Plano-100M", Disabled: &disabled},
 			{ID: "*s2", Kind: "secret", DeviceID: c1.ID, Name: "bia", Profile: "Plano-100M", Disabled: &disabled},
 			{ID: "*s3", Kind: "secret", DeviceID: c1.ID, Name: "carla", Profile: "SGP-BLOQUEADOS", Disabled: &disabled},

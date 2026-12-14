@@ -55,8 +55,8 @@ func TestAceiteCarteiraOfflineFicaEnquantoTemCadastro(t *testing.T) {
 
 func aceiteCartCatalog() []equipment.PPPEntry {
 	return []equipment.PPPEntry{
-		{Kind: "pool", Name: "bloqueados", Ranges: "10.24.0.0/22"},
-		{Kind: "pool", Name: "CGNat0", Ranges: "100.66.4.128/26"},
+		{Kind: "pool", Name: "bloqueados", Ranges: "10.88.0.0/22"},
+		{Kind: "pool", Name: "CGNat0", Ranges: "100.64.7.128/26"},
 		{Kind: "pool", Name: "corte", Ranges: "10.30.0.10-10.30.0.20,10.31.0.0/24"},
 		{Kind: "profile", Name: "SGP-BLOQUEADOS", RemoteAddress: "bloqueados"},
 		{Kind: "profile", Name: "Clientes-Bloqueio", RemoteAddress: "corte"},
@@ -71,10 +71,10 @@ func aceiteCartCatalog() []equipment.PPPEntry {
 // perfil do cadastro. Para ONLINE vale o IP: o cadastro local do SGP atrasa até 6 h.
 func TestAceiteCarteiraBloqueadoPeloPoolOuPerfil(t *testing.T) {
 	rows := []PPRow{
-		aceiteCartRow("ip-bloq", "10.24.1.5"), aceiteCartRow("ip-faixa", "10.30.0.15"),
-		aceiteCartRow("ip-lista", "10.31.0.9"), aceiteCartRow("ip-normal", "100.66.4.130"),
+		aceiteCartRow("ip-bloq", "10.88.1.5"), aceiteCartRow("ip-faixa", "10.30.0.15"),
+		aceiteCartRow("ip-lista", "10.31.0.9"), aceiteCartRow("ip-normal", "100.64.7.130"),
 		aceiteCartRow("sem-ip", ""), aceiteCartRow("duda", "10.30.0.21"),
-		aceiteCartRow("carla", "100.66.4.131"), aceiteCartRow("carla", ""),
+		aceiteCartRow("carla", "100.64.7.131"), aceiteCartRow("carla", ""),
 	}
 	rows[7].State = "OFFLINE"
 	MarkBlocked(rows, aceiteCartCatalog())

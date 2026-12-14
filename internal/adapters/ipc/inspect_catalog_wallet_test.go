@@ -18,8 +18,8 @@ func TestInspectCatalogReadReportsPoolsWalletBlockedSecretsAndRemoved(t *testing
 	poolsAvail := true
 	catalogResult := func(at time.Time, includeEva bool) *equipment.PPReadResult {
 		rows := []equipment.PPReadRow{
-			{Kind: "pool", Entry: &equipment.PPPEntry{ID: "*p1", Kind: "pool", Name: "bloqueados", Ranges: "10.24.0.0/22"}},
-			{Kind: "pool", Entry: &equipment.PPPEntry{ID: "*p2", Kind: "pool", Name: "cgnat", Ranges: "100.66.4.0/24"}},
+			{Kind: "pool", Entry: &equipment.PPPEntry{ID: "*p1", Kind: "pool", Name: "bloqueados", Ranges: "10.88.0.0/22"}},
+			{Kind: "pool", Entry: &equipment.PPPEntry{ID: "*p2", Kind: "pool", Name: "cgnat", Ranges: "100.64.7.0/24"}},
 			{Kind: "secret", Entry: &equipment.PPPEntry{ID: "*s1", Kind: "secret", Name: "ana", Profile: "SGP-BLOQUEADOS"}},
 			{Kind: "secret", Entry: &equipment.PPPEntry{ID: "*s2", Kind: "secret", Name: "bia", Profile: "SGP-PLANO-100M"}},
 		}

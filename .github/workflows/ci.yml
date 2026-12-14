@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2, official tag verified
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, official tag verified
       - uses: ./.github/actions/prepare
       - run: make check-front quality
   go:
@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2, official tag verified
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, official tag verified
       - uses: ./.github/actions/prepare
       - run: make check-go
   race-general:
@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2, official tag verified
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, official tag verified
       - uses: ./.github/actions/prepare
       - run: make check-race RACE_PKGS="$(go list ./... | grep -vxE 'infradesktop/internal/adapters/(ipc|routerssh)' | tr '\n' ' ')"
   race:
@@ -54,7 +54,7 @@ jobs:
           - { name: routerssh-tick, pkg: ./internal/adapters/routerssh, args: 'only TestRadioTickRecoveryPeer' }
           - { name: routerssh-rest, pkg: ./internal/adapters/routerssh, args: 'rest 1 1 TestRadioTickRecoveryPeer' }
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2, official tag verified
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, official tag verified
       - uses: ./.github/actions/prepare
         with:
           full: 'false'
@@ -67,7 +67,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2, official tag verified
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1, official tag verified
       - uses: ./.github/actions/prepare
       - run: make ci-package
   # Native desktop journey and operational boot/logout remain separate acceptance gates.

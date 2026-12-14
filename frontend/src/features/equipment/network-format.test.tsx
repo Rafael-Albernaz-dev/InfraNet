@@ -170,11 +170,11 @@ describe('unified absence, age, metadata and sanitization formatters', () => {
     expect(tick.technical).toBe('tick-parse');
 
     const rawErr = sanitizeVisibleText(
-      'dial tcp 10.0.0.1:22: connection refused (password=segredo123 /home/toru/key)',
+      'dial tcp 10.0.0.1:22: connection refused (password=segredo123 /home/usuario/key)',
     );
     expect(rawErr.visible).not.toContain('connection refused');
     expect(rawErr.visible).not.toContain('segredo123');
-    expect(rawErr.visible).not.toContain('/home/toru');
+    expect(rawErr.visible).not.toContain('/home/usuario');
     expect(rawErr.technical).toContain('password=[oculto]');
     expect(rawErr.technical).toContain('[caminho-local]');
 

@@ -57,8 +57,8 @@ func testInspector(routes string, ifaces []net.Interface) *Inspector {
 
 func TestRouteInterfaceUsesLongestPrefixAndLowestMetric(t *testing.T) {
 	ins := testInspector(sampleRoutes, nil)
-	if got := ins.RouteInterface("10.255.255.0"); got != "ppp0" {
-		t.Fatalf("10.255.255.0 route = %q, want ppp0", got)
+	if got := ins.RouteInterface("10.99.0.1"); got != "ppp0" {
+		t.Fatalf("10.99.0.1 route = %q, want ppp0", got)
 	}
 	if got := ins.RouteInterface("192.168.1.50"); got != "enp3s0" {
 		t.Fatalf("192.168.1.50 route = %q, want enp3s0", got)

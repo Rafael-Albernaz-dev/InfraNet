@@ -18,7 +18,7 @@ func TestRadioTickCannotReuseCachedBSSID(t *testing.T) {
 	if r, c := radioparse.ParseRadioAPTick(current, initial, link); c != equipment.OK || r.Clients[0].BSSID != link.BSSID {
 		t.Fatal("current identity rejected", c)
 	}
-	changed := strings.Replace(current, link.BSSID, "64:D1:54:1D:88:30", 1)
+	changed := strings.Replace(current, link.BSSID, "02:00:00:00:88:30", 1)
 	if _, c := radioparse.ParseRadioAPTick(changed, initial, link); c == equipment.OK {
 		t.Fatal("changed BSSID accepted")
 	}

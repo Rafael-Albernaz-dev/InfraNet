@@ -7,12 +7,12 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+    - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
       with:
         go-version: '1.27.3'
         cache: true
     - if: inputs.full == 'true'
-      uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: '24.16.0'
         cache: npm
@@ -49,7 +49,7 @@ runs:
         mkdir -p .tools/bin
         npm install --prefix .tools/npm npm@11.17.0
         echo "$PWD/.tools/npm/node_modules/.bin" >> "$GITHUB_PATH"
-        GOBIN="$PWD/.tools/bin" go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.0
+        GOBIN="$PWD/.tools/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
         GOBIN="$PWD/.tools/bin" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
         go mod download
         test -x /usr/bin/google-chrome # explicit existing runner browser, no hidden downloads
