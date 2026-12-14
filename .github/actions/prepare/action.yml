@@ -49,7 +49,8 @@ runs:
         mkdir -p .tools/bin
         npm install --prefix .tools/npm npm@11.17.0
         echo "$PWD/.tools/npm/node_modules/.bin" >> "$GITHUB_PATH"
-        GOBIN="$PWD/.tools/bin" go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+        # gtk3: the runner has GTK3/WebKit2GTK 4.1 headers only; without the tag v3.1.0 links GTK4/WebKitGTK 6
+        GOBIN="$PWD/.tools/bin" go install -tags gtk3 github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
         GOBIN="$PWD/.tools/bin" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
         go mod download
         test -x /usr/bin/google-chrome # explicit existing runner browser, no hidden downloads
