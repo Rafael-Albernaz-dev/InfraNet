@@ -57,15 +57,15 @@ func ppSessionOrder(q *equipment.PPQuery) string {
 func scanPPSessionRow(rows interface{ Scan(...any) error }) (equipment.PPRow, equipment.Code) {
 	var b string
 	var count int
-	var linkedName string
-	if rows.Scan(&b, &count, &linkedName) != nil {
+	var linkedID, linkedName string
+	if rows.Scan(&b, &count, &linkedID, &linkedName) != nil {
 		return equipment.PPRow{}, equipment.Unavailable
 	}
 	var r equipment.PPRow
 	if json.Unmarshal([]byte(b), &r) != nil {
 		return equipment.PPRow{}, equipment.Unavailable
 	}
-	r.LinkedDeviceName = linkedName
+	r.LinkedDeviceID, r.LinkedDeviceName = linkedID, linkedName
 	if r.Login != "" && r.State != "OFFLINE" {
 		r.Duplicates = count
 	}
@@ -123,7 +123,7 @@ func (s *Store) PPPage(ctx context.Context, company string, in equipment.PPInput
 func ppSessionSelect(where, order string) string {
 	fields := "json_set(r.row_json,'$.client',COALESCE(" + ppClientColumn +
 		",''),'$.linked_ap_name'," + ppTableColumn("linked_ap") + ppSignalProjection + ")," +
-		ppOnlineDuplicateCount + "," + ppTableColumn("linked_device")
+		ppOnlineDuplicateCount + ",COALESCE(rs.cpe_id,''),COALESCE(NULLIF(rs.cpe_name,''),'Sem vínculo')"
 	from := " FROM pppoe_row_values r" + ppJoinClients + ppJoinRadioSignals + " WHERE " + where
 	return "WITH " + ppClientCatalogSQL + ", " + ppRadioSignalsSQL + ", " +
 		ppTableStatement("SELECT "+fields+from+" ORDER BY "+order+" LIMIT ? OFFSET ?")
@@ -165,7 +165,7 @@ func readPPSessionRows(rows *sql.Rows, v *equipment.PPView, q *equipment.PPQuery
 			return code
 		}
 		if q.PageSize == 0 {
-			r.LinkedDeviceName = ""
+			r.LinkedDeviceID, r.LinkedDeviceName = "", ""
 		} // Legacy responses retain their original row projection.
 		v.Rows = append(v.Rows, r)
 	}

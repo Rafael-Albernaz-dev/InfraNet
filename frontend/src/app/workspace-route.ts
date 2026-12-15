@@ -1,3 +1,4 @@
+import { sessionRoute } from '../shared/workspace-context';
 import { sessionTabs } from '../shared/session-detail-tabs';
 import { eventRoute, type EventDestination } from '../shared/event-navigation';
 import type { RouteName } from '../features/access/desktop-model';
@@ -181,14 +182,14 @@ function formatSessionWorkspaceRoute(p: {
   sessionObservation?: string;
   sessionTab?: SessionDetailTab;
 }): string {
-  const params = new URLSearchParams();
-  if (p.sessionDevice) params.set('device', p.sessionDevice);
-  if (p.sessionObservation) params.set('obs', p.sessionObservation);
-  if (p.sessionTab && p.sessionTab !== 'information') {
-    params.set('aba', sessionTabLabel(p.sessionTab));
-  }
-  const qs = params.toString();
-  return `sessao/${encodeURIComponent(p.sessionLogin)}${qs ? '?' + qs : ''}`;
+  return sessionRoute(
+    p.sessionLogin,
+    p.sessionDevice,
+    p.sessionObservation,
+    p.sessionTab && p.sessionTab !== 'information'
+      ? sessionTabLabel(p.sessionTab)
+      : undefined,
+  );
 }
 
 function formatDeviceWorkspaceRoute(

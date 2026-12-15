@@ -80,6 +80,7 @@ type PPRow struct {
 	Encoding         string           `json:"encoding,omitempty"`
 	Download         *PPRate          `json:"download,omitempty"`
 	Upload           *PPRate          `json:"upload,omitempty"`
+	LinkedDeviceID   string           `json:"linked_device_id,omitempty"`
 	LinkedDeviceName string           `json:"linked_device_name,omitempty"`
 	Context          *PPContext       `json:"context,omitempty"`
 	State            string           `json:"state,omitempty"`

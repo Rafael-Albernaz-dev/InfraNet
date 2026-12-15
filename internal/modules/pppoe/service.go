@@ -265,7 +265,7 @@ func (s *Service) blockedSessionPage(ctx context.Context, store PPStore, company
 				continue
 			}
 			if !wantTableMeta {
-				row.LinkedDeviceName = ""
+				row.LinkedDeviceID, row.LinkedDeviceName = "", ""
 			}
 			matched = append(matched, row)
 		}

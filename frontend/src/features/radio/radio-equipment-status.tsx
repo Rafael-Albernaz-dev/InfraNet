@@ -38,3 +38,12 @@ export function equipmentRadioTechnical(state: RadioEquipmentState) {
     'Falha na atualização'
   );
 }
+
+export function radioServiceFailure({ radio }: RadioEquipmentState) {
+  return [
+    'DEADLINE_EXCEEDED',
+    'COLLECTOR_UNAVAILABLE',
+    'COLLECTOR_RELAY_LIMIT',
+    'BUSY',
+  ].some((code) => radio.error === radioMessage(code));
+}

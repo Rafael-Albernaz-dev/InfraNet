@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   type RefObject,
 } from 'react';
+import { radioServiceFailure } from './radio-equipment-status';
 import type { RefreshOpeningRef } from '../equipment/use-refresh-on-open';
 import type { RadioEquipmentState } from './radio-equipment-state';
 import { useRefreshOnOpen } from '../equipment/use-refresh-on-open';
@@ -91,6 +92,7 @@ export function useAPRegistrationRefresh(
 }
 
 function retryableRegistration(state: RadioEquipmentState) {
+  if (radioServiceFailure(state)) return true;
   const code = state.radio.view?.job?.code;
   return (
     state.radio.background &&
@@ -142,7 +144,9 @@ export function useCPEReadingRefresh(
   }, [enabled, state.device.id, state.profile, state.activation]);
 }
 
-function retryableCPERefresh({ radio }: RadioEquipmentState) {
+function retryableCPERefresh(state: RadioEquipmentState) {
+  if (radioServiceFailure(state)) return true;
+  const { radio } = state;
   const code = radio.view?.ap_code || radio.view?.job?.code;
   return (
     radio.background &&

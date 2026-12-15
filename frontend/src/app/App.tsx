@@ -235,34 +235,14 @@ function useAppNavigation(p: {
   const openSession = useCallback(
     (target: SessionRouteTarget) => {
       setReturnOrigin('');
-      const insideConcentrator =
-        !target.originPPP &&
-        route === 'equipment' &&
-        inv.inventoryDetail &&
-        inv.inventoryTarget.id === target.device;
-      setSub((prev) => ({
-        ...prev,
-        sheetTab: insideConcentrator ? 'PPP' : prev.sheetTab,
-        sessionTab: target.tab || 'information',
-      }));
-      if (insideConcentrator) {
-        setSessionTarget({
-          scope: inv.navigationPair,
-          target: { ...target, inSheet: true },
-        });
-        return;
-      }
-      setSessionTarget({ scope: inv.navigationPair, target });
+      setSub((prev) => ({ ...prev, sessionTab: target.tab || 'information' }));
+      setSessionTarget({
+        scope: inv.navigationPair,
+        target: { ...target, originPPP: true, inSheet: false },
+      });
       setPage('sessao');
     },
-    [
-      route,
-      inv.inventoryDetail,
-      inv.inventoryTarget.id,
-      inv.navigationPair,
-      setPage,
-      setSub,
-    ],
+    [inv.navigationPair, setPage, setSub],
   );
   const leaveSession = useCallback(() => {
     setSessionTarget(undefined);

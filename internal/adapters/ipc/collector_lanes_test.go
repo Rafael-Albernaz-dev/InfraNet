@@ -15,7 +15,7 @@ import (
 const relayFixtureRTT = 300 * time.Millisecond
 
 var relayTabOperations = []string{
-	"inventory.list", "inventory.counters", "pppoe.current", "pppoe.ppp-list", "pppoe.sessions-list",
+	"inventory.list", "inventory.get", "pppoe.current", "pppoe.ppp-list", "pppoe.sessions-list",
 	"pppoe.summary", "radio.current", "radio.interface-aps", "config.list", "events.list",
 }
 
@@ -411,4 +411,35 @@ func TestCollectorRequestSkipsInvalidatedRelayBeforeItsProcessExits(t *testing.T
 	if failed.ended() {
 		t.Fatal("fixture failed to keep the old process alive during the request")
 	}
+}
+
+func TestCountersBypassFullReadPool(t *testing.T) {
+	started := make(chan struct{}, 12)
+	c := newCollectorClient(CollectorEndpoint{}, delayedRelay(t, func(q Request) (time.Duration, Response) {
+		if q.Op == "inventory.list" {
+			started <- struct{}{}
+			return 6 * time.Second, Response{Code: foundation.OK}
+		}
+		return relayFixtureRTT, Response{Code: foundation.OK}
+	}))
+	defer c.close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	out := make(chan timedRelayReply, 13)
+	for range cap(started) {
+		submitRelay(t, ctx, c, "inventory.list", out)
+	}
+	for range cap(started) {
+		select {
+		case <-started:
+		case <-ctx.Done():
+			t.Fatal("read pool did not fill")
+		}
+	}
+	submitRelay(t, ctx, c, "inventory.counters", out)
+	r := <-out
+	if r.err != nil || r.response.Code != foundation.OK || r.elapsed > 5*time.Second {
+		t.Fatalf("counters blocked: %v", r)
+	}
+	t.Logf("counters: %v", r.elapsed)
 }

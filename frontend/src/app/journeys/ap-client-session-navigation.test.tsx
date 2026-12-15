@@ -196,10 +196,10 @@ async function openAPClients() {
   return screen.findByRole('table');
 }
 
-async function expectSessionOpenInConcentrator() {
+async function expectStandaloneSession() {
   const session = await screen.findByRole(
     'region',
-    { name: 'Detalhes da sessão' },
+    { name: 'Detalhes da sessão', busy: false },
     { timeout: 3000 },
   );
   expect(
@@ -216,20 +216,18 @@ async function expectSessionOpenInConcentrator() {
     'aria-selected',
     'true',
   );
-  expect(screen.getByRole('heading', { name: 'CCR fixture' })).toBeVisible();
-  expect(screen.getByRole('tab', { name: /^PPP$/ })).toHaveAttribute(
-    'aria-selected',
-    'true',
-  );
+  expect(screen.queryByRole('heading', { name: 'CCR fixture' })).toBeNull();
+  expect(screen.queryByRole('tab', { name: /^PPP$/ })).toBeNull();
+  expect(screen.getAllByRole('tab', { name: 'Resumo' })).toHaveLength(1);
   expect(
     screen.getByRole('main').ownerDocument.defaultView?.location.hash,
   ).toBe('#sessao/cliente-ap-01');
 }
 
-it('opens PPPoE session inside concentrator PPP tab with loaded summary on login link click from AP Clients', async () => {
+it('opens PPPoE session on its own screen with loaded summary on login link click from AP Clients', async () => {
   const table = await openAPClients();
   fireEvent.click(within(table).getByRole('link', { name: /cliente-ap-01/ }));
-  await expectSessionOpenInConcentrator();
+  await expectStandaloneSession();
 });
 
 it('requests the current PPP observation while the AP journey waits for the concentrator sheet', async () => {
@@ -252,19 +250,19 @@ it('requests the current PPP observation while the AP journey waits for the conc
     ),
   );
   expect(
-    screen.queryByRole('region', { name: 'Detalhes da sessão' }),
+    screen.queryByRole('region', { name: 'Detalhes da sessão', busy: false }),
   ).toBeNull();
   get.mockImplementation(original);
   release();
-  await expectSessionOpenInConcentrator();
+  await expectStandaloneSession();
   expect(pppoeAPI.current).toHaveBeenCalledTimes(1);
 });
 
-it('opens PPPoE session inside concentrator PPP tab with loaded summary on row double click from AP Clients', async () => {
+it('opens PPPoE session on its own screen with loaded summary on row double click from AP Clients', async () => {
   const table = await openAPClients();
   const row = within(table).getByRole('row', { name: /cliente-ap-01/ });
   fireEvent.doubleClick(row);
-  await expectSessionOpenInConcentrator();
+  await expectStandaloneSession();
 });
 
 it('opens Client in AP with reason when login has no known concentrator session', async () => {

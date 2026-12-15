@@ -9,7 +9,7 @@ import (
 
 // Decode the current Registration once per linked AP, before joining the station tuples.
 const ppRadioSignalsSQL = `radio_bindings AS MATERIALIZED (
- SELECT login, COALESCE(json_extract(body,'$.ap_id'),'') AS ap_id,
+ SELECT login, json_extract(body,'$.cpe_id') AS cpe_id, COALESCE(json_extract(body,'$.ap_id'),'') AS ap_id,
         COALESCE(json_extract(body,'$.mac'),'') AS mac, COALESCE(json_extract(body,'$.interface'),'') AS interface,
         COALESCE(json_extract(body,'$.bssid'),'') AS bssid
  FROM radio_links WHERE concentrator_id=? AND scope='pppoe-active-v1'
@@ -48,9 +48,11 @@ const ppRadioSignalsSQL = `radio_bindings AS MATERIALIZED (
      AND json_extract(m.value,'$.quality')<>'unavailable' LIMIT 1) AS signal_cpe
  FROM radio_clients
 ), radio_signals AS MATERIALIZED (
- SELECT l.login, COALESCE(ar.name,'') AS ap_name, l.ap_id, l.mac, l.interface, l.bssid, ar.at,
+ SELECT l.login, COALESCE(cpe.id,'') AS cpe_id, COALESCE(cpe.name,'') AS cpe_name,
+        COALESCE(ar.name,'') AS ap_name, l.ap_id, l.mac, l.interface, l.bssid, ar.at,
         r.id IS NOT NULL AS seen, r.signal_ap, r.signal_cpe
  FROM radio_bindings l
+ LEFT JOIN devices cpe ON cpe.id=l.cpe_id
  LEFT JOIN radio_registrations ar ON ar.id=l.ap_id
  LEFT JOIN radio_samples r ON r.id=l.ap_id AND r.mac=l.mac AND r.interface=l.interface AND r.bssid=l.bssid AND r.position=1
 )`
@@ -62,14 +64,14 @@ const ppSignalProjection = ",'$.ap_station',CASE WHEN rs.ap_id<>'' THEN " +
 	"json_object('rx',rs.signal_ap,'tx',rs.signal_cpe,'seen',json(CASE WHEN rs.seen THEN 'true' ELSE 'false' END),'at',rs.at) END"
 
 type catalogRadioSignal struct {
-	Name    string
-	Station equipment.APStation
-	Signal  equipment.APStationSignal
+	Name, CPEID, CPEName string
+	Station              equipment.APStation
+	Signal               equipment.APStationSignal
 }
 
 func catalogObservationSignals(ctx context.Context, db *sql.DB, device string) (map[string]catalogRadioSignal, equipment.Code) {
 	rows, err := db.QueryContext(ctx, "WITH "+ppRadioSignalsSQL+
-		" SELECT login,ap_name,ap_id,mac,interface,bssid,COALESCE(at,''),seen,signal_ap,signal_cpe FROM radio_signals", device)
+		" SELECT login,cpe_id,cpe_name,ap_name,ap_id,mac,interface,bssid,COALESCE(at,''),seen,signal_ap,signal_cpe FROM radio_signals", device)
 	if err != nil {
 		return nil, equipment.Unavailable
 	}
@@ -79,7 +81,7 @@ func catalogObservationSignals(ctx context.Context, db *sql.DB, device string) (
 		var login string
 		var row catalogRadioSignal
 		s, a := &row.Station, &row.Signal
-		if rows.Scan(&login, &row.Name, &s.AP, &s.MAC, &s.Interface, &s.BSSID, &a.At, &a.Seen, &a.RX, &a.TX) != nil {
+		if rows.Scan(&login, &row.CPEID, &row.CPEName, &row.Name, &s.AP, &s.MAC, &s.Interface, &s.BSSID, &a.At, &a.Seen, &a.RX, &a.TX) != nil {
 			return nil, equipment.Unavailable
 		}
 		signals[login] = row

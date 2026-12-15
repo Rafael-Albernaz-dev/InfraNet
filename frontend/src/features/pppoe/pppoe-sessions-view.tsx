@@ -26,11 +26,10 @@ import {
 import { runPPExport } from './pppoe-export';
 import { formatPPUptime } from '../equipment/pppoe-format';
 import type { PPObservation } from '../../platform/wails/pppoe-types';
-import { SessionCPE } from './session-cpe';
 import { PPPCSVConfirmDialog } from './ppp-csv-confirm';
 import { SessionStateBadge } from './ppp-wallet-ui';
 import { Button } from '../../shared/ui/Button';
-import { SessionLink } from '../../shared/ui/ResourceLink';
+import { DeviceLink, SessionLink } from '../../shared/ui/ResourceLink';
 import {
   sessionRoute,
   useWorkspace,
@@ -175,7 +174,7 @@ function SessionLoginTrigger({
           concentratorId: deviceId || '',
           observationId: observation || '',
           rowId: row.row_id,
-          cpeId: row.linked_device_name || undefined,
+          cpeId: row.linked_device_id || undefined,
           online: row.state !== 'OFFLINE',
         }}
         onOpen={(trigger) => {
@@ -228,7 +227,7 @@ function renderPPPoESessionRow(
             concentratorId: p.deviceId || '',
             observationId: p.observation || '',
             rowId: row.row_id,
-            cpeId: row.linked_device_name || undefined,
+            cpeId: row.linked_device_id || undefined,
             online: !offline,
           },
           e.clientX,
@@ -264,14 +263,15 @@ function renderPPPoESessionRow(
       </td>
       {signalColumns.map((side) => sessionSignalCell(row, side))}
       <td>
-        <SessionCPE
-          profile={p.profile || ''}
-          activation={p.activation || ''}
-          deviceId={p.deviceId || ''}
-          observation={p.observation || ''}
-          row={row.row_id}
-          open={p.openEquipment}
-        />
+        {row.linked_device_id && row.linked_device_name ? (
+          <DeviceLink
+            id={row.linked_device_id}
+            name={row.linked_device_name}
+            onOpen={p.openEquipment}
+          />
+        ) : (
+          row.linked_device_name || 'Sem vínculo'
+        )}
       </td>
       <td>{row.mtu ?? 'Não informado nesta leitura'}</td>
       {optionalSessionCells(row)}

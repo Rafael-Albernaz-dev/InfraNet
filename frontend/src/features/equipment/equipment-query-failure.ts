@@ -15,6 +15,7 @@ export function queryFailureOwnsDetail(p: ReadingOperation): boolean {
     p.job?.device_id === p.selected.id &&
     p.job?.kind === 'device.query-start' &&
     p.job.state === 'FAILED' &&
+    !['DEADLINE_EXCEEDED', 'COLLECTOR_UNAVAILABLE'].includes(p.job.code) &&
     p.error &&
     p.error === equipmentMessage(p.job.code),
   );

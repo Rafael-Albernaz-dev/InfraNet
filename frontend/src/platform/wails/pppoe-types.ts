@@ -88,6 +88,7 @@ export type PPRow = {
   encoding?: string;
   download?: PPRate;
   upload?: PPRate;
+  linked_device_id?: string;
   linked_device_name?: string;
   context?: PPContext;
   state?: string;

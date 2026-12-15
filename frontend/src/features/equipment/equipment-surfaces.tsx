@@ -21,10 +21,7 @@ export function EquipmentBanners(p: {
     !s.shownForm && !s.credentialForm && !trustOpen && !s.resetTrust;
   return (
     <>
-      <ScreenReadStatus
-        status={s.navigatorRead}
-        operation="Abrir equipamento"
-      />
+      <EquipmentReadProgress s={s} />
       {s.credentialError && (
         <p role="alert">
           {s.credentialError}{' '}
@@ -111,6 +108,32 @@ export function EquipmentDialogs(p: {
           activation={activation}
         />
       )}
+    </>
+  );
+}
+
+function EquipmentReadProgress({
+  s,
+}: {
+  s: ReturnType<typeof useEquipmentState>;
+}) {
+  return (
+    <>
+      {s.openingDevice && s.navigatorRead.elapsed < 3 && (
+        <p role="status" className="spin">
+          Carregando equipamento…
+        </p>
+      )}
+      {s.detailOpen && (
+        <ScreenReadStatus
+          status={s.detailRead}
+          operation="Ficha do equipamento"
+        />
+      )}
+      <ScreenReadStatus
+        status={s.navigatorRead}
+        operation="Abrir equipamento"
+      />
     </>
   );
 }

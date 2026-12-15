@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  renderHook,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWorkspaceTabs } from './use-workspace-tabs';
 import { WorkspaceTabBar } from './workspace-tabs';
@@ -135,4 +141,31 @@ describe('workspace tabs, note validation, and maintenance expiry', () => {
     );
     expect(isDeviceInMaintenance(dev, Date.parse(deadline))).toBe(false);
   });
+});
+
+it('reuses the same session view across observations and keeps different concentrators separate', () => {
+  const { result } = renderHook(() =>
+    useWorkspaceTabs({
+      profileId: 'session-tabs',
+      currentRoute: 'equipamentos',
+      currentLabel: 'Equipamentos',
+      authenticated: true,
+      isSecondary: false,
+      navigateRoute: vi.fn(),
+    }),
+  );
+  act(() => result.current.openTab('sessao/teste?device=a&obs=1&aba=Enlace'));
+  act(() =>
+    result.current.openTab(
+      'sessao/teste?device=a&obs=2&aba=Enlace',
+      undefined,
+      true,
+    ),
+  );
+  expect(result.current.tabs).toHaveLength(2);
+  expect(result.current.activeIndex).toBe(1);
+  expect(result.current.tabs[1].route).toContain('obs=2');
+  act(() => result.current.openTab('sessao/teste?device=b&obs=2&aba=Enlace'));
+  act(() => result.current.openTab('sessao/teste?device=a&obs=2'));
+  expect(result.current.tabs).toHaveLength(4);
 });

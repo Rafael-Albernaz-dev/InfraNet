@@ -74,5 +74,9 @@ export function useEquipmentNavigator(p: {
         );
     },
   });
-  return { openById, navigatorRead: readStatus };
+  return {
+    openById,
+    navigatorRead: readStatus,
+    openingDevice: request?.scope === scope,
+  };
 }

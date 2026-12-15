@@ -219,6 +219,7 @@ it('opens a linked session through the shell and returns to its origin', async (
   fireEvent.click(await screen.findByRole('link', { name: 'X' }));
   const session = await screen.findByRole('region', {
     name: 'Detalhes da sessão',
+    busy: false,
   });
   expect(within(session).getByRole('heading', { name: 'X' })).toBeVisible();
   expect(

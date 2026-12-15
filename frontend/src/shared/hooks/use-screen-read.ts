@@ -66,7 +66,7 @@ function poll(
       );
       pending = attempt.stop;
       const finish = () => {
-        if (stopped) return;
+        if (stopped || pending !== attempt.stop) return;
         pending = undefined;
         if (!attempt.signal.aborted) {
           update(0);
@@ -79,6 +79,15 @@ function poll(
       };
       void attempt.result.then(finish, finish);
     };
+    const recover = () => {
+      if (!cadence && !timing.retryAfterTimeout) return;
+      pending?.();
+      pending = undefined;
+      clearTimeout(first);
+      clearInterval(timer);
+      update(0);
+      begin();
+    };
     const begin = () => {
       timer = cadence > 0 ? setInterval(start, cadence) : undefined;
       start();
@@ -87,10 +96,12 @@ function poll(
     else begin();
     if (onFocus) doc.defaultView?.addEventListener('focus', start);
     doc.addEventListener('visibilitychange', start);
+    doc.addEventListener('collector-recovered', recover);
     return () => {
       stopped = true;
       if (onFocus) doc.defaultView?.removeEventListener('focus', start);
       doc.removeEventListener('visibilitychange', start);
+      doc.removeEventListener('collector-recovered', recover);
       clearInterval(timer);
       clearTimeout(first);
       pending?.();

@@ -39,7 +39,7 @@ export function handlePPPRowContextMenu(
       concentratorName: entry.concentrator,
       observationId: entry.observation_id,
       rowId: session.row_id,
-      cpeId: session.linked_device_name || undefined,
+      cpeId: session.linked_device_id || undefined,
       online: session.state !== 'OFFLINE',
     },
     ev.clientX,

@@ -7,7 +7,7 @@ import { WorkspaceTitle } from '../../shared/ui/WorkspaceTitle';
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { useScreenRead } from '../../shared/hooks/use-screen-read';
 import { useOwnerDocument } from '../../shared/hooks/use-owner-document';
-import { ScreenReadStatus } from '../../shared/ui/ScreenReadStatus';
+import { SessionLoading } from './pppoe-session-loading';
 import { isTransientRead, readMatchesScope } from '../../shared/read-retry';
 import { PPP_SCREENS } from './ppp-columns';
 import { PPPCatalogPanel } from './ppp-catalog-panel';
@@ -110,6 +110,7 @@ function PPPMenuSessionBody({
   back?: () => void;
   doc?: Document;
 }) {
+  const navigation = useContext(SessionRoute);
   const setTitle = useContext(DetailTitle);
   const listed = p.devices?.find((device) => device.id === deviceID);
   const { loaded, readStatus } = usePPPMenuDevice(
@@ -130,12 +131,15 @@ function PPPMenuSessionBody({
   }, [setTitle, name]);
   if (loaded?.error && !device) return <p role="alert">{loaded.error}</p>;
   if (!device)
-    return readStatus.elapsed >= 3 ? (
-      <ScreenReadStatus status={readStatus} operation="Equipamento da sessão" />
-    ) : (
-      <p role="status" className="spin">
-        Abrindo…
-      </p>
+    return (
+      <SessionLoading
+        login={navigation?.target?.login}
+        device="Concentrador"
+        tab={p.sessionTab}
+        onTab={p.onSessionTabChange}
+        readStatus={readStatus}
+        back={() => back?.()}
+      />
     );
   return (
     <PPPoE

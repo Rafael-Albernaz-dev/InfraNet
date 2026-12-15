@@ -64,6 +64,17 @@ func TestPPPCatalogObservationKeepsCachedRowsIsolatedAndLinksFresh(t *testing.T)
 		return o.Rows[0]
 	}
 	first := read(observation.ID)
+	page, code := j.st.PPPage(ctx, companyX, equipment.PPInput{
+		DeviceID: device, ObservationID: observation.ID, Query: &equipment.PPQuery{PageSize: 50},
+	})
+	if code != equipment.OK || len(page.Rows) != 1 {
+		t.Fatal("session page", code)
+	}
+	for _, row := range []equipment.PPRow{first, page.Rows[0]} {
+		if row.LinkedDeviceID != device || row.LinkedDeviceName != target.Device.Name {
+			t.Fatal("session lost the linked device identity")
+		}
+	}
 	assertCatalogObservationContext(t, first, target.Device.Name)
 	*first.Context.VLAN = 99
 	if _, err := j.st.unit.Exec(`UPDATE devices SET name='AP sintético atualizado' WHERE id=?`, device); err != nil {
@@ -90,8 +101,8 @@ func seedCatalogObservationLink(t *testing.T, j *journey, observation *equipment
  WHERE observation_id=?`, observation.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := j.st.unit.Exec(`INSERT INTO radio_links VALUES(?,?,?,json_object('ap_id',?))`,
-		device, equipment.PPScope, observation.Rows[0].Login, device); err != nil {
+	if _, err := j.st.unit.Exec(`INSERT INTO radio_links VALUES(?,?,?,json_object('ap_id',?,'cpe_id',?))`,
+		device, equipment.PPScope, observation.Rows[0].Login, device, device); err != nil {
 		t.Fatal(err)
 	}
 }

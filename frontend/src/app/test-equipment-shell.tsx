@@ -17,6 +17,7 @@ export function Equipment(props: EquipmentProps) {
     adding: Boolean(props.addPage),
   });
   const [hasDetailBack, setHasDetailBack] = useState(false);
+  const [returnOrigin, setReturnOrigin] = useState<string>();
   const [sessionTarget, setSessionTarget] = useState<SessionRouteTarget>();
   const backRef = useRef<(() => void) | undefined>(undefined);
   const guardRef = useRef<NavigationAttempt | undefined>(undefined);
@@ -32,6 +33,7 @@ export function Equipment(props: EquipmentProps) {
   const runBack = () => {
     const navigateBack = () => {
       if (sessionTarget) {
+        setReturnOrigin(sessionTarget.originDevice);
         setSessionTarget(undefined);
         return;
       }
@@ -51,6 +53,8 @@ export function Equipment(props: EquipmentProps) {
         value={{
           active: Boolean(sessionTarget),
           target: sessionTarget,
+          returnOrigin,
+          consumeReturnOrigin: () => setReturnOrigin(undefined),
           open: (next) => setSessionTarget(next),
           back: () => setSessionTarget(undefined),
           leave: () => setSessionTarget(undefined),

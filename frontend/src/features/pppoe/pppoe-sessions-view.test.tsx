@@ -145,3 +145,48 @@ it('adds the signal columns once while keeping the saved order, search and page 
   ).not.toBeInTheDocument();
   localStorage.removeItem(key);
 });
+
+it('updates 50 session links from the page without per-row reads for five minutes', async () => {
+  const { radioAPI, equipmentAPI } =
+    await import('../../platform/wails/presentation');
+  const { act } = await import('@testing-library/react');
+  vi.useFakeTimers();
+  try {
+    const open = vi.fn();
+    const page = (n: number) => (
+      <PPPoESessionsTable
+        profile="p"
+        activation="a"
+        observation={String(n)}
+        deviceId="d"
+        onDetail={vi.fn()}
+        openEquipment={open}
+        rows={Array.from(
+          { length: 50 },
+          (_, i) =>
+            ({
+              uptime: { known: false },
+              row_id: String(i),
+              login: 'login' + i,
+              linked_device_id: i ? '' : 'opaque',
+              linked_device_name: i ? '' : 'CPE ' + n,
+            }) as PPRow,
+        )}
+      />
+    );
+    const view = render(page(0));
+    fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'CPE' }));
+    for (let i = 1; i <= 30; i++) {
+      await act(() => vi.advanceTimersByTimeAsync(10000));
+      view.rerender(page(i));
+    }
+    expect(radioAPI.link).not.toHaveBeenCalled();
+    expect(equipmentAPI.get).not.toHaveBeenCalled();
+    expect(screen.getAllByText('Sem vínculo')).toHaveLength(49);
+    fireEvent.click(screen.getByText('CPE 30'));
+    expect(open).toHaveBeenCalledWith('opaque');
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -117,13 +117,14 @@ it('Cliente da CPE lê o login na última observação e abre a tela da sessão 
   fireEvent.click(user);
   const panel = await screen.findByRole('region', {
     name: 'Detalhes da sessão',
+    busy: false,
   });
   expect(panel).toHaveTextContent('X');
   fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
   expect(
-    await screen.findByRole('heading', { name: 'Concentrador sintético' }),
+    await screen.findByRole('heading', { name: 'CPE sintética' }),
   ).toBeVisible();
-  expect(screen.getByRole('tab', { name: 'PPP' })).toHaveAttribute(
+  expect(screen.getByRole('tab', { name: 'Cliente' })).toHaveAttribute(
     'aria-selected',
     'true',
   );
@@ -253,6 +254,7 @@ it('abre a sessão PPPoE pela badge Login na cadeia da CPE', async () => {
 
   const detail = await screen.findByRole('region', {
     name: 'Detalhes da sessão',
+    busy: false,
   });
   expect(
     await within(detail).findByRole('heading', { name: 'X' }),

@@ -1,3 +1,4 @@
+import { radioServiceFailure } from './radio-equipment-status';
 import { sessionPlan } from '../pppoe/pppoe-plan';
 import type { PPRow } from '../../platform/wails/presentation';
 import { useEffect, useState } from 'react';
@@ -298,6 +299,7 @@ function radioCPEClientData(
   summary: boolean,
 ) {
   const data = localSessionData(state, projection, summary);
+  if (summary && radioServiceFailure(state)) return data;
   if (
     state.radio.error &&
     !(

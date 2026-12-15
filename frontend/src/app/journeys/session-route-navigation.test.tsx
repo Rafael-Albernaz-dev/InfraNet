@@ -366,7 +366,8 @@ it('keeps link review and manual fields available in the session screen', async 
     data: { ...equip.data, devices: [cpe, ap] },
   });
   fireEvent.click(screen.getByRole('button', { name: /Detalhar primeiro/ }));
-  await screen.findByRole('heading', { name: 'primeiro' });
+  await waitForSessionReady();
+  expect(screen.getByRole('heading', { name: 'primeiro' })).toBeVisible();
   fireEvent.click(screen.getByRole('tab', { name: 'Enlace' }));
   fireEvent.click(screen.getByText('Vínculo manual (casos especiais)'));
   fireEvent.click(

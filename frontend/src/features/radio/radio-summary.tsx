@@ -1,3 +1,5 @@
+import { StateNotice } from '../../shared/ui/StateNotice';
+import { Button } from '../../shared/ui/Button';
 import { ConfigSummary } from '../equipment/config-backup';
 import { collectorMetricText } from '../equipment/collector-metrics';
 import { EquipmentStateLabel } from '../equipment/equipment-state-label';
@@ -5,6 +7,7 @@ import { RadioAPPPP } from './radio-ap-ppp';
 import { RadioCPEClient } from './radio-cpe-client';
 import { RadioCPEIdentification } from './radio-cpe-identification';
 import {
+  radioServiceFailure,
   equipmentRadioError,
   equipmentRadioTechnical,
 } from './radio-equipment-status';
@@ -47,6 +50,27 @@ function metric(
   return m ? formatMetric(m.value, m.unit) : formatMetric(fallback, unit || '');
 }
 export function RadioSummary({ state }: { state: Ready }) {
+  const status = radioSummaryStatus(state);
+  return (
+    <>
+      {status.error && radioServiceFailure(state) && (
+        <StateNotice error>
+          {status.error}{' '}
+          <Button onClick={status.retry} disabled={status.disabled}>
+            Tentar novamente
+          </Button>
+          <details className="det">
+            <summary>Detalhe técnico</summary>
+            {status.code}
+          </details>
+        </StateNotice>
+      )}
+      <RadioSummaryGrid state={state} />
+    </>
+  );
+}
+
+function RadioSummaryGrid({ state }: { state: Ready }) {
   const d = state.device,
     r = state.reading;
   const age = readingAge(r.observed_at);
@@ -100,6 +124,7 @@ function RadioSummaryIdentity({ state, age }: { state: Ready; age: string }) {
   const d = state.device;
   const r = state.reading;
   const status = radioSummaryStatus(state);
+  if (radioServiceFailure(state)) status.error = undefined;
   if (d.role === RadioRoles.cpe) {
     return (
       <RadioCPEIdentification

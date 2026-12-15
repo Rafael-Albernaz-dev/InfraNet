@@ -101,6 +101,7 @@ func copyCatalogObservationRows(stored []equipment.PPRow, signals map[string]cat
 	for i, row := range stored {
 		if linked, ok := signals[row.Login]; ok {
 			row.LinkedAPName = linked.Name
+			row.LinkedDeviceID, row.LinkedDeviceName = linked.CPEID, linked.CPEName
 			row.APStation = &linked.Station
 			if row.State != "OFFLINE" {
 				row.APSignal = &linked.Signal

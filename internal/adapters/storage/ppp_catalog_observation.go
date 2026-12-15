@@ -103,7 +103,7 @@ func scanCatalogObservationRow(rows *sql.Rows, sample equipment.PPInterval) (equ
 	// These columns are authoritative in pppoe_row_values, including for compact observations.
 	row := wire.PPRow
 	row.ID, row.Login, row.Address, row.Caller = id, login, address, caller
-	row.LinkedDeviceName = ""
+	row.LinkedDeviceID, row.LinkedDeviceName = "", ""
 	row.State, row.Duplicates = "ONLINE", 1
 	if wire.State != nil {
 		row.State = *wire.State

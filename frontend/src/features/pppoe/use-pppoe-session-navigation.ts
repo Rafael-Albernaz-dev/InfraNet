@@ -1,3 +1,4 @@
+import { useScreenActive } from '../../shared/screen-visibility';
 import { type PPRow } from '../../platform/wails/presentation';
 import type { PPObservation } from '../../platform/wails/pppoe-types';
 import {
@@ -227,10 +228,11 @@ export function usePPPoESessionNavigation(
   useLayoutEffect(() => {
     if (!active) ++detailIntentRef.current;
   }, [active, detailIntentRef]);
+  const visible = useScreenActive();
   const rememberFocus = useSessionReturnFocus(
     s.select,
     refs.searchControlRef,
-    active,
+    active || !visible,
   );
   const openSession = (
     row: PPRow,

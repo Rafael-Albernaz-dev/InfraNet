@@ -1,3 +1,4 @@
+import { RadioRoles } from '../../features/equipment/radio-contract';
 import {
   fireEvent,
   render,
@@ -17,7 +18,11 @@ import {
 import { RadioCodes } from '../../features/equipment/radio-contract';
 import type { Device } from '../../features/equipment/equipment-api';
 
-function localBindings(change: Partial<Device> = {}, vault = true) {
+function localBindings(
+  change: Partial<Device> = {},
+  vault = true,
+  radioCode: string = RadioCodes.REMOTE_AUTH_FAILED,
+) {
   const device = {
     ...radioDevice,
     id: 'router',
@@ -71,7 +76,7 @@ function localBindings(change: Partial<Device> = {}, vault = true) {
     GetRadio: vi.fn(async () => response({ reading })),
     StartRadio: vi.fn(async () => ({
       ...response(),
-      code: RadioCodes.REMOTE_AUTH_FAILED,
+      code: radioCode,
     })),
     CancelRadioOperation: vi.fn(async () => response()),
     CopyRecovery: vi.fn(async () => 'UNAVAILABLE'),
@@ -173,6 +178,27 @@ it('mantém o motivo de falha de rádio junto da leitura anterior', async () => 
       .getByText('Equipamento', { selector: '.bh > b' })
       .closest('[data-state]'),
   ).toHaveAttribute('data-state', 'failed');
+});
+it('mostra a perda do coletor acima da identificação sem invalidar a leitura salva', async () => {
+  install(localBindings({}, true, 'COLLECTOR_UNAVAILABLE'));
+  render(
+    <RadioEquipment
+      profile="company"
+      activation="active"
+      device={{ ...radioDevice, role: RadioRoles.cpe }}
+      blocked={false}
+      tab="Resumo"
+    />,
+  );
+  await screen.findByText('Modelo');
+  fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }));
+  const alert = await screen.findByText(/Coletor sem resposta/);
+  expect(alert.closest('.block')).toBeNull();
+  expect(
+    screen
+      .getByText('Identificação', { selector: '.bh > b' })
+      .closest('[data-state]'),
+  ).toHaveAttribute('data-state', 'ready');
 });
 it('conserva a seleção manual por teclado quando copiar o código falha', async () => {
   install(localBindings());

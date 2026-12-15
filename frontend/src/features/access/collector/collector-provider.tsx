@@ -27,6 +27,8 @@ export function CollectorProvider(p: {
         try {
           const latest = await collectorAPI.status();
           if (alive && latest?.code === 'OK') {
+            if (lost && latest.selected && latest.connected)
+              doc.dispatchEvent(new Event('collector-recovered'));
             lost = latest.selected && !latest.connected;
             setStatus(latest);
           }

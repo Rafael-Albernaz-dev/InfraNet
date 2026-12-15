@@ -152,7 +152,7 @@ func applyPPPSessionLink(
 ) {
 	for _, entry := range sessions[entryKey(link.Concentrator, link.Login)] {
 		if entry.Session != nil {
-			entry.Session.LinkedDeviceName = names[link.CPE]
+			entry.Session.LinkedDeviceID, entry.Session.LinkedDeviceName = link.CPE, names[link.CPE]
 		}
 	}
 }

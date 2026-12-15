@@ -13,7 +13,7 @@ const collectorRelayInFlight = 4
 
 func collectorPriority(op string) bool {
 	switch op {
-	case "access.bootstrap", "access.snapshot", "collector.status", "device.query-status",
+	case "inventory.counters", "access.bootstrap", "access.snapshot", "collector.status", "device.query-status",
 		"inventory.register-status", "inventory.enroll-status", "inventory.import-status",
 		"pppoe.collect-status", "pppoe.read-status", "pppoe.diagnostic-status", "radio.status":
 		return true
@@ -25,7 +25,7 @@ func collectorPriority(op string) bool {
 func collectorParallelRead(op string) bool {
 	switch op {
 	case "collector.health",
-		"access.collector-users", "company.brand-get", "inventory.list", "inventory.get", "inventory.groups", "inventory.counters",
+		"access.collector-users", "company.brand-get", "inventory.list", "inventory.get", "inventory.groups",
 		"inventory.table-preference-get", "credential.list", equipment.ListPulsePoliciesOp,
 		"pppoe.current", "pppoe.observation-get", "pppoe.sessions-list", "pppoe.session-get",
 		"pppoe.reference-list", "pppoe.compare", "pppoe.export-page", "pppoe.diagnostic-current",
@@ -53,7 +53,7 @@ func readAuthorization(op string) bool {
 	case "inventory.table-preference-get":
 		// The legacy default may be copied to the company database on first read.
 		return false
-	case "device.query-status", "pppoe.collect-status", "pppoe.read-status", "pppoe.diagnostic-status", "radio.status":
+	case "inventory.counters", "device.query-status", "pppoe.collect-status", "pppoe.read-status", "pppoe.diagnostic-status", "radio.status":
 		return true
 	default:
 		return collectorParallelRead(op)

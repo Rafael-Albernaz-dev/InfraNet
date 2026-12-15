@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent } from 'react';
+import { useContext, useCallback, useEffect, useEffectEvent } from 'react';
 import type { Device, EquipmentResult, Job } from './equipment-api';
 import { equipmentAPI as api, equipmentMessage } from './equipment-api';
 import { useCredentialsCatalogEffect } from './equipment-credential-effect';
@@ -18,7 +18,7 @@ import { pendingStarts } from '../access/equipment-receipts';
 import { driverOwners } from './equipment-role-options';
 import { useEquipmentStore } from './equipment-store';
 import { fieldForEquipmentCode } from './equipment-validation';
-import type { LinkedSessionTarget } from './session-navigation';
+import { SessionRoute, type LinkedSessionTarget } from './session-navigation';
 import { RadioRoles } from './radio-contract';
 
 export type EquipmentPerformFn = (
@@ -294,7 +294,7 @@ export function useEquipmentState(props: UseEquipmentStateProps) {
     workspaceOwned: props.workspaceOwned,
     targetID,
   });
-  const { openById, navigatorRead } = useEquipmentNavigator({
+  const { openById, navigatorRead, openingDevice } = useEquipmentNavigator({
     doc: props.inventoryNode?.ownerDocument,
     profile,
     activation,
@@ -304,15 +304,16 @@ export function useEquipmentState(props: UseEquipmentStateProps) {
     open: actions.openDevice,
     error: s.setError,
   });
+  const openSession = useSessionOpener(openById, s.selected?.id);
   return {
     ...s,
     ...actions,
     inventoryRead,
     detailRead,
     navigatorRead,
+    openingDevice,
     openById,
-    openSession: (target: LinkedSessionTarget) =>
-      openById(target.deviceID, { ...target, originDevice: s.selected?.id }),
+    openSession,
     shownForm,
     closeForm,
     perform,
@@ -325,4 +326,26 @@ export function useEquipmentState(props: UseEquipmentStateProps) {
 
 function isInlineFieldError(inlineFields: boolean, code: string) {
   return inlineFields && Boolean(fieldForEquipmentCode[code]);
+}
+
+function useSessionOpener(
+  openById: ReturnType<typeof useEquipmentNavigator>['openById'],
+  originDevice?: string,
+) {
+  const navigation = useContext(SessionRoute);
+  return (target: LinkedSessionTarget) =>
+    target.login && navigation
+      ? navigation.open({
+          device: target.deviceID,
+          observation: target.observation,
+          row: target.row,
+          login: target.login,
+          originDevice,
+          enlaceEntry: target.enlaceEntry,
+          originPPP: true,
+        })
+      : openById(target.deviceID, {
+          ...target,
+          originDevice,
+        });
 }

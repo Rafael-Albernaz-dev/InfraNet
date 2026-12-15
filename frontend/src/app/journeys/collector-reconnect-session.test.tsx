@@ -7,6 +7,7 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
 import { CollectorProvider } from '../../features/access/collector/collector-provider';
 import {
   localCollector,
@@ -181,13 +182,30 @@ it('keeps the last network state, with its age, across a restart', async () => {
   expect(screen.getByText(/^Sem atualização há 1\d s$/)).toBeVisible();
 });
 
-function LostNotice() {
+function LostNotice({
+  read,
+  doc,
+}: {
+  doc: Document;
+  read: () => Promise<void>;
+}) {
+  useScreenRead({
+    doc,
+    scope: 'synthetic',
+    cadence: 10000,
+    enabled: true,
+    read,
+  });
   const { status } = useCollector();
   return <p>{status.connected ? 'com resposta' : 'sem resposta'}</p>;
 }
 
 it('clears the lost collector notice as soon as it answers', async () => {
   vi.useFakeTimers();
+  const read = vi
+    .fn<() => Promise<void>>()
+    .mockImplementationOnce(() => new Promise(() => {}))
+    .mockResolvedValue(undefined);
   const server = { ...localCollector, code: 'OK', selected: true };
   const status = vi
     .spyOn(collectorAPI, 'status')
@@ -202,7 +220,7 @@ it('clears the lost collector notice as soon as it answers', async () => {
       settings={false}
       onContact={() => {}}
     >
-      <LostNotice />
+      <LostNotice doc={doc} read={read} />
     </CollectorProvider>,
   );
   await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
@@ -211,4 +229,5 @@ it('clears the lost collector notice as soon as it answers', async () => {
   contact.mockResolvedValue(true);
   await act(async () => void (await vi.advanceTimersByTimeAsync(2100)));
   expect(screen.getByText('com resposta')).toBeVisible();
+  expect(read).toHaveBeenCalledTimes(2);
 });

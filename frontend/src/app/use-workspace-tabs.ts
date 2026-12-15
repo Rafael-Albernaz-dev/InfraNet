@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WorkspaceTabItem } from '../shared/workspace-context';
-import { workspaceRouteLabel } from './workspace-route';
+import { parseWorkspaceRoute, workspaceRouteLabel } from './workspace-route';
 
 type StoredTabs = { tabs: WorkspaceTabItem[]; activeIndex: number };
 type TabsState = {
@@ -255,6 +255,19 @@ export function useWorkspaceTabs(p: {
   };
 }
 
+function matchingSession(tabs: WorkspaceTabItem[], route: string) {
+  const session = parseWorkspaceRoute(route).session;
+  if (!session) return -1;
+  return tabs.findIndex((t) => {
+    const other = parseWorkspaceRoute(t.route).session;
+    return (
+      other?.login === session.login &&
+      other.device === session.device &&
+      (other.tab ?? 'information') === (session.tab ?? 'information')
+    );
+  });
+}
+
 function useTabNavigationActions(
   stateRef: React.RefObject<TabsState>,
   setState: React.Dispatch<React.SetStateAction<TabsState>>,
@@ -265,6 +278,17 @@ function useTabNavigationActions(
     (route: string, label?: string, foreground = false) => {
       const nextLabel = label || workspaceRouteLabel(route, {});
       setState((prev) => {
+        const existing = matchingSession(prev.tabs, route);
+        if (existing >= 0)
+          return foreground
+            ? {
+                ...prev,
+                activeIndex: existing,
+                tabs: prev.tabs.map((t, i) =>
+                  i === existing ? { ...t, route, unread: false } : t,
+                ),
+              }
+            : prev;
         const nextTabs = [
           ...prev.tabs.slice(0, MAX_TABS - 1),
           { id: nextTabId(), route, label: nextLabel, unread: !foreground },

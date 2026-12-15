@@ -42,7 +42,7 @@ function PPPEntryPrimaryLink({
           concentratorName: entry.concentrator,
           observationId: entry.observation_id || '',
           rowId: entry.session?.row_id || '',
-          cpeId: entry.session?.linked_device_name || undefined,
+          cpeId: entry.session?.linked_device_id || undefined,
           online: entry.state !== 'OFFLINE',
         }}
         onOpen={() => open(entry)}
@@ -69,6 +69,15 @@ function PPPServerCell({
   value: string | number;
   policy: { threshold: number; minimum: number };
 }) {
+  if (column === 'linked_device' && entry.session?.linked_device_id) {
+    return (
+      <DeviceLink
+        id={entry.session.linked_device_id}
+        name={String(value)}
+        onOpen={context.openEquipment}
+      />
+    );
+  }
   if (column === 'concentrator' && entry.device_id && value) {
     return (
       <DeviceLink
