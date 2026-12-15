@@ -31,6 +31,7 @@ export function SessionRegistration(p: PPPoESessionDetailProps) {
     <>
       <div className="grid chart-grid">
         <SessionPlanBlock
+          source={{ profile, activation, device: device.id }}
           selected={selected}
           current={current}
           fastTrack={p.fastTrack}

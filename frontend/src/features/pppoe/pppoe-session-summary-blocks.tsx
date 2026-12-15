@@ -1,3 +1,8 @@
+import {
+  useSessionRegistration,
+  type RegistrationSource,
+} from './use-session-registration';
+
 import type { ReactNode } from 'react';
 import { type PPRow } from '../../platform/wails/presentation';
 import type { PPObservation } from '../../platform/wails/pppoe-types';
@@ -15,7 +20,12 @@ import {
 } from '../equipment/network-format';
 import { formatPPUptime } from '../equipment/pppoe-format';
 import { OfflineEvidence } from './pppoe-context';
-import { appliedSpeed, planDiffers, sessionPlan } from './pppoe-plan';
+import {
+  appliedSpeed,
+  planDiffers,
+  registrationClient,
+  registrationPlan,
+} from './pppoe-plan';
 import { SessionStateBadge } from './ppp-wallet-ui';
 
 const UNKNOWN = 'Não informado nesta leitura';
@@ -159,17 +169,23 @@ function registrationRows(selected: PPRow): InfoRows {
 }
 
 export function SessionPlanBlock(p: {
+  source?: RegistrationSource;
   selected: PPRow;
   current: PPObservation;
   fastTrack?: number;
   registration?: boolean;
   onRegistration?: () => void;
 }) {
-  const { selected, current, fastTrack } = p;
+  const { current, fastTrack } = p;
+  const [selected, setRoot] = useSessionRegistration(
+    p.selected,
+    current.observation_id,
+    p.source,
+  );
   const c = selected.context;
   const rows: InfoRows = [
-    ['Cliente', selected.client || UNKNOWN],
-    ['Plano (ERP)', sessionPlan(c, selected.catalog_profile)],
+    ['Cliente', registrationClient(selected)],
+    ['Plano (ERP)', registrationPlan(selected)],
     ['Limite aplicado agora', planLimitCell(selected, fastTrack)],
     ...(p.registration ? registrationRows(selected) : []),
     [
@@ -183,8 +199,9 @@ export function SessionPlanBlock(p: {
   ];
   return (
     <DataBlock
+      rootRef={setRoot}
       title={p.registration ? 'Plano e cadastro' : 'Plano'}
-      source="SSH"
+      source="SSH · cadastro local do roteador"
       actions={
         p.onRegistration && (
           <Button onClick={p.onRegistration}>Ver cadastro</Button>
@@ -196,13 +213,16 @@ export function SessionPlanBlock(p: {
         content: (
           <>
             <KeyValues rows={rows} />
-            {!c && current.context_omitted && (
-              <p className="muted">
-                {selected.catalog_profile
-                  ? 'Contexto do túnel não incluído por limite nesta leitura.'
-                  : 'Contexto não incluído por limite. VLAN, IPv6 e plano indisponíveis nesta leitura.'}
-              </p>
-            )}
+            {!c &&
+              !selected.catalog_missing &&
+              !selected.catalog_ambiguous &&
+              current.context_omitted && (
+                <p className="muted">
+                  {selected.catalog_profile
+                    ? 'Contexto do túnel não incluído por limite nesta leitura.'
+                    : 'Contexto não incluído por limite. VLAN, IPv6 e plano indisponíveis nesta leitura.'}
+                </p>
+              )}
           </>
         ),
       }}

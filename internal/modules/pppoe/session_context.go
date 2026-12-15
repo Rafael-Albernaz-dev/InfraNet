@@ -93,22 +93,45 @@ func CarryObservationContext(previous, current *PPObservation) {
 	CarryContext(previous.Rows, current.Rows)
 }
 
-// A PPP profile belongs to the concentrator login even without any tunnel or CPE association.
+// A disabled secret can still be the ERP's local copy when RADIUS authenticates.
+// Keep the login exact and scoped to the concentrator. Never choose between duplicates.
 func applyCatalogProfiles(rows []PPRow, catalog []equipment.PPPEntry) {
-	profiles := make(map[string]string)
+	byLogin := make(map[string]registrationMatch)
 	for _, entry := range catalog {
-		if entry.Kind != "secret" || (entry.Service != "any" && entry.Service != "pppoe") {
+		if entry.Kind != "secret" || (entry.Service != "any" && entry.Service != "pppoe" && entry.Service != "") {
 			continue
 		}
-		// ignored: only existence matters for duplicate logins.
-		_, duplicate := profiles[entry.Name]
-		if duplicate || entry.Disabled == nil || *entry.Disabled {
-			profiles[entry.Name] = ""
-		} else {
-			profiles[entry.Name] = entry.Profile
-		}
+		m := byLogin[entry.Name]
+		m.add(entry)
+		byLogin[entry.Name] = m
 	}
 	for i := range rows {
-		rows[i].CatalogProfile = profiles[rows[i].Login]
+		row := &rows[i]
+		m := byLogin[row.Login]
+		row.Client, row.CatalogProfile = "", ""
+		row.CatalogAmbiguous = m.count > 1 && m.active != 1
+		row.CatalogMissing = m.count == 0 && row.Login != "" && (row.Context == nil || row.Context.SecretState == "none")
+		if m.count == 1 || m.active == 1 {
+			row.Client, row.CatalogProfile = m.client, m.profile
+		}
+	}
+}
+
+// Match the router projection: one enabled secret wins over disabled copies.
+type registrationMatch struct {
+	count, active   int
+	client, profile string
+}
+
+func (m *registrationMatch) add(entry equipment.PPPEntry) {
+	m.count++
+	if entry.Disabled != nil && !*entry.Disabled {
+		m.active++
+	} else if m.active > 0 {
+		return
+	}
+	m.client = entry.Client
+	if entry.Disabled != nil {
+		m.profile = entry.Profile
 	}
 }

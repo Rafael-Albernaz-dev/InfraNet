@@ -17,3 +17,9 @@ func rephaseDue(id string, interval, floor time.Duration, tick int, at, last tim
 	}
 	return due
 }
+
+// The ticker runs once a second. Sub-millisecond jitter around a deadline
+// must not postpone every subsequent probe by a full tick.
+func tickDue(at, due time.Time) bool {
+	return at.Sub(due) >= -time.Millisecond
+}

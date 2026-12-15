@@ -66,7 +66,15 @@ type DeviceReadHealth struct {
 	SlowestMS         int64            `json:"slowest_ms"`
 }
 
+type GapReasons struct {
+	NoSamples   int64 `json:"no_samples"`
+	Offline     int64 `json:"offline"`
+	ReadFailing int64 `json:"read_failing"`
+	Unknown     int64 `json:"unknown"`
+}
+
 type CollectorHealth struct {
+	GapReasons    GapReasons         `json:"gap_reasons"`
 	MeasuredAt    string             `json:"measured_at"`
 	Ping24h       CoverageWindow     `json:"ping_24h"`
 	Metric24h     CoverageWindow     `json:"metric_24h"`

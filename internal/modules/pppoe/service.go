@@ -236,7 +236,7 @@ func (s *Service) blockedSessionPage(ctx context.Context, store PPStore, company
 	if pageSize == 0 {
 		pageSize = PageSize
 	}
-	catalog, _ := s.readDeviceCatalog(ctx, company, in.DeviceID) // ignored: blocking also uses partial catalog entries
+	catalog, complete := s.readDeviceCatalog(ctx, company, in.DeviceID)
 	scanQ := *in.Query
 	scanQ.State = ""
 	scanQ.PageSize = 200
@@ -260,6 +260,9 @@ func (s *Service) blockedSessionPage(ctx context.Context, store PPStore, company
 			}
 		}
 		MarkBlocked(page.Rows, catalog)
+		if complete {
+			applyCatalogProfiles(page.Rows, catalog)
+		}
 		for _, row := range page.Rows {
 			if !row.Blocked {
 				continue
@@ -293,23 +296,23 @@ func (s *Service) readDeviceCatalog(ctx context.Context, company, deviceID strin
 	if !ok {
 		return nil, false
 	}
-	// ignored: The catalog timestamp is not needed to join by login.
-	entries, _, limited, code := catStore.ReadPPPCatalog(ctx, company, deviceID)
+	entries, dates, limited, code := catStore.ReadPPPCatalog(ctx, company, deviceID)
 	if code != OK {
 		return nil, false
 	}
-	return entries, !limited
+	return entries, !limited && (len(entries) > 0 || dates[deviceID] != "")
 }
 
 func (s *Service) enrichDeviceRowsFromCatalog(ctx context.Context, company, deviceID string, rows []PPRow) {
 	if len(rows) == 0 || deviceID == "" {
 		return
 	}
-	if entries, complete := s.readDeviceCatalog(ctx, company, deviceID); len(entries) > 0 {
+	entries, complete := s.readDeviceCatalog(ctx, company, deviceID)
+	if len(entries) > 0 {
 		MarkBlocked(rows, entries)
-		if complete {
-			applyCatalogProfiles(rows, entries)
-		}
+	}
+	if complete {
+		applyCatalogProfiles(rows, entries)
 	}
 }
 

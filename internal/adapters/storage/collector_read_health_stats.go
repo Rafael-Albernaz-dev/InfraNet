@@ -2,7 +2,6 @@ package storage
 
 import (
 	"context"
-	"database/sql"
 
 	"infradesktop/internal/modules/pulse"
 )
@@ -33,9 +32,9 @@ type sampleScanRange struct {
 
 func loadDeviceSampleStats(
 	ctx context.Context,
-	db *sql.DB,
+	db queryer,
 	start24, end int64,
-) (map[string]*deviceSampleStat, pulse.CoverageWindow, pulse.CoverageWindow, error) {
+) (map[string]*deviceSampleStat, error) {
 	out := map[string]*deviceSampleStat{}
 	ensure := func(id string) *deviceSampleStat {
 		st, ok := out[id]
@@ -45,64 +44,60 @@ func loadDeviceSampleStats(
 		}
 		return st
 	}
-	pingCov, err := scanKindSampleStats(ctx, db, sampleWindowSpec{"ping", 10, start24, end}, out, ensure)
-	if err != nil {
-		return nil, pulse.CoverageWindow{}, pulse.CoverageWindow{}, err
+	for _, spec := range []sampleWindowSpec{{"ping", 10, start24, end}, {"metric", 60, start24, end}} {
+		if err := scanKindSampleStats(ctx, db, spec, ensure); err != nil {
+			return nil, err
+		}
 	}
-	metricCov, err := scanKindSampleStats(ctx, db, sampleWindowSpec{"metric", 60, start24, end}, out, ensure)
-	if err != nil {
-		return nil, pulse.CoverageWindow{}, pulse.CoverageWindow{}, err
-	}
-	return out, pingCov, metricCov, nil
+	return out, nil
 }
 
 func scanKindSampleStats(
 	ctx context.Context,
-	db *sql.DB,
+	db queryer,
 	spec sampleWindowSpec,
-	stats map[string]*deviceSampleStat,
 	ensure func(string) *deviceSampleStat,
-) (pulse.CoverageWindow, error) {
+) error {
 	first, after, slots := pulse.SampleCoverageSlots(spec.start24, spec.end, spec.cadence)
 	if slots <= 0 {
-		return pulse.CoverageWindow{}, nil
+		return nil
 	}
 	isPing := spec.kind == "ping"
 	cohortRange := sampleScanRange{kind: spec.kind, fromBucket: first - 120, toBucket: first + 120, isPing: isPing}
 	if err := scanSampleCohort(ctx, db, cohortRange, ensure); err != nil {
-		return pulse.CoverageWindow{}, err
+		return err
 	}
 	firstFull := ((first + sampleRollupBucketSec - 1) / sampleRollupBucketSec) * sampleRollupBucketSec
 	lastFull := (after / sampleRollupBucketSec) * sampleRollupBucketSec
 	if firstFull < lastFull {
 		fullRange := sampleScanRange{kind: spec.kind, fromBucket: firstFull, toBucket: lastFull, isPing: isPing}
 		if err := addSampleBucketStats(ctx, db, fullRange, ensure); err != nil {
-			return pulse.CoverageWindow{}, err
+			return err
 		}
 		if first < firstFull {
 			left := sampleScanRange{kind: spec.kind, fromBucket: first, toBucket: firstFull, isPing: isPing}
 			if err := addRawSampleStats(ctx, db, left, ensure); err != nil {
-				return pulse.CoverageWindow{}, err
+				return err
 			}
 		}
 		if lastFull < after {
 			right := sampleScanRange{kind: spec.kind, fromBucket: lastFull, toBucket: after, isPing: isPing}
 			if err := addRawSampleStats(ctx, db, right, ensure); err != nil {
-				return pulse.CoverageWindow{}, err
+				return err
 			}
 		}
 	} else {
 		all := sampleScanRange{kind: spec.kind, fromBucket: first, toBucket: after, isPing: isPing}
 		if err := addRawSampleStats(ctx, db, all, ensure); err != nil {
-			return pulse.CoverageWindow{}, err
+			return err
 		}
 	}
-	return summarizeKindCoverage(stats, slots, isPing), nil
+	return nil
 }
 
 func scanSampleCohort(
 	ctx context.Context,
-	db *sql.DB,
+	db queryer,
 	r sampleScanRange,
 	ensure func(string) *deviceSampleStat,
 ) error {
@@ -133,7 +128,7 @@ func scanSampleCohort(
 
 func addSampleBucketStats(
 	ctx context.Context,
-	db *sql.DB,
+	db queryer,
 	r sampleScanRange,
 	ensure func(string) *deviceSampleStat,
 ) error {
@@ -147,7 +142,7 @@ func addSampleBucketStats(
 
 func addRawSampleStats(
 	ctx context.Context,
-	db *sql.DB,
+	db queryer,
 	r sampleScanRange,
 	ensure func(string) *deviceSampleStat,
 ) error {
@@ -162,7 +157,7 @@ func addRawSampleStats(
 
 func scanSampleCountRows(
 	ctx context.Context,
-	db *sql.DB,
+	db queryer,
 	query string,
 	args []any,
 	isPing bool,
@@ -191,30 +186,6 @@ func scanSampleCountRows(
 	return rows.Err()
 }
 
-func summarizeKindCoverage(stats map[string]*deviceSampleStat, slots int64, isPing bool) pulse.CoverageWindow {
-	var devices, found, successes int64
-	for _, st := range stats {
-		if isPing {
-			if st.inPingCohort {
-				devices++
-				found += st.pingFound
-				successes += st.pingOK
-			}
-		} else if st.inMetricCohort {
-			devices++
-			found += st.metricFound
-			successes += st.metricOK
-		}
-	}
-	expected := slots * devices
-	return pulse.CoverageWindow{
-		Expected:  expected,
-		Found:     found,
-		Successes: successes,
-		Gaps:      max(int64(0), expected-found),
-	}
-}
-
 type deviceAttemptStat struct {
 	slowestMS  int64
 	err24Fault string
@@ -226,7 +197,7 @@ type faultAgg struct {
 	lastAt int64
 }
 
-func loadDeviceAttemptStats(ctx context.Context, db *sql.DB, start24 int64) (map[string]*deviceAttemptStat, error) {
+func loadDeviceAttemptStats(ctx context.Context, db queryer, start24 int64) (map[string]*deviceAttemptStat, error) {
 	out := map[string]*deviceAttemptStat{}
 	ensure := func(id string) *deviceAttemptStat {
 		st, ok := out[id]
@@ -280,7 +251,7 @@ func applyTopFaults(faults map[string]map[string]faultAgg, ensure func(string) *
 	}
 }
 
-func mergeSlowest(ctx context.Context, db *sql.DB, query string, args []any, ensure func(string) *deviceAttemptStat) error {
+func mergeSlowest(ctx context.Context, db queryer, query string, args []any, ensure func(string) *deviceAttemptStat) error {
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
@@ -300,7 +271,7 @@ func mergeSlowest(ctx context.Context, db *sql.DB, query string, args []any, ens
 	return rows.Err()
 }
 
-func mergeFaults(ctx context.Context, db *sql.DB, query string, args []any, faults map[string]map[string]faultAgg) error {
+func mergeFaults(ctx context.Context, db queryer, query string, args []any, faults map[string]map[string]faultAgg) error {
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err

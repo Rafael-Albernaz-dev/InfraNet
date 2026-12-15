@@ -127,6 +127,12 @@ export type CollectorReadHealth = {
   ping_24h: CollectorCoverageWindow;
   metric_24h: CollectorCoverageWindow;
   explained_gaps: number;
+  gap_reasons?: {
+    no_samples: number;
+    offline: number;
+    read_failing: number;
+    unknown: number;
+  };
   failing_count: number;
   no_access_count: number;
   offline_count: number;

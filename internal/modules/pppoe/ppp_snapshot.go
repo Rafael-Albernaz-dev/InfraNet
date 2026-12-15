@@ -41,12 +41,19 @@ func (s *Service) pppSnapshot(ctx context.Context, company string, in PPInput, v
 		return pppL2TPCatalog(entries, devices, names), code
 	}
 	filtered := entries[:0]
-	catalogByDevice := map[string][]equipment.PPPEntry{}
+	catalogByDevice := map[string]sessionCatalog{}
+	// A completed read can contain zero entries. Missing sources remain unknown.
+	for id, at := range dates {
+		catalogByDevice[id] = sessionCatalog{complete: !limited && at != ""}
+	}
 	for _, e := range entries {
 		if devices[e.DeviceID].ID != "" {
 			e.Concentrator = names[e.DeviceID]
 			filtered = append(filtered, e)
-			catalogByDevice[e.DeviceID] = append(catalogByDevice[e.DeviceID], e)
+			cat := catalogByDevice[e.DeviceID]
+			cat.entries = append(cat.entries, e)
+			cat.complete = !limited
+			catalogByDevice[e.DeviceID] = cat
 		}
 	}
 	removals, code := store.ReadPPPRemovals(ctx, company, in.DeviceID)
@@ -161,6 +168,10 @@ func filterPPPRemovals(
 	return out
 }
 
+type sessionCatalog struct {
+	entries  []equipment.PPPEntry
+	complete bool
+}
 type pppSessionSnapshot struct {
 	all          []equipment.PPPEntry
 	fresh        map[string]bool
@@ -170,7 +181,7 @@ type pppSessionSnapshot struct {
 
 func (s *Service) collectPPPSessions(
 	ctx context.Context, company string, devices map[string]Device,
-	names map[string]string, catalogByDevice map[string][]equipment.PPPEntry, in PPInput,
+	names map[string]string, catalogByDevice map[string]sessionCatalog, in PPInput,
 ) (pppSessionSnapshot, Code) {
 	now := s.pppCatalogNow()
 	freshOnly := in.PPPQuery != nil && in.PPPQuery.Screen == "sessions"
@@ -248,21 +259,27 @@ func pppDevices(devices []Device, id string) map[string]Device {
 }
 
 func (s *Service) pppDeviceSessions(
-	ctx context.Context, company string, d Device, name string, catalog []equipment.PPPEntry, now time.Time,
+	ctx context.Context, company string, d Device, name string, catalog sessionCatalog, now time.Time,
 ) ([]equipment.PPPEntry, equipment.PPPSource, *equipment.PPObservation, Code) {
 	source := equipment.PPPSource{DeviceID: d.ID, Name: name}
 	o, code := s.inv.Store.(equipment.PPPCatalogStore).PPPCatalogObservation(ctx, company, d.ID, "")
 	if code != OK || o == nil {
 		return nil, source, nil, code
 	}
-	MarkBlocked(o.Rows, catalog)
-	clients := sessionClients(catalog)
+	MarkBlocked(o.Rows, catalog.entries)
+	if catalog.complete {
+		applyCatalogProfiles(o.Rows, catalog.entries)
+	} else {
+		clients := sessionClients(catalog.entries)
+		for i := range o.Rows {
+			o.Rows[i].Client = clients[o.Rows[i].Login]
+		}
+	}
 	source.ReadAt = o.Provenance.Ended
 	source.Fresh = pppSourceFresh(o.Provenance.Ended, now)
 	entries := make([]equipment.PPPEntry, 0, len(o.Rows))
 	for i := range o.Rows {
 		row := &o.Rows[i]
-		row.Client = clients[row.Login]
 		e := equipment.PPPEntry{ID: row.ID, Kind: "session", Name: row.Login, DeviceID: d.ID, Concentrator: name,
 			At: o.Provenance.Ended, ObservationID: o.ID, State: row.State, Blocked: row.Blocked,
 			Session: row, Client: row.Client}
@@ -271,6 +288,9 @@ func (s *Service) pppDeviceSessions(
 			e.Service = row.Context.Service
 			e.Interface = row.Context.Interface
 			e.VLAN = row.Context.VLAN
+		}
+		if e.Profile == "" {
+			e.Profile = row.CatalogProfile
 		}
 		entries = append(entries, e)
 	}

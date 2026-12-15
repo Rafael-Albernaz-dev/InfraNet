@@ -15,7 +15,7 @@ const (
 )
 
 func collectorPingBucket(value pulse.DeviceStatus) (int64, bool, bool) {
-	if value.CheckedAt.IsZero() {
+	if value.CheckedAt.IsZero() || value.ProbeSample.Outcome == pulse.ProbeUnavailable {
 		return 0, false, false
 	}
 	at := value.ScheduledAt

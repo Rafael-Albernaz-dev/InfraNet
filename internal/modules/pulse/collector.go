@@ -59,7 +59,8 @@ func (c *Collector) refresh(ctx context.Context) {
 		profile, targets = "", nil
 	}
 	profileChanged := profile != c.profile
-	if profileChanged {
+	if profileChanged || len(targets) == 0 && len(c.targets) > 0 {
+		c.gateway = gatewayObservation{}
 		c.tracker = NewTracker()
 		c.probeCadence = nil
 		c.loggedNetwork = ""
@@ -88,17 +89,23 @@ func (c *Collector) Step(ctx context.Context, second int, now time.Time) {
 }
 func (c *Collector) probeSlot(ctx context.Context, tick int, scheduled time.Time, now func() time.Time) {
 	c.mu.Lock()
+	if len(c.targets) == 0 {
+		c.mu.Unlock()
+		return
+	}
 	pending := c.dueProbes(tick, scheduled)
+	gatewayDue := c.gateway.due(scheduled)
 	tracker, local := c.tracker, c.localNet
 	c.mu.Unlock()
+	var gateway sync.WaitGroup
 	if local != nil {
 		tracker.setLocalOnline(local.Online(), scheduled)
-		second := tick % Slots
-		if second == 0 || second == Slots/2 {
-			c.probeGateway(ctx, local.Gateway(), scheduled)
+		if gatewayDue {
+			gateway.Go(func() { c.probeGateway(ctx, tracker, local.Gateway(), scheduled) })
 		}
 	}
 	c.probeDevices(ctx, tracker, pending, now)
+	gateway.Wait()
 	c.publishSlotSnapshot(ctx, tracker, now())
 }
 func (c *Collector) publishSlotSnapshot(ctx context.Context, tracker *Tracker, snapAt time.Time) {

@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { SessionPlanBlock } from './pppoe-session-summary-blocks';
+import { act, render, screen } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
 import { PPPoESessionsTable } from './pppoe-sessions-view';
 import { SessionAuthContent } from './pppoe-session-auth-content';
 import { SessionLoading } from './pppoe-session-loading';
-import type { PPRow } from '../../platform/wails/presentation';
+import { pppoeAPI, type PPRow } from '../../platform/wails/presentation';
 import type { PPContext } from '../../platform/wails/pppoe-types';
 import type { Device } from '../equipment/equipment-api';
 
@@ -159,4 +160,94 @@ it('shows missing applied speed without inventing the plan when queue has no rat
   expect(screen.getByText(/MPPE128 stateless/)).toBeVisible();
   expect(screen.getByText('100 / PPPoE-Fibra / vlan100')).toBeVisible();
   expect(screen.getByText('02:00:00:00:00:01')).toBeVisible();
+});
+
+it('explains the absence of an ERP reference in the session', () => {
+  const selected = { ...row, context: undefined, catalog_missing: true };
+  render(
+    <SessionPlanBlock
+      selected={selected}
+      current={{
+        observation_id: 'o',
+        count: 1,
+        provenance: { ended_at: '' },
+        quality: { status: 'complete' },
+      }}
+    />,
+  );
+  expect(screen.getByText('Sem cadastro no ERP para este login')).toBeVisible();
+});
+
+it('refreshes the ERP reference on the same observation and stops on unmount', async () => {
+  vi.useFakeTimers();
+  const selected = { ...row, context: undefined };
+  const detail = vi
+    .spyOn(pppoeAPI, 'detail')
+    .mockResolvedValueOnce({
+      code: 'OK',
+      profile_id: 'p',
+      activation_id: 'a',
+      data: { total: 1, rows: [{ ...selected, catalog_missing: true }] },
+    })
+    .mockResolvedValue({
+      code: 'OK',
+      profile_id: 'p',
+      activation_id: 'a',
+      data: {
+        total: 1,
+        rows: [
+          { ...selected, client: 'Cliente A', catalog_profile: 'Plano A' },
+        ],
+      },
+    });
+  try {
+    const view = render(
+      <SessionPlanBlock
+        source={{ profile: 'p', activation: 'a', device: 'd' }}
+        selected={selected}
+        current={{
+          observation_id: 'o',
+          count: 1,
+          provenance: { ended_at: '' },
+          quality: { status: 'complete' },
+        }}
+      />,
+    );
+    expect(detail).not.toHaveBeenCalled();
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    expect(
+      screen.getByText('Sem cadastro no ERP para este login'),
+    ).toBeVisible();
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    expect(screen.getByText('Cliente A')).toBeVisible();
+    expect(screen.getByText(/Plano A · cadastro PPP/)).toBeVisible();
+    view.unmount();
+    await act(() => vi.advanceTimersByTimeAsync(20000));
+    expect(detail).toHaveBeenCalledTimes(2);
+  } finally {
+    detail.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
+it('distinguishes a conflicting catalog from a missing ERP reference', () => {
+  render(
+    <SessionPlanBlock
+      selected={{ ...row, catalog_ambiguous: true }}
+      current={{
+        observation_id: 'o',
+        count: 1,
+        provenance: { ended_at: '' },
+        quality: { status: 'complete' },
+      }}
+    />,
+  );
+  expect(
+    screen.getByText('Mais de um cadastro no roteador para este login'),
+  ).toBeVisible();
+  expect(
+    screen.getByText('Nome não identificado nos cadastros do roteador'),
+  ).toBeVisible();
+  expect(screen.queryByText(/Sem cadastro no ERP/)).not.toBeInTheDocument();
+  expect(screen.queryByText('SGP-PLANO-ID3')).not.toBeInTheDocument();
 });

@@ -1,3 +1,4 @@
+import { useEventsClock } from './event-priority-state';
 import { useState } from 'react';
 import type {
   CollectorDeviceReadHealth,
@@ -148,16 +149,52 @@ function HealthTable(p: {
       >
         <thead>
           <tr>
-            <th data-column="name" data-fixed="true">
+            <th
+              title="Equipamento ativo da empresa. Abra a ficha pelo nome."
+              data-column="name"
+              data-fixed="true"
+            >
               Equipamento
             </th>
-            <th data-column="type">Tipo</th>
-            <th data-column="status">Situação</th>
-            <th data-column="last_read">Última leitura</th>
-            <th data-column="success_24h">Sucesso 24 h</th>
-            <th data-column="gaps_24h">Lacunas 24 h</th>
-            <th data-column="common_error">Erro mais comum</th>
-            <th data-column="slowest">Leitura mais lenta</th>
+            <th title="Função do equipamento na rede." data-column="type">
+              Tipo
+            </th>
+            <th
+              title="Situação atual do ping, do acesso e das leituras."
+              data-column="status"
+            >
+              Situação
+            </th>
+            <th
+              title="Última leitura bem-sucedida. Fora do ar, mostra a última resposta ao ping."
+              data-column="last_read"
+            >
+              Última leitura
+            </th>
+            <th
+              title="Leituras com sucesso sobre as previstas. Em Só ping, respostas sobre as sondas registradas."
+              data-column="success_24h"
+            >
+              Sucesso 24 h
+            </th>
+            <th
+              title="Intervalos previstos sem amostra de leitura ou, em Só ping, de ping. Tentativas com erro não são lacunas."
+              data-column="gaps_24h"
+            >
+              Lacunas 24 h
+            </th>
+            <th
+              title="Falha mais frequente em 24 h ou no evento de falha repetida em 12 h."
+              data-column="common_error"
+            >
+              Erro mais comum
+            </th>
+            <th
+              title="Maior duração de uma tentativa de leitura em 24 h."
+              data-column="slowest"
+            >
+              Leitura mais lenta
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -215,6 +252,7 @@ export function CollectorHealthPage(p: {
     container,
     p.initial,
   );
+  useEventsClock(Boolean(health && !p.initial));
   const age = health?.measured_at ? formatAge(health.measured_at) : '';
   const blockState = buildHealthBlockState({
     health,

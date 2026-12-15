@@ -73,6 +73,7 @@ function SessionInformationTab(p: SessionInformationTabProps) {
           }}
         />
         <SessionPlanBlock
+          source={{ profile, activation, device: device.id }}
           selected={selected}
           current={current}
           fastTrack={p.fastTrack}

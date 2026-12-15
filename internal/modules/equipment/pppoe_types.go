@@ -72,6 +72,8 @@ const (
 type PPRow struct {
 	APStation        *APStation       `json:"ap_station,omitempty"`
 	APSignal         *APStationSignal `json:"ap_signal,omitempty"`
+	CatalogMissing   bool             `json:"catalog_missing,omitempty"`
+	CatalogAmbiguous bool             `json:"catalog_ambiguous,omitempty"`
 	CatalogProfile   string           `json:"catalog_profile,omitempty"`
 	TunnelReason     PPTunnelReason   `json:"tunnel_reason,omitempty"`
 	LinkedAPName     string           `json:"linked_ap_name,omitempty"`

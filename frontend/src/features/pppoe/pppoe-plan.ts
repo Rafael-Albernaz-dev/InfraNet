@@ -1,5 +1,5 @@
 import { formatRate } from '../equipment/network-format';
-import type { PPContext } from '../../platform/wails/pppoe-types';
+import type { PPContext, PPRow } from '../../platform/wails/pppoe-types';
 
 export function sessionPlan(
   context?: PPContext,
@@ -40,4 +40,19 @@ export function appliedSpeed(context?: PPContext): string {
   return downUnit && downUnit === upUnit
     ? `${downValue} / ${upValue} ${downUnit}`
     : `${down} / ${up}`;
+}
+
+export function registrationPlan(row: PPRow) {
+  if (row.catalog_missing) return 'Sem cadastro no ERP para este login';
+  if (row.catalog_ambiguous)
+    return 'Mais de um cadastro no roteador para este login';
+  return sessionPlan(row.context, row.catalog_profile);
+}
+
+export function registrationClient(row: PPRow) {
+  if (row.client) return row.client;
+  if (row.catalog_ambiguous)
+    return 'Nome não identificado nos cadastros do roteador';
+  if (row.catalog_missing) return 'Sem referência local';
+  return 'Não informado nesta leitura';
 }

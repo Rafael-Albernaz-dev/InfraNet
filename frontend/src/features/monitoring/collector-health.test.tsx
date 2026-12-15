@@ -323,3 +323,31 @@ describe('Saúde da coleta · compartilhamento e visibilidade', () => {
     }
   });
 });
+
+it('separates missing probes from unanswered pings and explains the columns', () => {
+  const initial = makeHealth({
+    gap_reasons: { no_samples: 3, offline: 7, read_failing: 3, unknown: 2 },
+    ping_24h: { expected: 100, found: 80, successes: 60, gaps: 20 },
+  });
+  render(
+    <>
+      <CollectorHealthCard selected initial={initial} />
+      <CollectorHealthPage
+        initial={initial}
+        openEquipment={vi.fn()}
+        openDeviceEvents={vi.fn()}
+      />
+    </>,
+  );
+  expect(screen.getByText(/Ping 75,0 %/)).toBeVisible();
+  expect(screen.getByText(/20 sem resposta/)).toBeVisible();
+  fireEvent.click(screen.getByText(/Motivos das lacunas/));
+  expect(screen.getByText(/equipamento sem resposta \(7\)/)).toBeVisible();
+  expect(screen.getByText(/equipamento sem resposta \(7\)/)).toHaveTextContent(
+    'leitura falhando (3)',
+  );
+  expect(screen.getByText('Lacunas 24 h').closest('th')).toHaveAttribute(
+    'title',
+    expect.stringContaining('sem amostra'),
+  );
+});

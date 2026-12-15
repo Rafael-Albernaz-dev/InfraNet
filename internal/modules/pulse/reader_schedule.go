@@ -32,7 +32,7 @@ func (e *readEntry) regularReadDue(tick int, at time.Time) bool {
 	if e.nextDue.IsZero() {
 		e.nextDue = rephaseDue(e.target.ID, e.interval, e.interval, tick, at, e.lastScheduled)
 	}
-	return !at.Before(e.nextDue)
+	return tickDue(at, e.nextDue)
 }
 
 func (c *ReadCollector) dispatchReads(ctx context.Context, profile string, round int, at time.Time, entries []*readEntry) {

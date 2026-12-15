@@ -80,6 +80,8 @@ export type APStationSignal = {
 export type PPRow = {
   ap_station?: APStation | null;
   ap_signal?: APStationSignal | null;
+  catalog_missing?: boolean;
+  catalog_ambiguous?: boolean;
   catalog_profile?: string;
   tunnel_reason?: string;
   linked_ap_name?: string;

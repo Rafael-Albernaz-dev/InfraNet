@@ -7,6 +7,7 @@ import type {
 import { KeyValues } from '../../shared/ui/KeyValues';
 import {
   formatLast24hLine,
+  formatGapReasons,
   formatQueueLine,
   formatServerLine,
 } from './collector-health-format';
@@ -76,7 +77,15 @@ export function CollectorHealthCard(p: {
   );
   const rows: [string, React.ReactNode][] = health
     ? [
-        ['Últimas 24 h', formatLast24hLine(health)],
+        [
+          'Últimas 24 h',
+          <details>
+            <summary title="Ping mostra respostas por sonda registrada. Leituras mostra sucessos por intervalo previsto.">
+              {formatLast24hLine(health)} · Motivos das lacunas
+            </summary>
+            <span>{formatGapReasons(health)}</span>
+          </details>,
+        ],
         ['Com problema agora', <ProblemSummary key="p" health={health} />],
         ['Fila de leitura', formatQueueLine(health)],
         ['Servidor', formatServerLine(health.server)],
@@ -94,7 +103,7 @@ export function CollectorHealthCard(p: {
       rootRef={setContainer}
       title="Saúde da coleta"
       source="coleta local"
-      note="Situação da leitura dos equipamentos. Atualiza a cada 10 s."
+      note="O ping considera só as sondas registradas nos equipamentos. Atualização a cada 10 s."
       data={{ state: 'ready', content: <KeyValues rows={rows} /> }}
     />
   );

@@ -32,24 +32,34 @@ func (s *Store) ReadCollectorHealth(ctx context.Context, company string, now tim
 	end := now.Unix()
 	start24 := now.Add(-pulse.ReadHealthCoverageWindow).Unix()
 
-	rows, err := loadHealthDeviceRows(ctx, roDB)
+	// Counts and evidence must describe the same snapshot while the collector writes.
+	tx, err := roDB.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return pulse.CollectorHealth{}, equipment.Unavailable
 	}
-	samples, pingCov, metricCov, err := loadDeviceSampleStats(ctx, roDB, start24, end)
+	defer tx.Rollback()
+	rows, err := loadHealthDeviceRows(ctx, tx)
 	if err != nil {
 		return pulse.CollectorHealth{}, equipment.Unavailable
 	}
-	attempts, err := loadDeviceAttemptStats(ctx, roDB, start24)
+	samples, err := loadDeviceSampleStats(ctx, tx, start24, end)
+	if err != nil {
+		return pulse.CollectorHealth{}, equipment.Unavailable
+	}
+	attempts, err := loadDeviceAttemptStats(ctx, tx, start24)
 	if err != nil {
 		return pulse.CollectorHealth{}, equipment.Unavailable
 	}
 
-	out := assembleCollectorHealth(healthAssemblyInput{
-		now: now, pingCov: pingCov, metricCov: metricCov,
+	in := healthAssemblyInput{
+		now:  now,
 		rows: rows, samples: samples, attempts: attempts,
 		start24: start24, end: end,
-	})
+	}
+	out := assembleCollectorHealth(in)
+	if err := explainMetricGaps(ctx, tx, in, &out); err != nil {
+		return pulse.CollectorHealth{}, equipment.Unavailable
+	}
 	out.Server.DBBytes = companyDBSize(s.dir, company)
 	return out, equipment.OK
 }
@@ -85,20 +95,28 @@ func openReadOnlyCompanyDBWithTimeout(path string, busyMillis int64) (*sql.DB, e
 }
 
 type healthDeviceRow struct {
-	id, name, address, role, credID string
-	credRev                         uint64
-	presenceState, lastOnlineAt     string
-	lastSuccessAt, lastFault        string
-	refusedRev                      uint64
-	refusedFault                    string
-	openFailing                     bool
-	openFailCount                   int
-	openFailError                   string
+	id, name, address, role, credID, groupID string
+	policy                                   equipment.PulsePolicy
+	credRev                                  uint64
+	presenceState, lastOnlineAt              string
+	lastSuccessAt, lastFault                 string
+	refusedRev                               uint64
+	refusedFault                             string
+	openFailing                              bool
+	openFailCount                            int
+	openFailError                            string
 }
 
-func loadHealthDeviceRows(ctx context.Context, db *sql.DB) ([]healthDeviceRow, error) {
+func loadHealthDeviceRows(ctx context.Context, db queryer) ([]healthDeviceRow, error) {
+	var st equipment.State
+	if err := loadPulsePolicies(ctx, db, &st); err != nil {
+		return nil, err
+	}
+	if err := loadEquipmentGroups(ctx, db, &st); err != nil {
+		return nil, err
+	}
 	const query = `
-		SELECT d.id, d.name, d.address, d.role, COALESCE(d.credential_id,''),
+  SELECT d.id,COALESCE(d.group_id,''), d.name, d.address, d.role, COALESCE(d.credential_id,''),
 		       COALESCE(c.revision, 0),
 		       COALESCE(p.state,''), COALESCE(p.last_online_at,''),
 		       COALESCE(rs.last_success_at,''), COALESCE(rs.last_fault,''),
@@ -119,7 +137,7 @@ func loadHealthDeviceRows(ctx context.Context, db *sql.DB) ([]healthDeviceRow, e
 	for rows.Next() {
 		var r healthDeviceRow
 		if err = rows.Scan(
-			&r.id, &r.name, &r.address, &r.role, &r.credID, &r.credRev,
+			&r.id, &r.groupID, &r.name, &r.address, &r.role, &r.credID, &r.credRev,
 			&r.presenceState, &r.lastOnlineAt,
 			&r.lastSuccessAt, &r.lastFault,
 			&r.refusedRev, &r.refusedFault,
@@ -127,6 +145,7 @@ func loadHealthDeviceRows(ctx context.Context, db *sql.DB) ([]healthDeviceRow, e
 		); err != nil {
 			return nil, err
 		}
+		r.policy = st.ResolvePulsePolicy(r.id, r.groupID).Effective
 		r.openFailing = r.openFailCount > 0
 		out = append(out, r)
 	}
@@ -134,37 +153,33 @@ func loadHealthDeviceRows(ctx context.Context, db *sql.DB) ([]healthDeviceRow, e
 }
 
 type healthAssemblyInput struct {
-	now                time.Time
-	pingCov, metricCov pulse.CoverageWindow
-	rows               []healthDeviceRow
-	samples            map[string]*deviceSampleStat
-	attempts           map[string]*deviceAttemptStat
-	start24, end       int64
+	now          time.Time
+	rows         []healthDeviceRow
+	samples      map[string]*deviceSampleStat
+	attempts     map[string]*deviceAttemptStat
+	start24, end int64
 }
 
 func assembleCollectorHealth(in healthAssemblyInput) pulse.CollectorHealth {
-	// ignored: only slot counts are needed for per-device 24h coverage.
-	_, _, pingSlots := pulse.SampleCoverageSlots(in.start24, in.end, 10)
-	// ignored: only slot counts are needed for per-device 24h coverage.
-	_, _, metricSlots := pulse.SampleCoverageSlots(in.start24, in.end, 60)
-	out := pulse.CollectorHealth{
-		MeasuredAt: equipment.PPTime(in.now),
-		Ping24h:    in.pingCov,
-		Metric24h:  in.metricCov,
-		Devices:    make([]pulse.DeviceReadHealth, 0, len(in.rows)),
-	}
-	var explainedGaps int64
+	out := pulse.CollectorHealth{MeasuredAt: equipment.PPTime(in.now), Devices: make([]pulse.DeviceReadHealth, 0, len(in.rows))}
 	for _, r := range in.rows {
-		dev := buildDeviceReadHealth(r, in.samples[r.id], in.attempts[r.id], pingSlots, metricSlots)
+		st := in.samples[r.id]
+		pingSlots := expectedSamples(in.start24, in.end, 10, r.policy.PingSeconds)
+		metricSlots := expectedSamples(in.start24, in.end, 60, r.policy.ReadSeconds)
+		if st != nil && st.inPingCohort {
+			addCoverage(&out.Ping24h, pingSlots, st.pingFound, st.pingOK)
+		}
+		if st != nil && st.inMetricCohort && r.credID != "" {
+			addCoverage(&out.Metric24h, metricSlots, st.metricFound, st.metricOK)
+		}
+		dev := buildDeviceReadHealth(r, st, in.attempts[r.id], pingSlots, metricSlots)
 		switch dev.Status {
 		case pulse.ReadHealthFailing:
 			out.FailingCount++
 		case pulse.ReadHealthNoAccess:
 			out.NoAccessCount++
-			explainedGaps += dev.Gaps24h
 		case pulse.ReadHealthOffline:
 			out.OfflineCount++
-			explainedGaps += dev.Gaps24h
 		}
 		if dev.SlowestMS > out.SlowestMS {
 			out.SlowestMS = dev.SlowestMS
@@ -172,11 +187,23 @@ func assembleCollectorHealth(in healthAssemblyInput) pulse.CollectorHealth {
 		}
 		out.Devices = append(out.Devices, dev)
 	}
-	out.ExplainedGaps = min(explainedGaps, in.metricCov.Gaps)
 	sort.Slice(out.Devices, func(i, j int) bool {
 		return strings.ToLower(out.Devices[i].Name) < strings.ToLower(out.Devices[j].Name)
 	})
 	return out
+}
+
+// Stored samples keep their original 10/60 second buckets, even with a slower policy.
+func expectedSamples(start, end, bucket int64, seconds int) int64 {
+	first, after, _ := pulse.SampleCoverageSlots(start, end, bucket) // ignored: use the configured interval within complete buckets.
+	return (after - first) / max(bucket, int64(seconds))
+}
+
+func addCoverage(w *pulse.CoverageWindow, slots, found, success int64) {
+	w.Expected += max(slots, found)
+	w.Found += found
+	w.Successes += success
+	w.Gaps += max(0, slots-found)
 }
 
 func buildDeviceReadHealth(
@@ -195,7 +222,8 @@ func buildDeviceReadHealth(
 		Role:     r.role,
 		Status:   classifyDeviceReadHealth(r),
 	}
-	dev.PingOnly = dev.Status == pulse.ReadHealthPingOnly
+	dev.PingOnly = r.credID == ""
+	applyDeviceCoverage(&dev, st, pingSlots, metricSlots)
 	if dev.Status == pulse.ReadHealthOffline {
 		dev.LastReadAt = r.lastOnlineAt
 		return dev
@@ -206,7 +234,6 @@ func buildDeviceReadHealth(
 		return dev
 	}
 	dev.LastReadAt = r.lastSuccessAt
-	applyDeviceCoverage(&dev, st, pingSlots, metricSlots)
 	applyDeviceAttempts(&dev, r, att)
 	return dev
 }
@@ -237,8 +264,8 @@ func applyDeviceCoverage(dev *pulse.DeviceReadHealth, st *deviceSampleStat, ping
 			expected = pingSlots
 		}
 		if expected > 0 {
-			dev.HasSuccess24h = true
-			dev.Success24hPct = pulse.CoveragePercent(st.pingOK, expected)
+			dev.HasSuccess24h = st.pingFound > 0
+			dev.Success24hPct = pulse.CoveragePercent(st.pingOK, st.pingFound)
 			dev.HasGaps24h = true
 			dev.Gaps24h = max(int64(0), expected-st.pingFound)
 		}

@@ -1,4 +1,8 @@
-import { sessionPlan, planDiffers } from './pppoe-plan';
+import {
+  registrationClient,
+  registrationPlan,
+  planDiffers,
+} from './pppoe-plan';
 import type { PPRow } from '../../platform/wails/presentation';
 import type { Device } from '../equipment/equipment-api';
 import {
@@ -25,10 +29,9 @@ const known = 'Não informado nesta leitura';
 type InformationRows = Parameters<typeof KeyValues>[0]['rows'];
 function authRows(p: SessionAuthInfoProps): InformationRows {
   const { selected, current } = p;
-  const c = selected.context,
-    associated = c?.association === 'associated';
+
   return [
-    ['Cliente', selected.client || known],
+    ['Cliente', registrationClient(selected)],
     ['MTU', selected.mtu ?? known],
     [
       'Autenticação',
@@ -42,7 +45,7 @@ function authRows(p: SessionAuthInfoProps): InformationRows {
         {selected.state === 'OFFLINE' && <OfflineEvidence row={selected} />}
       </details>,
     ],
-    ['Plano (cadastro do SGP)', associated ? sessionPlan(c) : known],
+    ['Plano (cadastro do SGP)', registrationPlan(selected)],
   ];
 }
 function planRows(p: SessionAuthInfoProps): InformationRows {

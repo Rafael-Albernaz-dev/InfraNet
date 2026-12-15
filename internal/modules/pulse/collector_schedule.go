@@ -46,7 +46,7 @@ func (c *Collector) dueProbes(tick int, at time.Time) []scheduledProbe {
 			state.interval = interval
 			state.next = rephaseDue(target.ID, interval, interval, tick, at, state.last)
 		}
-		if !state.busy && !at.Before(state.next) {
+		if !state.busy && tickDue(at, state.next) {
 			due = append(due, scheduledProbe{target, state, state.next})
 			state.last, state.next, state.busy = at, at.Add(interval), true
 		}

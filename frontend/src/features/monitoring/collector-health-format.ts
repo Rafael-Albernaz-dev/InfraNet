@@ -55,9 +55,9 @@ export function isProblemDevice(device: CollectorDeviceReadHealth): boolean {
 
 export function formatLast24hLine(health: CollectorReadHealth): string {
   const pingPct =
-    health.ping_24h.expected > 0
+    health.ping_24h.found > 0
       ? formatPercentBR(
-          (health.ping_24h.successes * 100) / health.ping_24h.expected,
+          (health.ping_24h.successes * 100) / health.ping_24h.found,
         )
       : '—';
   const readPct =
@@ -72,7 +72,24 @@ export function formatLast24hLine(health: CollectorReadHealth): string {
   const expWord = exp === 1 ? 'explicada' : 'explicadas';
   const gapPart =
     gaps > 0 ? `${gaps} ${gapWord}, ${exp} ${expWord}` : '0 lacunas';
-  return `Ping ${pingPct} · leituras ${readPct} · ${gapPart}`;
+  const ping = health.ping_24h;
+  const missed = ping.found - ping.successes;
+  const detail =
+    ping.expected > 0
+      ? ` (${missed} sem resposta, ${ping.gaps} sem amostra)`
+      : '';
+  return `Ping ${pingPct}${detail} · leituras ${readPct} · ${gapPart}`;
+}
+
+export function formatGapReasons(h: CollectorReadHealth) {
+  const r = h.gap_reasons;
+  if (!r) return 'Motivos não disponíveis nesta leitura';
+  return [
+    `Coletor parado ou sem amostras na empresa (${r.no_samples})`,
+    `equipamento sem resposta (${r.offline})`,
+    `leitura falhando (${r.read_failing})`,
+    `sem motivo confirmado (${r.unknown})`,
+  ].join(' · ');
 }
 
 export function formatQueueLine(health: CollectorReadHealth): string {
@@ -129,14 +146,12 @@ export function formatDeviceLastRead(
 export function formatDeviceSuccess24h(
   device: CollectorDeviceReadHealth,
 ): string {
-  if (device.status === 'offline' || device.status === 'no_access') return '—';
   if (!device.has_success_24h) return '—';
   const pct = formatPercentBR(device.success_24h_pct);
   return device.ping_only ? `${pct} do ping` : pct;
 }
 
 export function formatDeviceGaps24h(device: CollectorDeviceReadHealth): string {
-  if (device.status === 'offline' || device.status === 'no_access') return '—';
   if (!device.has_gaps_24h) return '—';
   return String(device.gaps_24h);
 }

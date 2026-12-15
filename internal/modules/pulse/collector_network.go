@@ -5,19 +5,24 @@ import (
 	"time"
 )
 
+const gatewayInterval = 30 * time.Second
+
 type gatewayObservation struct {
+	failures          int
 	address           string
 	checkedAt, downAt time.Time
 	replied           bool
 }
 
-func (c *Collector) probeGateway(ctx context.Context, address string, scheduled time.Time) {
+func (c *Collector) probeGateway(ctx context.Context, tracker *Tracker, address string, scheduled time.Time) {
+	address = c.reserveGateway(tracker, address, scheduled)
 	if address == "" {
-		c.mu.Lock()
-		address = c.gateway.address
-		c.mu.Unlock()
+		return
 	}
-	if address == "" {
+	select {
+	case c.slots <- struct{}{}:
+		defer func() { <-c.slots }()
+	case <-ctx.Done():
 		return
 	}
 	outcome := c.prober.Probe(ctx, address)
@@ -26,20 +31,21 @@ func (c *Collector) probeGateway(ctx context.Context, address string, scheduled 
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if scheduled.Before(c.gateway.checkedAt) {
+	if tracker != c.tracker || !scheduled.Equal(c.gateway.checkedAt) {
 		return
 	}
-	if c.gateway.address != address {
-		c.gateway = gatewayObservation{address: address}
-	}
-	c.gateway.checkedAt = scheduled
 	switch outcome {
 	case Reply:
-		c.gateway.replied, c.gateway.downAt = true, time.Time{}
+		c.gateway.replied, c.gateway.downAt, c.gateway.failures = true, time.Time{}, 0
 	case NoReply:
 		if c.gateway.replied && c.gateway.downAt.IsZero() {
-			c.gateway.downAt = scheduled
+			c.gateway.failures++
+			if c.gateway.failures == 3 {
+				c.gateway.downAt = scheduled
+			}
 		}
+	default:
+		c.gateway.failures = 0
 	}
 }
 
@@ -50,4 +56,24 @@ func (c *Collector) networkSnapshot(tracker *Tracker, now time.Time) Snapshot {
 		snap.Reason = ReasonGatewaySilent
 	}
 	return snap
+}
+
+func (c *Collector) reserveGateway(tracker *Tracker, address string, scheduled time.Time) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.tracker != tracker || !c.gateway.due(scheduled) {
+		return ""
+	}
+	if address == "" {
+		address = c.gateway.address
+	}
+	if address != c.gateway.address {
+		c.gateway = gatewayObservation{address: address}
+	}
+	c.gateway.checkedAt = scheduled
+	return address
+}
+
+func (g gatewayObservation) due(scheduled time.Time) bool {
+	return g.checkedAt.IsZero() || tickDue(scheduled, g.checkedAt.Add(gatewayInterval))
 }
