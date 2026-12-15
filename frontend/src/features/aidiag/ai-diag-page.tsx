@@ -154,7 +154,11 @@ export function AIDiagPage({
   onOpenEvents,
   onConfigure,
 }: AIDiagPageProps) {
-  const { status, history, job, ask, cancel } = useAIDiag(profile, activation);
+  const { status, history, job, ask, cancel, refresh } = useAIDiag(
+    profile,
+    activation,
+    scope,
+  );
   const [selectedHistory, setSelectedHistory] = useState<AIHistoryItem>();
   const selection = useQuestionSelection(status, scope, job);
   const { selected, question } = selection;
@@ -201,10 +205,18 @@ export function AIDiagPage({
       />
       {job && <AIDiagProgress job={job} retry={submit} />}
       {activeAnswer && (
-        <AIDiagAnswer job={activeAnswer} onOpenEvents={onOpenEvents} />
+        <AIDiagAnswer
+          key={activeAnswer.id}
+          profile={profile}
+          activation={activation}
+          job={activeAnswer}
+          onOpenEvents={onOpenEvents}
+        />
       )}
       <AIDiagHistory
-        items={history}
+        history={history}
+        retry={refresh}
+        warning={job?.history_error}
         selectedId={selectedHistory?.id}
         onSelect={setSelectedHistory}
       />

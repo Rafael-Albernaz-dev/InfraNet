@@ -32,23 +32,25 @@ type AICitedEvent struct {
 }
 
 type AIAskJob struct {
-	ID          string         `json:"id"`
-	State       string         `json:"state"`
-	Provider    string         `json:"provider"`
-	ProviderLbl string         `json:"provider_label"`
-	Scope       string         `json:"scope"`
-	Question    string         `json:"question"`
-	Answer      string         `json:"answer,omitempty"`
-	CitedEvents []AICitedEvent `json:"cited_events,omitempty"`
-	WhatRead    string         `json:"what_read,omitempty"`
-	ElapsedSec  int            `json:"elapsed_sec"`
-	Model       string         `json:"model,omitempty"`
-	Effort      string         `json:"effort,omitempty"`
-	TimeoutSec  int            `json:"timeout_sec"`
-	Steps       []AIAskStep    `json:"steps,omitempty"`
-	Thought     string         `json:"thought,omitempty"`
-	CompletedAt string         `json:"completed_at,omitempty"`
-	Error       string         `json:"error,omitempty"`
+	HistoryPending bool           `json:"history_pending,omitempty"`
+	HistoryError   string         `json:"history_error,omitempty"`
+	ID             string         `json:"id"`
+	State          string         `json:"state"`
+	Provider       string         `json:"provider"`
+	ProviderLbl    string         `json:"provider_label"`
+	Scope          string         `json:"scope"`
+	Question       string         `json:"question"`
+	Answer         string         `json:"answer,omitempty"`
+	CitedEvents    []AICitedEvent `json:"cited_events,omitempty"`
+	WhatRead       string         `json:"what_read,omitempty"`
+	ElapsedSec     int            `json:"elapsed_sec"`
+	Model          string         `json:"model,omitempty"`
+	Effort         string         `json:"effort,omitempty"`
+	TimeoutSec     int            `json:"timeout_sec"`
+	Steps          []AIAskStep    `json:"steps,omitempty"`
+	Thought        string         `json:"thought,omitempty"`
+	CompletedAt    string         `json:"completed_at,omitempty"`
+	Error          string         `json:"error,omitempty"`
 }
 
 type AIAskResult struct {
@@ -78,14 +80,17 @@ type AIHistoryItem struct {
 }
 
 type AIHistoryResult struct {
+	Error string          `json:"error,omitempty"`
 	Code  string          `json:"code"`
 	Items []AIHistoryItem `json:"items"`
 }
 
 type aiRunningJob struct {
-	job     AIAskJob
-	started time.Time
-	cancel  context.CancelFunc
+	profile, activation string
+	completed           time.Time
+	job                 AIAskJob
+	started             time.Time
+	cancel              context.CancelFunc
 }
 
 type aiDiagJobs struct {
@@ -133,18 +138,26 @@ func (a *App) aiDiagStore(profile, activation string) *aidiag.IPCDiagStore {
 }
 
 func (a *App) callLocalAIDiag(ctx context.Context, req ipc.Request) (*ipc.AIDiagView, foundation.Code) {
-	client := a.localAIClient()
+	client, remote := a.localAIClients()
 	if client == nil {
 		return nil, foundation.Unavailable
 	}
-	if account, ok := client.(*ipc.AccountClient); ok {
-		profile, activation, code := account.AIDiagnosticLocalScope(ctx)
-		if code != foundation.OK {
-			return nil, code
+	var res ipc.Response
+	if account, ok := client.(*ipc.AccountClient); ok && remote != nil && ipc.CollectorAuditOperation(req.Op) {
+		res = account.LocalCollectorAudit(ctx, remote, req)
+	} else {
+		if account, ok := client.(*ipc.AccountClient); ok {
+			profile, activation, code := account.AIDiagnosticLocalScope(ctx)
+			if code != foundation.OK {
+				return nil, code
+			}
+			if ipc.CollectorAuditOperation(req.Op) && (req.ExpectedProfile != profile || req.ExpectedActivation != activation) {
+				return nil, foundation.ProfileChanged
+			}
+			req.ExpectedProfile, req.ExpectedActivation = profile, activation
 		}
-		req.ExpectedProfile, req.ExpectedActivation = profile, activation
+		res = client.Call(ctx, req)
 	}
-	res := client.Call(ctx, req)
 	if res.Code != foundation.OK {
 		return nil, res.Code
 	}
@@ -154,13 +167,16 @@ func (a *App) callLocalAIDiag(ctx context.Context, req ipc.Request) (*ipc.AIDiag
 	return res.Data.AIDiag, foundation.OK
 }
 
-func (a *App) localAIClient() ipcClient {
+func (a *App) localAIClients() (ipcClient, *ipc.AccountClient) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.collector != nil && a.collector.local != nil {
-		return a.collector.local
+		if a.collector.config.OnServer && a.client == a.collector.remote {
+			return a.collector.local, a.collector.remote
+		}
+		return a.collector.local, nil
 	}
-	return a.client
+	return a.client, nil
 }
 
 func (a *App) aiNetworkReader(companyID string) (domaidiag.NetworkReader, func()) {
@@ -246,7 +262,9 @@ func (a *App) startAIJob(input AIQuestionInput, st Result, binding aidiag.Provid
 		ProviderLbl: bindingProviderDisplayName(binding.Provider), Scope: scope, Question: strings.TrimSpace(input.Question),
 		Model: model, Effort: effort, TimeoutSec: timeout,
 	}
-	a.putAIJob(initial.ID, &aiRunningJob{job: initial, cancel: cancel, started: time.Now()})
+	a.putAIJob(initial.ID, &aiRunningJob{
+		job: initial, cancel: cancel, started: time.Now(), profile: st.Profile, activation: st.Activation,
+	})
 	execCtx := aiExecContext{
 		initial: initial, activation: st.Activation, session: sessionFromStatus(st, input.Profile),
 	}
@@ -269,13 +287,15 @@ func (a *App) runAIJob(ctx context.Context, cancel context.CancelFunc, ec aiExec
 	provider := domaidiag.Provider(job.Provider)
 	progress := func(p aidiag.Progress) { a.updateAIProgress(job.ID, p) }
 	mcp := &aidiag.MCPServerConfig{
-		Audit: diagStore, Limiter: diagStore, Reader: reader,
+		AuditFailure: a.auditFailure(job.ID, "Não foi possível gravar uma leitura da IA"),
+		Audit:        diagStore, Limiter: diagStore, Reader: reader,
 		Provider: provider, Model: job.Model, QueryID: job.ID, ExpectedCompanyID: ec.session.CompanyID,
 		Session: func(context.Context) domaidiag.SessionContext { return ec.session },
 	}
 	connector := aidiag.NewCLIConnector(nil, diagStore)
 	resp, err := connector.Ask(ctx, aidiag.AskRequest{
-		QueryID: job.ID, Provider: provider, Model: job.Model, Effort: job.Effort,
+		AuditFailure: a.auditFailure(job.ID, "Não foi possível gravar a pergunta"),
+		QueryID:      job.ID, Provider: provider, Model: job.Model, Effort: job.Effort,
 		ScopeLabel: job.Scope, Question: job.Question, Session: ec.session, Reader: reader,
 		MCPBinary: mcpBin, MCP: mcp, Progress: progress, Cache: &a.aiDiag.preparation,
 		Timeout: time.Duration(job.TimeoutSec) * time.Second,
@@ -298,7 +318,9 @@ func (a *App) finishAIJob(jobID string, resp *aidiag.AskResponse, err error, ela
 		return
 	}
 	entry.job.ElapsedSec = elapsed
-	entry.job.CompletedAt = time.Now().Format("15:04")
+	entry.job.HistoryPending = false
+	entry.completed = time.Now()
+	entry.job.CompletedAt = entry.completed.Format("15:04")
 	entry.job.WhatRead = whatRead
 	if entry.job.State == "CANCELLED" {
 		return
@@ -335,6 +357,7 @@ func (a *App) AIAskCancel(jobID string) AIAskResult {
 		return AIAskResult{Code: "OK", Job: cp}
 	}
 	entry.job.State = "CANCELLED"
+	entry.job.HistoryPending = true
 	entry.job.Error = "Consulta cancelada pelo usuário."
 	cancel := entry.cancel
 	cp := copyAIJob(entry)

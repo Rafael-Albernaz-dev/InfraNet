@@ -344,7 +344,7 @@ function useInlineAIDiag(
   const status = useAIStatus();
   const [job, setJob] = useState<AIAskJob>();
   const [turns, setTurns] = useState<FollowUpTurn[]>([]);
-  const cacheKey = `${profile}|${activation}`;
+  const cacheKey = `${profile}|${activation}|${deviceName}`;
 
   const lastTurn = turns[turns.length - 1];
   const runningFollowUpId =

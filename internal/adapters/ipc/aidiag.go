@@ -60,16 +60,25 @@ var aiDiagFields = map[string][]string{
 // ignored: only membership in aiDiagFields is needed.
 func isAIDiag(op string) bool { _, ok := aiDiagFields[op]; return ok }
 
-func AttachAIDiag(s *Server, store AIDiagStore) { s.aiDiag = store }
+func AttachAIDiag(s *Server, store AIDiagStore, desktop string) {
+	s.aiDiag = store
+	s.aiDesktop = desktop
+}
 
 func validateAIDiag(_ []byte, q Request, fields map[string]json.RawMessage) (Request, foundation.Code) {
 	if q.ContractRevision != ProductRevision {
 		return q, foundation.Version
 	}
-	if strings.TrimSpace(q.Session) == "" {
+	if q.User != "" {
+		if !collectorAuditEnvelope(q, fields) {
+			return q, foundation.Invalid
+		}
+	} else if strings.TrimSpace(q.Session) == "" {
 		return q, foundation.Unauthenticated
+	} else if !hasAIDiagEnvelope(q, fields) {
+		return q, foundation.Invalid
 	}
-	if !hasAIDiagEnvelope(q, fields) || !strictPPObject(fields["aidiag"], aiDiagFields[q.Op]) {
+	if !strictPPObject(fields["aidiag"], aiDiagFields[q.Op]) {
 		return q, foundation.Invalid
 	}
 	var in AIDiagInput
@@ -118,9 +127,14 @@ func (s *Server) dispatchAIDiag(ctx context.Context, uid uint32, q Request, owne
 		ExpectedProfile: q.ExpectedProfile, ExpectedActivation: q.ExpectedActivation,
 	}
 	var view AIDiagView
-	code := s.account.WithAuthorization(ctx, uid, scope, func(uint64) access.Code {
-		return s.executeAIDiagOp(ctx, q, &view)
-	})
+	var code access.Code
+	if q.User != "" {
+		code = s.executeCollectorAudit(ctx, q, owner, &view)
+	} else {
+		code = s.account.WithAuthorization(ctx, uid, scope, func(uint64) access.Code {
+			return s.executeAIDiagOp(ctx, q, &view)
+		})
+	}
 	r.Code = foundation.Code(code)
 	if code != access.OK {
 		return r

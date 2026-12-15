@@ -76,7 +76,7 @@ export function renderSidePages(
     ai:
       route === 'ai' ? (
         <AIDiagPage
-          key={`${view.profile_id}|${view.activation_id}`}
+          key={`${view.profile_id}|${view.activation_id}|${ws.aiScope}`}
           profile={view.profile_id}
           activation={view.activation_id}
           scope={ws.aiScope}

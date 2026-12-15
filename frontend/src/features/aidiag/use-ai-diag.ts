@@ -4,14 +4,13 @@ import {
   type AIAskJob,
   type AIBindingInput,
   type AIAskResult,
-  type AIHistoryItem,
   type AIHistoryResult,
   type AIStatusResult,
 } from '../../platform/wails/aidiag';
 import { shareInFlight } from '../../shared/in-flight';
 import { getCachedAIJob, setCachedAIJob } from './ai-diag-state';
 
-const HISTORY_POLL_MS = 10_000;
+const HISTORY_POLL_MS = 9_000;
 const JOB_POLL_MS = 1_000;
 
 const shareStatus = shareInFlight<AIStatusResult>();
@@ -20,7 +19,7 @@ const shareJobStatus = shareInFlight<AIAskResult>();
 
 function useAIHistory(profile: string, activation: string) {
   const [status, setStatus] = useState<AIStatusResult>();
-  const [history, setHistory] = useState<AIHistoryItem[]>([]);
+  const [history, setHistory] = useState<AIHistoryResult>();
   const refresh = useCallback(() => {
     void shareStatus('status', aiDiagAPI.status)
       .then(setStatus)
@@ -28,10 +27,8 @@ function useAIHistory(profile: string, activation: string) {
     void shareHistory(`${profile}|${activation}`, () =>
       aiDiagAPI.history(profile, activation),
     )
-      .then((result) => {
-        if (result.code === 'OK') setHistory(result.items || []);
-      })
-      .catch(() => undefined);
+      .then(setHistory)
+      .catch(() => setHistory({ code: 'UNAVAILABLE', items: [] }));
   }, [profile, activation]);
 
   useEffect(() => {
@@ -44,6 +41,13 @@ function useAIHistory(profile: string, activation: string) {
   }, [refresh]);
 
   return { status, history, refresh };
+}
+
+function pendingJob(job?: AIAskJob) {
+  return (
+    job?.state === 'RUNNING' ||
+    (job?.state === 'CANCELLED' && job.history_pending)
+  );
 }
 
 function useAIJob(key: string, refresh: () => void) {
@@ -59,7 +63,7 @@ function useAIJob(key: string, refresh: () => void) {
     },
     [key],
   );
-  const runningID = job?.state === 'RUNNING' ? job.id : undefined;
+  const runningID = pendingJob(job) ? job?.id : undefined;
   useEffect(() => {
     if (!runningID) return;
     let alive = true;
@@ -69,7 +73,10 @@ function useAIJob(key: string, refresh: () => void) {
       ).catch(() => undefined);
       if (
         !alive ||
-        current.current?.state !== 'RUNNING' ||
+        current.current?.id !== runningID ||
+        !pendingJob(current.current) ||
+        (current.current.state === 'CANCELLED' &&
+          res?.job?.state === 'RUNNING') ||
         res?.code !== 'OK' ||
         !res.job
       )
@@ -97,9 +104,13 @@ function useAIJob(key: string, refresh: () => void) {
   return { job, update, cancel };
 }
 
-export function useAIDiag(profile: string, activation: string) {
+export function useAIDiag(profile: string, activation: string, scope: string) {
   const { status, history, refresh } = useAIHistory(profile, activation);
-  const { job, update, cancel } = useAIJob(`${profile}|${activation}`, refresh);
+  const base = `${profile}|${activation}`;
+  const { job, update, cancel } = useAIJob(
+    scope ? `${base}|${scope}` : base,
+    refresh,
+  );
   const startInProgress = useRef(false);
   const ask = async (
     binding: AIBindingInput,
@@ -120,6 +131,7 @@ export function useAIDiag(profile: string, activation: string) {
     startInProgress.current = false;
     if (res?.code === 'OK' && res.job) {
       update(res.job);
+      if (res.job.state !== 'RUNNING') refresh();
       return;
     }
     update({
@@ -133,5 +145,5 @@ export function useAIDiag(profile: string, activation: string) {
       error: 'Não foi possível iniciar a consulta à IA.',
     });
   };
-  return { status, history, job, ask, cancel };
+  return { status, history, job, ask, cancel, refresh };
 }

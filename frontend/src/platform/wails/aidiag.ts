@@ -1,4 +1,6 @@
 import {
+  CopyAIAnswer,
+  SaveAIAnswer,
   AIAskCancel,
   AIAskStart,
   AIAskStatus,
@@ -67,6 +69,8 @@ export type AIAskStep = {
 };
 
 export type AIAskJob = {
+  history_error?: string;
+  history_pending?: boolean;
   id: string;
   state: 'RUNNING' | 'SUCCEEDED' | 'CANCELLED' | 'FAILED';
   provider: string;
@@ -115,6 +119,7 @@ export type AIHistoryItem = {
 };
 
 export type AIHistoryResult = {
+  error?: string;
   code: string;
   items: AIHistoryItem[];
 };
@@ -127,6 +132,10 @@ export type AIAskStartInput = AIBindingInput & {
 };
 
 export const aiDiagAPI = {
+  copy: (profile: string, activation: string, id: string): Promise<string> =>
+    CopyAIAnswer(profile, activation, id),
+  save: (profile: string, activation: string, id: string): Promise<string> =>
+    SaveAIAnswer(profile, activation, id),
   status: (): Promise<AIStatusResult> => AIStatus() as Promise<AIStatusResult>,
   askStart: (input: AIAskStartInput): Promise<AIAskResult> =>
     AIAskStart(input) as Promise<AIAskResult>,

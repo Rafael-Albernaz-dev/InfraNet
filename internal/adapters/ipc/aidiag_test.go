@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"infradesktop/internal/adapters/vault"
+	"infradesktop/internal/modules/access"
 	"infradesktop/internal/modules/aidiag"
 	"infradesktop/internal/modules/foundation"
 )
@@ -17,7 +18,7 @@ import (
 func TestAIDiagDaemonIPCRequiresSessionAndCreatesNoKeyFile(t *testing.T) {
 	fx := newInspectFixture(t)
 	v := vault.New(func() ([]byte, error) { return bytes.Repeat([]byte{0x55}, 32), nil })
-	AttachAIDiag(fx.server, fx.store.AIDiagStore(v))
+	AttachAIDiag(fx.server, fx.store.AIDiagStore(v), "/usr/bin/infradesktop")
 
 	ctx := context.Background()
 	// Unauthenticated client (no session) must be refused by the daemon.
@@ -70,5 +71,53 @@ func TestAIDiagDaemonIPCRequiresSessionAndCreatesNoKeyFile(t *testing.T) {
 	})
 	if deniedOpen.Code != foundation.Unauthenticated {
 		t.Fatalf("expected UNAUTHENTICATED on resolve without session, got %s", deniedOpen.Code)
+	}
+}
+
+func TestCollectorAuditRestrictsDesktopActorAndOperations(t *testing.T) {
+	fx := newInspectFixture(t)
+	store := fx.store.AIDiagStore(nil)
+	desktop, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	AttachAIDiag(fx.server, store, desktop)
+	for _, user := range []string{"tech-a", "tech-b"} {
+		rec := aidiag.AuditRecord{CompanyID: fx.companyID, UserName: user, Tools: []string{"ask"}, Question: "isolated"}
+		if err := store.RecordQuery(t.Context(), rec); err != nil {
+			t.Fatal(err)
+		}
+	}
+	q := Request{Op: "aidiag.list_queries", Profile: fx.companyID, User: "tech-a", Role: string(access.RoleTechnician),
+		AIDiag: &AIDiagInput{CompanyID: fx.companyID, Limit: 10}}
+	call := func() Response { return fx.uiClient.exchange(t.Context(), q) }
+	got := call()
+	if got.Code != foundation.OK || len(got.Data.AIDiag.Records) != 1 || got.Data.AIDiag.Records[0].UserName != q.User {
+		t.Fatal("technician must see only own records", got.Code)
+	}
+	q.Role = string(access.RoleAdmin)
+	if r := call(); r.Code != foundation.OK || len(r.Data.AIDiag.Records) != 2 {
+		t.Fatal("administrator scope", r.Code)
+	}
+	q.Role = "unknown"
+	if r := call(); r.Code != foundation.Invalid {
+		t.Fatal("unknown role", r.Code)
+	}
+	q.Role = string(access.RoleAdmin)
+	q.Session = "mixed"
+	if r := call(); r.Code != foundation.Invalid {
+		t.Fatal("mixed session and collector scope", r.Code)
+	}
+	q.Session = ""
+	q.Op = "aidiag.list_aliases"
+	q.AIDiag.Limit = 0
+	if r := call(); r.Code != foundation.Invalid {
+		t.Fatal("vault delegation", r.Code)
+	}
+	q.Op = "aidiag.list_queries"
+	other := &Server{aiDesktop: "/usr/bin/false"}
+	owner, err := processOwner(int32(os.Getpid()))
+	if err != nil || other.desktopAuditPeer(owner) {
+		t.Fatal("foreign executable accepted")
 	}
 }

@@ -11,6 +11,8 @@ vi.mock('../../platform/wails/aidiag', () => ({
     askStatus: vi.fn(),
     askCancel: vi.fn(),
     history: vi.fn(),
+    copy: vi.fn(),
+    save: vi.fn(),
   },
 }));
 
@@ -255,4 +257,117 @@ describe('AIDiagPage history conversation reopening', () => {
     expect(await screen.findByText('Resposta não guardada')).toBeTruthy();
     expect(screen.getByText(/Pergunta:/)).toBeTruthy();
   });
+});
+
+function renderQuestion() {
+  mocked.status.mockResolvedValue({
+    code: 'OK',
+    clis: CLAUDE_LOGGED,
+    settings: LINKED,
+  });
+  return render(
+    <AIDiagPage
+      profile="company-alpha"
+      activation="act-1"
+      scope="AP-NORTE"
+      onClearScope={vi.fn()}
+      onOpenEvents={vi.fn()}
+      onConfigure={vi.fn()}
+    />,
+  );
+}
+
+it('does not claim an empty history when the service fails', async () => {
+  mocked.history.mockResolvedValue({ code: 'UNAVAILABLE', items: [] });
+  renderQuestion();
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    /carregar o histórico/i,
+  );
+  expect(screen.queryByText('Nenhuma pergunta ainda')).toBeNull();
+  mocked.history.mockResolvedValue({ code: 'OK', items: [] });
+  fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+  expect(await screen.findByText('Nenhuma pergunta ainda')).toBeVisible();
+});
+
+const markdown = [
+  '## Sinal',
+  '**Bom** e *estável* com `ping`',
+  '- [manual](https://example.org)',
+  '1. Conferir',
+  '|AP|dBm|',
+  '|---|---:|',
+  '|Norte|-61|',
+  '```txt',
+  '<img src=x onerror=alert(1)>',
+  '```',
+].join('\n');
+
+it('keeps the formatted answer and reports local write failure', async () => {
+  mocked.history.mockResolvedValue({ code: 'OK', items: [] });
+  mocked.askStart.mockResolvedValue({
+    code: 'OK',
+    job: {
+      id: 'job',
+      state: 'SUCCEEDED',
+      provider: 'claude',
+      provider_label: 'Claude',
+      scope: 'AP-NORTE',
+      question: 'Sinal?',
+      answer: markdown,
+      elapsed_sec: 4,
+      history_error:
+        'Não foi possível gravar a pergunta. Serviço local indisponível.',
+    },
+  });
+  mocked.copy.mockResolvedValue('OK');
+  mocked.save.mockResolvedValue('OK');
+  const view = renderQuestion();
+  fireEvent.click(await screen.findByRole('button', { name: 'Perguntar' }));
+  expect(await screen.findByRole('heading', { name: 'Sinal' })).toBeVisible();
+  expect(screen.getByText('Bom').tagName).toBe('STRONG');
+  expect(screen.getByText('estável').tagName).toBe('EM');
+  expect(screen.getByText('ping').tagName).toBe('CODE');
+  expect(screen.getByText('-61').tagName).toBe('TD');
+  expect(screen.getByText('Conferir').closest('ol')).toBeTruthy();
+  expect(screen.getByText(/manual/).closest('ul')).toBeTruthy();
+  expect(
+    view.container.querySelector('.ai-answer-body a, .ai-answer-body img'),
+  ).toBeNull();
+  expect(screen.getByText(/<img/).closest('pre')).toBeTruthy();
+  expect(screen.getByText(/Serviço local indisponível/)).toBeVisible();
+  expect(screen.queryByText('Nenhuma pergunta ainda')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Copiar' }));
+  expect(mocked.copy).toHaveBeenCalledWith('company-alpha', 'act-1', 'job');
+  fireEvent.click(await screen.findByRole('button', { name: 'Salvar .md' }));
+  expect(mocked.save).toHaveBeenCalledWith('company-alpha', 'act-1', 'job');
+});
+
+it('exports the selected history row and retains raw Markdown for copy', async () => {
+  mocked.history.mockResolvedValue({
+    code: 'OK',
+    items: [
+      {
+        id: 'saved',
+        when: '03/12 14:10',
+        who: 'tech',
+        ai: 'Claude',
+        scope: 'AP-A',
+        question: 'Como está?',
+        answer: markdown,
+        what_read: 'eventos',
+        duration: '4 s',
+        status: 'OK',
+        occurred_at: '2026-12-03T14:10:00Z',
+      },
+    ],
+  });
+  mocked.copy.mockResolvedValue('OK');
+  mocked.save.mockResolvedValue('EXPORT_CANCELLED');
+  renderQuestion();
+  fireEvent.click(await screen.findByText('Como está?'));
+  expect(screen.getByRole('heading', { name: 'Sinal' })).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Copiar' }));
+  expect(mocked.copy).toHaveBeenCalledWith('company-alpha', 'act-1', 'saved');
+  fireEvent.click(await screen.findByRole('button', { name: 'Salvar .md' }));
+  expect(mocked.save).toHaveBeenCalledWith('company-alpha', 'act-1', 'saved');
 });

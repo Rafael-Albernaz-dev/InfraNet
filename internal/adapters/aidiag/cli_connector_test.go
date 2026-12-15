@@ -79,7 +79,7 @@ printf '{"type":"result","subtype":"success","is_error":false,"result":"AP-NORTE
 	stdinText := string(stdinBytes)
 	for _, want := range []string{
 		"carlos.pppoe", "10.20.30.40", "AP-NORTE", "10.20.30.1",
-		"O que aconteceu", "Provavel causa", "O que fazer", "O que faltou de dado",
+		"InfraNet", "O que aconteceu", "Provavel causa", "O que fazer", "O que faltou de dado",
 	} {
 		if !strings.Contains(stdinText, want) {
 			t.Fatalf("prompt missing %q: %s", want, stdinText)

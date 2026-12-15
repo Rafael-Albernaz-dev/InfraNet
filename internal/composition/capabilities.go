@@ -53,7 +53,7 @@ func mountCapabilities(server *ipc.Server, service *access.Service, store *stora
 	}
 	ipc.AttachEvents(server, store)
 	ipc.AttachMonitoringSeries(server, store)
-	ipc.AttachAIDiag(server, store.AIDiagStore(vault.New(provider)))
+	ipc.AttachAIDiag(server, store.AIDiagStore(vault.New(provider)), "/usr/bin/infradesktop")
 	ipc.AttachDeviceLog(server, store, routerssh.NewDeviceLogReader(store, vault.New(provider), registry))
 	return composeInspect(server, store, registry, vault.New(provider), pulseReader)
 }

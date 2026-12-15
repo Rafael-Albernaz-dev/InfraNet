@@ -23,6 +23,7 @@ const (
 )
 
 type MCPServerConfig struct {
+	AuditFailure      func(error)
 	Audit             domaidiag.AuditStore
 	Limiter           domaidiag.LiveRateLimiter
 	Reader            domaidiag.NetworkReader

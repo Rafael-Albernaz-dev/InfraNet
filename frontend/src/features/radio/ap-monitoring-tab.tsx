@@ -337,7 +337,10 @@ export function APMonitoringTab({
           ws?.openRoute ? () => ws.openRoute?.('config/ia') : undefined
         }
         onOpenAIHistory={
-          ws?.openAI ? () => ws.openAI?.(state.device.name) : undefined
+          ws?.openRoute
+            ? () =>
+                ws.openRoute?.('ia/' + encodeURIComponent(state.device.name))
+            : undefined
         }
       />
       <Tabs

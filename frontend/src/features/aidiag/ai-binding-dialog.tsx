@@ -97,6 +97,10 @@ export function AIBindingDialog({
         Usa a conta que já está logada na CLI deste computador. O InfraNet não
         guarda senha nem chave da IA.
       </p>
+      <p className="muted">
+        Não precisa configurar nada no Claude Code ou no Codex: a cada pergunta,
+        o InfraNet abre a CLI isolada já ligada ao MCP do produto, só leitura.
+      </p>
       <div className="ai-binding-fields">
         <AIOptions
           value={value}

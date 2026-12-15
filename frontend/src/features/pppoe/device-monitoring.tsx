@@ -170,7 +170,9 @@ function DeviceMonitoringContent({
           ws?.openRoute ? () => ws.openRoute?.('config/ia') : undefined
         }
         onOpenAIHistory={
-          ws?.openAI ? () => ws.openAI?.(device.name) : undefined
+          ws?.openRoute
+            ? () => ws.openRoute?.('ia/' + encodeURIComponent(device.name))
+            : undefined
         }
       />
       <TabNavContext.Provider

@@ -11,6 +11,7 @@ import {
   type WorkspaceDialogState,
   type WorkspaceMenuState,
 } from './workspace-overlays';
+import { formatWorkspaceRoute } from './workspace-route';
 
 type ControllerInput = {
   profile: string;
@@ -20,7 +21,6 @@ type ControllerInput = {
   isSecondaryWindow: boolean;
   openRoute: (route: string) => void;
   openInNewTab: (route: string, label?: string, foreground?: boolean) => void;
-  openAI: (scope?: string) => void;
   onMutated: () => void;
   onEditDevice: (id: string) => void;
   doc?: Document;
@@ -223,10 +223,18 @@ export function useWorkspaceController(p: ControllerInput) {
     try {
       const code = await workspaceAPI.openWindow(route);
       if (code === 'WINDOW_LIMIT') setDialog({ kind: 'window-limit' });
+      else if (code !== 'OK') setNotice('Não foi possível abrir nova janela.');
     } catch {
       setNotice('Não foi possível abrir nova janela.');
     }
   }, []);
+
+  const openAI = useCallback(
+    (aiScope = '') => {
+      void openInNewWindow(formatWorkspaceRoute({ route: 'ai', aiScope }));
+    },
+    [openInNewWindow],
+  );
 
   const renderOverlays = () => (
     <WorkspaceOverlays
@@ -242,7 +250,7 @@ export function useWorkspaceController(p: ControllerInput) {
         openRoute: p.openRoute,
         openInNewTab: p.openInNewTab,
         openInNewWindow: (r) => void openInNewWindow(r),
-        openAI: p.openAI,
+        openAI,
         onEditDevice: p.onEditDevice,
         toggleActive: mut.toggleActive,
         endMaintenance: mut.endMaintenance,
@@ -254,6 +262,7 @@ export function useWorkspaceController(p: ControllerInput) {
 
   return {
     openInNewWindow,
+    openAI,
     openDeviceContextMenu: useCallback(
       (target: DeviceContextTarget, x: number, y: number) =>
         setMenu({ kind: 'device', target, x, y }),

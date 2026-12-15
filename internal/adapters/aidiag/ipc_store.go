@@ -78,7 +78,7 @@ func (s *IPCDiagStore) RecordQuery(ctx context.Context, record domaidiag.AuditRe
 	// ignored: record_query returns only the status code, not a payload view.
 	_, code := s.call(ctx, "aidiag.record_query", &ipc.AIDiagInput{Record: &record})
 	if code != foundation.OK {
-		return fmt.Errorf("falha ao registrar auditoria (%s)", code)
+		return auditError(code)
 	}
 	return nil
 }
@@ -86,7 +86,7 @@ func (s *IPCDiagStore) RecordQuery(ctx context.Context, record domaidiag.AuditRe
 func (s *IPCDiagStore) ListQueries(ctx context.Context, companyID string, limit int) ([]domaidiag.AuditRecord, error) {
 	v, code := s.call(ctx, "aidiag.list_queries", &ipc.AIDiagInput{CompanyID: companyID, Limit: limit})
 	if code != foundation.OK || v == nil {
-		return nil, fmt.Errorf("falha ao listar auditoria (%s)", code)
+		return nil, auditError(code)
 	}
 	return v.Records, nil
 }
@@ -121,4 +121,23 @@ func (s *IPCDiagStore) SessionInfo(ctx context.Context) (string, string, string,
 		return "", "", "", code
 	}
 	return v.UserName, v.UserRole, v.Company, foundation.OK
+}
+
+func auditError(code foundation.Code) error {
+	switch code {
+	case foundation.Unauthenticated:
+		return errors.New("sessão não autenticada")
+	case foundation.ProfileChanged:
+		return errors.New("a empresa aberta mudou")
+	case foundation.Denied:
+		return errors.New("acesso negado")
+	case foundation.Deadline:
+		return errors.New("tempo de espera esgotado")
+	case foundation.Invalid:
+		return errors.New("registro inválido")
+	case foundation.Version:
+		return errors.New("versões incompatíveis")
+	default:
+		return errors.New("serviço de histórico indisponível")
+	}
 }

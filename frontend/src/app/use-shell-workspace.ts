@@ -51,7 +51,7 @@ function createWorkspaceRouteNavigator(
     if (parsed.eventsSub) setEventsSub(parsed.eventsSub);
     if (parsed.settingsTab) setSettingsTab(parsed.settingsTab);
     if (parsed.pppScreen) nav?.setPPPScreen(parsed.pppScreen);
-    if (parsed.aiScope !== undefined) setAIScope(parsed.aiScope);
+    if (parsed.page === 'ai') setAIScope(parsed.aiScope ?? '');
     if (parsed.deviceId) {
       nav?.setSheetTab(parsed.sheetTab || 'Resumo', parsed.sheetSubTab || '');
       inv.selectInventory(parsed.deviceId);
@@ -196,18 +196,10 @@ function useWorkspaceRouteNavigation(
     },
     [props, setSettingsTab, nav, view.profile_id],
   );
-  const openAI = useCallback(
-    (scope = '') => {
-      setAIScope(scope);
-      props.setPage('ai');
-    },
-    [props],
-  );
   return {
     aiScope,
     eventTarget,
     navigateWorkspaceRoute,
-    openAI,
     setAIScope,
     shortcut:
       shortcut?.profile === view.profile_id ? shortcut.value : undefined,
@@ -229,7 +221,7 @@ export function useShellWorkspace(props: AuthenticatedShellProps) {
     settings.setSettingsTab,
     nav,
   );
-  const { aiScope, eventTarget, navigateWorkspaceRoute, openAI } = router;
+  const { aiScope, eventTarget, navigateWorkspaceRoute } = router;
   const activeDeviceId =
     route === 'equipment' &&
     inv.inventoryTarget.key === inv.contextPair &&
@@ -272,7 +264,6 @@ export function useShellWorkspace(props: AuthenticatedShellProps) {
     isSecondaryWindow: secondary.isSecondary,
     openRoute: navigateWorkspaceRoute,
     openInNewTab: wsTabs.openTab,
-    openAI,
     onMutated: () => setReloadTick((n) => n + 1),
     onEditDevice: (id) => {
       inv.selectInventory(id);
@@ -294,6 +285,7 @@ export function useShellWorkspace(props: AuthenticatedShellProps) {
     wsTabs,
     controller,
     ...router,
+    openAI: controller.openAI,
     settingsTab: settings.settingsTab,
     openSettingsTab: settings.openSettingsTab,
   };

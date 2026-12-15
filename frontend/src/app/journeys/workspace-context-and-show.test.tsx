@@ -8,12 +8,14 @@ import {
 } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../App';
+import { aiDiagAPI } from '../../platform/wails/aidiag';
 import {
   parseWorkspaceRoute,
   formatWorkspaceRoute,
   workspaceRouteLabel,
 } from '../workspace-route';
 import {
+  workspaceAPI,
   access,
   deviceLogAPI,
   equipmentAPI,
@@ -44,8 +46,9 @@ vi.mock('../../features/terminal/console-emulator', () => ({
     dispose: vi.fn(),
   }),
 }));
-vi.mock('../../platform/wails/presentation', async (importOriginal) =>
-  (await import('../../shared/testing/presentation-mock')).presentationMock(
+vi.mock('../../platform/wails/presentation', async (importOriginal) => ({
+  workspaceAPI: { openWindow: vi.fn(), setWindowTitle: vi.fn() },
+  ...(await import('../../shared/testing/presentation-mock')).presentationMock(
     {},
     Object.fromEntries(
       Object.entries(
@@ -63,7 +66,7 @@ vi.mock('../../platform/wails/presentation', async (importOriginal) =>
       ),
     ),
   ),
-);
+}));
 
 const now = new Date().toISOString();
 const pulse = { state: 'ONLINE', since: now, checked_at: now, last_reply: now };
@@ -103,6 +106,7 @@ const devices: Device[] = [
 
 function mockBasics() {
   vi.resetAllMocks();
+  vi.spyOn(workspaceAPI, 'openWindow').mockResolvedValue('OK');
   localStorage.clear();
   vi.mocked(access.status).mockResolvedValue(account());
   vi.mocked(access.selectCompany).mockImplementation(async (id) => account(id));
@@ -263,9 +267,12 @@ async function testContextMenus() {
   fireEvent.click(
     within(tabMenu).getByRole('menuitem', { name: /Perguntar à IA sobre/i }),
   );
-  expect(
-    await screen.findByRole('heading', { name: /Perguntar à IA/i }),
-  ).toBeVisible();
+  expect(workspaceAPI.openWindow).toHaveBeenCalledWith('ia/AP-NORTE');
+  expect(screen.getByRole('heading', { name: 'AP-NORTE' })).toBeVisible();
+  expect(screen.getByRole('tab', { name: 'Sistema' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
 
   const currentNav = screen.getByRole('navigation', { name: 'Menu' });
   fireEvent.contextMenu(
@@ -383,6 +390,69 @@ async function testGroupedEquipmentMode() {
 
 describe('Workspace route, background tabs, context menus and groups', () => {
   beforeEach(mockBasics);
+
+  it('loads the selected login in the secondary window question form', async () => {
+    vi.spyOn(workspaceAPI, 'setWindowTitle').mockResolvedValue();
+    vi.spyOn(aiDiagAPI, 'status').mockResolvedValue({
+      code: 'OK',
+      clis: [
+        { id: 'claude', name: 'Claude', status: 'logado', available: true },
+      ],
+      settings: {
+        default: 'claude',
+        timeout_sec: 120,
+        providers: {
+          claude: {
+            provider: 'claude',
+            model: 'sonnet',
+            effort: 'medium',
+            tested_at: '',
+            test_ms: 30,
+          },
+        },
+      },
+    });
+    vi.spyOn(aiDiagAPI, 'history').mockResolvedValue({ code: 'OK', items: [] });
+    const original = location.href;
+    history.replaceState(null, '', '#win:ia/primeiro%40teste');
+    try {
+      render(<App />);
+      const question = await screen.findByRole('textbox', { name: 'Pergunta' });
+      expect(question).toHaveValue(
+        'O que aconteceu com primeiro@teste nas últimas 24 h?',
+      );
+      expect(
+        screen.getByText('primeiro@teste').parentElement,
+      ).toHaveTextContent('Sobre: primeiro@teste');
+    } finally {
+      history.replaceState(null, '', original);
+    }
+  });
+
+  it('opens a login question in a separate window and keeps the session list', async () => {
+    render(<App />);
+    fireEvent.doubleClick(await screen.findByText('Empresa um'));
+    fireEvent.click(await screen.findByRole('link', { name: 'Equipamentos' }));
+    fireEvent.doubleClick(
+      await screen.findByRole('cell', { name: concentrator.name }),
+    );
+    fireEvent.click(await screen.findByRole('tab', { name: 'PPP' }));
+    const row = (
+      await screen.findByRole('button', { name: /Detalhar primeiro/ })
+    ).closest('tr')!;
+    fireEvent.contextMenu(row);
+    fireEvent.click(
+      await screen.findByRole('menuitem', {
+        name: /Perguntar à IA sobre este login/,
+      }),
+    );
+    expect(workspaceAPI.openWindow).toHaveBeenCalledWith('ia/primeiro');
+    expect(row).toBeVisible();
+    expect(parseWorkspaceRoute('ia/primeiro')).toMatchObject({
+      page: 'ai',
+      aiScope: 'primeiro',
+    });
+  });
 
   it('preserves aba and sub in workspace routes', testRoutePreservation);
   it('opens sidebar, tab, sub-tab and device context menus', testContextMenus);

@@ -422,6 +422,7 @@ function inspect(name, code) {
         }
         if (filename === aiDiagBridge) {
           for (const binding of ["AIStatus", "AIAskStart", "AIAskStatus", "AIAskCancel", "AIHistory",
+            "CopyAIAnswer", "SaveAIAnswer",
             "AIBindingTestStart", "AIBindingTestStatus", "AIBindingSave", "AIBindingRemove", "AIBindingPreferences"])
             approved.add(binding);
         }

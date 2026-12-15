@@ -26,6 +26,7 @@ type Server struct {
 	events                equipment.EventsStore
 	monitoringSeries      monitoring.SeriesStore
 	aiDiag                AIDiagStore
+	aiDesktop             string
 	atlas                 AtlasService
 	inspect               *inspectState
 	config                *cfgbackup.Service

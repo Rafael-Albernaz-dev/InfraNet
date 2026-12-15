@@ -1,29 +1,58 @@
-import type { AIAskJob } from '../../platform/wails/aidiag';
+import { useState } from 'react';
+import { Button } from '../../shared/ui/Button';
+import { AIMarkdown } from './ai-markdown';
+import { aiDiagAPI, type AIAskJob } from '../../platform/wails/aidiag';
 import { DataBlock, type DataState } from '../../shared/ui/DataBlock';
 import { effortLabels, modelLabel } from './ai-options';
 
 type Props = {
+  profile: string;
+  activation: string;
   job: AIAskJob;
   onOpenEvents: () => void;
 };
 
-function renderAnswerParagraphs(answer: string) {
-  const paragraphs = answer
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-  return paragraphs.map((text, idx) => {
-    const colon = text.indexOf(':');
-    if (colon > 0 && colon <= 24) {
-      return (
-        <p key={idx}>
-          <b>{text.slice(0, colon + 1)}</b>
-          {text.slice(colon + 1)}
-        </p>
+function AnswerActions({
+  profile,
+  activation,
+  job,
+  notify,
+}: Props & { notify: (message: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  if (!job.answer) return null;
+  const run = async (action: 'copy' | 'save') => {
+    setBusy(true);
+    notify('');
+    const code = await (
+      action === 'copy'
+        ? aiDiagAPI.copy(profile, activation, job.id)
+        : aiDiagAPI.save(profile, activation, job.id)
+    ).catch(() => 'UNAVAILABLE');
+    setBusy(false);
+    if (code === 'EXPORT_CANCELLED') return;
+    if (code === 'OK')
+      notify(action === 'copy' ? 'Resposta copiada.' : 'Arquivo salvo.');
+    else if (code === 'EXPORT_EXISTS')
+      notify('Esse arquivo já existe. Escolha outro nome.');
+    else if (code === 'EXPORT_INVALID_DESTINATION')
+      notify('Escolha um arquivo com extensão .md.');
+    else
+      notify(
+        action === 'copy'
+          ? 'Não foi possível copiar a resposta.'
+          : 'Não foi possível salvar a resposta.',
       );
-    }
-    return <p key={idx}>{text}</p>;
-  });
+  };
+  return (
+    <>
+      <Button disabled={busy} onClick={() => void run('copy')}>
+        Copiar
+      </Button>
+      <Button disabled={busy} onClick={() => void run('save')}>
+        Salvar .md
+      </Button>
+    </>
+  );
 }
 
 function HistorySteps({ steps }: { steps: string[] }) {
@@ -40,7 +69,7 @@ function HistorySteps({ steps }: { steps: string[] }) {
   );
 }
 
-function buildAnswerState(props: Props): DataState {
+function buildAnswerState(props: Props, message: string): DataState {
   const { job, onOpenEvents } = props;
   const cited = job.cited_events || [];
   const whatRead = job.what_read || 'somente leitura via MCP';
@@ -56,10 +85,11 @@ function buildAnswerState(props: Props): DataState {
           </p>
         )}
         {answerText ? (
-          renderAnswerParagraphs(answerText)
+          <AIMarkdown text={answerText} />
         ) : (
           <p className="muted">Resposta não guardada</p>
         )}
+        {message && <p role="status">{message}</p>}
         {job.from_history && <HistorySteps steps={steps} />}
         {cited.length > 0 && (
           <p>
@@ -91,6 +121,7 @@ function buildAnswerState(props: Props): DataState {
 
 export function AIDiagAnswer(props: Props) {
   const { job } = props;
+  const [message, setMessage] = useState('');
   const elapsed =
     job.from_history && job.state === 'CANCELLED'
       ? 'cancelada'
@@ -109,7 +140,9 @@ export function AIDiagAnswer(props: Props) {
       title="Resposta"
       source={source}
       age={/^\d{2}:\d{2}$/.test(age) ? `hoje ${age}` : age}
-      data={buildAnswerState(props)}
+      className="ai-answer"
+      actions={job.answer && <AnswerActions {...props} notify={setMessage} />}
+      data={buildAnswerState(props, message)}
     />
   );
 }

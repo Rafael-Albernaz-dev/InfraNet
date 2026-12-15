@@ -110,3 +110,30 @@
 .ai-settings-preferences label + label {
   margin-inline-start: 18px;
 }
+
+.ai-diag-page .ai-answer .bh {
+  padding-block: 2px;
+}
+.ai-markdown {
+  overflow-wrap: anywhere;
+}
+.ai-markdown p {
+  white-space: pre-line;
+}
+.ai-markdown :is(h1, h2, h3, h4, h5, h6) {
+  font-size: 1.1em;
+  margin: 1em 0 0.4em;
+}
+.ai-markdown pre,
+.ai-markdown-table {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.ai-markdown pre,
+.ai-markdown :is(th, td) {
+  border: 1px solid var(--gdd);
+  padding: 6px 10px;
+}
+.ai-markdown table {
+  border-collapse: collapse;
+}

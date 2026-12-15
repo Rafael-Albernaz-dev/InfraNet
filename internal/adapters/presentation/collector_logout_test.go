@@ -26,6 +26,20 @@ func TestCollectorLogoutRetriesAfterReconnect(t *testing.T) {
 	}
 	const id = "0102030405060708"
 	dir := filepath.Join(local.root, "client")
+	client, site, online := fixtureCollectorClient(t, remote, dir, id)
+	login := client.Call(remote.ctx, ipc.Request{Op: "access.login", Name: "fixture", Password: password, Remember: true})
+	client.CloseCollectorRelay()
+	if login.Code != foundation.OK {
+		t.Fatal(login.Code)
+	}
+	if err := saveCollectorConfiguration(dir, collectorConfiguration{Servers: map[string]ipc.DesktopCollector{id: site}}); err != nil {
+		t.Fatal(err)
+	}
+	assertQueuedCollectorLogout(t, local, remote, dir, id, online)
+}
+
+func fixtureCollectorClient(t *testing.T, remote *operationalRig, dir, id string) (*ipc.AccountClient, ipc.DesktopCollector, *atomic.Bool) {
+	t.Helper()
 	machineKey, public, err := collectorMachineKey(filepath.Join(dir, id))
 	if err != nil {
 		t.Fatal(err)
@@ -62,15 +76,8 @@ func TestCollectorLogoutRetriesAfterReconnect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	login := client.Call(remote.ctx, ipc.Request{Op: "access.login", Name: "fixture", Password: password, Remember: true})
-	client.CloseCollectorRelay()
-	if login.Code != foundation.OK {
-		t.Fatal(login.Code)
-	}
-	if err := saveCollectorConfiguration(dir, collectorConfiguration{Servers: map[string]ipc.DesktopCollector{id: site}}); err != nil {
-		t.Fatal(err)
-	}
-	assertQueuedCollectorLogout(t, local, remote, dir, id, online)
+	t.Cleanup(client.CloseCollectorRelay)
+	return client, site, online
 }
 
 func assertQueuedCollectorLogout(t *testing.T, local, remote *operationalRig, dir, id string, online *atomic.Bool) {

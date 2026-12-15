@@ -478,8 +478,7 @@ func (s *MCPServer) recordAudit(
 	if s.cfg.Audit == nil {
 		return
 	}
-	// ignored: audit recording is best-effort after building the tool response.
-	_ = s.cfg.Audit.RecordQuery(ctx, domaidiag.AuditRecord{
+	err := s.cfg.Audit.RecordQuery(ctx, domaidiag.AuditRecord{
 		QueryID:   s.cfg.QueryID,
 		UserName:  session.UserName,
 		UserRole:  session.Role,
@@ -492,4 +491,7 @@ func (s *MCPServer) recordAudit(
 		Reason:    reason,
 		CreatedAt: s.cfg.Now().UTC(),
 	})
+	if err != nil && s.cfg.AuditFailure != nil {
+		s.cfg.AuditFailure(err)
+	}
 }
