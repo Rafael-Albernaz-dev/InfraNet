@@ -80,6 +80,7 @@ export function SummaryPending({
   );
 }
 export function SummaryValues({
+  missingReason,
   title,
   source = 'SSH',
   age,
@@ -90,6 +91,7 @@ export function SummaryValues({
   title: string;
   source?: string;
   age?: string;
+  missingReason?: string;
   rows: [string, ReactNode, ReactNode?][];
   action?: ReactNode;
   status?: ReadingUpdateStatus;
@@ -100,7 +102,29 @@ export function SummaryValues({
       source={source}
       age={age}
       actions={action}
-      data={readingUpdateState(<KeyValues rows={rows} />, status)}
+      data={readingUpdateState(
+        missingReason ? (
+          <>
+            <p className="muted">— {missingReason}</p>
+            <KeyValues
+              rows={rows.map(([label, value, action]) => [
+                label,
+                value == null ||
+                value === '' ||
+                value === 'Não informado nesta leitura' ? (
+                  <span title={missingReason}>—</span>
+                ) : (
+                  value
+                ),
+                action,
+              ])}
+            />
+          </>
+        ) : (
+          <KeyValues rows={rows} />
+        ),
+        status,
+      )}
     />
   );
 }

@@ -1,3 +1,4 @@
+import { useWorkspace } from '../../shared/workspace-context';
 import { cloneElement, useContext, useState } from 'react';
 import type { PPSessionHistory } from '../../platform/wails/presentation';
 import { Button } from '../../shared/ui/Button';
@@ -118,6 +119,7 @@ const PPP_HISTORY_SHOW_CONFIG: TableShowConfig = {
 };
 
 function renderHistoryRow({
+  ws,
   row,
   cols,
   deviceNames,
@@ -125,6 +127,7 @@ function renderHistoryRow({
   onOpen,
   onOpenEquipment,
 }: {
+  ws: ReturnType<typeof useWorkspace>;
   row: PPSessionHistory;
   cols: { id: string }[];
   deviceNames: Map<string, string>;
@@ -142,6 +145,23 @@ function renderHistoryRow({
   return (
     <tr
       data-row-id={String(row.id)}
+      tabIndex={clickable ? 0 : undefined}
+      onContextMenu={
+        clickable
+          ? (ev) =>
+              ws?.openSessionContextMenu(
+                {
+                  login,
+                  ip: row.row?.address || '',
+                  concentratorId: row.device_id,
+                  concentratorName: deviceNames.get(row.device_id),
+                  online: !row.still_out,
+                },
+                ev.clientX,
+                ev.clientY,
+              )
+          : undefined
+      }
       data-reason-request={isClientRequest ? 'true' : 'false'}
       data-short-drop={isShortDrop ? 'true' : 'false'}
       data-still-out={isStillOut ? 'true' : 'false'}
@@ -240,6 +260,7 @@ function HistoryContent(p: {
   onOpen: (row: PPSessionHistory) => void;
   onOpenEquipment?: (id: string) => void;
 }) {
+  const ws = useWorkspace();
   const dropsText =
     p.dropsToday !== undefined ? `${p.dropsToday} quedas hoje` : HISTORY_ABSENT;
   const footerSuffix = p.allDevices
@@ -280,6 +301,7 @@ function HistoryContent(p: {
           {p.rows.map((row) =>
             cloneElement(
               renderHistoryRow({
+                ws,
                 row,
                 cols: p.cols,
                 deviceNames: p.deviceNames,

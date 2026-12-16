@@ -134,7 +134,23 @@ function RadioMetricsBody({ state, tab }: { state: Ready; tab: string }) {
       ),
     ]);
   }
-  return <KeyValues rows={rows} />;
+  if (state.reading.family !== RadioFamilies.intelbrasWOM)
+    return <KeyValues rows={rows} />;
+  return (
+    <>
+      <p className="muted">— Campo ausente na leitura da WOM</p>
+      <KeyValues
+        rows={rows.map(([label, value]) => [
+          label,
+          value === 'Não informado nesta leitura' ? (
+            <span title="Campo ausente na leitura da WOM">—</span>
+          ) : (
+            value
+          ),
+        ])}
+      />
+    </>
+  );
 }
 function RadioReopen({ state }: { state: Ready }) {
   const page = createEquipmentPage(state);

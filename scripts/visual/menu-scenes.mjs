@@ -11,7 +11,15 @@ export async function prepareMenuScene(page, steps) {
     const control = sceneControl(page, step);
     await control.waitFor({ timeout });
     if (step.action === 'ready') continue;
-    if (step.action === 'ctrl') {
+    if (step.popupRoute) {
+      const [popup] = await Promise.all([
+        page.waitForEvent('popup', { timeout }),
+        control.click({ timeout }),
+      ]);
+      await popup.waitForURL(url => url.hash === '#win:' + step.popupRoute, { timeout });
+      await popup.getByRole('heading', { name: 'Perguntar à IA', exact: true }).first().waitFor({ timeout });
+      page = popup;
+    } else if (step.action === 'ctrl') {
       await control.dispatchEvent('click', { ctrlKey: true, button: 0 }, { timeout });
     } else if (step.action === 'counts') {
       const choices = control.locator('.col-item');
@@ -35,4 +43,5 @@ export async function prepareMenuScene(page, steps) {
       await control.click({ button: step.action === 'context' ? 'right' : 'left', timeout });
     }
   }
+  return page;
 }

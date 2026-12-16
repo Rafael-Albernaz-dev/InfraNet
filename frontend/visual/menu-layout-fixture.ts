@@ -193,6 +193,11 @@ export function prepareMenuLayout(scene: string, theme: string) {
   Object.assign(app, {
     Status: async () => account,
     GetBrand: async () => account,
+    OpenWindow: async (route: string) => {
+      const url = new URL(location.href);
+      url.hash = 'win:' + route;
+      return window.open(url.href, '_blank') ? 'OK' : 'WINDOW_LIMIT';
+    },
     SetWorkspaceWindowTitle: async () => 'OK',
     ...(scene.startsWith('r1210-18') && {
       ListEvents: async () => menuEvents(),

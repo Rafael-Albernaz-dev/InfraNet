@@ -48,6 +48,7 @@ export type RadioReading = {
   wireless_uptime?: string;
   device_uptime?: string;
   ap_bssid?: string;
+  lan?: string;
   wireless_mac?: string;
   seconds: number;
   command_seconds?: number;

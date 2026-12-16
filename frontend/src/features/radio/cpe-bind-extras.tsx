@@ -87,9 +87,11 @@ export function InlineNewCredential(p: {
         attrs={form.validation.attrs}
         message={form.validation.message}
       />
-      <p className="muted">
-        Vai para o cofre desta empresa e entra na lista de Credenciais. A senha
-        não aparece de novo. Na WOM, use a senha do SSH (separada da web).
+      <p
+        className="muted"
+        title="Salva no cofre da empresa. A senha não será exibida novamente."
+      >
+        Na WOM, use a senha do SSH.
       </p>
       {error && <p role="alert">{error}</p>}
       <div className="actions">

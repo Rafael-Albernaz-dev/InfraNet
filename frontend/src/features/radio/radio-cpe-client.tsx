@@ -1,5 +1,5 @@
 import { radioServiceFailure } from './radio-equipment-status';
-import { sessionPlan } from '../pppoe/pppoe-plan';
+import { registrationClient, registrationPlan } from '../pppoe/pppoe-plan';
 import type { PPRow } from '../../platform/wails/presentation';
 import { useEffect, useState } from 'react';
 import {
@@ -61,11 +61,11 @@ async function loadLinkedSession(
   const current = await pppoeAPI.current(profile, activation, concentrator);
   acceptLocalReply(current, context);
   const observation = current.data?.current;
-  if (
-    previous?.observation &&
-    previous.observation === observation?.observation_id
-  )
-    return;
+  // The catalog can change independently of the current PPP observation.
+  if (observation && previous?.observation === observation.observation_id) {
+    const [row] = await sessionsForLogin(context, observation.observation_id);
+    return row ? { ...previous, row } : undefined;
+  }
   const equipment = await equipmentAPI.get(profile, activation, concentrator);
   acceptLocalReply(equipment, context);
   if (!equipment.data?.device) throw Error('OBSERVATION_UNAVAILABLE');
@@ -141,6 +141,17 @@ function useLinkedSession(state: RadioEquipmentState) {
   };
 }
 
+function cpeClientName(row: PPRow) {
+  if (row.client || row.catalog_ambiguous || row.catalog_missing)
+    return registrationClient(row);
+  const status = row.context?.secret_state;
+  if (status === 'ambiguous')
+    return 'Nome não identificado nos cadastros do roteador';
+  return row.catalog_profile || status === 'active' || status === 'disabled'
+    ? 'Cadastro sem nome de cliente'
+    : 'Nome ainda não confirmado';
+}
+
 function LinkedSessionValues({
   state,
   target,
@@ -171,7 +182,7 @@ function LinkedSessionValues({
               {row.login}
             </a>,
           ],
-          ['Cliente', row.client || 'Não informado nesta leitura'],
+          ['Cliente', cpeClientName(row)],
           [
             'IP da sessão',
             <>
@@ -181,7 +192,7 @@ function LinkedSessionValues({
               )}
             </>,
           ],
-          ['Plano', sessionPlan(row.context)],
+          ['Plano (ERP)', registrationPlan(row)],
           [
             'Estado',
             <span className={row.state === 'OFFLINE' ? 'st-off' : 'st-on'}>

@@ -217,6 +217,10 @@ func inspectPublicValue(key, value string) string {
 
 func inspectResourceValue(key, value string) string {
 	switch key {
+	case "lanspeed":
+		if airOSLAN(value) != "" {
+			return value
+		}
 	case "build-time":
 		if inspectResourceBuild.MatchString(value) {
 			return value

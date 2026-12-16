@@ -1,3 +1,4 @@
+import { useLogMenu } from '../equipment/log-context-menu';
 import { useScreenRead } from '../../shared/hooks/use-screen-read';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -55,6 +56,7 @@ type LogEntry = {
 };
 
 function renderAllLogRow(
+  menu: ReturnType<typeof useLogMenu>,
   row: LogRow,
   index: number,
   openEquipment: (id: string) => void,
@@ -67,6 +69,8 @@ function renderAllLogRow(
   return (
     <tr
       key={key}
+      onContextMenu={menu(row)}
+      tabIndex={0}
       data-row-id={key}
       data-device-id={row.device_id || ''}
       {...logShowRowAttrs(row)}
@@ -207,6 +211,7 @@ function AllLogsTable({
   filters: TableFilter[];
   openEquipment: (id: string) => void;
 }) {
+  const menu = useLogMenu();
   const rows = (data.rows || []).slice(0, DEVICE_LOG_PAGE_LIMIT);
   return (
     <>
@@ -230,7 +235,9 @@ function AllLogsTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, index) => renderAllLogRow(row, index, openEquipment))}
+          {rows.map((row, index) =>
+            renderAllLogRow(menu, row, index, openEquipment),
+          )}
         </tbody>
       </DataTable>
       <p className="muted">{ALL_LOGS_FOOTER}</p>

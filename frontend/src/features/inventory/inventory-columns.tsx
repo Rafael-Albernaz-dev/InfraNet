@@ -149,9 +149,11 @@ function latestInventoryUptime(device: Device) {
 function uptimeCell({ device, now }: Context) {
   const sample = latestInventoryUptime(device);
   if (!sample)
-    return latestSavedReading(device, now).at
-      ? 'Não informado nesta leitura'
-      : '—';
+    return latestSavedReading(device, now).at ? (
+      <span title="Tempo ligado ausente na leitura">—</span>
+    ) : (
+      '—'
+    );
   const duration =
     sample.seconds > 0 && sample.seconds < 1
       ? formatMetric(sample.seconds * 1000, 'ms')

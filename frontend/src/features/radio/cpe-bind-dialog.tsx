@@ -226,6 +226,7 @@ function BindCPEDialog(p: DialogProps) {
           close={p.close}
           submit={s.submit}
           canRead={canRead}
+          showWithoutAccess={Boolean(t.row && s.refusal)}
           canLinkWithoutAccess={canLinkWithoutAccess}
           refused={Boolean(s.refusal)}
           sameCredential={s.sameCredential}
@@ -273,17 +274,17 @@ function BindFields({
       <Field
         label="IP da CPE"
         layout="form"
+        title={
+          t.row
+            ? 'A CPE acompanha o login nas reconexões.'
+            : 'Em bridge, use o IP de gerência da CPE.'
+        }
         placeholder="IP de gerência"
         value={s.address}
         onChange={(event) => s.setAddress(event.target.value)}
         required
         disabled={s.busy}
       />
-      <p className="muted">
-        {t.row
-          ? 'É o IP da sessão PPPoE. A CPE segue o login quando ele reconectar.'
-          : 'Em bridge, a CPE não disca: informe o IP de gerência dela.'}
-      </p>
       <label className="form-field">
         <span>Credencial</span>
         <Select
@@ -324,12 +325,6 @@ function BindFields({
         error={s.result?.error}
       />
       {s.credentials.error && <p role="alert">{s.credentials.error}</p>}
-      {s.result?.error && s.result.failureKind !== 'mac' && (
-        <p className="muted">
-          "Vincular sem entrar" grava o vínculo pelo MAC visto no AP; a CPE fica
-          "Sem acesso" e o app só tenta de novo quando você trocar a credencial.
-        </p>
-      )}
     </>
   );
 }
@@ -392,6 +387,7 @@ function BindActions(p: {
   close: () => void;
   submit: (withoutEntry: boolean) => void;
   canRead: boolean;
+  showWithoutAccess: boolean;
   canLinkWithoutAccess: boolean;
   refused: boolean;
   sameCredential: boolean;
@@ -399,8 +395,8 @@ function BindActions(p: {
   onWhy: () => void;
   busy: boolean;
 }) {
-  const readyLabel =
-    p.refused || p.hasError ? 'Tentar de novo' : 'Vincular e abrir a CPE';
+  let readyLabel = p.hasError ? 'Tentar de novo' : 'Vincular e abrir a CPE';
+  if (p.refused && !p.sameCredential) readyLabel = 'Testar outra credencial';
   const refusedTitle =
     p.refused && p.sameCredential
       ? 'Escolha ou crie outra credencial: esta foi recusada'
@@ -409,8 +405,14 @@ function BindActions(p: {
     <div className="actions bind-dialog-actions">
       <Button onClick={p.close}>Cancelar</Button>
       {p.hasError && <Button onClick={p.onWhy}>Por que falhou?</Button>}
-      {p.canLinkWithoutAccess && (
-        <Button onClick={() => p.submit(true)}>Vincular sem entrar</Button>
+      {p.showWithoutAccess && (
+        <Button
+          disabled={!p.canLinkWithoutAccess}
+          title="Salva pelo MAC do AP. A CPE fica sem acesso até trocar a credencial."
+          onClick={() => p.submit(true)}
+        >
+          Vincular sem entrar
+        </Button>
       )}
       <Button
         kind="primary"
@@ -441,7 +443,6 @@ function BindIdentity({ target: t }: { target: CPEBindTarget }) {
   ];
   return (
     <>
-      <p>O app já sabe o AP e o MAC. Falta entrar na antena.</p>
       <KeyValues rows={rows} />
     </>
   );

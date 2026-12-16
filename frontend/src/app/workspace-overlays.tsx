@@ -230,7 +230,7 @@ function buildSessionMenu(
     {
       kind: 'item',
       id: 'open',
-      label: 'Abrir',
+      label: 'Abrir detalhe',
       shortcut: 'Enter',
       onSelect: () => h.openRoute(dest),
     },
@@ -264,7 +264,7 @@ function buildSessionMenu(
     {
       kind: 'item',
       id: 'ask-ai',
-      label: 'Perguntar à IA sobre este login',
+      label: 'Analisar com a IA',
       onSelect: () => h.openAI(s.login),
     },
     {
@@ -321,6 +321,15 @@ function buildNavMenu(
   nav: NavContextTarget,
   h: MenuHandlers,
 ): ContextMenuEntry[] {
+  if (nav.logScope)
+    return [
+      {
+        kind: 'item',
+        id: 'ask-ai',
+        label: 'Analisar com a IA',
+        onSelect: () => h.openAI(nav.logScope),
+      },
+    ];
   const items: ContextMenuEntry[] = [
     {
       kind: 'item',

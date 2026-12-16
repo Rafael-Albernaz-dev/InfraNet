@@ -6,7 +6,6 @@ import { RadioFamilies } from '../equipment/radio-contract';
 import { formatRouterDuration } from '../equipment/network-format';
 import type { ReadingUpdateStatus } from '../equipment/reading-update-state';
 import { radioReadingSource } from './radio-reading-source';
-import { FieldValue } from '../../shared/format/field-value';
 
 const missingValue = 'Não informado nesta leitura';
 const families: Record<string, string> = {
@@ -29,14 +28,11 @@ function radioIdentityRows(
     [
       'Modelo',
       <span className="technical-detail">
-        <FieldValue value={modelAndFirmware} />
+        {modelAndFirmware || <span title="Modelo ausente na leitura">—</span>}
       </span>,
     ],
     ['Família', families[reading?.family ?? ''] || missingValue],
-    [
-      'Modo de rede',
-      <FieldValue value={networkModes[reading?.network_mode ?? '']} />,
-    ],
+    ['Modo de rede', networkModes[reading?.network_mode ?? '']],
     ['Modo sem fio', reading?.mode || missingValue],
     ['MAC WLAN', reading?.wireless_mac || missingValue],
     ['Ligado há', formatRouterDuration(reading?.device_uptime)],
@@ -70,13 +66,14 @@ export function RadioCPEIdentification({
   return (
     <SummaryValues
       title="Identificação"
+      missingReason="Campo ausente na leitura da CPE"
       source={blockSource ?? source ?? 'cadastro local'}
       age={age}
       status={status}
       rows={[
         ['Nome', device.name],
         ...radioIdentityRows(reading),
-        ['Estado', <EquipmentStateLabel device={device} />],
+        ['Estado', <EquipmentStateLabel device={device} empty="—" />],
         ['IP de gerência', device.address],
         ['Lida por', source ?? missingValue],
         ...cpeOrigin(device),

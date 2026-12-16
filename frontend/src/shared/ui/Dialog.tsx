@@ -58,6 +58,7 @@ export function Dialog({
   showClose?: boolean;
   wide?: boolean;
 }) {
+  const pressedBackdrop = useRef(false);
   const host = useContext(DialogHost);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -75,8 +76,19 @@ export function Dialog({
   const content = (
     <div
       className="modal-backdrop dlg-bg"
+      onMouseDownCapture={(e) => {
+        pressedBackdrop.current =
+          e.button === 0 && e.target === e.currentTarget;
+      }}
       onClick={(e) => {
-        if (dismissOnBackdrop && !inactive && e.target === e.currentTarget)
+        const startedOutside = pressedBackdrop.current;
+        pressedBackdrop.current = false;
+        if (
+          startedOutside &&
+          dismissOnBackdrop &&
+          !inactive &&
+          e.target === e.currentTarget
+        )
           close();
       }}
       onKeyDown={(e) => !inactive && trapDialogKey(e, ref, close)}

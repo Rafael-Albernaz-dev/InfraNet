@@ -432,11 +432,13 @@ it('keeps an already opened session visible when its workspace route is restored
   expect(screen.getByRole('heading', { name: entries[0].name })).toBeVisible();
   lookup.mockImplementation(fetchBeforeReturn);
   const closing = entries[0].name;
-  fireEvent.click(
-    screen.getByRole('button', { name: 'Fechar aba ' + closing }),
-  );
+  const doc = screen.getByRole('heading', { name: closing }).ownerDocument;
+  expect(fireEvent.keyDown(doc, { key: 'w', ctrlKey: true })).toBe(false);
   expect(tabs.queryByRole('tab', { name: new RegExp(closing) })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Reabrir aba fechada' }));
+  expect(
+    screen.queryByRole('button', { name: 'Reabrir aba fechada' }),
+  ).toBeNull();
+  fireEvent.keyDown(doc, { key: 'T', ctrlKey: true, shiftKey: true });
   expect(
     within(await waitForSessionReady()).getByRole('heading', { name: closing }),
   ).toBeVisible();

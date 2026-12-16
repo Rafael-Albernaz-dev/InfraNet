@@ -109,6 +109,7 @@ function useWorkspaceTabEffects(p: {
   authenticated: boolean;
   toast: string;
   setToast: (msg: string) => void;
+  closeTab: (index: number) => void;
   reopenClosedTab: () => void;
   doc?: Document;
 }) {
@@ -119,6 +120,7 @@ function useWorkspaceTabEffects(p: {
     authenticated,
     toast,
     setToast,
+    closeTab,
     reopenClosedTab,
     doc,
   } = p;
@@ -143,14 +145,22 @@ function useWorkspaceTabEffects(p: {
     const target = doc?.defaultView;
     if (isSecondary || !authenticated || !target) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.ctrlKey && e.shiftKey && (e.key === 'T' || e.key === 't')) {
-        e.preventDefault();
-        reopenClosedTab();
-      }
+      if (!e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented) return;
+      const close = !e.shiftKey && e.key.toLowerCase() === 'w';
+      const reopen = e.shiftKey && e.key.toLowerCase() === 't';
+      if (!close && !reopen) return;
+      e.preventDefault();
+      if (
+        e.repeat ||
+        doc.querySelector('[role="dialog"]:not([aria-hidden="true"])')
+      )
+        return;
+      if (close) closeTab(stateRef.current.activeIndex);
+      else reopenClosedTab();
     };
     target.addEventListener('keydown', onKeyDown);
     return () => target.removeEventListener('keydown', onKeyDown);
-  }, [isSecondary, authenticated, reopenClosedTab, doc]);
+  }, [isSecondary, authenticated, closeTab, stateRef, reopenClosedTab, doc]);
 }
 
 function syncTabsOnRouteChange(
@@ -241,6 +251,7 @@ export function useWorkspaceTabs(p: {
     authenticated,
     toast,
     setToast,
+    closeTab: actions.closeTab,
     reopenClosedTab: actions.reopenClosedTab,
     doc,
   });

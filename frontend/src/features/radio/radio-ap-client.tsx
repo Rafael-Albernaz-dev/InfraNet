@@ -446,13 +446,13 @@ function APClientActions({
             triggerLabel="Ping pelo AP"
           />
         )}
-        <Button disabled>Desconectar do AP</Button>
+        <Button
+          disabled
+          title="Indisponível. A desconexão interrompe o acesso por alguns segundos."
+        >
+          Desconectar do AP
+        </Button>
       </div>
-      <p className="muted">
-        Como na Registration do WinBox e na lista de estações do airOS.{' '}
-        <span className="tag">altera o AP · Grill</span> Desconectar derruba o
-        cliente por alguns segundos; a CPE volta sozinha.
-      </p>
     </>
   );
 }

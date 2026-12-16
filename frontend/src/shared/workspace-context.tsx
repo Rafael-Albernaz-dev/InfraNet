@@ -34,6 +34,7 @@ export type NavContextTarget = {
   route: string;
   label: string;
   aiScope?: string;
+  logScope?: string;
 };
 
 export type WorkspaceActions = {

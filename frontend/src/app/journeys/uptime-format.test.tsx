@@ -1,5 +1,5 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { formatPPUptime } from '../../features/equipment/pppoe-format';
 import { pppValue } from '../../features/pppoe/ppp-columns';
 import { PPReadBandwidthTable } from '../../features/pppoe/pppoe-read-views';
@@ -43,7 +43,7 @@ const observation = {
 } as unknown as PPObservation;
 
 describe('readable connected uptime across all screens', () => {
-  it('renders the exact same formatPPUptime text for 1w2d03:04:05 everywhere', () => {
+  it('uses two adjacent units in cells and three in the session header', () => {
     const expected = formatPPUptime(UPTIME_INTERVAL);
     expect(expected).toBe('9 d 3 h');
     expect(formatPPUptime(ROUTEROS_RAW)).toBe(expected);
@@ -98,9 +98,7 @@ describe('readable connected uptime across all screens', () => {
         back={() => {}}
       />,
     );
-    expect(
-      screen.getByText(new RegExp(`conectado há ${expected}`)),
-    ).toBeVisible();
+    expect(screen.getByText(/conectado há 9 d 3 h 4 min/)).toBeVisible();
     headerView.unmount();
 
     // 5. AP > Clients table row
@@ -125,4 +123,27 @@ describe('readable connected uptime across all screens', () => {
     expect(screen.getByText(expected)).toBeVisible();
     expect(screen.queryByText(ROUTEROS_RAW)).toBeNull();
   });
+});
+
+it('advances the live session header without skipping a zero minute', () => {
+  vi.useFakeTimers();
+  const min = 10825 * 1e9;
+  try {
+    const header = render(
+      <SessionHeader
+        {...({
+          selected: { ...row, uptime: { known: true, min, max: min } },
+          current: observation,
+          device,
+          detailHeadingRef: { current: null },
+        } as React.ComponentProps<typeof SessionHeader>)}
+      />,
+    );
+    expect(screen.getByText(/conectado há 3 h 0 min 25 s/)).toBeVisible();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByText(/conectado há 3 h 0 min 26 s/)).toBeVisible();
+    header.unmount();
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -1,3 +1,4 @@
+import { useLogMenu } from '../equipment/log-context-menu';
 import { useState } from 'react';
 import {
   deviceLogAPI,
@@ -60,14 +61,17 @@ function pppLogMeaning(row: LogRow) {
 }
 
 function SessionLogTable({
+  login,
   rows,
   preview,
   periodControl,
 }: {
+  login: string;
   rows: LogRow[];
   preview: boolean;
   periodControl: React.ReactNode;
 }) {
+  const menu = useLogMenu(login);
   if (preview && !rows.length)
     return <p>Nenhuma linha deste login no período</p>;
   const meanings = Array.from(new Set(rows.map(pppLogMeaning))).sort();
@@ -115,6 +119,8 @@ function SessionLogTable({
         {rows.map((row, index) => (
           <tr
             key={`${row.at}|${row.message}|${index}`}
+            onContextMenu={menu(row)}
+            tabIndex={0}
             data-meaning={pppLogMeaning(row)}
             data-device={row.device}
           >
@@ -270,6 +276,7 @@ export function SessionPPPLogBlock(p: Props) {
         result,
         status.retry,
         <SessionLogTable
+          login={p.login}
           rows={result?.rows || []}
           preview={Boolean(p.onFullLog)}
           periodControl={periodControl}

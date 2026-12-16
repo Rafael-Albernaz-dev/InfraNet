@@ -36,17 +36,14 @@ function useHistoryKeyboardAndMouse(
     const target = root?.ownerDocument;
     if (!target) return;
     const onKey = (event: KeyboardEvent) => {
-      const isBack = event.key === 'Backspace' && !editable(event.target);
-      const isAltLeft =
-        event.key === 'ArrowLeft' &&
-        event.altKey &&
-        !event.ctrlKey &&
-        !event.metaKey;
-      const isAltRight =
-        event.key === 'ArrowRight' &&
-        event.altKey &&
-        !event.ctrlKey &&
-        !event.metaKey;
+      if (event.defaultPrevented || event.isComposing) return;
+      const isBack =
+        event.key === 'Backspace' &&
+        !editable(event.target) &&
+        !editable(target.activeElement);
+      const alt = event.altKey && !event.ctrlKey && !event.metaKey;
+      const isAltLeft = alt && event.key === 'ArrowLeft';
+      const isAltRight = alt && event.key === 'ArrowRight';
       if (!isBack && !isAltLeft && !isAltRight) return;
       event.preventDefault();
       if (event.repeat) return;
@@ -64,11 +61,11 @@ function useHistoryKeyboardAndMouse(
       event.preventDefault();
     };
     target.addEventListener('keydown', onKey);
-    target.addEventListener('mousedown', onMouseDown);
+    target.addEventListener('mousedown', onMouseDown, true);
     target.addEventListener('mouseup', onMouseUp);
     return () => {
       target.removeEventListener('keydown', onKey);
-      target.removeEventListener('mousedown', onMouseDown);
+      target.removeEventListener('mousedown', onMouseDown, true);
       target.removeEventListener('mouseup', onMouseUp);
     };
   }, [root, back, forward]);

@@ -443,7 +443,7 @@ describe('Workspace route, background tabs, context menus and groups', () => {
     fireEvent.contextMenu(row);
     fireEvent.click(
       await screen.findByRole('menuitem', {
-        name: /Perguntar à IA sobre este login/,
+        name: /Analisar com a IA/,
       }),
     );
     expect(workspaceAPI.openWindow).toHaveBeenCalledWith('ia/primeiro');

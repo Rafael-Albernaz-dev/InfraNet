@@ -425,6 +425,8 @@ it('mantém o percurso de conta, empresa, cadastro, credencial, ficha e sessão 
   const session = within(
     screen.getByRole('region', { name: 'Detalhes da sessão' }),
   );
+  expect(session.queryByText('Ainda sem leitura')).toBeNull();
+  expect(session.queryByRole('button', { name: 'Ver ao vivo' })).toBeNull();
   fireEvent.click(await session.findByRole('button', { name: 'Parar' }));
   await waitFor(() => expect(bindings.StopPPPoETraffic).toHaveBeenCalledOnce());
   fireEvent.click(await session.findByRole('button', { name: 'Ver ao vivo' }));

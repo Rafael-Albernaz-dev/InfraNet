@@ -26,6 +26,13 @@ function mockSavedCredential() {
     activation_id: 'active',
     data: {
       credentials: [
+        {
+          id: 'alternate',
+          alias: 'Alternativa',
+          user: 'reader',
+          revision: 1,
+          links: 0,
+        },
         { id: 'saved', alias: 'Rádio', user: 'reader', revision: 1, links: 0 },
       ],
       credential_defaults: { cpe: 'saved' },
@@ -389,4 +396,47 @@ it('blocks retry with the same refused credential and explains the failure in Po
   expect(
     await screen.findByRole('button', { name: 'Tentar de novo' }),
   ).toBeDisabled();
+});
+
+it('starts a single new attempt on the first click with another credential', async () => {
+  mockSavedCredential();
+  const start = vi
+    .mocked(radioAPI.start)
+    .mockClear()
+    .mockResolvedValue(
+      response({ job: { id: 'job', state: 'RUNNING', code: 'OK' } }),
+    );
+  vi.mocked(radioAPI.status).mockResolvedValue(
+    response({
+      job: {
+        id: 'job',
+        state: 'FAILED',
+        code: RadioCodes.REMOTE_AUTH_FAILED,
+        cpe_bind_stage: 'cpe_read',
+      },
+    }),
+  );
+  render(
+    <BindCPE
+      profile="company"
+      activation="active"
+      target={target}
+      openEquipment={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Vincular' }));
+  const button = screen.getByRole('button', { name: 'Vincular e abrir a CPE' });
+  await waitFor(() => expect(button).toBeEnabled());
+  fireEvent.click(button);
+  await screen.findByRole('alert');
+  fireEvent.change(screen.getByRole('combobox'), {
+    target: { value: 'alternate' },
+  });
+  expect(start).toHaveBeenCalledTimes(1);
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Testar outra credencial' }),
+  );
+  await screen.findByRole('alert');
+  expect(start).toHaveBeenCalledTimes(2);
+  expect(start.mock.calls[1][2].bind?.credential_id).toBe('alternate');
 });

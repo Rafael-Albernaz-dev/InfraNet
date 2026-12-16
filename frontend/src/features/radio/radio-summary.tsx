@@ -84,6 +84,11 @@ function RadioSummaryGrid({ state }: { state: Ready }) {
       )}
       <SummaryValues
         title="Recursos"
+        missingReason={
+          r.family === RadioFamilies.intelbrasWOM
+            ? 'Campo ausente na leitura da WOM'
+            : undefined
+        }
         source={radioReadingSource(r)}
         age={age}
         rows={[
@@ -188,12 +193,23 @@ function RadioSummaryWireless({ state, age }: { state: Ready; age: string }) {
   const r = state.reading;
   const ap = state.devices?.find((d) => d.id === state.radio.view?.link?.ap_id);
   const iface = primaryRadioInterface(r.interfaces);
-  const frequency = [iface?.channel, iface?.configured_width]
+  const channel = r.metrics.find(
+    (m) => m.name === 'frequency' && m.quality !== 'unavailable',
+  );
+  const frequency = [
+    iface?.channel || (channel && formatMetric(channel.value, channel.unit)),
+    iface?.configured_width,
+  ]
     .filter(Boolean)
     .join(' · ');
   return (
     <SummaryValues
       title="Rádio"
+      missingReason={
+        r.family === RadioFamilies.intelbrasWOM
+          ? 'Campo ausente na leitura da WOM'
+          : undefined
+      }
       source={radioReadingSource(r)}
       age={age}
       rows={[

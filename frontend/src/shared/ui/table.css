@@ -197,6 +197,18 @@ button.most-on {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.visao-grupo table:has(th:nth-child(8)),
+.inventory-standard table:has(th:nth-child(11)) {
+  table-layout: auto;
+}
+.inventory-standard .visao-grupo table:has(th:nth-child(8)) th[data-column],
+.inventory-standard table:has(th:nth-child(11)) th[data-column] {
+  width: auto;
+  white-space: nowrap;
+}
+.inventory-standard th.inventory-check {
+  padding-inline: 4px;
+}
 .inventory-standard td.inventory-device-name {
   white-space: nowrap;
   overflow: hidden;
@@ -210,10 +222,16 @@ button.most-on {
 .rolavel span.table-text-long[title] {
   display: block;
 }
+.inventory-standard .th-ord,
+.ai-history-table .th-ord,
+.session-ppp-log-table .th-ord {
+  max-width: 100%;
+}
 .inventory-standard th,
-.ppp-sessions-table th,
-.ai-history-table th {
-  white-space: nowrap;
+.ai-history-table th,
+.session-ppp-log-table th {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .inventory-standard th[data-column] {
   width: 105px;
@@ -267,8 +285,13 @@ button.most-on {
 .inventory-standard .visao-grupo th[data-column='address'] {
   width: 13%;
 }
+.inventory-standard .visao-grupo th[data-column='offline'],
 .inventory-standard .visao-grupo th[data-column='online'] {
+  padding-inline: 3px;
   width: auto;
+}
+.ppp-sessions-table th {
+  white-space: nowrap;
 }
 .ppp-sessions-table th[data-column] {
   width: 105px;
@@ -310,19 +333,12 @@ button.most-on {
     th[data-column='signal_ap'],
     th[data-column='signal_cpe']
   )
-  th,
-.ppp-sessions-table:has(
-    th[data-column='signal_ap'],
-    th[data-column='signal_cpe']
-  )
-  td {
+  :is(th, td) {
   white-space: nowrap;
   width: auto;
 }
 .ai-history-table th[data-column='column-0'],
-.ai-history-table th[data-column='column-1'] {
-  width: 85px;
-}
+.ai-history-table th[data-column='column-1'],
 .ai-history-table th[data-column='column-2'] {
   width: 85px;
 }

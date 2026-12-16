@@ -7,6 +7,12 @@ import {
   within,
 } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { EnlaceObservedStation } from './enlace-observed-station';
+import type {
+  RadioReading,
+  RadioLink,
+  EnlaceView,
+} from '../equipment/radio-api';
 import { SessionEnlace } from './enlace-session';
 import { radioAPI, pppCatalogAPI } from '../../platform/wails/presentation';
 import { equipmentAPI, type Device } from '../equipment/equipment-api';
@@ -273,6 +279,67 @@ it('counts Enlace contention across retries and offers recovery after the total 
     fireEvent.click(region.getByRole('button', { name: 'Tentar de novo' }));
     await act(async () => vi.advanceTimersByTimeAsync(0));
     expect(enlace.mock.calls.length).toBeGreaterThan(calls);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('shows only the linked CPE channel, CCQ, LAN and rates and stops polling when hidden', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.spyOn(equipmentAPI, 'get').mockResolvedValue({
+      ...scope,
+      code: 'NOT_FOUND',
+    });
+    const reading = {
+      device_id: 'cpe-fixture',
+      compatible: true,
+      lan: '100 Mbps full',
+      interfaces: [],
+      metrics: [
+        { name: 'frequency', value: 5200, unit: 'MHz' },
+        { name: 'ccq', value: 91, unit: '%' },
+        { name: 'rate_tx', value: 72, unit: 'Mbps' },
+        { name: 'rate_rx', value: 54, unit: 'Mbps' },
+      ],
+    } as unknown as RadioReading;
+    const current = vi.spyOn(radioAPI, 'current').mockResolvedValue({
+      ...scope,
+      code: 'OK',
+      data: { total: 0, more: false, next_offset: 0, reading },
+    });
+    const view = {
+      link: {
+        origin: 'mac',
+        ap_id: 'ap-fixture',
+        cpe_id: 'cpe-fixture',
+      } as RadioLink,
+    } as EnlaceView;
+    const ui = render(
+      <EnlaceObservedStation
+        view={view}
+        refresh={vi.fn()}
+        panel={
+          { profile: 'synthetic', activation: 'active' } as RadioLinkPanelProps
+        }
+      >
+        {null}
+      </EnlaceObservedStation>,
+    );
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByText('100 Mbps full')).toBeVisible();
+    expect(screen.getByText(/5.?200 MHz/)).toBeVisible();
+    expect(screen.getByText(/91\s*%/)).toBeVisible();
+    expect(screen.getByText(/72\/54/)).toBeVisible();
+    expect(current).toHaveBeenCalledWith('synthetic', 'active', 'cpe-fixture');
+    current.mockResolvedValue({ ...scope, code: 'NOT_FOUND' });
+    await act(() => vi.advanceTimersByTimeAsync(2000));
+    expect(
+      screen.getByTitle('Velocidade e duplex ausentes na leitura da CPE'),
+    ).toHaveTextContent('—');
+    ui.unmount();
+    await act(() => vi.advanceTimersByTimeAsync(4000));
+    expect(current).toHaveBeenCalledTimes(2);
   } finally {
     vi.useRealTimers();
   }

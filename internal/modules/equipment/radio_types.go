@@ -154,6 +154,7 @@ type RadioReading struct {
 	WirelessUptime     string            `json:"wireless_uptime,omitempty"`
 	DeviceUptime       string            `json:"device_uptime,omitempty"`
 	APBSSID            string            `json:"ap_bssid,omitempty"`
+	LAN                string            `json:"lan,omitempty"`
 	WirelessMAC        string            `json:"wireless_mac,omitempty"`
 	CPU                []int             `json:"cpu_before_during_after,omitempty"`
 	Seconds            float64           `json:"seconds"`

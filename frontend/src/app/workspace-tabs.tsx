@@ -34,7 +34,7 @@ function buildTabMenuItems(p: TabBarProps, index: number): ContextMenuEntry[] {
       kind: 'item',
       id: 'close-tab',
       label: 'Fechar aba',
-      shortcut: 'botão do meio',
+      shortcut: 'Ctrl+W',
       disabled: onlyOne,
       title: onlyOne ? 'É a única aba' : undefined,
       onSelect: () => p.onClose(index),
@@ -130,15 +130,6 @@ export function WorkspaceTabBar(p: TabBarProps) {
           );
         })}
         <span className="grow" />
-        {p.closedCount > 0 && (
-          <Button
-            className="lin-btn"
-            title="Ctrl+Shift+T"
-            onClick={p.onReopenClosed}
-          >
-            Reabrir aba fechada
-          </Button>
-        )}
       </div>
       {menu && menuTab && (
         <ContextMenu

@@ -66,19 +66,16 @@ export function RadioClients({ state }: { state: Ready }) {
             · <b>{creating}</b> criando
           </>
         )}{' '}
-        · <b>{unlinked}</b> sem vínculo. Clique no cliente: abre a ficha da
-        sessão PPPoE (Resumo, Tráfego, Enlace, Histórico). A CPE abre pela
-        coluna CPE. Sem login, abre o cliente visto pelo AP.
+        · <b>{unlinked}</b> sem vínculo. Clique no cliente para abrir a sessão
+        ou na CPE para abrir a ficha.
       </p>
       <RadioClientTable clients={clients} state={state} select={select} />
-      <p className="muted">
-        Com a aba aberta, a cada {AP_REGISTRATION_INTERVAL_SECONDS} s, como a
-        Registration do WinBox. Em fundo, a cada 10 min, um AP por vez, para o
-        vínculo pelo MAC sair sem ninguém abrir esta aba. "Criando a CPE…"
-        aparece enquanto o app entra na antena; a linha troca para a CPE sem
-        sair da aba. SNR, ruído, distância e bytes ficam em Colunas (antes
-        ficavam em "Detalhes da leitura"). "Login não achado": o MAC não aparece
-        como caller-id em nenhum concentrador (CPE em bridge ou sem PPPoE).
+      <p
+        className="muted"
+        title="Sem login, abre os dados vistos pelo AP. Em segundo plano, a leitura ocorre a cada 10 min, um AP por vez."
+      >
+        Atualiza a cada {AP_REGISTRATION_INTERVAL_SECONDS} s. Use Colunas para
+        ver mais medidas.
       </p>
     </>
   );

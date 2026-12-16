@@ -80,7 +80,7 @@ export function EventContextMenu(p: {
   const route = eventRoute(event);
   const logReason = eventLogUnavailable(row);
   const entries: ContextMenuEntry[] = [
-    item('event-open', 'Abrir', () => ws?.openRoute?.(route), 'Enter'),
+    item('event-open', 'Abrir detalhe', () => ws?.openRoute?.(route), 'Enter'),
     item(
       'event-new-tab',
       'Abrir em nova aba',
@@ -91,7 +91,7 @@ export function EventContextMenu(p: {
       ws?.openInNewWindow(route),
     ),
     { kind: 'separator' },
-    item('event-ask', 'Perguntar à IA sobre este evento', () =>
+    item('event-ask', 'Analisar com a IA', () =>
       ws?.openAI?.(eventAIScope(event)),
     ),
     {

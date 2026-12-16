@@ -1201,7 +1201,8 @@
       },
       {
         "role": "menuitem",
-        "name": "Perguntar à IA sobre AP-NORTE"
+        "name": "Perguntar à IA sobre AP-NORTE",
+        "popupRoute": "ia/AP-NORTE"
       }
     ]
   },
@@ -2492,7 +2493,7 @@
   {
     "id": "r1215-17-cpe-resumo",
     "reference": "r1215-17-cpe-resumo",
-    "referenceDir": "docs/contracts/app-0.7.18",
+    "referenceDir": "frontend/visual/reference/rev1215",
     "fixtureScene": "ficha-cpe-0001",
     "themes": ["claro"],
     "route": "ficha",

@@ -68,10 +68,14 @@ export function ReadStandardBody({ s, props }: ReadViewProps) {
 export function ReadPanelBody({ s, props }: ReadViewProps) {
   return (
     <>
-      {s.result ? (
-        <PPReadResultView s={s} pProps={props} />
-      ) : (
-        props.evidence !== 'secret' && <p>Ainda sem leitura</p>
+      {s.result && <PPReadResultView s={s} pProps={props} />}
+      {!s.result && props.traffic && !s.error && !s.stoppedTraffic && (
+        <span role="status" className="spin">
+          Carregando tráfego…
+        </span>
+      )}
+      {!s.result && !props.traffic && props.evidence !== 'secret' && (
+        <p>Ainda sem leitura</p>
       )}
       <PPReadStatusBanners s={s} pProps={props} />
       {props.evidence !== 'secret' && (

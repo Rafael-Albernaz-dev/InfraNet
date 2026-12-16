@@ -43,17 +43,17 @@ try {
     for (const [theme, suffix] of [['light', 'claro'], ['dark', 'escuro']]) {
       if (scene.themes && !scene.themes.includes(suffix)) continue;
       const id = `${scene.id}-${suffix}`;
-      const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
+      let page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, reducedMotion: 'reduce' });
       if (scene.elapsedMs) await page.clock.install();
       if (scene.now) await page.clock.setFixedTime(new Date(scene.now));
       const errors = [];
-      page.on('pageerror', (e) => errors.push(e.message));
+      page.context().on('weberror', (e) => errors.push(e.error().message));
       const params = new URLSearchParams({ scene: scene.id, theme });
       if (scene.fixtureScene) params.set('fixtureScene', scene.fixtureScene);
       await page.goto(`http://127.0.0.1:${address.port}/visual/layout.html?${params}`);
       if (scene.menuActions) {
         try {
-          await prepareMenuScene(page, scene.menuActions);
+          page = await prepareMenuScene(page, scene.menuActions);
         } catch (error) {
           errors.push(`menuActions: ${error.message.split('\n').slice(0, 4).join(' ').trim()}`);
         }
@@ -130,7 +130,7 @@ try {
       const metric = compared.stdout.trim() ? JSON.parse(compared.stdout) : { pass: false, reason: compared.stderr };
       results.push({ id, ...metric, errors, pass: metric.pass && errors.length === 0 });
       console.log(id, JSON.stringify(results.at(-1)));
-      await page.close();
+      await page.context().close();
     }
   }
 } finally {

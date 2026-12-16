@@ -28,6 +28,7 @@ func ParseRadioAirOS(text string) (*equipment.RadioReading, equipment.Code) {
 		return r, code
 	}
 	r.Counters = radioAirCounters(fields)
+	r.LAN = airOSLAN(fields["lanSpeed"])
 	r.NetworkMode = airOSNetworkMode(fields["cpeNetmode"])
 	if !addRadioAirOSMetrics(r, fields) {
 		return PartialReading("cpe-parse", len(text))
@@ -41,6 +42,18 @@ func ParseRadioAirOS(text string) (*equipment.RadioReading, equipment.Code) {
 		return PartialReading("cpe-parse", len(text))
 	}
 	return r, equipment.OK
+}
+
+func airOSLAN(raw string) string {
+	speed, duplex, ok := strings.Cut(strings.ToLower(strings.TrimSpace(raw)), "mbps-")
+	if !ok || (duplex != "full" && duplex != "half") {
+		return ""
+	}
+	switch speed {
+	case "10", "100", "1000":
+		return speed + " Mbps " + duplex
+	}
+	return ""
 }
 
 func airOSNetworkMode(raw string) equipment.CPENetworkMode {

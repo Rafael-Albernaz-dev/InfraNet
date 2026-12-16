@@ -45,7 +45,12 @@ export function EquipmentStateLabel({
     );
   }
   return (
-    <span className={colors[state]} title={title}>
+    <span
+      className={colors[state]}
+      title={
+        title ?? (!state && empty === '—' ? 'Estado indisponível' : undefined)
+      }
+    >
       {state || empty}
     </span>
   );

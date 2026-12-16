@@ -222,3 +222,18 @@ it('walks back and forward across sheet tabs, sub-tabs, mouse side buttons and A
     'equipment:dev-1:IP:Serviços',
   );
 });
+
+it('leaves Backspace to the focused text field', () => {
+  const restored = vi.fn();
+  render(
+    <>
+      <Harness restored={restored} />
+      <input aria-label="Busca" />
+    </>,
+  );
+  fireEvent.click(screen.getByText('Settings'));
+  const field = screen.getByRole('textbox');
+  field.focus();
+  expect(fireEvent.keyDown(field, { key: 'Backspace' })).toBe(true);
+  expect(restored).not.toHaveBeenCalled();
+});

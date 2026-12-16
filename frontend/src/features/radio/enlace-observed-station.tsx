@@ -6,7 +6,14 @@ import { KeyValues } from '../../shared/ui/KeyValues';
 import { equipmentAPI, type Device } from '../equipment/equipment-api';
 import type { EnlaceView } from '../equipment/radio-api';
 import { formatMetric } from '../equipment/network-format';
-import { radioMetric, radioRatePair } from './radio-table-format';
+import { useScreenRead } from '../../shared/hooks/use-screen-read';
+import { radioAPI, type RadioReading } from '../equipment/radio-api';
+import { FieldValue } from '../../shared/format/field-value';
+import {
+  primaryRadioInterface,
+  radioMetric,
+  radioRatePair,
+} from './radio-table-format';
 import type { RadioLinkPanelProps } from './radio-link-props';
 import { DropCPELink } from './drop-cpe-link';
 import { SwitchCPELogin } from './cpe-switch-login';
@@ -75,19 +82,109 @@ function stationTitle(view: EnlaceView, apName: string) {
     : 'CPE vinculada';
 }
 
-function stationMetrics(view: EnlaceView): [string, ReactNode][] {
-  const metrics = view.station?.metrics || [];
-  const ccq = radioMetric(metrics, 'ccq_tx');
-  return [
+function useStationReading(panel: RadioLinkPanelProps, id?: string) {
+  const { profile, activation } = panel;
+  const [root, setRoot] = useState<HTMLElement | null>(null);
+  const [saved, setSaved] = useState<{
+    scope: string;
+    reading: RadioReading;
+  }>();
+  const scope = JSON.stringify([profile, activation, id]);
+  useScreenRead({
+    doc: root?.ownerDocument,
+    enabled: !!id,
+    scope,
+    cadence: 2000,
+    retryAfterTimeout: true,
+    read: async (current) => {
+      if (!id) return;
+      const reply = await radioAPI
+        .current(profile, activation, id)
+        .catch(() => undefined);
+      if (!current()) return;
+      const reading = reply?.data?.reading;
+      if (
+        reply?.code !== 'OK' ||
+        reply.profile_id !== profile ||
+        reply.activation_id !== activation ||
+        !reading?.compatible ||
+        reading.device_id !== id
+      ) {
+        setSaved(undefined);
+        return;
+      }
+      setSaved({ scope, reading });
+    },
+  });
+  return {
+    setRoot,
+    reading: saved?.scope === scope ? saved.reading : undefined,
+  };
+}
+function stationChannel(reading?: RadioReading) {
+  const freq = radioMetric(reading?.metrics ?? [], 'frequency');
+  return (
+    primaryRadioInterface(reading?.interfaces ?? [])?.channel ||
+    (freq && formatMetric(freq.value, freq.unit))
+  );
+}
+
+function stationMetrics(
+  view: EnlaceView,
+  reading?: RadioReading,
+): [string, ReactNode][] {
+  const ap = view.station?.metrics || [];
+  const metrics = reading?.metrics ?? [];
+  const ccq =
+    radioMetric(metrics, 'ccq') ??
+    radioMetric(metrics, 'ccq_tx') ??
+    radioMetric(ap, 'ccq_tx') ??
+    radioMetric(ap, 'ccq');
+  const rate = radioRatePair(metrics);
+  const rates = rate === missing ? radioRatePair(ap) : rate;
+  const signal = enlaceSignalPair(view, view.link);
+  const rows: [string, ReactNode][] = [
     [
-      'Sinal (TX/RX) · CCQ',
-      <>
-        {enlaceSignalPair(view, view.link)} ·{' '}
-        {ccq ? formatMetric(ccq.value, ccq.unit) : missing}
-      </>,
+      'Sinal (TX/RX)',
+      signal === '—' ? (
+        <FieldValue reason="Sinal ausente na leitura do AP" />
+      ) : (
+        signal
+      ),
     ],
-    ['Taxas (TX/RX)', radioRatePair(metrics)],
+    [
+      'CCQ',
+      <FieldValue
+        value={ccq && formatMetric(ccq.value, ccq.unit)}
+        reason="CCQ ausente na leitura"
+      />,
+    ],
+    [
+      'Taxas (TX/RX)',
+      <FieldValue
+        value={rates === missing ? undefined : rates}
+        reason="Taxas ausentes na leitura"
+      />,
+    ],
   ];
+  if (view.link)
+    rows.push(
+      [
+        'Canal',
+        <FieldValue
+          value={stationChannel(reading)}
+          reason="Canal ausente na leitura da CPE"
+        />,
+      ],
+      [
+        'LAN',
+        <FieldValue
+          value={reading?.lan}
+          reason="Velocidade e duplex ausentes na leitura da CPE"
+        />,
+      ],
+    );
+  return rows;
 }
 
 function UnlinkedStation({
@@ -143,17 +240,18 @@ function LinkedStation({
   const [switching, setSwitching] = useState(false);
   const link = view.link;
   const cpe = useEnlaceDevice(panel, link?.cpe_id);
+  const { setRoot, reading } = useStationReading(panel, link?.cpe_id);
   if (!link) return null;
   const open = () => panel.onOpenEquipment?.(link.cpe_id);
   const incompatible = view.state === 'incompatible';
   return (
-    <>
+    <div ref={setRoot}>
       <KeyValues
         rows={[
           ['CPE', cpe?.name || 'Equipamento vinculado'],
           ['AP', apName],
           ['Prova', stationLinkEvidence(link, incompatible)],
-          ...stationMetrics(view),
+          ...stationMetrics(view, reading),
         ]}
       />
       <div className="actions">
@@ -201,7 +299,7 @@ function LinkedStation({
           close={() => setOperation('')}
         />
       )}
-    </>
+    </div>
   );
 }
 

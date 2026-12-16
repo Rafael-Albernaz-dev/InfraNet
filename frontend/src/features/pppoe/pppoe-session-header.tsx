@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { useDisplayNow } from '../equipment/equipment-snapshot';
 import { formatDate } from '../equipment/network-format';
 import { formatInstantRate } from './live-rate-cache';
 import type { PPReadRow } from '../../platform/wails/presentation';
@@ -24,8 +26,16 @@ export function SessionHeader(
           </span>{' '}
           · IP {selected.address || 'Não informado nesta leitura'}
           {selected.context?.profile && ` · ${selected.context.profile}`}
-          {selected.state !== 'OFFLINE' &&
-            ` · conectado há ${formatPPUptime(selected.uptime)}`}
+          {selected.state !== 'OFFLINE' && (
+            <SessionClock
+              key={JSON.stringify([
+                p.current.observation_id,
+                selected.row_id,
+                selected.uptime?.min,
+              ])}
+              uptime={selected.uptime}
+            />
+          )}
           {selected.state === 'OFFLINE' ? (
             ` · desconectou em ${formatDate(selected.absent_end || '')}`
           ) : (
@@ -35,6 +45,20 @@ export function SessionHeader(
       </div>
     </div>
   );
+}
+
+function SessionClock({
+  uptime,
+}: {
+  uptime: PPPoESessionDetailProps['selected']['uptime'];
+}) {
+  const [received] = useState(Date.now);
+  const now = useDisplayNow(uptime?.known ? 1000 : 0);
+  const delta = Math.max(0, Math.floor((now - received) / 1000)) * 1e9;
+  const current = uptime?.known
+    ? { ...uptime, min: uptime.min + delta, max: uptime.max + delta }
+    : uptime;
+  return ' · conectado há ' + formatPPUptime(current, 'header');
 }
 
 function SessionLiveBadge({ sample }: { sample?: PPReadRow }) {

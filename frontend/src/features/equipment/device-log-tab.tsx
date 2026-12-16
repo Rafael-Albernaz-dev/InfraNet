@@ -1,3 +1,4 @@
+import { useLogMenu } from './log-context-menu';
 import { useState, type ReactNode } from 'react';
 import type {
   DeviceLogResult,
@@ -42,7 +43,12 @@ function logTableEvent(row: LogRow, context?: LogEventContext) {
   return row.event ? <a href="#eventos">{logEventLabel(row.event)}</a> : '—';
 }
 
-function renderLogRow(row: LogRow, index: number, context?: LogEventContext) {
+function renderLogRow(
+  menu: ReturnType<typeof useLogMenu>,
+  row: LogRow,
+  index: number,
+  context?: LogEventContext,
+) {
   const marked = Boolean(context?.matches(row));
   const key = logRowKey(row, index);
   const stamp = logWhenStamp(row);
@@ -51,6 +57,8 @@ function renderLogRow(row: LogRow, index: number, context?: LogEventContext) {
   return (
     <tr
       key={key}
+      onContextMenu={menu(row)}
+      tabIndex={0}
       data-row-id={key}
       {...logShowRowAttrs(row)}
       data-event-log-mark={marked || undefined}
@@ -185,6 +193,7 @@ export function LogTableSection(p: {
   busy: boolean;
   onOffset: (next: number) => void;
 }) {
+  const menu = useLogMenu(p.deviceId);
   const rows = (p.data.rows || []).slice(0, DEVICE_LOG_PAGE_LIMIT);
   return (
     <>
@@ -216,7 +225,9 @@ export function LogTableSection(p: {
           </tr>
         </thead>
         <tbody>
-          {rows.map((row, index) => renderLogRow(row, index, p.eventContext))}
+          {rows.map((row, index) =>
+            renderLogRow(menu, row, index, p.eventContext),
+          )}
         </tbody>
       </DataTable>
       {p.eventContext && rows.some(p.eventContext.matches) && (
