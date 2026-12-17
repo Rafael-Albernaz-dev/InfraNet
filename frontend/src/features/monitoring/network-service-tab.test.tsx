@@ -1,10 +1,4 @@
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CollectorContext,
@@ -55,16 +49,14 @@ describe('NetworkServiceTab', () => {
     vi.useRealTimers();
   });
 
-  it('links as admin, clears invite input, and shows Enviando without leaking invite', async () => {
+  it('links as admin, clears invite input, and waits for first sync without leaking invite', async () => {
     const linkedStatus: NetworkServiceStatus = {
       linked: true,
       account_name: 'Provedor-0001',
       endpoint: 'https://coletor.exemplo.com.br',
       linked_at: '2026-12-02T15:00:00Z',
       linked_by: 'admin-01',
-      state: 'OK',
-      last_call_at: '2026-12-02T15:00:04Z',
-      last_status_code: 200,
+      state: 'VINCULADO',
       queue_size: 0,
     };
     const statusSpy = vi
@@ -92,7 +84,10 @@ describe('NetworkServiceTab', () => {
     statusSpy.mockResolvedValue({ code: 'OK', status: linkedStatus });
     fireEvent.click(screen.getByRole('button', { name: 'Vincular' }));
 
-    await waitFor(() => expect(screen.getByText('Enviando')).toBeTruthy());
+    await screen.findByText('Vinculada · aguardando o primeiro envio');
+    expect(screen.getByText('Nenhum envio concluído ainda')).toBeTruthy();
+    expect(screen.getByText('Nenhuma chamada registrada ainda.')).toBeTruthy();
+    expect(screen.queryByText('Enviando')).toBeNull();
     expect(linkSpy).toHaveBeenCalledWith(
       'https://coletor.exemplo.com.br',
       secretInvite,
@@ -267,6 +262,40 @@ describe('NetworkServiceTab DEADLINE and collector unreachable states', () => {
     vi.restoreAllMocks();
     vi.useRealTimers();
   });
+
+  it.each([
+    ['OK', 200, /Enviando/],
+    ['ATLAS_FORA', 0, /Serviço de Rede fora do ar/],
+  ] as const)(
+    'shows the first sync result %s within 2s',
+    async (state, code, label) => {
+      vi.useFakeTimers();
+      const pending = { linked: true, state: 'VINCULADO', queue_size: 0 };
+      const spy = vi
+        .spyOn(collectorAPI, 'networkServiceStatus')
+        .mockResolvedValue({ code: 'OK', status: pending });
+      renderNetworkTab({});
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      const waiting = 'Vinculada · aguardando o primeiro envio';
+      expect(screen.getByText(waiting)).toBeTruthy();
+      spy.mockResolvedValue({
+        code: 'OK',
+        status: {
+          ...pending,
+          state,
+          last_status_code: code,
+          last_call_at: new Date().toISOString(),
+        },
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_000);
+      });
+      expect(screen.queryByText(waiting)).toBeNull();
+      expect(screen.getByText(label)).toBeTruthy();
+    },
+  );
 
   it('closes dialog and shows Vinculando… on DEADLINE until 10s poll resolves', async () => {
     vi.useFakeTimers();

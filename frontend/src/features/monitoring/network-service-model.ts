@@ -7,6 +7,7 @@ export type NetworkServiceTone = 'muted' | 'on' | 'aviso' | 'off';
 
 export type NetworkServiceStateKind =
   | 'unlinked'
+  | 'pending'
   | 'sending'
   | 'outage'
   | 'rate_limit'
@@ -121,7 +122,7 @@ export function classifyNetworkServiceState(
   const byCode = STATE_KIND_BY_CODE[status.last_status_code || 0];
   if (byCode) return byCode;
   if (status.last_error === 'NETWORK') return 'outage';
-  return 'sending';
+  return status.last_call_at ? 'sending' : 'pending';
 }
 
 function pad2(n: number): string {
@@ -172,11 +173,18 @@ export function formatCountBR(n: number): string {
   return n.toLocaleString('pt-BR');
 }
 
+const pendingLink: FormattedStatus = {
+  tone: 'muted',
+  main: 'Vinculada · aguardando o primeiro envio',
+  detail: '',
+};
+
 export function formatNetworkServiceSituation(
   status: NetworkServiceStatus,
   nowMs: number,
 ): FormattedStatus {
   const kind = classifyNetworkServiceState(status);
+  if (kind === 'pending') return pendingLink;
   if (kind === 'unlinked') {
     return { tone: 'muted', main: 'Não vinculada', detail: '' };
   }
@@ -243,6 +251,7 @@ export function formatNetworkServiceHealthRow(
     return { tone: 'muted', main: '—', detail: '' };
   }
   const kind = classifyNetworkServiceState(status);
+  if (kind === 'pending') return pendingLink;
   if (kind === 'unlinked') {
     return { tone: 'muted', main: 'Não vinculada', detail: '' };
   }

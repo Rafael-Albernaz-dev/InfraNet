@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest';
-import { mapNetworkServiceError } from './network-service-model';
+import {
+  formatNetworkServiceHealthRow,
+  formatNetworkServiceSituation,
+  mapNetworkServiceError,
+} from './network-service-model';
 
 it.each([
   [
@@ -16,4 +20,15 @@ it.each([
   ],
 ])('maps %s to the enrollment message', (code, message) => {
   expect(mapNetworkServiceError(code)).toBe(message);
+});
+
+it('shows a muted pending link in both the tab and collection health', () => {
+  const status = { linked: true, state: 'VINCULADO', queue_size: 0 };
+  const expected = {
+    tone: 'muted',
+    main: 'Vinculada · aguardando o primeiro envio',
+    detail: '',
+  };
+  expect(formatNetworkServiceSituation(status, 0)).toEqual(expected);
+  expect(formatNetworkServiceHealthRow(status, 0)).toEqual(expected);
 });

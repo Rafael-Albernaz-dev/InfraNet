@@ -55,6 +55,7 @@ type Store struct {
 	lastSamplePrune           time.Time
 	eventsClean               bool
 	atlasWake                 chan struct{}
+	atlasLinkChanged          chan struct{}
 }
 type queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)

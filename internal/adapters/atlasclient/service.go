@@ -133,7 +133,7 @@ func (s *Service) persistLink(
 	if len(wrapped) == 0 {
 		saveWrapped = newWrapped
 	}
-	nowStr := s.now().Format(time.RFC3339)
+	nowStr := s.now().Format(time.RFC3339Nano)
 	rec := atlassync.LinkRecord{
 		CollectorID:      resp.CollectorID,
 		KeyID:            resp.KeyID,
@@ -145,13 +145,11 @@ func (s *Service) persistLink(
 		LinkedAt:         nowStr,
 		LinkedBy:         strings.TrimSpace(actor),
 		StateSince:       nowStr,
-		LastStatusCode:   http.StatusCreated,
-		LastCallAt:       nowStr,
 	}
+	s.History.Clear(company)
 	if code = s.Store.SaveAtlasLink(ctx, company, rec, saveWrapped); code != equipment.OK {
 		return atlassync.LinkStatus{}, code
 	}
-	s.History.Clear(company)
 	log.Printf("atlas event=linked company=%s collector_id=%s key_id=%s", company, resp.CollectorID, resp.KeyID)
 	return s.Status(ctx, company)
 }

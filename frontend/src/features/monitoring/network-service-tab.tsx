@@ -137,7 +137,7 @@ function RecentCallsTable({ calls }: { calls: NetworkServiceRecentCall[] }) {
         aria-label="Últimas chamadas"
         className="compact"
         defaultColumns={['what', 'items', 'result', 'duration']}
-        emptyMessage={() => 'Nenhuma chamada registrada ainda'}
+        emptyMessage={() => 'Nenhuma chamada registrada ainda.'}
       >
         <thead>
           <tr>

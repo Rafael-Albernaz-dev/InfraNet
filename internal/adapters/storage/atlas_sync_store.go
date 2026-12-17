@@ -9,6 +9,7 @@ import (
 )
 
 type AtlasStateUpdate struct {
+	KeyID              string
 	State              string
 	StateSince         string
 	NextAttemptAt      string
@@ -27,6 +28,23 @@ func (s *Store) AtlasWake(ctx context.Context, company string) <-chan struct{} {
 	unit, unlock := s.lockCompany(ctx, company)
 	defer unlock()
 	return unit.atlasWake
+}
+
+// AtlasLinkChanged closes on the next committed link change, even during a sync.
+func (s *Store) AtlasLinkChanged(ctx context.Context, company string) <-chan struct{} {
+	unit, unlock := s.lockCompany(ctx, company)
+	defer unlock()
+	if unit.atlasLinkChanged == nil {
+		unit.atlasLinkChanged = make(chan struct{})
+	}
+	return unit.atlasLinkChanged
+}
+
+func (s *Store) notifyAtlasLinkChangedLocked() {
+	if s.atlasLinkChanged != nil {
+		close(s.atlasLinkChanged)
+		s.atlasLinkChanged = nil
+	}
 }
 
 func (s *Store) NotifyAtlasWake(ctx context.Context, company string) {
@@ -153,7 +171,7 @@ func (s *Store) SaveAtlasLink(
 	if err != nil || tx.Commit() != nil {
 		return equipment.Unavailable
 	}
-	unit.notifyAtlasWakeLocked()
+	unit.notifyAtlasLinkChangedLocked()
 	return equipment.OK
 }
 
@@ -186,7 +204,7 @@ func (s *Store) DeleteAtlasLink(ctx context.Context, company string) equipment.C
 	if tx.Commit() != nil {
 		return equipment.Unavailable
 	}
-	unit.notifyAtlasWakeLocked()
+	unit.notifyAtlasLinkChangedLocked()
 	return equipment.OK
 }
 
@@ -234,12 +252,12 @@ func (s *Store) UpdateAtlasSyncState(ctx context.Context, company string, upd At
 		state=?, state_since=?, next_attempt_at=?, last_call_at=?, last_status_code=?, last_error=?,
 		last_inventory_hash=?, last_inventory_at=?, last_inventory_count=?,
 		last_sessions_at=?, last_sessions_count=?, last_events_at=?, updated_at=?
-		WHERE id=1`
+		WHERE id=1 AND key_id=?`
 	// ignored: only the SQL error is needed.
 	if _, err := unit.unit.ExecContext(ctx, stmt,
 		upd.State, upd.StateSince, upd.NextAttemptAt, upd.LastCallAt, upd.LastStatusCode, upd.LastError,
 		upd.LastInventoryHash, upd.LastInventoryAt, upd.LastInventoryCount,
-		upd.LastSessionsAt, upd.LastSessionsCount, upd.LastEventsAt, nowStr,
+		upd.LastSessionsAt, upd.LastSessionsCount, upd.LastEventsAt, nowStr, upd.KeyID,
 	); err != nil {
 		return equipment.Unavailable
 	}

@@ -47,6 +47,7 @@ type stateRecord struct {
 
 type Worker struct {
 	cfg                WorkerConfig
+	linkChanged        <-chan struct{}
 	attempt            int
 	forceFullInventory bool
 	lastEventWatermark time.Time
@@ -101,34 +102,30 @@ func (w *Worker) client() *Client {
 func (w *Worker) Run(ctx context.Context) {
 	wake := w.cfg.Store.AtlasWake(ctx, w.cfg.Company)
 	for ctx.Err() == nil {
-		wait, allowWake := w.Step(ctx)
-		if wait <= 0 {
-			continue
+		changed := w.cfg.Store.AtlasLinkChanged(ctx, w.cfg.Company)
+		if w.linkChanged != nil && changed != w.linkChanged {
+			w.inFlight = nil
+			w.attempt, w.sessPartIdx, w.invPartIdx = 0, 0, 0
 		}
-		if !w.sleep(ctx, wait, wake, allowWake) {
-			return
+		w.linkChanged = changed
+		wait, allowWake := w.Step(ctx)
+		if wait > 0 {
+			w.sleep(ctx, wait, wake, allowWake)
 		}
 	}
 }
 
-func (w *Worker) sleep(ctx context.Context, wait time.Duration, wake <-chan struct{}, allowWake bool) bool {
+func (w *Worker) sleep(ctx context.Context, wait time.Duration, wake <-chan struct{}, allowWake bool) {
 	timer := time.NewTimer(wait)
 	defer timer.Stop()
-	if !allowWake || wake == nil {
-		select {
-		case <-ctx.Done():
-			return false
-		case <-timer.C:
-			return true
-		}
+	if !allowWake {
+		wake = nil
 	}
 	select {
 	case <-ctx.Done():
-		return false
 	case <-timer.C:
-		return true
+	case <-w.linkChanged:
 	case <-wake:
-		return true
 	}
 }
 
@@ -138,6 +135,12 @@ func (w *Worker) Step(ctx context.Context) (time.Duration, bool) {
 		w.inFlight = nil
 		w.attempt = 0
 		return w.cfg.IdlePollInterval, true
+	}
+	// A commit between subscribing and reading may already have replaced the link.
+	select {
+	case <-w.linkChanged:
+		return 0, true
+	default:
 	}
 	if rec.State == "REVOGADO" || rec.State == "VERSAO" {
 		w.inFlight = nil
@@ -178,6 +181,12 @@ func (w *Worker) sendNext(ctx context.Context, rec *atlassync.LinkRecord, now ti
 	started := time.Now()
 	res, err := w.client().Sync(syncCtx, rec.Endpoint, rec.KeyID, privKey, call.payload)
 	durationMS := time.Since(started).Milliseconds()
+	select {
+	case <-w.linkChanged:
+		return 0, true
+	default:
+	}
+	w.logFirstSync(rec, res.StatusCode)
 	if err != nil {
 		w.attempt++
 		w.inFlight = nil
@@ -195,6 +204,18 @@ func (w *Worker) sendNext(ctx context.Context, rec *atlassync.LinkRecord, now ti
 	}
 	w.cfg.History.Record(w.cfg.Company, summarizeSyncCall(call.payload, now, res.StatusCode, res.ErrorCode, durationMS), acceptedChanges, now)
 	return w.handleResponse(ctx, rec, call, res, now)
+}
+
+func (w *Worker) logFirstSync(rec *atlassync.LinkRecord, status int) {
+	if rec.LastCallAt != "" {
+		return
+	}
+	linked, err := time.Parse(time.RFC3339Nano, rec.LinkedAt)
+	if err != nil {
+		return
+	}
+	log.Printf("atlas event=first_sync company=%s key_id=%s status=%d after_link_ms=%d",
+		w.cfg.Company, rec.KeyID, status, w.now().Sub(linked).Milliseconds())
 }
 
 func (w *Worker) prepareCall(ctx context.Context, rec *atlassync.LinkRecord, now time.Time) (*inFlightCall, equipment.Code) {
@@ -359,6 +380,7 @@ func (w *Worker) persistState(ctx context.Context, rec *atlassync.LinkRecord, st
 		stateSince = nowStr
 	}
 	upd := storage.AtlasStateUpdate{
+		KeyID:              rec.KeyID,
 		State:              st.state,
 		StateSince:         stateSince,
 		NextAttemptAt:      st.nextAttempt,
@@ -382,6 +404,9 @@ func (w *Worker) persistState(ctx context.Context, rec *atlassync.LinkRecord, st
 		if st.invHash != "" {
 			upd.LastInventoryHash = st.invHash
 		}
+	}
+	if st.errCode == "VAULT_UNAVAILABLE" {
+		upd.LastCallAt = rec.LastCallAt
 	}
 	_ = w.cfg.Store.UpdateAtlasSyncState(ctx, w.cfg.Company, upd) // ignored: status update is best-effort.
 }
