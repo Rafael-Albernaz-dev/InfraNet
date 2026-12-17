@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useLatestRef } from '../hooks/use-latest-ref';
 import { useScreenActive } from '../screen-visibility';
-import type { CSSProperties } from 'react';
+import { ChartLegend } from './ChartLegend';
 import uPlot from 'uplot';
 import 'uplot/dist/uPlot.min.css';
 
@@ -32,10 +32,13 @@ export type ChartProps = {
   eventMarkers?: ChartEventMarker[];
   onMarkerClick?: (marker: ChartEventMarker) => void;
   threshold?: ChartThreshold;
+  toggleSeries?: boolean;
+  windowSeconds?: number;
   yRange?: [number, number];
   zoomable?: boolean;
   onZoomChange?: (range: [number, number] | null) => void;
   live?: boolean;
+  liveCadence?: string;
   label: string;
   toolbar?: React.ReactNode;
 };
@@ -238,6 +241,10 @@ function axes(p: Current, colors: Palette): uPlot.Axis[] {
       font: '11px system-ui, sans-serif',
       size: 62,
       space: 36,
+      ...(p.current.windowSeconds && {
+        splits: (_u: uPlot, _axis: number, min: number, max: number) =>
+          Array.from({ length: 5 }, (_, i) => min + ((max - min) * i) / 4),
+      }),
       grid: { stroke: colors.grid, width: 1 },
       ticks: { show: false },
       values: (_u, values) => values.map(p.current.format),
@@ -302,7 +309,18 @@ function options(el: HTMLElement, tip: HTMLElement, p: Current): uPlot.Options {
       points: { size: 8, width: 2, stroke: colors.token('--gff') },
     },
     scales: {
-      x: { time: false },
+      x: {
+        time: false,
+        ...(p.current.windowSeconds && {
+          range: () => {
+            const end = p.current.x.at(-1) ?? 0;
+            return [end - (p.current.windowSeconds ?? 0), end] as [
+              number,
+              number,
+            ];
+          },
+        }),
+      },
       y: { range: (_u, mn, mx) => computeYRange(p, mn, mx) },
     },
     axes: axes(p, colors),
@@ -332,13 +350,6 @@ function redrawTheme(plot: uPlot, el: HTMLElement, props: ChartProps) {
     if (i === 1) axis.grid!.stroke = () => colors.grid;
   });
   plot.redraw(true, true);
-}
-
-function last(values: (number | null)[]) {
-  for (let i = values.length - 1; i >= 0; i--) {
-    if (values[i] != null) return values[i];
-  }
-  return null;
 }
 
 function chartData(props: ChartProps): uPlot.AlignedData {
@@ -421,7 +432,17 @@ function mountChart(
     instance?.destroy();
     tip.remove();
   };
-  return { show, update, close };
+  return {
+    show,
+    update,
+    close,
+    toggle(index: number) {
+      if (!instance) return;
+      const show = !instance.series[index].show;
+      instance.setSeries(index, { show });
+      return show;
+    },
+  };
 }
 
 export function Chart(props: ChartProps) {
@@ -446,27 +467,10 @@ export function Chart(props: ChartProps) {
   }, [props.x, props.series, props.eventMarkers, props.threshold]);
   return (
     <>
-      <div className="ch-top">
-        {props.series.map((s) => (
-          <span
-            key={s.label}
-            className="ch-stat"
-            style={{ '--cor': `var(${s.token})` } as CSSProperties}
-          >
-            <i />
-            {s.label} <b>{props.format(last(s.values))}</b>
-          </span>
-        ))}
-        {props.live !== undefined && (
-          <span className={`ch-vivo ${props.live ? 'on' : ''}`}>
-            <i />
-            {props.live ? 'Ao vivo' : 'Parado'}
-          </span>
-        )}
-        {props.toolbar && (
-          <span className="chart-toolbar">{props.toolbar}</span>
-        )}
-      </div>
+      <ChartLegend
+        props={props}
+        toggle={(index) => controller.current?.toggle(index)}
+      />
       <div ref={host} className="ch-plot">
         <div className="sr-only" role="img" aria-label={props.label} />
       </div>

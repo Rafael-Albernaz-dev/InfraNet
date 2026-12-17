@@ -14,6 +14,8 @@ import { DataBlock } from '../../shared/ui/DataBlock';
 import { DataTable } from '../../shared/ui/DataTable';
 import { Tabs } from '../../shared/ui/Tabs';
 import {
+  buildChartSeries,
+  formatGapCount,
   chartXSteps,
   formatChartX,
   formatPtNum,
@@ -40,39 +42,6 @@ type Props = {
   onOpenLog?: () => void;
   onData?: (data: MonitoringSeriesData) => void;
 };
-
-function buildChartSeries(
-  kind: MonitoringSeriesKind,
-  pts: MonitoringBucketPoint[],
-) {
-  const [labelA, labelB] = seriesLabels(kind);
-  const s1 = pts.map((p) => (p.avg == null ? null : p.avg));
-  const out: {
-    label: string;
-    token: '--chart-down' | '--chart-up';
-    values: (number | null)[];
-  }[] = [{ label: labelA, token: '--chart-down', values: s1 }];
-  if (!labelB) return out;
-  const dual =
-    kind === 'traffic' ||
-    kind === 'interface' ||
-    kind === 'ap_traffic' ||
-    kind === 'ap_signal' ||
-    kind === 'ap_capacity';
-  const s2 = pts.map((p) => {
-    if (dual) return p.avg2 == null ? null : p.avg2;
-    if (kind === 'volt') return p.min == null ? null : p.min;
-    return p.max == null ? null : p.max;
-  });
-  out.push({ label: labelB, token: '--chart-up', values: s2 });
-  return out;
-}
-
-function formatGapCount(gaps: number): string {
-  if (gaps === 0) return 'nenhuma';
-  if (gaps === 1) return '1 lacuna';
-  return `${gaps} lacunas`;
-}
 
 function SessionStats({ data }: { data: MonitoringSeriesData }) {
   const items = [
@@ -173,13 +142,17 @@ export function SeriesTableView({
   kind,
   span,
   pts,
+  format,
+  time,
 }: {
   kind: MonitoringSeriesKind;
   span: MonitoringWindow;
   pts: MonitoringBucketPoint[];
+  format?: (value?: number) => string;
+  time?: (at: number) => string;
 }) {
-  const fmt = formatSeriesValue(kind);
-  const fmtX = formatChartX(span);
+  const fmt = format ?? formatSeriesValue(kind);
+  const fmtX = time ?? formatChartX(span);
   const [labelA, labelB] = seriesLabels(kind);
   const recent = pts.slice(-60).reverse();
   return (

@@ -427,9 +427,19 @@ it('mantém o percurso de conta, empresa, cadastro, credencial, ficha e sessão 
   );
   expect(session.queryByText('Ainda sem leitura')).toBeNull();
   expect(session.queryByRole('button', { name: 'Ver ao vivo' })).toBeNull();
-  fireEvent.click(await session.findByRole('button', { name: 'Parar' }));
-  await waitFor(() => expect(bindings.StopPPPoETraffic).toHaveBeenCalledOnce());
-  fireEvent.click(await session.findByRole('button', { name: 'Ver ao vivo' }));
+  expect(session.queryByRole('button', { name: 'Parar' })).toBeNull();
+  fireEvent.click(await session.findByRole('button', { name: 'Pausar' }));
+  expect(session.getByRole('button', { name: 'Retomar' })).toBeVisible();
+  expect(bindings.StopPPPoETraffic).not.toHaveBeenCalled();
+  fireEvent.click(session.getByRole('tab', { name: 'Resumo' }));
+  await waitFor(() =>
+    expect(bindings.CancelPPPoERead).toHaveBeenCalledWith(
+      'company',
+      'a',
+      'traffic',
+    ),
+  );
+  fireEvent.click(screen.getByRole('tab', { name: 'Tráfego' }));
   await waitFor(() =>
     expect(
       bindings.StartPPPoERead.mock.calls.filter(
@@ -437,9 +447,15 @@ it('mantém o percurso de conta, empresa, cadastro, credencial, ficha e sessão 
       ),
     ).toHaveLength(2),
   );
-  fireEvent.click(session.getByRole('button', { name: 'Parar' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Ver tabela' }));
+  expect(screen.getByRole('columnheader', { name: 'Horário' })).toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: 'Resumo' }));
   await waitFor(() =>
-    expect(bindings.StopPPPoETraffic).toHaveBeenCalledTimes(2),
+    expect(
+      bindings.CancelPPPoERead.mock.calls.filter(
+        (call) => call.at(-1) === 'traffic',
+      ),
+    ).toHaveLength(2),
   );
   expect(
     session.queryByRole('button', { name: 'Medir banda' }),

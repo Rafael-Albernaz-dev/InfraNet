@@ -101,7 +101,12 @@ function useSessionDropHistory(
         availability ??= res.data?.availability;
         cursor = res.data?.next_cursor || '';
         if (!cursor) {
-          setHistoryState({ key, rows, availability });
+          setHistoryState({
+            key,
+            rows,
+            availability,
+            at: new Date().toISOString(),
+          });
           return;
         }
       }
@@ -268,10 +273,11 @@ export function SessionQualityBlock(p: SessionQualityProps) {
   );
   if (overview)
     rows.unshift(['Velocidade', currentVelocity(selected, overview.sample)]);
-  else if (ping.requested) rows.push(['Latência / perda', ping.value]);
+
   return (
     <DataBlock
       rootRef={setRoot}
+      className={overview ? 'session-now' : undefined}
       title={overview ? 'Agora' : 'Quedas e disponibilidade'}
       actions={
         <>
@@ -279,9 +285,9 @@ export function SessionQualityBlock(p: SessionQualityProps) {
             <Button onClick={overview.onTraffic}>Ver tráfego</Button>
           )}
           {overview && (
-            <Button onClick={overview.onConnections}>Ver conexões</Button>
+            <Button onClick={overview.onConnections}>Ver histórico</Button>
           )}
-          {ping.action}
+          {overview && ping.action}
         </>
       }
       source="coleta local"

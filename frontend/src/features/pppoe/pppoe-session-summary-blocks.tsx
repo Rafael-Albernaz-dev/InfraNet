@@ -185,7 +185,7 @@ export function SessionPlanBlock(p: {
   const c = selected.context;
   const rows: InfoRows = [
     ['Cliente', registrationClient(selected)],
-    ['Plano (ERP)', registrationPlan(selected)],
+    ['Plano (cadastro PPP)', registrationPlan(selected)],
     ['Limite aplicado agora', planLimitCell(selected, fastTrack)],
     ...(p.registration ? registrationRows(selected) : []),
     [

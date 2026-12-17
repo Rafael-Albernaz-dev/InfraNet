@@ -6,7 +6,7 @@ import { PPPoEReadPanel } from './pppoe-diagnostics';
 import { SessionQualityBlock } from './pppoe-session-quality';
 import type { PPPoESessionDetailProps } from './pppoe-session-props';
 import { SessionPlanBlock } from './pppoe-session-summary-blocks';
-import { SessionHistory } from './session-history';
+import { SessionTimeline } from './session-timeline-table';
 
 export function SessionConnections(
   p: PPPoESessionDetailProps & { beforePing: () => Promise<void> },
@@ -15,7 +15,7 @@ export function SessionConnections(
     <>
       <SessionQualityBlock {...p} observation={p.current.observation_id} />
       <div className="sp10" />
-      <SessionHistory
+      <SessionTimeline
         profile={p.profile}
         activation={p.activation}
         device={p.device}

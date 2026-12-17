@@ -1,3 +1,4 @@
+import { useOpeningRow } from './use-opening-row';
 import { useWorkspace } from '../../shared/workspace-context';
 import { cloneElement, useContext, useState } from 'react';
 import type { PPSessionHistory } from '../../platform/wails/presentation';
@@ -335,7 +336,7 @@ export function PPPHistoryPanel(p: PPPHistoryPanelProps) {
   const [localPeriod, setLocalPeriod] = useState<HistoryPeriod>('today');
   const [page, setPage] = useState(1);
   const [reload, bump] = useState(0);
-  const [openingId, setOpeningId] = useState('');
+  const [openingId, setOpeningId] = useOpeningRow(p.active !== false);
   const navigation = useContext(SessionRoute);
   const period = p.period ?? localPeriod;
   const setPeriod = (next: HistoryPeriod) => {

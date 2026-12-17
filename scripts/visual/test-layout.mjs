@@ -71,7 +71,9 @@ try {
         }
         for (const step of scene.actions || []) {
           const region = step.dialog ? page.getByRole('dialog') : page;
-          const control = region.getByRole(step.role, { name: step.name, exact: true }).first();
+          const control = step.summary
+            ? region.getByRole('row').filter({ hasText: step.rowText }).locator('summary').filter({ hasText: step.summary }).first()
+            : region.getByRole(step.role, { name: step.name, exact: true }).first();
           if (step.value === undefined) await control.click();
           else await control.selectOption(step.value);
           if (step.selected && (await control.getAttribute('aria-selected')) !== 'true') {

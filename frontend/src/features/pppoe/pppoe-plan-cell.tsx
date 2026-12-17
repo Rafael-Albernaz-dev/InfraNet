@@ -1,5 +1,5 @@
 import type { PPRow } from '../../platform/wails/presentation';
-import { appliedSpeed, planDiffers, sessionPlan } from './pppoe-plan';
+import { appliedSpeed, planDiffers, registrationPlan } from './pppoe-plan';
 
 export function SessionPlanSummary({
   row,
@@ -8,12 +8,24 @@ export function SessionPlanSummary({
   row: PPRow;
   fastTrack?: number;
 }) {
-  const plan = sessionPlan(row.context);
+  const plan = registrationPlan(row);
+  if (
+    (row.catalog_missing || row.catalog_ambiguous) &&
+    !row.context?.download_limit
+  )
+    return <span className="registration-reason">{plan}</span>;
   const speed = appliedSpeed(row.context).replace(' / ', '/');
   const differs = planDiffers(row.context);
   const hint = fastTrack ? ' · limite lido, sujeito a FastTrack' : '';
   return (
-    <span className="cell-nowrap" title={`${plan} · ${speed}${hint}`}>
+    <span
+      className={
+        row.catalog_missing || row.catalog_ambiguous
+          ? 'registration-reason'
+          : 'cell-nowrap'
+      }
+      title={`${plan} · ${speed}${hint}`}
+    >
       <span>{plan}</span>{' '}
       <small className="muted">
         · <span>{speed}</span>

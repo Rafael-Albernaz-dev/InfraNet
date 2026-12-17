@@ -1,3 +1,5 @@
+import { registrationClient } from './pppoe-plan';
+import { useOpeningRow } from './use-opening-row';
 import { cloneElement, memo, useCallback, useEffect, useState } from 'react';
 import type { PPReadResult } from '../../platform/wails/pppoe-types';
 import { createSessionRateStore, SessionRates } from './session-rate-store';
@@ -242,7 +244,7 @@ function renderPPPoESessionRow(
         opening={opening}
         onOpen={open}
       />
-      <td>{row.client || '—'}</td>
+      <td>{registrationClient(row)}</td>
       <td>{row.address || 'Não informado nesta leitura'}</td>
       {SessionPlanCell({ row, fastTrack: p.fastTrack })}
       <td>
@@ -352,7 +354,7 @@ const SessionsTable = memo(function SessionsTable(p: SessionsTableProps) {
     signalColumns.some((id) => table.preference.state.columns.includes(id)),
   );
   const ws = useWorkspace();
-  const [openingId, setOpeningId] = useState('');
+  const [openingId, setOpeningId] = useOpeningRow();
   const openRow = (row: PPRow, trigger: HTMLElement) => {
     setOpeningId(row.row_id);
     p.onDetail(row, trigger);

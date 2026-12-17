@@ -42,8 +42,11 @@ export function appliedSpeed(context?: PPContext): string {
     : `${down} / ${up}`;
 }
 
+const missingRegistration =
+  'Sem cadastro local no roteador (autentica pelo RADIUS)';
+
 export function registrationPlan(row: PPRow) {
-  if (row.catalog_missing) return 'Sem cadastro no ERP para este login';
+  if (row.catalog_missing) return missingRegistration;
   if (row.catalog_ambiguous)
     return 'Mais de um cadastro no roteador para este login';
   return sessionPlan(row.context, row.catalog_profile);
@@ -53,6 +56,6 @@ export function registrationClient(row: PPRow) {
   if (row.client) return row.client;
   if (row.catalog_ambiguous)
     return 'Nome não identificado nos cadastros do roteador';
-  if (row.catalog_missing) return 'Sem referência local';
+  if (row.catalog_missing) return missingRegistration;
   return 'Não informado nesta leitura';
 }

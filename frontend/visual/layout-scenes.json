@@ -77,7 +77,7 @@
     ]
   },
   {
-    "referenceDir": "frontend/visual/reference/rev1210",
+    "referenceDir": "frontend/visual/reference/rev1216",
     "route": "pppoe",
     "device": "PPP · Sessões PPPoE",
     "id": "ficha-ap-norte-cliente-rev11",
@@ -1068,7 +1068,7 @@
   },
   {
     "id": "r1210-07-menu-elo-da-cadeia",
-    "referenceDir": "frontend/visual/reference/rev1210",
+    "referenceDir": "frontend/visual/reference/rev1216",
     "reference": "r1210-07-menu-elo-da-cadeia",
     "route": "sessao",
     "fixtureScene": "ppp-sessoes-rev9a",
@@ -2368,7 +2368,7 @@
   {
     "id": "r1215-07-ppp-sessoes",
     "reference": "r1215-07-ppp-sessoes",
-    "referenceDir": "docs/contracts/app-0.7.18",
+    "referenceDir": "frontend/visual/reference/rev1216",
     "fixtureScene": "ppp-sessoes-rev9a",
     "themes": ["claro", "escuro"],
     "route": "pppoe",
@@ -2503,7 +2503,7 @@
   {
     "id": "r1215-18-sessao-resumo",
     "reference": "r1215-18-sessao-resumo",
-    "referenceDir": "docs/contracts/app-0.7.18",
+    "referenceDir": "frontend/visual/reference/rev1216",
     "fixtureScene": "ppp-sessoes-rev9a",
     "themes": ["claro", "escuro"],
     "route": "sessao",
@@ -2518,11 +2518,11 @@
     "fullPage": true
   },
   {
-    "id": "r1215-19-sessao-log-ppp",
-    "reference": "r1215-19-sessao-log-ppp",
-    "referenceDir": "docs/contracts/app-0.7.18",
+    "id": "r1216-03-trafego",
+    "reference": "r1216-03-trafego",
+    "referenceDir": "frontend/visual/reference/rev1216",
     "fixtureScene": "ppp-sessoes-rev9a",
-    "themes": ["claro"],
+    "themes": ["claro", "escuro"],
     "route": "sessao",
     "device": "PPP · Sessões PPPoE",
     "actions": [
@@ -2532,15 +2532,17 @@
       },
       {
         "role": "tab",
-        "name": "Log PPP"
+        "name": "Tráfego",
+        "selected": true
       }
     ],
+    "ready": "Pausar",
     "fullPage": false
   },
   {
-    "id": "r1215-20-sessao-conexoes",
-    "reference": "r1215-20-sessao-conexoes",
-    "referenceDir": "docs/contracts/app-0.7.18",
+    "id": "r1216-04-trafego-bloqueado",
+    "reference": "r1216-04-trafego-bloqueado",
+    "referenceDir": "frontend/visual/reference/rev1216",
     "fixtureScene": "ppp-sessoes-rev9a",
     "themes": ["claro"],
     "route": "sessao",
@@ -2552,15 +2554,39 @@
       },
       {
         "role": "tab",
-        "name": "Conexões"
+        "name": "Tráfego",
+        "selected": true
       }
     ],
+    "ready": "Pausar",
     "fullPage": false
   },
   {
-    "id": "r1215-21-sessao-eventos",
-    "reference": "r1215-21-sessao-eventos",
-    "referenceDir": "docs/contracts/app-0.7.18",
+    "id": "r1216-05-historico",
+    "reference": "r1216-05-historico",
+    "referenceDir": "frontend/visual/reference/rev1216",
+    "fixtureScene": "ppp-sessoes-rev9a",
+    "themes": ["claro", "escuro"],
+    "route": "sessao",
+    "device": "PPP · Sessões PPPoE",
+    "actions": [
+      {
+        "role": "button",
+        "name": "cliente-0001"
+      },
+      {
+        "role": "tab",
+        "name": "Histórico",
+        "selected": true
+      }
+    ],
+    "ready": "Histórico deste login",
+    "fullPage": true
+  },
+  {
+    "id": "r1216-06-historico-linhas-do-roteador",
+    "reference": "r1216-06-historico-linhas-do-roteador",
+    "referenceDir": "frontend/visual/reference/rev1216",
     "fixtureScene": "ppp-sessoes-rev9a",
     "themes": ["claro"],
     "route": "sessao",
@@ -2572,9 +2598,59 @@
       },
       {
         "role": "tab",
-        "name": "Eventos"
+        "name": "Histórico",
+        "selected": true
+      },
+      {
+        "rowText": "Sem resposta do roteador do cliente",
+        "summary": "Linhas do roteador (2)"
       }
     ],
+    "ready": "Histórico deste login",
+    "fullPage": false
+  },
+  {
+    "id": "r1216-07-historico-filtro-evento",
+    "reference": "r1216-07-historico-filtro-evento",
+    "referenceDir": "frontend/visual/reference/rev1216",
+    "fixtureScene": "ppp-sessoes-rev9a",
+    "themes": ["claro"],
+    "route": "sessao",
+    "device": "PPP · Sessões PPPoE",
+    "actions": [
+      {
+        "role": "button",
+        "name": "cliente-0001"
+      },
+      {
+        "role": "tab",
+        "name": "Histórico",
+        "selected": true
+      },
+      {
+        "role": "combobox",
+        "name": "Fonte",
+        "value": "Evento"
+      }
+    ],
+    "ready": "Histórico deste login",
+    "fullPage": false
+  },
+  {
+    "id": "r1216-08-resumo-ver-historico",
+    "reference": "r1216-08-resumo-ver-historico",
+    "referenceDir": "frontend/visual/reference/rev1216",
+    "fixtureScene": "ppp-sessoes-rev9a",
+    "themes": ["claro"],
+    "route": "sessao",
+    "device": "PPP · Sessões PPPoE",
+    "actions": [
+      {
+        "role": "button",
+        "name": "cliente-0001"
+      }
+    ],
+    "ready": "Últimas linhas do log PPP",
     "fullPage": false
   },
   {

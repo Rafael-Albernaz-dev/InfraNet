@@ -39,7 +39,7 @@ export function usePPPoEInitialLoad(
     doc: p.doc,
     enabled: Boolean(profile && activation && device.id),
     scope: JSON.stringify([context, refresh]),
-    cadence: 5000,
+    cadence: listVisible ? 5000 : 2000,
     onTimeout: () => p.setInitialFailed(true),
     read: async (current) => {
       const generation = lifeRef.current.generation;

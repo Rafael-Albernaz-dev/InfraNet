@@ -6,6 +6,7 @@ export function rev1215WorkspaceTab(
   route: string,
   device: string,
 ) {
+  if (scene.startsWith('r1216-')) scene = 'r1215-18-sessao-resumo';
   if (!scene.startsWith('r1215-')) return undefined;
   const fixtureTitle = scene.match(/r1215-(\d{2})-/)?.[1];
   const workspaceLabel =

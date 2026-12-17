@@ -13,6 +13,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { PPPoESessionDetail } from '../../features/pppoe/pppoe-session-screen';
 import {
   deviceLogAPI,
+  eventsAPI,
   pppoeAPI,
   pppoeDiagnosticAPI,
   pppoeReadAPI,
@@ -32,6 +33,7 @@ vi.mock('../../platform/wails/presentation', async (importOriginal) =>
         ([name]) =>
           ![
             'deviceLogAPI',
+            'eventsAPI',
             'pppoeAPI',
             'pppoeDiagnosticAPI',
             'pppoeReadAPI',
@@ -67,12 +69,12 @@ const current = {
   context_omitted: true,
 } as PPObservation;
 const consoleActions = { pick: vi.fn(), terminal: vi.fn(), ping: vi.fn() };
-function Information() {
+function Information({ blocked = false }: { blocked?: boolean } = {}) {
   const [tab, setTab] = useState<SessionDetailTab>('information');
   return (
     <ConsoleWorkspaceContext.Provider value={consoleActions}>
       <PPPoESessionDetail
-        selected={selected}
+        selected={{ ...selected, blocked }}
         current={current}
         detailHeadingRef={createRef()}
         detailTab={tab}
@@ -92,6 +94,7 @@ function Information() {
 const renderInformation = () => render(<Information />);
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(eventsAPI.list).mockResolvedValue(response({ rows: [] }));
   vi.mocked(deviceLogAPI.list).mockResolvedValue(
     response({ rows: [], total: 0 }) as never,
   );
@@ -108,7 +111,7 @@ beforeEach(() => {
   );
 });
 
-it('shows saved PPP topics and links the concentrator on a rejected login', async () => {
+it('expands the original concentrator message for a rejected login', async () => {
   const stamp = '2026-11-18T19:49:02Z';
   vi.mocked(deviceLogAPI.list).mockResolvedValue(
     response({
@@ -131,22 +134,28 @@ it('shows saved PPP topics and links the concentrator on a rejected login', asyn
     }),
   );
   renderInformation();
-  fireEvent.click(screen.getByRole('tab', { name: 'Log PPP' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Histórico' }));
   const table = within(
-    await screen.findByRole('table', { name: 'Log PPP deste login' }),
+    await screen.findByRole('table', { name: 'Histórico deste login' }),
   );
-  expect(table.getByRole('columnheader', { name: 'Tópicos' })).toBeVisible();
-  expect(table.getByRole('cell', { name: 'pppoe,ppp,error' })).toBeVisible();
   expect(table.getByRole('cell', { name: 'Senha recusada' })).toHaveClass(
     'st-off',
   );
-  expect(table.getByRole('link', { name: device.name })).toHaveAttribute(
-    'href',
-    expect.stringContaining(device.id),
-  );
+  fireEvent.click(table.getByText('Linhas do roteador (1)'));
   expect(
-    screen.getByRole('combobox', { name: 'Período do log PPP' }),
-  ).toHaveValue('7d');
+    table.getByText(`<${selected.login}>: authentication failed`),
+  ).toBeVisible();
+  expect(table.getByRole('cell', { name: 'Log PPP' })).toBeVisible();
+  expect(screen.getByRole('combobox', { name: 'Período' })).toHaveValue('7');
+  expect(deviceLogAPI.list).toHaveBeenCalledWith(
+    'company',
+    'active',
+    expect.objectContaining({
+      device_id: device.id,
+      login: selected.login,
+      limit: 100,
+    }),
+  );
 });
 
 it('reopens stored ping and routes the exact live session through the terminal', async () => {
@@ -229,4 +238,17 @@ it('loads PPP log table automatically and starts secret evidence from the sessio
   expect(calls.map((args) => args.slice(4, 8))).toEqual([
     ['secret', 'obs-fixture', ['row-fixture'], 1],
   ]);
+});
+
+it('keeps the blocked badge across tabs and shows the warning above live traffic', async () => {
+  render(<Information blocked />);
+  expect(
+    screen.getByText('Bloqueado', { selector: '.meta .st-aviso' }),
+  ).toBeVisible();
+  fireEvent.click(screen.getByRole('tab', { name: 'Tráfego' }));
+  expect(
+    screen.getByText('Bloqueado', { selector: '.meta .st-aviso' }),
+  ).toBeVisible();
+  expect(screen.getByText('Cliente bloqueado')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Parar' })).toBeNull();
 });

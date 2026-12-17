@@ -82,7 +82,8 @@ const SESSION_TAB_FROM_ARG = new Map<string, SessionDetailTab>(
     [label, key],
   ]),
 );
-SESSION_TAB_FROM_ARG.set('Histórico', 'history');
+for (const alias of ['log', 'events', 'Conexões', 'Log PPP', 'Eventos'])
+  SESSION_TAB_FROM_ARG.set(alias, 'history');
 const SESSION_TAB_LABELS = new Map<SessionDetailTab, string>(sessionTabs);
 
 export function sessionTabLabel(tab?: string): string {

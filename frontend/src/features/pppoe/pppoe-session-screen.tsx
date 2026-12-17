@@ -4,7 +4,6 @@ import {
   SessionConnections,
   SessionRegistration,
 } from './pppoe-session-panels';
-import { SessionEventsBlock } from './pppoe-session-events';
 import {
   sessionTabs,
   type SessionDetailTab,
@@ -12,7 +11,7 @@ import {
 import { WorkspaceTitle } from '../../shared/ui/WorkspaceTitle';
 import { RadioModes } from '../equipment/radio-contract';
 import { usePPReadState, type ReadState } from './pppoe-read-state';
-import { ReadPanelBody } from './pppoe-read-panel-body';
+import { SessionTrafficTab } from './session-traffic-card';
 import type { PPRow } from '../../platform/wails/presentation';
 import type { Device } from '../equipment/equipment-api';
 import { formatPPUptime } from '../equipment/pppoe-format';
@@ -28,7 +27,7 @@ import type {
 } from '../../platform/wails/pppoe-types';
 import { SessionLinkPanel } from './session-link-slot';
 import { SessionChain } from './session-chain';
-import { DataBlock } from '../../shared/ui/DataBlock';
+
 import { Tabs } from '../../shared/ui/Tabs';
 import { sessionRoute, TabNavContext } from '../../shared/workspace-context';
 
@@ -135,36 +134,6 @@ function SessionDetailNav({
     </TabNavContext.Provider>
   );
 }
-function SessionTrafficTab(p: PPPoESessionDetailProps & { live: ReadState }) {
-  if (p.selected.state === 'OFFLINE')
-    return (
-      <DataBlock
-        title="Tráfego"
-        source={`SSH (${p.device.name})`}
-        data={{ state: 'ready', content: <p>Sem leitura: sessão OFFLINE</p> }}
-      />
-    );
-  const props = {
-    profile: p.profile,
-    activation: p.activation,
-    device: p.device,
-    observation: p.current.observation_id,
-    rows: [p.selected.row_id],
-    traffic: true,
-    panel: true,
-    blocked: p.disabled,
-  };
-  return (
-    <DataBlock
-      title="Tráfego"
-      source={`SSH (${p.device.name})`}
-      data={{
-        state: 'ready',
-        content: <ReadPanelBody s={p.live} props={props} />,
-      }}
-    />
-  );
-}
 function SessionDetailContent(
   p: PPPoESessionDetailProps & { live: ReadState },
 ) {
@@ -181,24 +150,6 @@ function SessionDetailContent(
   if (p.detailTab === 'history')
     return <SessionConnections {...p} beforePing={p.live.cancel} />;
   if (p.detailTab === 'registration') return <SessionRegistration {...p} />;
-  if (p.detailTab === 'log')
-    return (
-      <SessionPPPLogBlock
-        profile={profile}
-        activation={activation}
-        device={device}
-        login={selected.login}
-      />
-    );
-  if (p.detailTab === 'events')
-    return (
-      <SessionEventsBlock
-        profile={profile}
-        activation={activation}
-        device={device}
-        login={selected.login}
-      />
-    );
   if (p.detailTab === 'traffic') return <SessionTrafficTab {...p} />;
   if (p.detailTab === 'link')
     return (
@@ -225,7 +176,7 @@ function SessionDetailContent(
       device={device}
       disabled={disabled}
       onTraffic={() => p.setDetailTab('traffic')}
-      onLog={() => p.setDetailTab('log')}
+      onLog={() => p.setDetailTab('history')}
       onConnections={() => p.setDetailTab('history')}
       onLink={() => p.setDetailTab('link')}
       onRegistration={() => p.setDetailTab('registration')}

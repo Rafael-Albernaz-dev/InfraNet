@@ -1,7 +1,6 @@
+import { prepareSessionRoute } from '../../shared/testing/session-route-fixture';
 import { consoleAPI, type PingMeasurement } from '../../platform/wails/console';
 import {
-  sessionAccount as account,
-  sessionEnlace,
   sessionDevice as device,
   sessionRows as rows,
   sessionPP as pp,
@@ -23,7 +22,6 @@ import {
 import { beforeEach, expect, it, vi } from 'vitest';
 import App from '../App';
 import {
-  access,
   equipmentAPI,
   pppoeAPI,
   pppoeDiagnosticAPI,
@@ -59,6 +57,8 @@ vi.mock('../../platform/wails/presentation', async (importOriginal) =>
         ([name]) =>
           ![
             'access',
+            'eventsAPI',
+            'deviceLogAPI',
             'equipmentAPI',
             'pppoeAPI',
             'pppoeReadAPI',
@@ -70,52 +70,7 @@ vi.mock('../../platform/wails/presentation', async (importOriginal) =>
     ),
   ),
 );
-beforeEach(() => {
-  vi.resetAllMocks();
-  vi.mocked(radioAPI.enlace).mockResolvedValue(sessionEnlace);
-  vi.mocked(access.status).mockResolvedValue(account());
-  vi.mocked(access.selectCompany).mockImplementation(async (id) => account(id));
-  vi.mocked(access.getBrand).mockResolvedValue(account());
-  vi.mocked(equipmentAPI.list).mockResolvedValue(equip);
-  vi.mocked(equipmentAPI.get).mockResolvedValue(equip);
-  vi.mocked(equipmentAPI.credentials).mockResolvedValue(equip);
-  vi.mocked(pppoeAPI.current).mockResolvedValue(
-    pp({
-      current: {
-        observation_id: 'obs',
-        count: 2,
-        context_omitted: true,
-        provenance: { ended_at: '2026-11-06T00:00:00Z' },
-        quality: { status: 'complete' },
-      },
-      total: 2,
-    }),
-  );
-  vi.mocked(pppoeAPI.references).mockResolvedValue(
-    pp({ references: [], total: 0 }),
-  );
-  vi.mocked(pppoeAPI.list).mockImplementation(
-    async (_p, _a, _d, _o, _q, cursor) =>
-      pp({
-        rows: cursor ? [rows[1]] : [rows[0]],
-        total: 51,
-        next_cursor: cursor ? '' : 'next',
-      }),
-  );
-  vi.mocked(pppoeAPI.detail).mockImplementation(async (_p, _a, _d, _o, row) =>
-    pp({ rows: rows.filter((r) => r.row_id === row), total: 1 }),
-  );
-  vi.mocked(pppoeReadAPI.cancel).mockResolvedValue(pp());
-  vi.mocked(pppoeDiagnosticAPI.current).mockResolvedValue(pp());
-  vi.mocked(pppoeDiagnosticAPI.list).mockResolvedValue(pp());
-  vi.mocked(pppoeReadAPI.cancelOperation).mockResolvedValue(pp());
-  vi.mocked(radioAPI.link).mockResolvedValue({
-    code: 'OK',
-    profile_id: 'company',
-    activation_id: 'activation',
-    data: { total: 0, more: false, next_offset: 0 },
-  });
-});
+beforeEach(prepareSessionRoute);
 async function openList() {
   render(<App />);
   fireEvent.doubleClick(await screen.findByText('Empresa um'));
@@ -127,7 +82,7 @@ async function openList() {
   await screen.findByRole('button', { name: /Detalhar primeiro/ });
 }
 
-it.each(['button', 'alt-left', 'backspace', 'mouse'])(
+it.each(['button', 'alt-left', 'backspace', 'mouse', 'gtk'])(
   'returns from the session with %s and preserves the list page and search',
   async (trigger) => {
     await openList();
@@ -161,6 +116,13 @@ it.each(['button', 'alt-left', 'backspace', 'mouse'])(
       fireEvent.keyDown(screen.getByRole('main').ownerDocument, {
         key: 'Backspace',
       });
+    if (trigger === 'gtk')
+      fireEvent(
+        screen.getByRole('main').ownerDocument,
+        new CustomEvent('infranet-navigation', {
+          detail: { direction: 'back' },
+        }),
+      );
     if (trigger === 'mouse')
       fireEvent.mouseDown(screen.getByRole('main').ownerDocument, {
         button: 3,
@@ -173,6 +135,7 @@ it.each(['button', 'alt-left', 'backspace', 'mouse'])(
         screen.getByRole('button', { name: /Detalhar segundo/ }),
       ).toHaveFocus(),
     );
+    expect(screen.queryByText('Abrindo…')).toBeNull();
     expect(sessionSearch()).toHaveValue('fixture');
     expect(vi.mocked(pppoeAPI.list).mock.calls.at(-1)?.[5]).toBe('next');
   },
@@ -321,22 +284,26 @@ it('shows saved history and its collection gap without inventing subscriber data
     }),
   );
   await openFirstSession();
-  fireEvent.click(screen.getByRole('tab', { name: 'Conexões' }));
+  fireEvent.click(screen.getByRole('tab', { name: 'Histórico' }));
   const table = await screen.findByRole('table', {
-    name: 'Histórico de conexões',
+    name: 'Histórico deste login',
   });
   const cells = within(table).getAllByRole('cell');
-  expect(cells[3]).toHaveTextContent('Lacuna de coleta');
-  expect(cells.slice(4).every((c) => c.textContent === '—')).toBe(true);
-  expect(screen.getByRole('combobox', { name: 'Motivo' })).toBeVisible();
-  expect(screen.getByRole('combobox', { name: 'Período' })).toHaveValue('30');
+  expect(cells[1]).toHaveTextContent('Sem leitura');
+  expect(cells[2]).toHaveTextContent('O coletor não leu');
+  expect(cells[3]).toHaveTextContent('10 min');
+  expect(cells[4]).toHaveTextContent('Conexão');
+  expect(table).not.toHaveTextContent(rows[0].address);
+  expect(screen.getByRole('combobox', { name: 'O que foi' })).toBeVisible();
+  expect(screen.getByRole('combobox', { name: 'Fonte' })).toBeVisible();
+  expect(screen.getByRole('combobox', { name: 'Período' })).toHaveValue('7');
   expect(pppoeAPI.history).toHaveBeenCalledWith(
     'company',
     'activation',
     device.id,
     'primeiro',
     '',
-    30,
+    7,
     '',
   );
 });
@@ -555,3 +522,18 @@ async function openFirstSession() {
   await screen.findByRole('heading', { name: 'primeiro' });
   return waitForSessionReady();
 }
+
+it('restores PPP sessions after Lista without selecting Resumo', async () => {
+  await openList();
+  fireEvent.click(screen.getByRole('link', { name: 'Lista' }));
+  await screen.findByRole('cell', { name: 'CCR fixture' });
+  await act(async () => {});
+  fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+  expect(
+    await screen.findByRole('button', { name: /Detalhar primeiro/ }),
+  ).toBeVisible();
+  expect(screen.getByRole('tab', { name: 'PPP' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+});

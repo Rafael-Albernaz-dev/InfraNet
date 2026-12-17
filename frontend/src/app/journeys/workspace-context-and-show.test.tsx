@@ -465,3 +465,12 @@ describe('Workspace route, background tabs, context menus and groups', () => {
     testGroupedEquipmentMode,
   );
 });
+it.each(['history', 'log', 'events', 'Log PPP', 'Conexões', 'Eventos'])(
+  'routes saved tab %s to history',
+  (tab) => {
+    expect(
+      parseWorkspaceRoute('sessao/alice?aba=' + encodeURIComponent(tab)).session
+        ?.tab,
+    ).toBe('history');
+  },
+);

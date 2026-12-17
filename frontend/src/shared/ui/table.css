@@ -499,3 +499,79 @@ tr.sel12 > td {
 .ppp-sessions-table .cell-nowrap > .muted {
   font-size: 12px;
 }
+
+.timeline-detail {
+  white-space: normal;
+  max-width: 480px;
+  overflow-wrap: anywhere;
+}
+.timeline-detail summary {
+  cursor: pointer;
+  font-size: 12px;
+  margin-top: 2px;
+}
+.timeline-detail .mono {
+  white-space: pre-wrap;
+  font-size: 12px;
+}
+.session-traffic-card .chart-toolbar {
+  display: flex;
+  gap: 6px;
+  margin-left: 0;
+}
+.session-traffic-card .ch-stat {
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+.session-traffic-card .ch-stat[aria-pressed='false'] {
+  opacity: 0.5;
+}
+.session-traffic-card .ch-stat i {
+  width: 14px;
+  height: 2px;
+}
+.session-traffic-card .mon-lim {
+  border-color: var(--g88);
+}
+.session-traffic-card .mon-lim span {
+  color: var(--g66);
+  text-align: right;
+  top: -12px;
+}
+.session-traffic-card .ch-plot {
+  height: 224px;
+}
+.session-traffic-card .mon-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0 12px;
+}
+.session-traffic-card .mon-stats div {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--chart-grade);
+  padding: 4px 0;
+}
+.session-now .block-actions[data-multiple] > .block-actions-inline {
+  display: none;
+}
+.session-now .block-actions[data-multiple] > .inventory-popover {
+  display: block;
+}
+.session-traffic-card p[role='status'] {
+  margin: 0 0 6px;
+}
+.registration-reason {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.chart-plan::before {
+  display: inline-block;
+  content: '';
+  border-top: 2px dashed var(--g88);
+  width: 14px;
+  vertical-align: middle;
+  margin-right: 4px;
+}

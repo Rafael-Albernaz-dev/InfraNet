@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useDisplayNow } from '../equipment/equipment-snapshot';
-import { formatDate } from '../equipment/network-format';
+import { formatDate, formatRate } from '../equipment/network-format';
 import { formatInstantRate } from './live-rate-cache';
 import type { PPReadRow } from '../../platform/wails/presentation';
 import { formatPPUptime } from '../equipment/pppoe-format';
@@ -24,6 +24,11 @@ export function SessionHeader(
           <span className={selected.state === 'OFFLINE' ? undefined : 'st-on'}>
             {selected.state || 'ONLINE'}
           </span>{' '}
+          {selected.blocked && (
+            <>
+              · <span className="st-aviso">Bloqueado</span>{' '}
+            </>
+          )}
           · IP {selected.address || 'Não informado nesta leitura'}
           {selected.context?.profile && ` · ${selected.context.profile}`}
           {selected.state !== 'OFFLINE' && (
@@ -62,6 +67,12 @@ function SessionClock({
 }
 
 function SessionLiveBadge({ sample }: { sample?: PPReadRow }) {
+  const point = sample?.traffic?.points.at(-1);
+  const instant = (side: 'd' | 'u') =>
+    point
+      ? formatRate(point.gap ? undefined : point[side])
+      : formatInstantRate(side === 'd' ? sample?.download : sample?.upload);
+
   return (
     <span
       className="session-live-badge"
@@ -72,8 +83,7 @@ function SessionLiveBadge({ sample }: { sample?: PPReadRow }) {
         <i className={sample ? 'session-live-active' : undefined} />
         Ao vivo
       </span>
-      ↓ <b>{formatInstantRate(sample?.download)}</b>↑{' '}
-      <b>{formatInstantRate(sample?.upload)}</b>
+      ↓ <b>{instant('d')}</b>↑ <b>{instant('u')}</b>
     </span>
   );
 }

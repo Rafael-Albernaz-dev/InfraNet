@@ -322,7 +322,7 @@ function buildFixtureEntries(
   wfSessions: ReturnType<typeof createWireframePPPSessions>,
   at: string,
 ) {
-  return wfSessions.slice(0, 50).map((s) => ({
+  const entries = wfSessions.slice(0, 50).map((s) => ({
     id: s.row_id,
     kind: 'session',
     device_id: s.concentrator,
@@ -338,6 +338,18 @@ function buildFixtureEntries(
     at,
     session: s,
   }));
+  if (
+    new URLSearchParams(location.search).get('scene') === 'r1215-07-ppp-sessoes'
+  ) {
+    const entry = entries[1];
+    Object.assign(entry, { client: '', profile: '' });
+    Object.assign(entry.session, {
+      client: '',
+      context: undefined,
+      catalog_missing: true,
+    });
+  }
+  return entries;
 }
 
 function fixtureSignalResponse(

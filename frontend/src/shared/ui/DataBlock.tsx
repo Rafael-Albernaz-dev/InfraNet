@@ -73,6 +73,7 @@ function StateContent(p: DataState) {
 export function DataBlock({
   title,
   source,
+  sourceNote,
   age = '',
   note,
   data,
@@ -83,6 +84,7 @@ export function DataBlock({
 }: {
   title: string;
   source: string;
+  sourceNote?: string;
   age?: ReactNode;
   note?: string;
   data: DataState;
@@ -109,6 +111,7 @@ export function DataBlock({
         <DataBlockHeader
           title={title}
           source={source}
+          sourceNote={sourceNote}
           data={data}
           age={age}
           note={note}
@@ -135,6 +138,7 @@ function previousContent(data: DataState) {
 function DataBlockHeader({
   title,
   source,
+  sourceNote,
   data,
   age,
   note,
@@ -142,6 +146,7 @@ function DataBlockHeader({
 }: {
   title: string;
   source: string;
+  sourceNote?: string;
   data: DataState;
   age: ReactNode;
   note?: string;
@@ -160,6 +165,12 @@ function DataBlockHeader({
       {actions && <BlockActions>{actions}</BlockActions>}
       <span className="block-source" title={source}>
         {source}
+        {sourceNote && (
+          <>
+            {' '}
+            <BlockNote note={sourceNote} />
+          </>
+        )}
         {typeof showAge === 'string' && showAge ? ` · ${showAge}` : showAge}
       </span>
     </div>

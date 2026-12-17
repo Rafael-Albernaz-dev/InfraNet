@@ -45,7 +45,8 @@ const date = (stamp: string) => new Date(`${stamp}-03:00`).toISOString();
 
 export function fixtureClock(scene: string, fallbackScene: string) {
   if (scene === 'r1215-06-saude-da-coleta') return date('2026-11-30T13:12:00');
-  if (/^r1215-(18|19|21|22)-/.test(scene)) return date('2026-11-18T16:53:10');
+  if (scene.startsWith('r1216-') || /^r1215-(18|19|21|22)-/.test(scene))
+    return date('2026-11-18T16:53:10');
   if (/^r1215-20-/.test(scene)) return date('2026-11-12T17:26:00');
   return fallbackScene === 'sessao-trafego-ao-vivo'
     ? '2026-11-04T16:47:40Z'
@@ -60,15 +61,24 @@ export function fixtureReadEndAt(scope: string, now: number, fallback: string) {
 export function fixtureSession<T extends PPRow>(row: T, scene: string): T {
   if (
     row.login !== 'cliente-0001' ||
-    !/^r1215-(17|18|19|20|21|22)-/.test(scene)
+    (!scene.startsWith('r1216-') && !/^r1215-(17|18|19|20|21|22)-/.test(scene))
   )
     return row;
   return {
     ...row,
     address: '198.51.100.10',
     encoding: 'RADIUS',
+    blocked:
+      scene.startsWith('r1216-04-') ||
+      scene.startsWith('r1215-18-') ||
+      scene.startsWith('r1216-08-') ||
+      row.blocked,
     context: {
       ...row.context,
+      ...(scene.startsWith('r1216-04-') && {
+        download_limit: '30000',
+        upload_limit: '11000',
+      }),
       association: 'associated',
       service: 'service14',
       vlan: 1005,
@@ -286,7 +296,8 @@ function equipmentLogFixture(): LogRow[] {
 
 function sessionHistoryFixture(row: PPRow): PPSessionHistory[] {
   const rows = [
-    ['12T08:14:00', '', 'Sessão atual'],
+    ['18T16:52:10', '', 'Sessão atual'],
+    ['12T08:14:00', '18T16:50:41', 'Sem resposta do roteador do cliente'],
     ['11T19:02:00', '12T08:13:00', 'Perda de enlace'],
     ['11T17:30:00', '11T19:00:00', 'Lacuna de coleta'],
     ['09T07:35:00', '11T17:25:00', 'Pedido do cliente'],
@@ -380,9 +391,12 @@ export function fixtureOperations(
   result: (value: object) => unknown,
   session?: PPRow,
 ) {
-  if (scene && /^r1215-(18|19|20|21|22)-/.test(scene)) {
+  if (
+    scene &&
+    (scene.startsWith('r1216-') || /^r1215-(18|19|20|21|22)-/.test(scene))
+  ) {
     return {
-      ...(scene === 'r1215-20-sessao-conexoes' &&
+      ...(scene.startsWith('r1216-') &&
         session && {
           PPPoESessionHistory: async (
             _p: string,
@@ -413,9 +427,23 @@ export function fixtureOperations(
       ListEvents: async (
         _p: string,
         _a: string,
-        query: { subject?: string },
+        query: { subject?: string; kind?: string },
       ) => {
         const rows = query.subject ? sessionEvents(query.subject) : [];
+        if (query.kind === 'CPE_TRANSFERRED' && session)
+          rows.push({
+            ...sessionEvents(session.login)[0],
+            kind: query.kind,
+            severity: 'low',
+            event_id: 'transfer-one',
+            subject: 'CPE-0001',
+            before: 'cliente-0031',
+            after: session.login,
+            started_at: date('2026-11-17T11:02:00'),
+            ended_at: '',
+            reason_text:
+              'CPE-0001 era de cliente-0031, que saiu deste IP (198.51.100.10); o AP e o caller-id confirmaram este login',
+          });
         return result({
           rows,
           total: rows.length,

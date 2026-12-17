@@ -257,6 +257,14 @@ export function useWorkspaceTabs(p: {
   });
 
   return {
+    activate(id: string) {
+      setState((prev) => {
+        const activeIndex = prev.tabs.findIndex((tab) => tab.id === id);
+        return activeIndex < 0 || activeIndex === prev.activeIndex
+          ? prev
+          : { ...prev, activeIndex };
+      });
+    },
     tabs: state.tabs,
     activeIndex: state.activeIndex,
     closedCount: state.closed.length,
@@ -302,7 +310,15 @@ function useTabNavigationActions(
             : prev;
         const nextTabs = [
           ...prev.tabs.slice(0, MAX_TABS - 1),
-          { id: nextTabId(), route, label: nextLabel, unread: !foreground },
+          {
+            id: nextTabId(),
+            route,
+            label: nextLabel,
+            unread: !foreground,
+            originId: parseWorkspaceRoute(route).session
+              ? prev.tabs[prev.activeIndex]?.id
+              : undefined,
+          },
         ];
         return {
           ...prev,

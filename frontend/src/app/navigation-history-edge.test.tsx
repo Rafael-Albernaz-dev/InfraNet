@@ -3,7 +3,10 @@ import { expect, it, vi } from 'vitest';
 import { useState } from 'react';
 import { Button } from '../shared/ui/Button';
 import { useNavigationHistory } from './use-navigation-history';
-import type { NavigationStep } from './navigation-history';
+import {
+  createNavigationHistory,
+  type NavigationStep,
+} from './navigation-history';
 
 const overview: NavigationStep = { route: 'overview', device: '' };
 const missing: NavigationStep = { route: 'equipment', device: 'missing' };
@@ -236,4 +239,30 @@ it('leaves Backspace to the focused text field', () => {
   field.focus();
   expect(fireEvent.keyDown(field, { key: 'Backspace' })).toBe(true);
   expect(restored).not.toHaveBeenCalled();
+});
+
+it('returns a background login to its opener after visiting another workspace', () => {
+  const history = createNavigationHistory();
+  const source = {
+    ...missing,
+    device: 'access-point',
+    tab: 'Clientes',
+    workspaceId: 'workspace-source',
+  };
+  const login = {
+    ...missing,
+    workspaceId: 'login',
+    device: 'router',
+    session: {
+      device: 'router',
+      login: 'alice',
+      observation: 'snapshot',
+      row: 'one',
+    },
+  };
+  history.record(source);
+  history.record({ ...settings, workspaceId: 'settings' });
+  history.record(login, 'workspace-source');
+  expect(history.back()).toEqual(source);
+  expect(history.forward()).toEqual(login);
 });

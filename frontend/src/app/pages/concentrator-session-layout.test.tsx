@@ -138,9 +138,9 @@ it('renders Session Summary with PPP log table automatically with a link to the 
     7,
     '',
   );
-  expect(
-    screen.getByRole('button', { name: 'Ver o log PPP completo' }),
-  ).toBeVisible();
+  expect(screen.getAllByRole('button', { name: 'Ver histórico' })).toHaveLength(
+    2,
+  );
   expect(screen.queryByText(/212 GB/)).not.toBeInTheDocument();
   expect(
     screen.getByRole('heading', { level: 2, name: /cliente-0001/ }),

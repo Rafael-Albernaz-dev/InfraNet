@@ -74,7 +74,7 @@ func wireVisibility(win *application.WebviewWindow) {
 	var ready sync.Once
 	win.OnWindowEvent(events.Common.WindowClosing, func(_ *application.WindowEvent) { cancel() })
 	win.OnWindowEvent(events.Common.WindowRuntimeReady, func(_ *application.WindowEvent) {
-		ready.Do(func() { go followWindowVisibility(ctx, win) })
+		ready.Do(func() { wireMouse(win); go followWindowVisibility(ctx, win) })
 	})
 }
 

@@ -1,3 +1,4 @@
+import { useOpeningRow } from './use-opening-row';
 import { sessionSignalCell } from './session-signal-table-cell';
 import {
   isSignalColumn,
@@ -323,7 +324,7 @@ function PPPTable({
 }) {
   const [policy, setPolicy] = useState({ threshold: 50, minimum: 5 });
   const ws = useWorkspace();
-  const [openingId, setOpeningId] = useState('');
+  const [openingId, setOpeningId] = useOpeningRow(p.active !== false);
   const data = table.result?.data || table.previous?.data;
   const { tableRef, values } = usePPPSignalViewport(
     p,

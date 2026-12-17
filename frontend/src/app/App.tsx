@@ -183,7 +183,8 @@ function useAppNavigation(p: {
     inv.inventoryDetail,
   );
   const activeDevice =
-    (route === 'equipment' || sessionActive) && inv.inventoryDetail
+    (route === 'equipment' || sessionActive) &&
+    inv.inventoryTarget.key === inv.contextPair
       ? inv.inventoryTarget.id
       : '';
   const history = useNavigationHistory({
@@ -360,6 +361,7 @@ function AppSurface({
   return (
     <NavigationControlsContext.Provider
       value={{
+        bindWorkspace: nav.history.bindWorkspace,
         back: nav.history.back,
         forward: nav.history.forward,
         canBack: nav.history.canBack,

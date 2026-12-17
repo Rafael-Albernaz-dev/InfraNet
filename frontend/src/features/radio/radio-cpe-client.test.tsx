@@ -49,9 +49,11 @@ it('refreshes the PPP registration on the CPE even with the same observation', a
   try {
     const view = render(<RadioCPEClient state={state} summary />);
     await act(() => vi.advanceTimersByTimeAsync(0));
-    expect(
-      screen.getByText('Sem cadastro no ERP para este login'),
-    ).toBeVisible();
+    const missing = screen.getAllByText(
+      'Sem cadastro local no roteador (autentica pelo RADIUS)',
+    );
+    expect(missing).toHaveLength(2);
+    missing.forEach((field) => expect(field).toBeVisible());
     await act(() => vi.advanceTimersByTimeAsync(5000));
     expect(
       screen.getByText('Mais de um cadastro no roteador para este login'),

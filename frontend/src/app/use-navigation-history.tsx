@@ -5,6 +5,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import type { TabBinding } from './navigation-controls';
 import { createNavigationHistory, sameStep } from './navigation-history';
 import type { NavigationStep } from './navigation-history';
 
@@ -60,10 +61,17 @@ function useHistoryKeyboardAndMouse(
       if (event.button !== 3 && event.button !== 4) return;
       event.preventDefault();
     };
+    const native = (event: Event) => {
+      const direction = (event as CustomEvent).detail?.direction;
+      if (direction === 'back') back();
+      if (direction === 'forward') forward();
+    };
+    target.addEventListener('infranet-navigation', native);
     target.addEventListener('keydown', onKey);
     target.addEventListener('mousedown', onMouseDown, true);
     target.addEventListener('mouseup', onMouseUp);
     return () => {
+      target.removeEventListener('infranet-navigation', native);
       target.removeEventListener('keydown', onKey);
       target.removeEventListener('mousedown', onMouseDown, true);
       target.removeEventListener('mouseup', onMouseUp);
@@ -71,13 +79,9 @@ function useHistoryKeyboardAndMouse(
   }, [root, back, forward]);
 }
 
-export function useNavigationHistory(state: NavigationState) {
-  const history = useRef(createNavigationHistory());
-  const scope = useRef('');
-  const pending = useRef<
-    { target: NavigationStep; origin: NavigationStep } | undefined
-  >(undefined);
-  const current = useRef(state);
+function useAvailability(
+  history: React.RefObject<ReturnType<typeof createNavigationHistory>>,
+) {
   const [availability, setAvailability] = useState({
     canBack: false,
     canForward: false,
@@ -91,8 +95,20 @@ export function useNavigationHistory(state: NavigationState) {
         ? prev
         : { canBack: nextBack, canForward: nextForward },
     );
-  }, []);
+  }, [history]);
 
+  return { availability, syncAvailability };
+}
+
+export function useNavigationHistory(state: NavigationState) {
+  const workspace = useRef<TabBinding | undefined>(undefined);
+  const history = useRef(createNavigationHistory());
+  const scope = useRef('');
+  const pending = useRef<
+    { target: NavigationStep; origin: NavigationStep } | undefined
+  >(undefined);
+  const current = useRef(state);
+  const { availability, syncAvailability } = useAvailability(history);
   const {
     authenticated,
     scope: nextScope,
@@ -104,7 +120,14 @@ export function useNavigationHistory(state: NavigationState) {
   });
 
   useLayoutEffect(() => {
-    const step: NavigationStep = { route, device, tab, subTab, session };
+    const step: NavigationStep = {
+      route,
+      device,
+      tab,
+      subTab,
+      session,
+      workspaceId: workspace.current?.id,
+    };
     if (!authenticated || scope.current !== nextScope) {
       scope.current = authenticated ? nextScope : '';
       pending.current = undefined;
@@ -125,7 +148,7 @@ export function useNavigationHistory(state: NavigationState) {
       pending.current = undefined;
       history.current.record(origin);
     }
-    history.current.record(step);
+    history.current.record(step, workspace.current?.originId);
     syncAvailability();
   }, [
     nextScope,
@@ -153,7 +176,11 @@ export function useNavigationHistory(state: NavigationState) {
             ? history.current.back()
             : history.current.forward();
         if (!target) return;
-        pending.current = { target, origin: s.step };
+        pending.current = {
+          target,
+          origin: { ...s.step, workspaceId: workspace.current?.id },
+        };
+        if (target.workspaceId) workspace.current?.activate(target.workspaceId);
         syncAvailability();
         s.restore(target);
       };
@@ -171,6 +198,9 @@ export function useNavigationHistory(state: NavigationState) {
   return {
     back,
     forward,
+    bindWorkspace: (binding?: TabBinding) => {
+      workspace.current = binding;
+    },
     canBack: availability.canBack,
     canForward: availability.canForward,
   };

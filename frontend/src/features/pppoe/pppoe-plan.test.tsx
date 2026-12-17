@@ -1,5 +1,5 @@
 import { SessionPlanBlock } from './pppoe-session-summary-blocks';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { PPPoESessionsTable } from './pppoe-sessions-view';
 import { SessionAuthContent } from './pppoe-session-auth-content';
@@ -104,9 +104,7 @@ it('shows the loading spinner and skeleton blocks while waiting for the first se
   expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
     'Resumo',
     'Tráfego',
-    'Conexões',
-    'Log PPP',
-    'Eventos',
+    'Histórico',
     'Enlace',
     'Cadastro',
   ]);
@@ -162,7 +160,7 @@ it('shows missing applied speed without inventing the plan when queue has no rat
   expect(screen.getByText('02:00:00:00:00:01')).toBeVisible();
 });
 
-it('explains the absence of an ERP reference in the session', () => {
+it('explains the absence of a local router registration in the session', () => {
   const selected = { ...row, context: undefined, catalog_missing: true };
   render(
     <SessionPlanBlock
@@ -175,7 +173,12 @@ it('explains the absence of an ERP reference in the session', () => {
       }}
     />,
   );
-  expect(screen.getByText('Sem cadastro no ERP para este login')).toBeVisible();
+  expect(screen.getByText('Plano (cadastro PPP)')).toBeVisible();
+  expect(
+    screen.getAllByText(
+      'Sem cadastro local no roteador (autentica pelo RADIUS)',
+    ),
+  ).toHaveLength(2);
 });
 
 it('refreshes the ERP reference on the same observation and stops on unmount', async () => {
@@ -216,8 +219,10 @@ it('refreshes the ERP reference on the same observation and stops on unmount', a
     expect(detail).not.toHaveBeenCalled();
     await act(() => vi.advanceTimersByTimeAsync(10000));
     expect(
-      screen.getByText('Sem cadastro no ERP para este login'),
-    ).toBeVisible();
+      screen.getAllByText(
+        'Sem cadastro local no roteador (autentica pelo RADIUS)',
+      ),
+    ).toHaveLength(2);
     await act(() => vi.advanceTimersByTimeAsync(10000));
     expect(screen.getByText('Cliente A')).toBeVisible();
     expect(screen.getByText(/Plano A · cadastro PPP/)).toBeVisible();
@@ -248,6 +253,33 @@ it('distinguishes a conflicting catalog from a missing ERP reference', () => {
   expect(
     screen.getByText('Nome não identificado nos cadastros do roteador'),
   ).toBeVisible();
-  expect(screen.queryByText(/Sem cadastro no ERP/)).not.toBeInTheDocument();
+  expect(
+    screen.queryByText(
+      'Sem cadastro local no roteador (autentica pelo RADIUS)',
+    ),
+  ).not.toBeInTheDocument();
   expect(screen.queryByText('SGP-PLANO-ID3')).not.toBeInTheDocument();
+});
+
+it('shows the local registration reason in both list columns and clears opening after ten seconds', async () => {
+  vi.useFakeTimers();
+  try {
+    const missing = { ...row, context: undefined, catalog_missing: true };
+    render(<PPPoESessionsTable rows={[missing]} onDetail={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Colunas' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Cliente' }));
+    expect(
+      screen.getAllByText(
+        'Sem cadastro local no roteador (autentica pelo RADIUS)',
+      ),
+    ).toHaveLength(2);
+    await act(async () =>
+      screen.getByRole('button', { name: /Detalhar synthetic/ }).click(),
+    );
+    expect(screen.getByText('Abrindo…')).toBeVisible();
+    await act(() => vi.advanceTimersByTimeAsync(10000));
+    expect(screen.queryByText('Abrindo…')).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

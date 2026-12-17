@@ -1,9 +1,7 @@
 export const sessionTabs = [
   ['information', 'Resumo'],
   ['traffic', 'Tráfego'],
-  ['history', 'Conexões'],
-  ['log', 'Log PPP'],
-  ['events', 'Eventos'],
+  ['history', 'Histórico'],
   ['link', 'Enlace'],
   ['registration', 'Cadastro'],
 ] as const;

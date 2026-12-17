@@ -229,7 +229,7 @@ it('keeps the session on the selected tab when its login reconnects', async () =
   try {
     render(<OpenSession />);
     const session = await waitForSessionReady();
-    fireEvent.click(within(session).getByRole('tab', { name: 'Conexões' }));
+    fireEvent.click(within(session).getByRole('tab', { name: 'Histórico' }));
     const connected = {
       ...row,
       row_id: 'new-row',
@@ -248,7 +248,7 @@ it('keeps the session on the selected tab when its login reconnects', async () =
         /primeiro reconectou às .*192\.0\.2\.20 → 192\.0\.2\.52/,
       ),
     ).toBeVisible();
-    expect(screen.getByRole('tab', { name: 'Conexões' })).toHaveAttribute(
+    expect(screen.getByRole('tab', { name: 'Histórico' })).toHaveAttribute(
       'aria-selected',
       'true',
     );

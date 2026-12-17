@@ -5,6 +5,7 @@ export type WorkspaceTabItem = {
   route: string;
   label: string;
   unread?: boolean;
+  originId?: string;
 };
 
 export type DeviceContextTarget = {

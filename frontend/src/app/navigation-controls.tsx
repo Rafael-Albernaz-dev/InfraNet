@@ -5,7 +5,13 @@ import type { PPPScreen } from '../platform/wails/ppp-catalog';
 export type EventsSubPage = 'general' | 'drops' | 'logs';
 export type { SessionDetailTab } from '../shared/session-detail-tabs';
 
+export type TabBinding = {
+  id: string;
+  originId?: string;
+  activate: (id: string) => void;
+};
 export type NavigationControls = {
+  bindWorkspace?: (binding?: TabBinding) => void;
   back: () => void;
   forward: () => void;
   canBack: boolean;

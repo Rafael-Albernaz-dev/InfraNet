@@ -276,3 +276,29 @@ it('opens Client in AP with reason when login has no known concentrator session'
   expect(await screen.findByText('Visto pelo AP')).toBeVisible();
   expect(screen.getByText('Login não achado')).toBeVisible();
 });
+
+it('reactivates the original AP tab and forwards to the same login tab', async () => {
+  const table = await openAPClients();
+  const tabs = within(screen.getByRole('tablist', { name: 'Abas abertas' }));
+  const origin = tabs.getByRole('tab', { selected: true });
+  fireEvent.click(within(table).getByRole('link', { name: /cliente-ap-01/ }), {
+    ctrlKey: true,
+    shiftKey: true,
+  });
+  await expectStandaloneSession();
+  const login = tabs.getByRole('tab', { selected: true });
+  expect(login).not.toBe(origin);
+  fireEvent.click(screen.getByRole('button', { name: 'Voltar' }));
+  expect(
+    await screen.findByRole('tab', { name: 'Clientes', selected: true }),
+  ).toBeVisible();
+  expect(tabs.getByRole('tab', { selected: true })).toBe(origin);
+  fireEvent(
+    screen.getByRole('main').ownerDocument,
+    new CustomEvent('infranet-navigation', {
+      detail: { direction: 'forward' },
+    }),
+  );
+  await expectStandaloneSession();
+  expect(tabs.getByRole('tab', { selected: true })).toBe(login);
+});

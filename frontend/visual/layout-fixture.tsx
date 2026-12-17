@@ -1,3 +1,4 @@
+import { sessionTrafficPoints } from './session-traffic-fixture';
 import * as rev1215 from './rev1215-layout-data';
 import { rev1215ConcentratorRows } from './rev1215-concentrator';
 import { layoutFixtureInventory } from './layout-fixture-inventory';
@@ -16,7 +17,6 @@ import {
 import {
   base5Scenes,
   curve,
-  layoutWave as wave,
   layoutFixtureResult as result,
 } from './layout-fixture-data';
 import {
@@ -162,12 +162,7 @@ function read(scope: string, deviceId?: string) {
             row_id: 'row-0',
             login: 'cliente-0001',
             traffic: {
-              points: Array.from({ length: 30 }, (_, i) => ({
-                t: i * 2000,
-                gap: i === 16 || i === 17,
-                d: wave(i, 11, 6) * 1e6,
-                u: wave(i + 4, 1.1, 0.45) * 1e6,
-              })),
+              points: sessionTrafficPoints(requestedScene),
               download_bytes: '432013312',
               upload_bytes: '38797312',
               covered_ns: 54e9,

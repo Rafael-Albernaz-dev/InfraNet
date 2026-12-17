@@ -1,5 +1,9 @@
 import type { PPPEntry, PPPScreen } from '../../platform/wails/ppp-catalog';
-import { appliedSpeed, sessionPlan } from './pppoe-plan';
+import {
+  appliedSpeed,
+  registrationPlan,
+  registrationClient,
+} from './pppoe-plan';
 import { formatInstantRate } from './live-rate-cache';
 import { formatDate } from '../equipment/network-format';
 import { formatPPUptime } from '../equipment/pppoe-format';
@@ -164,7 +168,11 @@ function sessionValue(e: PPPEntry, key: string): string | number | undefined {
   const r = e.session;
   if (!r) return undefined;
   const values: Record<string, () => string | number> = {
-    profile: () => sessionPlan(r.context) + ' · ' + appliedSpeed(r.context),
+    client: () => e.client || registrationClient(r),
+    profile: () =>
+      r.context?.download_limit && r.context.upload_limit
+        ? registrationPlan(r) + ' · ' + appliedSpeed(r.context)
+        : registrationPlan(r),
     address: () => r.address,
     mtu: () => r.mtu ?? 'Não informado nesta leitura',
     uptime: () => (r.state === 'OFFLINE' ? '—' : formatPPUptime(r.uptime)),

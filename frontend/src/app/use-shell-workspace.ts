@@ -1,5 +1,12 @@
 import type { Device } from '../features/equipment/equipment-api';
-import { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react';
 import type { AuthenticatedShellProps } from './authenticated-shell';
 import { useDeviceEventsLink, useSettingsTabState } from './shell-side-pages';
 import {
@@ -255,6 +262,14 @@ export function useShellWorkspace(props: AuthenticatedShellProps) {
     authenticated: view.authenticated && route !== 'companies',
     navigateRoute: navigateWorkspaceRoute,
     doc,
+  });
+  useLayoutEffect(() => {
+    nav?.bindWorkspace?.({
+      id: wsTabs.tabs[wsTabs.activeIndex]?.id,
+      originId: wsTabs.tabs[wsTabs.activeIndex]?.originId,
+      activate: wsTabs.activate,
+    });
+    return () => nav?.bindWorkspace?.();
   });
   const controller = useWorkspaceController({
     profile: view.profile_id,

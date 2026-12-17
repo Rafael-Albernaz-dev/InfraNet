@@ -38,7 +38,7 @@ import { AIDiagLayoutScene } from './ai-diag-layout-fixture';
 import { Cfg129LayoutScene } from './network-service-fixture';
 const query = new URLSearchParams(location.search);
 const requestedScene = query.get('scene') || 'login';
-const rev1215Scene = requestedScene.startsWith('r1215-');
+const rev1215Scene = /^r121[56]-/.test(requestedScene);
 const signalDeviceScene = ['r1212-02', 'r1212-03'].includes(requestedScene);
 const scene =
   rev1215Scene ||
