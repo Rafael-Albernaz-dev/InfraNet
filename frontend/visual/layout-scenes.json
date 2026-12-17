@@ -332,7 +332,7 @@
   },
   {
     "id": "collector-1b-welcome",
-    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
+    "referenceDir": "frontend/visual/reference/rev1216",
     "reference": "collector-1b-welcome",
     "route": "login",
     "fullPage": false,
@@ -744,7 +744,7 @@
   },
   {
     "id": "collector-health-card",
-    "referenceDir": "frontend/visual/reference/rev1210",
+    "referenceDir": "frontend/visual/reference/rev1216",
     "reference": "collector-health-card",
     "route": "config",
     "fullPage": true,
@@ -753,7 +753,7 @@
   },
   {
     "id": "collector-health-page",
-    "referenceDir": "frontend/visual/reference/rev1210",
+    "referenceDir": "frontend/visual/reference/rev1216",
     "reference": "collector-health-page",
     "route": "saude",
     "fullPage": false,
@@ -762,7 +762,7 @@
   },
   {
     "id": "collector-health-problem",
-    "referenceDir": "frontend/visual/reference/rev1210",
+    "referenceDir": "frontend/visual/reference/rev1216",
     "reference": "collector-health-problem",
     "route": "saude",
     "fullPage": false,
@@ -1493,7 +1493,7 @@
   },
   {
     "id": "r1210-22-saude-mostrar",
-    "referenceDir": "frontend/visual/reference/rev1210",
+    "referenceDir": "frontend/visual/reference/rev1216",
     "reference": "r1210-22-saude-mostrar",
     "route": "config",
     "fixtureScene": "collector-health-page",
@@ -2395,7 +2395,7 @@
   {
     "id": "r1215-06-saude-da-coleta",
     "reference": "r1215-06-saude-da-coleta",
-    "referenceDir": "docs/contracts/app-0.7.18",
+    "referenceDir": "frontend/visual/reference/rev1216",
     "fixtureScene": "collector-health-page",
     "themes": ["claro"],
     "route": "saude",
