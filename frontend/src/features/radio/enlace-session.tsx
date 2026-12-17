@@ -4,7 +4,6 @@ import { Button } from '../../shared/ui/Button';
 import { DataBlock } from '../../shared/ui/DataBlock';
 import type { DataState } from '../../shared/ui/DataBlock';
 import { InterfaceAPDialog } from '../equipment/interface-aps';
-import { equipmentMessage } from '../equipment/equipment-api';
 import { PPPCatalogPanel } from '../pppoe/ppp-catalog-panel';
 import { PPPReadingAge } from '../pppoe/ppp-reading-age';
 import { enlaceFailureMessage } from './enlace-failure-message';
@@ -203,7 +202,8 @@ function SessionEnlaceSummary({
   if (view && !view.link && observedSingleAP(view)) {
     return <CompactObservedEnlace panel={panel} view={view} />;
   }
-  if (!view || !['suggested', 'unlinked'].includes(view.state)) return null;
+  if (!view || !['suggested', 'unlinked', 'failed'].includes(view.state))
+    return null;
   return (
     <>
       <DataBlock
@@ -278,7 +278,7 @@ function enlaceData(state: EnlaceSessionState, content: ReactNode): DataState {
   if (state.error)
     return {
       state: 'failed',
-      reason: equipmentMessage(state.error),
+      reason: enlaceFailureMessage(state.error),
       technical: state.error,
       retry: state.refresh,
     };

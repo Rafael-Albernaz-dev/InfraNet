@@ -360,7 +360,10 @@ func CurrentEnlaceAssociation(link RadioLink, row PPRow, aps []string) bool {
 }
 
 func currentMACAssociation(link RadioLink, row PPRow) bool {
-	return link.Origin != LinkOriginMAC || row.State == "OFFLINE" || equipment.AutoTrustConfirmed(row.Caller, link.MAC)
+	if link.Origin == LinkOriginMAC {
+		return row.State == "OFFLINE" || equipment.AutoTrustConfirmed(row.Caller, link.MAC)
+	}
+	return !changedAntenna(link, row)
 }
 
 func enlaceChoiceKey(key, caller string) string {

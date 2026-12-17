@@ -15,7 +15,7 @@ func (s *Service) createEnlaceCPE(ctx context.Context, profile string,
 	row := session.Row
 	link := &RadioLink{Concentrator: session.Concentrator, Scope: PPScope, Login: row.Login, AP: choice.AP, PPPInterface: enlaceInterface(row),
 		MAC: choice.MAC, Interface: choice.Interface, BSSID: choice.BSSID, Origin: "enlace", At: PPTime(s.Now()),
-		Evidence: "MAC nos APs ligados à interface PPPoE"}
+		RegistrationMatch: true, Evidence: "MAC nos APs ligados à interface PPPoE"}
 	var valid bool
 	link.BSSID, valid = RadioMAC(link.BSSID)
 	if !valid || link.Interface == "" {
@@ -79,7 +79,7 @@ func adoptEnlaceCPE(devices []Device, row PPRow) (string, Code) {
 		if !CollectionActive(d) || d.Role != RoleCPE || d.Address != row.Address {
 			continue
 		}
-		if id != "" || d.CPELogin != nil && d.CPELogin.Login != row.Login {
+		if id != "" {
 			return "", RadioCodeLinkUnconfirmed
 		}
 		id = d.ID

@@ -10,6 +10,7 @@ const (
 	RadioCodeCPEWebDeadline             Code = "RADIO_CPE_WEB_DEADLINE"
 	RadioCodeFamilyConfirmationRequired Code = "RADIO_FAMILY_CONFIRMATION_REQUIRED"
 	RadioCodeLinkRequired               Code = "RADIO_LINK_REQUIRED"
+	RadioCodeAntennaChanged             Code = "RADIO_ANTENNA_CHANGED"
 	RadioCodeLinkUnconfirmed            Code = "RADIO_LINK_UNCONFIRMED"
 	RadioCodeLiveAborted                Code = "RADIO_LIVE_ABORTED"
 	RadioCodeLiveCostRequired           Code = "RADIO_LIVE_COST_REQUIRED"

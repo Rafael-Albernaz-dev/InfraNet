@@ -117,9 +117,9 @@ export function BindWhyFailedDialog(p: {
   kind: CPEBindFailureKind;
   back: () => void;
 }) {
-  const stage = p.stage || 'cpe_read';
-  const index = Math.max(0, BIND_STEP_ORDER.indexOf(stage));
-  const done = BIND_STEP_ORDER.slice(0, index);
+  const stage = p.stage;
+  const index = stage ? BIND_STEP_ORDER.indexOf(stage) : -1;
+  const done = BIND_STEP_ORDER.slice(0, Math.max(0, index));
   const skipped = BIND_STEP_ORDER.slice(index + 1);
   const label = p.target.login || p.target.mac;
   return (
@@ -133,7 +133,9 @@ export function BindWhyFailedDialog(p: {
         rows={[
           [
             'Onde parou',
-            `Etapa ${index + 1} de ${BIND_STEP_ORDER.length} · ${BIND_STEP_LABELS[stage]}`,
+            stage
+              ? `Etapa ${index + 1} de ${BIND_STEP_ORDER.length} · ${BIND_STEP_LABELS[stage]}`
+              : 'Antes de começar · conferência do cadastro',
           ],
           ['O que aconteceu', p.error],
           [

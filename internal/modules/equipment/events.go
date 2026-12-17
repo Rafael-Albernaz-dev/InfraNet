@@ -16,6 +16,7 @@ const (
 	EventSourceInferred    = "inferred"
 	EventSourceTerminal    = "terminal"
 	EventCPEIPChanged      = "CPE_IP_CHANGED"
+	EventCPETransferred    = "CPE_TRANSFERRED"
 	EventCPELinkCorrected  = "CPE_LINK_CORRECTED"
 	EventCPEKeyAccepted    = "CPE_KEY_ACCEPTED"
 	EventCPEAuthRefused    = "CPE_AUTH_REFUSED"

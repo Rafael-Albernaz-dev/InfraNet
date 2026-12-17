@@ -25,20 +25,7 @@ func (s *Service) enrichEnlaceView(ctx context.Context, profile, concentrator st
 	if code != OK {
 		return code
 	}
-	v.Link = nil
-	if len(links) == 1 && row.Duplicates <= 1 && confirmedLocalLink(links[0]) && currentMACAssociation(links[0], row) {
-		link := links[0]
-		v.Link = &link
-		if row.State != "OFFLINE" {
-			v.State = "ready"
-		}
-		if d := device(&state, link.CPE); d != nil && mismatchingCPESession(d.RadioSummary, link.MAC, row) {
-			v.State = "incompatible"
-		}
-	}
-	if v.Link == nil && v.State == "ready" {
-		v.State = "mounting"
-	}
+	applyEnlaceAssociation(v, links, row, &state)
 	ap, mac := enlaceStationTarget(*v, row)
 	s.enrichEnlaceStation(ctx, profile, v, ap, mac)
 	return OK
@@ -117,4 +104,30 @@ func enlaceStationByMAC(reading *RadioReading, mac string) *RadioClient {
 		match = client
 	}
 	return match
+}
+
+func changedAntenna(link RadioLink, row PPRow) bool {
+	old, ok := RadioMAC(link.MAC)
+	caller, valid := RadioMAC(row.Caller)
+	return row.State == "ONLINE" && row.Duplicates <= 1 && ok && valid && old != caller
+}
+
+func applyEnlaceAssociation(v *equipment.EnlaceView, links []RadioLink, row PPRow, state *State) {
+	v.Link = nil
+	if len(links) == 1 && row.Duplicates <= 1 && confirmedLocalLink(links[0]) && currentMACAssociation(links[0], row) {
+		link := links[0]
+		v.Link = &link
+		if row.State != "OFFLINE" {
+			v.State = "ready"
+		}
+		if d := device(state, link.CPE); d != nil && mismatchingCPESession(d.RadioSummary, link.MAC, row) {
+			v.State = "incompatible"
+		}
+	}
+	if len(links) == 1 && changedAntenna(links[0], row) {
+		v.State, v.Reason = "failed", string(equipment.RadioCodeAntennaChanged)
+	}
+	if v.Link == nil && v.State == "ready" {
+		v.State = "mounting"
+	}
 }

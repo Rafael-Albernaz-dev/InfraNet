@@ -16,7 +16,7 @@ func dbStatsEventKind(kind string) string {
 	switch kind {
 	case pulse.EventNoNetwork, pulse.EventNoEdgeAccess, pulse.EventBurst, pulse.EventEdgeNoResponse,
 		pulse.EventGatewayNoResponse, pulse.EventReadFailing,
-		equipment.EventCPEIPChanged, equipment.EventCPELinkCorrected, equipment.EventCPEKeyAccepted,
+		equipment.EventCPETransferred, equipment.EventCPEIPChanged, equipment.EventCPELinkCorrected, equipment.EventCPEKeyAccepted,
 		equipment.EventCPEAuthRefused, equipment.EventCPELinkedByMAC,
 		devicelog.EventPPPSession, devicelog.EventPort, devicelog.EventVPNDown,
 		devicelog.EventLoginFailure, devicelog.EventDeviceAccess, devicelog.EventConfigChange,

@@ -33,6 +33,7 @@ type Result = {
   operation: string;
   stage?: CPEBindStage;
   error?: string;
+  unconfirmed?: boolean;
   failureKind?: CPEBindFailureKind;
   firmwareError?: string;
   sshHelp?: boolean;
@@ -110,9 +111,18 @@ function watchCPEBind(
     .then((result) => {
       job = result.data?.job?.id || '';
       if (!alive) return void cancel().catch(() => {});
+      if (result.code === RadioCodes.LINK_UNCONFIRMED) {
+        finished = true;
+        setResult({
+          operation: input.operation_id,
+          error: radioMessage(result.code),
+          unconfirmed: true,
+        });
+        return;
+      }
       checkBindResponse(result, p);
       if (!job) throw Error('Não foi possível iniciar a leitura.');
-      stage = bindStage(result.data?.job?.cpe_bind_stage);
+      stage = bindStage(result.data?.job?.cpe_bind_stage) || 'ap_registration';
       setResult({ operation: input.operation_id, stage });
       void poll();
     })

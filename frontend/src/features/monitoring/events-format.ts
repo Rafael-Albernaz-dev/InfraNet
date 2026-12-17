@@ -58,6 +58,7 @@ const KIND_LABELS: Record<string, string> = {
   HEALTH_SPIKE: 'Pico de uso',
   LIVE_READ_REQUEST: 'Pedido de leitura ao vivo',
   CPE_IP_CHANGED: 'IP da CPE mudou',
+  CPE_TRANSFERRED: 'CPE transferida',
   CPE_LINK_CORRECTED: 'Vínculo da CPE corrigido',
   CPE_KEY_ACCEPTED: 'Chave da CPE aceita',
   CPE_AUTH_REFUSED: 'Senha da CPE recusada',

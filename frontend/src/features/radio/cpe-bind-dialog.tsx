@@ -15,6 +15,7 @@ import {
 } from './cpe-bind-job';
 import { BindWhyFailedDialog, InlineNewCredential } from './cpe-bind-extras';
 
+import { useBindOccupants } from './cpe-bind-occupants';
 const NEW_CREDENTIAL_VALUE = '__nova';
 
 type BindProps = {
@@ -114,6 +115,12 @@ function useBindDialog(p: DialogProps) {
   const [address, setAddress] = useState(p.target.address);
   const [showWhy, setShowWhy] = useState(false);
   const credentials = useBindCredentials(p.profile, p.activation);
+  const occupants = useBindOccupants(
+    p.profile,
+    p.activation,
+    address,
+    p.target.login,
+  );
   const job = useCPEBindJob(
     { profile: p.profile, activation: p.activation },
     input,
@@ -150,7 +157,15 @@ function useBindDialog(p: DialogProps) {
     address,
     setAddress,
     credentials,
+    mount: occupants.mount,
+    notice: job.result?.error ? undefined : occupants.notice,
     ...job,
+    result:
+      job.result?.unconfirmed &&
+      input?.bind?.address === address &&
+      occupants.conflict
+        ? { ...job.result, error: occupants.conflict }
+        : job.result,
     refusal,
     sameForm,
     sameCredential,
@@ -161,7 +176,7 @@ function useBindDialog(p: DialogProps) {
 }
 
 function bindPermissions(
-  s: ReturnType<typeof useBindDialog>,
+  s: Omit<ReturnType<typeof useBindDialog>, 'mount'>,
   t: CPEBindTarget,
 ) {
   const valid =
@@ -177,7 +192,7 @@ function bindPermissions(
 }
 
 function BindCPEDialog(p: DialogProps) {
-  const s = useBindDialog(p);
+  const { mount, ...s } = useBindDialog(p);
   const t = p.target;
   const linked = s.result?.linked;
   if (linked)
@@ -211,6 +226,7 @@ function BindCPEDialog(p: DialogProps) {
     >
       <BindIdentity target={t} />
       <form
+        ref={mount}
         onSubmit={(event) => {
           event.preventDefault();
           if (canRead) s.submit(false);
@@ -265,12 +281,13 @@ function BindFields({
   activation,
 }: {
   target: CPEBindTarget;
-  state: ReturnType<typeof useBindDialog>;
+  state: Omit<ReturnType<typeof useBindDialog>, 'mount'>;
   profile: string;
   activation: string;
 }) {
   return (
     <>
+      {s.notice && <p role="status">{s.notice}</p>}
       <Field
         label="IP da CPE"
         layout="form"
@@ -317,6 +334,9 @@ function BindFields({
           onCreated={s.credentials.addAndSelect}
         />
       )}
+      {s.result?.error && !s.result.stage && (
+        <p role="alert">{s.result.error}</p>
+      )}
       <BindSteps
         stage={s.result?.stage}
         withoutEntry={Boolean(s.input?.bind?.refused_job_id)}
@@ -341,9 +361,8 @@ function BindSteps(p: {
     ? ['ap_registration', 'save_link']
     : BIND_STEP_ORDER;
   const active = Boolean(p.started || p.complete);
-  const current = p.complete
-    ? steps.length
-    : steps.indexOf(p.stage || 'ap_registration');
+  const stageIndex = p.stage ? steps.indexOf(p.stage) : -1;
+  const current = p.complete ? steps.length : stageIndex;
   return (
     <ol className="fases" aria-label="Etapas do vínculo" aria-live="polite">
       {steps.map((step, index) => {
@@ -353,9 +372,9 @@ function BindSteps(p: {
             <li key={step} className="erro111" aria-current="step">
               <span aria-hidden="true">✗ </span>
               <span>{BIND_STEP_LABELS[step]}</span>
-              <span className="passo12" role="alert">
+              <div className="passo12" role="alert">
                 {p.error}
-              </span>
+              </div>
             </li>
           );
         }

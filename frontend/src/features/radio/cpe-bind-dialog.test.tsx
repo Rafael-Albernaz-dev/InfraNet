@@ -1,8 +1,8 @@
+import { RadioCodes, RadioRoles } from '../equipment/radio-contract';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { equipmentAPI } from '../equipment/equipment-api';
 import { radioAPI } from '../equipment/radio-api';
-import { RadioCodes } from '../equipment/radio-contract';
 import { BindCPE } from './cpe-bind-dialog';
 import { response } from '../../shared/testing/radio-test-fixtures';
 
@@ -439,4 +439,46 @@ it('starts a single new attempt on the first click with another credential', asy
   await screen.findByRole('alert');
   expect(start).toHaveBeenCalledTimes(2);
   expect(start.mock.calls[1][2].bind?.credential_id).toBe('alternate');
+});
+
+it('identifies both occupants before step one and skips all four steps', async () => {
+  mockSavedCredential();
+  const devices = ['ana', 'bia'].map((login) => ({
+    name: 'CPE ' + login,
+    role: RadioRoles.cpe,
+    address: target.address,
+    active: true,
+    cpe_login: { login },
+  }));
+  vi.mocked(equipmentAPI.list).mockResolvedValue({
+    ...response(),
+    data: { devices },
+  } as Awaited<ReturnType<typeof equipmentAPI.list>>);
+  vi.mocked(radioAPI.start).mockResolvedValue({
+    ...response(),
+    code: RadioCodes.LINK_UNCONFIRMED,
+  });
+  vi.mocked(radioAPI.cancelOperation).mockResolvedValue(response());
+  render(
+    <BindCPE
+      profile="company"
+      activation="active"
+      target={target}
+      openEquipment={vi.fn()}
+    />,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Vincular' }));
+  const submit = screen.getByRole('button', { name: 'Vincular e abrir a CPE' });
+  await waitFor(() => expect(submit).toBeEnabled());
+  fireEvent.click(submit);
+  const alert = await screen.findByRole('alert');
+  expect(alert.closest('li')).toBeNull();
+  expect(alert).toHaveTextContent(/CPE ana.*login ana.*CPE bia.*login bia/);
+  expect(screen.getAllByText(/não executada/)).toHaveLength(4);
+  expect(screen.queryByText(/✗/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Por que falhou?' }));
+  expect(
+    screen.getByText('Antes de começar · conferência do cadastro'),
+  ).toBeVisible();
+  expect(screen.getByText('Nenhuma etapa concluída')).toBeVisible();
 });

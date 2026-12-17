@@ -30,6 +30,9 @@ func (s *Store) SaveVerifiedCPEBind(ctx context.Context, company string, effect 
 			return code
 		}
 		if effect.Link.Scope == equipment.PPScope {
+			if code = reconcileCPEOwner(ctx, tx, effect.Link, effect.Device.Address, effect.Reading != nil); code != equipment.OK {
+				return code
+			}
 			if code = writeCPELogin(ctx, tx, effect.Link); code != equipment.OK {
 				return code
 			}
@@ -43,8 +46,10 @@ func validateVerifiedCPEBind(ctx context.Context, tx *sql.Tx, effect equipment.C
 	if link.Origin != "manual" || link.CPE != d.ID || d.Role != equipment.RoleCPE || !d.Active {
 		return equipment.Invalid
 	}
-	if code := validateCPELinkOwner(ctx, tx, link); code != equipment.OK {
-		return code
+	if link.Scope == equipment.APClientLinkScope {
+		if code := validateCPELinkOwner(ctx, tx, link); code != equipment.OK {
+			return code
+		}
 	}
 	if code := validateCPEBindRegistration(ctx, tx, effect); code != equipment.OK {
 		return code

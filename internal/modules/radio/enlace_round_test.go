@@ -43,3 +43,21 @@ func TestEnlaceRetriesTransientStoreFailureOnNextTick(t *testing.T) {
 		t.Fatalf("store was read %d times across two ticks after failure", store.calls)
 	}
 }
+
+func TestAntennaChangeInvalidatesManualLinkAndAdoptsExistingAddress(t *testing.T) {
+	row := PPRow{Login: "new", State: "ONLINE", Address: "192.0.2.10", Caller: "02:00:00:00:00:02"}
+	old := RadioLink{Login: row.Login, Origin: "manual", MAC: "02:00:00:00:00:01"}
+	view := equipment.EnlaceView{Link: &old, State: "ready"}
+	applyEnlaceAssociation(&view, []RadioLink{old}, row, &State{})
+	if view.Link != nil || view.Reason != string(equipment.RadioCodeAntennaChanged) || CurrentEnlaceAssociation(old, row, nil) {
+		t.Fatal("old antenna still presented as current", view)
+	}
+	d := Device{ID: "target", Role: RoleCPE, Active: true, Address: row.Address, CPELogin: &equipment.CPELogin{Login: "old"}}
+	if id, code := adoptEnlaceCPE([]Device{d}, row); code != OK || id != d.ID {
+		t.Fatal("existing CPE not selected", code)
+	}
+	// ignored: a refusal has no candidate.
+	if _, code := adoptEnlaceCPE([]Device{d, d}, row); code != RadioCodeLinkUnconfirmed {
+		t.Fatal("ambiguous IP", code)
+	}
+}

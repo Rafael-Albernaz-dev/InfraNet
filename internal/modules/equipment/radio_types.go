@@ -174,22 +174,23 @@ type RadioProfile struct {
 }
 
 type RadioLink struct {
-	PPPInterface string  `json:"ppp_interface,omitempty"`
-	NewCPE       *Device `json:"-"`
-	APRevision   uint64  `json:"-"`
-	CPERevision  uint64  `json:"-"`
-	Concentrator string  `json:"concentrator_id"`
-	Scope        string  `json:"scope"`
-	Login        string  `json:"login"`
-	CPE          string  `json:"cpe_id"`
-	AP           string  `json:"ap_id"`
-	MAC          string  `json:"mac"`
-	Interface    string  `json:"interface"`
-	BSSID        string  `json:"bssid"`
-	Evidence     string  `json:"evidence"`
-	Origin       string  `json:"origin"`
-	At           string  `json:"confirmed_at"`
-	ConfirmedNow bool    `json:"confirmed_now"`
+	RegistrationMatch bool    `json:"-"` // Only set by the round after matching the caller in the AP index.
+	PPPInterface      string  `json:"ppp_interface,omitempty"`
+	NewCPE            *Device `json:"-"`
+	APRevision        uint64  `json:"-"`
+	CPERevision       uint64  `json:"-"`
+	Concentrator      string  `json:"concentrator_id"`
+	Scope             string  `json:"scope"`
+	Login             string  `json:"login"`
+	CPE               string  `json:"cpe_id"`
+	AP                string  `json:"ap_id"`
+	MAC               string  `json:"mac"`
+	Interface         string  `json:"interface"`
+	BSSID             string  `json:"bssid"`
+	Evidence          string  `json:"evidence"`
+	Origin            string  `json:"origin"`
+	At                string  `json:"confirmed_at"`
+	ConfirmedNow      bool    `json:"confirmed_now"`
 }
 
 const (

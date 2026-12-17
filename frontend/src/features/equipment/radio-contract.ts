@@ -19,6 +19,8 @@ export const RadioModes = {
 } as const;
 export const RadioTransports = { ssh: 'ssh' } as const;
 export const RadioCodes = {
+  LINK_UNCONFIRMED: 'RADIO_LINK_UNCONFIRMED',
+  ANTENNA_CHANGED: 'RADIO_ANTENNA_CHANGED',
   CPE_SEARCHING: 'RADIO_CPE_SEARCHING',
   CPE_UNREACHABLE: 'RADIO_CPE_UNREACHABLE',
   CPE_LINK_MISMATCH: 'RADIO_CPE_LINK_MISMATCH',

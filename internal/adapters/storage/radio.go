@@ -187,7 +187,7 @@ func (s *Store) SaveRadioLink(ctx context.Context, company string,
 		if code = validateStoredRadioLinkEndpoints(ctx, tx, link, row); code != equipment.OK {
 			return code
 		}
-		if code = validateCPELinkOwner(ctx, tx, link); code != equipment.OK {
+		if code = reconcileCPEOwner(ctx, tx, link, row.Address, link.Origin == "enlace" && link.RegistrationMatch); code != equipment.OK {
 			return code
 		}
 		if code = writeCPELogin(ctx, tx, link); code != equipment.OK {

@@ -114,6 +114,9 @@ func (s *Service) prepareCPEBind(ctx context.Context, q Command, in RadioInput) 
 	if code != OK {
 		return plan, code
 	}
+	if code = s.checkBindOccupant(ctx, q.Scope.Profile, target, row); code != OK {
+		return plan, code
+	}
 	cr := credential(&state, target.CredentialID)
 	if cr == nil {
 		return plan, MissingCredential
@@ -157,7 +160,7 @@ func cpeBindDevice(devices []Device, in RadioInput, address, login string) (Devi
 		if current.Role != RoleCPE || current.Address != address {
 			continue
 		}
-		if original != nil || !CollectionActive(current) || (current.CPELogin != nil && current.CPELogin.Login != login) {
+		if original != nil || !CollectionActive(current) || (current.CPELogin != nil && login == "") {
 			return Device{}, RadioCodeLinkUnconfirmed
 		}
 		copy := current
@@ -203,4 +206,23 @@ func (s *Service) currentBindSession(ctx context.Context, profile, concentrator 
 		return current, equipment.CodePingSessionChanged
 	}
 	return current, OK
+}
+
+func (s *Service) checkBindOccupant(ctx context.Context, profile string, d Device, row PPRow) Code {
+	if d.CPELogin == nil || d.CPELogin.Login == row.Login {
+		return OK
+	}
+	store, ok := s.Store.(equipment.EnlaceStore)
+	if !ok {
+		return Unavailable
+	}
+	sessions, code := store.EnlaceSessions(ctx, profile)
+	if code != OK {
+		return code
+	}
+	current, found := equipment.ProvenCPELogin(d.Address, row.Caller, sessions)
+	if !found || current.Row.Login != row.Login {
+		return RadioCodeLinkUnconfirmed
+	}
+	return OK
 }

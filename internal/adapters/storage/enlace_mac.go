@@ -3,7 +3,6 @@ package storage
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"time"
 
 	"infradesktop/internal/modules/equipment"
@@ -24,13 +23,10 @@ func (s *Store) SaveEnlaceMACLink(ctx context.Context, company string, effect eq
 		if code = validateEnlaceMACLink(ctx, tx, effect); code != equipment.OK {
 			return code
 		}
-		if code = removeStaleMACLink(ctx, tx, link); code != equipment.OK {
-			return code
-		}
-		if code = validateCPELinkOwner(ctx, tx, link); code != equipment.OK {
-			return code
-		}
 		if code = persistBoundCPE(ctx, tx, effect); code != equipment.OK {
+			return code
+		}
+		if code = reconcileCPEOwner(ctx, tx, link, effect.Device.Address, true); code != equipment.OK {
 			return code
 		}
 		if code = writeCPELogin(ctx, tx, link); code != equipment.OK {
@@ -111,34 +107,6 @@ AND COALESCE(role.role,d.role)='ap' AND d.revision=? AND c.revision=?)`
 	}
 	if !current {
 		return equipment.Revision
-	}
-	return equipment.OK
-}
-
-func removeStaleMACLink(ctx context.Context, tx *sql.Tx, link equipment.RadioLink) equipment.Code {
-	var body string
-	const row = " WHERE concentrator_id=? AND scope=? AND login=?"
-	err := tx.QueryRowContext(ctx, "SELECT body FROM radio_links"+row, link.Concentrator, link.Scope, link.Login).Scan(&body)
-	if err == sql.ErrNoRows {
-		return equipment.OK
-	}
-	var previous equipment.RadioLink
-	if err != nil || json.Unmarshal([]byte(body), &previous) != nil {
-		return equipment.Unavailable
-	}
-	if previous.Origin != equipment.LinkOriginMAC || equipment.AutoTrustConfirmed(previous.MAC, link.MAC) {
-		return equipment.Revision
-	}
-	// ignored: a stale link has already been checked within this transaction.
-	if _, err = tx.ExecContext(ctx, "DELETE FROM radio_links"+row, link.Concentrator, link.Scope, link.Login); err != nil {
-		return equipment.Unavailable
-	}
-	if previous.CPE == link.CPE {
-		return equipment.OK
-	}
-	// ignored: an old CPE may already have stopped following the login.
-	if _, err = tx.ExecContext(ctx, "DELETE FROM cpe_logins WHERE device_id=? AND login=?", previous.CPE, link.Login); err != nil {
-		return equipment.Unavailable
 	}
 	return equipment.OK
 }
