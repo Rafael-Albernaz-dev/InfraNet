@@ -128,7 +128,7 @@ function uptimeCandidates(device: Device) {
     },
   ];
 }
-function latestInventoryUptime(device: Device) {
+function latestInventoryUptime(device: Device, now: number) {
   let latest: { at: string; seconds: number; exact?: string } | undefined;
   let latestTime = -Infinity;
   for (const { at, seconds, exact } of uptimeCandidates(device)) {
@@ -144,27 +144,42 @@ function latestInventoryUptime(device: Device) {
     latest = { at, seconds, exact };
     latestTime = time;
   }
-  return latest;
+  if (!latest) return;
+  const elapsed = Math.max(0, now - latestTime) / 1000;
+  return { ...latest, seconds: latest.seconds + elapsed };
+}
+
+function runningDuration(value: number) {
+  if (value > 0 && value < 1) return formatMetric(value * 1000, 'ms');
+  const seconds = Math.floor(value);
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor(seconds / 3600) % 24;
+  const minutes = Math.floor(seconds / 60) % 60;
+  return [
+    days && days + ' d',
+    (days || hours) && hours + ' h',
+    (days || hours || minutes) && minutes + ' min',
+    (seconds % 60) + ' s',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 function uptimeCell({ device, now }: Context) {
-  const sample = latestInventoryUptime(device);
+  const sample = latestInventoryUptime(device, now);
   if (!sample)
     return latestSavedReading(device, now).at ? (
       <span title="Tempo ligado ausente na leitura">—</span>
     ) : (
       '—'
     );
-  const duration =
-    sample.seconds > 0 && sample.seconds < 1
-      ? formatMetric(sample.seconds * 1000, 'ms')
-      : formatDuration(sample.seconds);
+  const duration = runningDuration(sample.seconds);
   const date = formatDate(sample.at);
   return (
     <span
       className="table-text-long"
       title={`${sample.exact || duration} · ${date}`}
     >
-      {duration} · <time dateTime={sample.at}>{date}</time>
+      {duration}
     </span>
   );
 }
@@ -330,7 +345,8 @@ const sortMetrics: Record<string, (c: Context) => number | string> = {
   cpu: (c) => latestSavedReading(c.device, c.now).cpu ?? '',
   online: ({ device, now }) => onlineClients(device, now) ?? '',
   offline: ({ device }) => device.pppoe?.offline ?? '',
-  uptime: ({ device }) => latestInventoryUptime(device)?.seconds ?? '',
+  uptime: ({ device, now }) =>
+    latestInventoryUptime(device, now)?.seconds ?? '',
   temperature: ({ device }) =>
     latest(device).radio?.temperature ??
     latest(device).monitoring?.temperature ??

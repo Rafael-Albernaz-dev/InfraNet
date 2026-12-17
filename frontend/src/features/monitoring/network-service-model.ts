@@ -239,21 +239,26 @@ function formatWaitingCount(status: NetworkServiceStatus): string {
   const waiting =
     (status.pending_events || 0) + (status.pending_session_changes || 0);
   const count = waiting > 0 ? waiting : status.queue_size || 0;
-  if (count <= 0) return 'nada pendente';
+  if (count <= 0) return 'Nada pendente';
   return `${formatCountBR(count)} ${count === 1 ? 'item' : 'itens'} aguardando`;
 }
 
 export function formatNetworkServiceHealthRow(
   status: NetworkServiceStatus | null | undefined,
   nowMs: number,
-): FormattedStatus {
+): { tone: NetworkServiceTone; main: string; lines: string[] } {
   if (!status) {
-    return { tone: 'muted', main: '—', detail: '' };
+    return { tone: 'muted', main: '—', lines: [] };
   }
   const kind = classifyNetworkServiceState(status);
-  if (kind === 'pending') return pendingLink;
+  if (kind === 'pending')
+    return {
+      tone: 'muted',
+      main: 'Aguardando',
+      lines: ['Vinculada', 'Primeiro envio em seguida'],
+    };
   if (kind === 'unlinked') {
-    return { tone: 'muted', main: 'Não vinculada', detail: '' };
+    return { tone: 'muted', main: 'Não vinculada', lines: [] };
   }
   const queueText = formatWaitingCount(status);
   if (kind === 'sending') {
@@ -261,22 +266,37 @@ export function formatNetworkServiceHealthRow(
     return {
       tone: 'on',
       main: 'Em dia',
-      detail: age ? `última chamada ${age} · ${queueText}` : queueText,
+      lines: age ? ['Última chamada ' + age, queueText] : [queueText],
     };
   }
   if (kind === 'outage') {
-    return { tone: 'aviso', main: 'Fora do ar', detail: queueText };
+    return {
+      tone: 'aviso',
+      main: 'Fora do ar',
+      lines: [
+        queueText,
+        'Nova tentativa ' + formatRetryIn(status.next_attempt_at, nowMs),
+      ],
+    };
   }
   if (kind === 'rate_limit') {
-    return { tone: 'aviso', main: 'No limite', detail: 'aguardando' };
+    return {
+      tone: 'aviso',
+      main: 'No limite',
+      lines: ['Aguardando o horário pedido'],
+    };
   }
   if (kind === 'format_rejected') {
-    return { tone: 'off', main: 'Formato recusado', detail: '' };
+    return {
+      tone: 'off',
+      main: 'Formato recusado',
+      lines: ['Atualize o coletor'],
+    };
   }
   if (kind === 'revoked') {
-    return { tone: 'off', main: 'Revogado', detail: '' };
+    return { tone: 'off', main: 'Revogado', lines: ['Nada é enviado'] };
   }
-  return { tone: 'off', main: 'Sem autenticação', detail: '' };
+  return { tone: 'off', main: 'Sem autenticação', lines: [] };
 }
 
 export function formatLinkedSummary(status: NetworkServiceStatus): string {

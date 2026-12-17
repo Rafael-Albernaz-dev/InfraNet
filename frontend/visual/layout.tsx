@@ -356,7 +356,7 @@ function Scene() {
         <AccessScreen
           theme={theme}
           setTheme={setTheme}
-          setup
+          setup={scene !== 'login'}
           connected
           busy={false}
           error=""

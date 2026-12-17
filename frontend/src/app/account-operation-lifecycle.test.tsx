@@ -73,7 +73,10 @@ for (const mode of ['register', 'recover'] as const) {
     await screen.findByText('Serviço ativo');
     fireEvent.click(
       screen.getByRole('button', {
-        name: mode === 'register' ? 'Criar conta' : 'Recuperar acesso',
+        name:
+          mode === 'register'
+            ? 'Criar conta de administrador'
+            : 'Recuperar acesso',
       }),
     );
     fireEvent.change(screen.getByLabelText('Usuário'), {
@@ -168,7 +171,10 @@ it('does not resurrect canceled branding from an old FileReader', async () => {
 async function accessForm(mode: 'register' | 'recover') {
   fireEvent.click(
     screen.getByRole('button', {
-      name: mode === 'register' ? 'Criar conta' : 'Recuperar acesso',
+      name:
+        mode === 'register'
+          ? 'Criar conta de administrador'
+          : 'Recuperar acesso',
     }),
   );
   fillAccess(mode);
@@ -345,7 +351,7 @@ for (const outcome of ['success', 'failure', 'reject'] as const) {
 }
 it('preauth theme survives service failure/reconnect/modes and keyboard, account theme wins on login, logout keeps presentation', async () => {
   vi.useFakeTimers();
-  vi.mocked(access.status).mockResolvedValue(snapshot());
+  vi.mocked(access.status).mockResolvedValue({ ...snapshot(), setup: false });
   vi.mocked(access.login).mockResolvedValue({
     ...snapshot(true),
     theme: 'light',
@@ -380,6 +386,7 @@ it('preauth theme survives service failure/reconnect/modes and keyboard, account
   expect(dark).toBeEnabled();
   vi.mocked(access.status).mockResolvedValue({
     ...snapshot(),
+    setup: false,
     instance_id: 'reconnected',
   });
   await act(async () => {

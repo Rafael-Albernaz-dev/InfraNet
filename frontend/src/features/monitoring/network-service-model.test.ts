@@ -30,5 +30,9 @@ it('shows a muted pending link in both the tab and collection health', () => {
     detail: '',
   };
   expect(formatNetworkServiceSituation(status, 0)).toEqual(expected);
-  expect(formatNetworkServiceHealthRow(status, 0)).toEqual(expected);
+  expect(formatNetworkServiceHealthRow(status, 0)).toEqual({
+    tone: 'muted',
+    main: 'Aguardando',
+    lines: ['Vinculada', 'Primeiro envio em seguida'],
+  });
 });

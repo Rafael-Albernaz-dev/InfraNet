@@ -1,3 +1,4 @@
+import { formatDate } from '../../features/equipment/network-format';
 import { device, data } from '../../shared/testing/equipment-test-fixture';
 
 import { beginAdd, openDeviceSheet } from '../test-navigation';
@@ -241,9 +242,9 @@ it('equipment list projects saved health with role and explicit reading age', as
     fireEvent.click(columns.getByRole('checkbox', { name }));
   }
   expect(within(row).getByText('37 %')).toBeInTheDocument();
-  expect(within(row).getByText(/2 d ·/)).toHaveAttribute(
+  expect(within(row).getByText(/^2 d 0 h 1 min \d+ s$/)).toHaveAttribute(
     'title',
-    expect.stringContaining('172.800–172.801 s (intervalo observado) · '),
+    '172.800–172.801 s (intervalo observado) · ' + formatDate(at),
   );
   expect(within(row).getByText('há 1 min')).toBeInTheDocument();
 });

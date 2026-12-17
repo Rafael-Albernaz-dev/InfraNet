@@ -10,10 +10,6 @@
     "complexity": 17,
     "no-nested-ternary": 2
   },
-  "src/features/access/access-screen.tsx": {
-    "complexity": 16,
-    "no-nested-ternary": 6
-  },
   "src/app/app-dialogs.tsx": {
     "no-nested-ternary": 2
   },

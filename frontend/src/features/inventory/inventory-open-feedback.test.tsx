@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { InventoryTable } from './inventory-table';
 import type { InventoryState } from './inventory-selection-state';
@@ -39,6 +39,15 @@ it('shows Abrindo on the clicked equipment row and clears when returning from de
   expect(screen.getByText(/Abrindo…/)).toBeVisible();
 
   view.rerender(<InventoryTable p={{ ...baseState, detailOpen: true }} />);
+  expect(screen.queryByText(/Abrindo…/)).toBeNull();
   view.rerender(<InventoryTable p={{ ...baseState, detailOpen: false }} />);
+  vi.useFakeTimers();
+  try {
+    fireEvent.doubleClick(screen.getByText('RB4011-TQ'));
+    expect(screen.getByText(/Abrindo…/)).toBeVisible();
+    act(() => vi.advanceTimersByTime(10000));
+  } finally {
+    vi.useRealTimers();
+  }
   expect(screen.queryByText(/Abrindo…/)).toBeNull();
 });

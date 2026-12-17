@@ -2,6 +2,7 @@ import { useLatestRef } from '../../shared/hooks/use-latest-ref';
 import { useScreenActive } from '../../shared/screen-visibility';
 import {
   useCallback,
+  useEffect,
   useMemo,
   useState,
   type ReactNode,
@@ -98,26 +99,21 @@ function useInventoryPreference(
   return useMemo(() => ({ ...basePref, change }), [basePref, change]);
 }
 
-function useVisibleOpening() {
+function useVisibleOpening(detailOpen: boolean) {
   const [openingId, setOpeningId] = useState('');
   const active = useScreenActive();
-  const [wasActive, setWasActive] = useState(active);
-  if (active !== wasActive) {
-    setWasActive(active);
-    if (!active) setOpeningId('');
-  }
-
+  if (openingId && (!active || detailOpen)) setOpeningId('');
+  useEffect(() => {
+    if (!openingId) return;
+    const timer = setTimeout(() => setOpeningId(''), 10000);
+    return () => clearTimeout(timer);
+  }, [openingId]);
   return [openingId, setOpeningId] as const;
 }
 
 function useInventoryRows(p: InventoryState) {
   const ws = useWorkspace();
-  const [openingId, setOpeningId] = useVisibleOpening();
-  const [wasOpen, setWasOpen] = useState(p.detailOpen);
-  if (p.detailOpen !== wasOpen) {
-    setWasOpen(p.detailOpen);
-    if (!p.detailOpen) setOpeningId('');
-  }
+  const [openingId, setOpeningId] = useVisibleOpening(p.detailOpen);
   const latest = useLatestRef({ p, ws });
   const openDevice = useCallback(
     (d: Device) => {

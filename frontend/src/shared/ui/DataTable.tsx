@@ -33,6 +33,7 @@ export type TableService = {
 type Props = ComponentProps<'table'> & {
   tableId?: string;
   plain?: boolean;
+  initialPageSize?: 25 | 50 | 100 | 200;
   defaultColumns?: string[];
   filters?: TableFilter[];
   extra?: ReactNode;
@@ -67,7 +68,7 @@ function useTableController(p: Props) {
     search: '',
     sort: null,
     manual: [],
-    page_size: 50,
+    page_size: p.initialPageSize ?? 50,
   });
   const { state: stored, change, error, loaded } = p.preference || local;
   const state = useMemo(
@@ -436,6 +437,7 @@ function TableHead({ p, c }: { p: Props; c: Controller }) {
 const controlProps = new Set([
   'tableId',
   'plain',
+  'initialPageSize',
   'defaultColumns',
   'filters',
   'extra',

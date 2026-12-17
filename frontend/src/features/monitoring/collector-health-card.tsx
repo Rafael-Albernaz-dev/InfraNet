@@ -6,10 +6,9 @@ import type {
 } from '../../platform/wails/collector';
 import { KeyValues } from '../../shared/ui/KeyValues';
 import {
-  formatLast24hLine,
-  formatGapReasons,
-  formatQueueLine,
-  formatServerLine,
+  formatSecondsBR,
+  successRate,
+  serverLines,
 } from './collector-health-format';
 import {
   formatNetworkServiceHealthRow,
@@ -18,34 +17,101 @@ import {
 import { useCollectorHealth } from './use-collector-health';
 import { useNetworkService } from './use-network-service';
 
-function toneClass(tone: NetworkServiceTone): string {
-  if (tone === 'on') return 'st-on';
-  if (tone === 'aviso') return 'st-aviso';
-  if (tone === 'off') return 'st-off';
-  return 'muted';
+function Panel(p: {
+  label: string;
+  value: number | string;
+  lines: string[];
+  tone?: NetworkServiceTone;
+}) {
+  return (
+    <div className="q16">
+      <span>{p.label}</span>
+      <b className={p.tone && p.tone !== 'muted' ? 'st-' + p.tone : undefined}>
+        {p.value}
+      </b>
+      <ul>
+        {p.lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
-function ProblemSummary({ health }: { health: CollectorReadHealth }) {
-  const failing =
-    health.failing_count > 0 ? (
-      <span className="st-aviso">
-        {health.failing_count} com falha repetida
-      </span>
-    ) : (
-      '0 com falha repetida'
+function HealthPanels({ health: h }: { health: CollectorReadHealth }) {
+  const {
+    ping_24h: ping,
+    metric_24h: reads,
+    explained_gaps: explained,
+    server,
+  } = h;
+  const problems = h.failing_count + h.no_access_count + h.offline_count;
+  const problemTone = problems ? 'aviso' : 'muted';
+  const queue = ['aguardando agora'];
+  if (h.slowest_ms > 0)
+    queue.push(
+      'Mais lenta: ' +
+        formatSecondsBR(h.slowest_ms) +
+        (h.slowest_device ? ' (' + h.slowest_device + ')' : ''),
     );
   return (
     <>
-      {failing} · {health.no_access_count} sem acesso · {health.offline_count}{' '}
-      fora do ar
+      <Panel
+        label="Ping 24 h"
+        value={successRate(ping.successes, ping.found)}
+        lines={[
+          ping.found - ping.successes + ' sem resposta',
+          ping.gaps + ' sem amostra',
+        ]}
+      />
+      <Panel
+        label="Leituras 24 h"
+        value={successRate(reads.successes, reads.expected)}
+        lines={[
+          reads.gaps + (reads.gaps === 1 ? ' lacuna' : ' lacunas'),
+          explained + (explained === 1 ? ' explicada' : ' explicadas'),
+          reads.gaps - explained + ' sem explicação',
+        ]}
+      />
+      <Panel
+        label="Com problema agora"
+        tone={h.offline_count ? 'off' : problemTone}
+        value={problems}
+        lines={[
+          h.failing_count + ' com falha repetida',
+          h.no_access_count + ' sem acesso',
+          h.offline_count + ' fora do ar',
+        ]}
+      />
+      <Panel label="Fila de leitura" value={h.queue_pending} lines={queue} />
+      <Panel
+        label="Servidor"
+        value={Math.round(Math.max(0, server.cpu_percent)) + ' %'}
+        lines={serverLines(server)}
+      />
     </>
   );
 }
 
-function emptyStatusText(loading: boolean, error: string): string {
-  if (loading) return 'Carregando…';
-  if (error) return 'Indisponível no momento';
-  return '—';
+function GapReasons({ health }: { health: CollectorReadHealth }) {
+  const r = health.gap_reasons;
+  return (
+    <details className="mot16">
+      <summary>Motivos das lacunas ({health.metric_24h.gaps})</summary>
+      {r ? (
+        <KeyValues
+          rows={[
+            ['Coletor parado ou sem amostras na empresa', r.no_samples],
+            ['Equipamento sem resposta', r.offline],
+            ['Leitura falhando', r.read_failing],
+            ['Sem motivo confirmado', r.unknown],
+          ]}
+        />
+      ) : (
+        'Motivos não disponíveis nesta leitura'
+      )}
+    </details>
+  );
 }
 
 export function CollectorHealthCard(p: {
@@ -56,7 +122,7 @@ export function CollectorHealthCard(p: {
   initialNowMs?: number;
 }) {
   const [container, setContainer] = useState<HTMLElement | null>(null);
-  const { health, loading, error } = useCollectorHealth(
+  const { health, loading, error, retry, readStatus } = useCollectorHealth(
     p.selected,
     container,
     p.initial,
@@ -69,42 +135,40 @@ export function CollectorHealthCard(p: {
   );
   if (!p.selected) return null;
   const nsRow = formatNetworkServiceHealthRow(ns.status, ns.nowMs);
-  const nsNode = (
+  const content = (
     <>
-      <span className={toneClass(nsRow.tone)}>{nsRow.main}</span>
-      {nsRow.detail ? ` · ${nsRow.detail}` : ''}
+      <p className="muted">
+        Se o coletor está conseguindo ler cada equipamento.
+      </p>
+      <div className="qs16">
+        {health && <HealthPanels health={health} />}
+        <Panel
+          label="Serviço de Rede"
+          value={nsRow.main}
+          lines={nsRow.lines}
+          tone={nsRow.tone}
+        />
+      </div>
+      {health && <GapReasons health={health} />}
     </>
   );
-  const rows: [string, React.ReactNode][] = health
-    ? [
-        [
-          'Últimas 24 h',
-          <details>
-            <summary title="Ping mostra respostas por sonda registrada. Leituras mostra sucessos por intervalo previsto.">
-              {formatLast24hLine(health)} · Motivos das lacunas
-            </summary>
-            <span>{formatGapReasons(health)}</span>
-          </details>,
-        ],
-        ['Com problema agora', <ProblemSummary key="p" health={health} />],
-        ['Fila de leitura', formatQueueLine(health)],
-        ['Servidor', formatServerLine(health.server)],
-        ['Serviço de Rede', nsNode],
-      ]
-    : [
-        ['Últimas 24 h', emptyStatusText(loading, error)],
-        ['Com problema agora', '—'],
-        ['Fila de leitura', '—'],
-        ['Servidor', '—'],
-        ['Serviço de Rede', nsNode],
-      ];
+  const unavailable = loading
+    ? { state: 'loading' as const }
+    : {
+        state: 'failed' as const,
+        reason: 'Não foi possível ler a saúde da coleta agora.',
+        technical: error,
+        retry,
+        previous: content,
+      };
   return (
     <DataBlock
       rootRef={setContainer}
       title="Saúde da coleta"
       source="coleta local"
-      note="O ping considera só as sondas registradas nos equipamentos. Atualização a cada 10 s."
-      data={{ state: 'ready', content: <KeyValues rows={rows} /> }}
+      age="a cada 10 s"
+      readStatus={readStatus}
+      data={health ? { state: 'ready', content } : unavailable}
     />
   );
 }

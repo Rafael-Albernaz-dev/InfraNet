@@ -26,7 +26,7 @@ function fixtureDaemon() {
     profile_id: '',
     heartbeat: 1,
     authenticated: false,
-    setup: true,
+    setup: false,
     name: '',
     theme: 'light',
     recovery: '',

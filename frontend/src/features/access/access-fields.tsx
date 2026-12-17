@@ -1,7 +1,7 @@
 import type { AccessProps, useAccessFields } from './use-access-fields';
 import { Button } from '../../shared/ui/Button';
 import { Field } from '../../shared/ui/Field';
-import { useCollectorJourney } from './collector/collector-journey-context';
+
 type Fields = ReturnType<typeof useAccessFields>;
 function PasswordField({ s }: { s: Fields }) {
   return (
@@ -30,7 +30,6 @@ function PasswordField({ s }: { s: Fields }) {
   );
 }
 function LoginControls({ s, p }: { s: Fields; p: AccessProps }) {
-  const journey = useCollectorJourney();
   return (
     <>
       <PasswordField s={s} />
@@ -54,6 +53,11 @@ function LoginControls({ s, p }: { s: Fields; p: AccessProps }) {
           Esqueci a senha
         </Button>
       </div>
+      {p.error && (
+        <p className="msg-erro lg16-erro" role="alert">
+          {p.error}
+        </p>
+      )}
       <Button
         className="lg-btn"
         label={s.mode === 'recover' ? 'Redefinir senha' : undefined}
@@ -62,17 +66,6 @@ function LoginControls({ s, p }: { s: Fields; p: AccessProps }) {
       >
         {p.busy ? 'Entrando…' : 'Entrar'}
       </Button>
-      {!journey && !p.collectorHost && (
-        <p className="lg-alt">
-          <Button
-            className="link-control"
-            disabled={!p.setup}
-            onClick={() => s.change('register')}
-          >
-            Criar conta
-          </Button>
-        </p>
-      )}
     </>
   );
 }

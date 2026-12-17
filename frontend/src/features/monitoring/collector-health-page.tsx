@@ -142,6 +142,7 @@ function HealthTable(p: {
     <>
       <DataTable
         tableId="saude"
+        initialPageSize={25}
         aria-label="Saúde da coleta"
         defaultColumns={DEFAULT_HEALTH_COLUMNS}
         showConfig={collectorHealthShowConfig(p.onlyProblem)}

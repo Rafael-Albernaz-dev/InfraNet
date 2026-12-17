@@ -53,7 +53,10 @@ beforeEach(() => {
     ...snapshot(true),
     brand: { name: '', logo: '', accent: 'teal' },
   });
-  vi.mocked(access.ackRecovery).mockResolvedValue(snapshot());
+  vi.mocked(access.ackRecovery).mockResolvedValue({
+    ...snapshot(),
+    setup: false,
+  });
   vi.mocked(access.selectCompany).mockResolvedValue(snapshot(true));
 });
 afterEach(() => vi.useRealTimers());
@@ -138,12 +141,13 @@ it('pauses collector and session polls while the native window is hidden and res
   }
 });
 
+const adminLabel = 'Criar conta de administrador';
 describe('real-use presentation', () => {
   it('shows service status and prevents login while disconnected without synthetic controls', async () => {
     statusMock('SERVICE_UNAVAILABLE');
-    render(<App />);
-    expect(screen.getByText('Aguardando serviço local')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Entrar' })).toBeDisabled();
+    const { container } = render(<App />);
+    expect(screen.getByRole('progressbar')).toBeVisible();
+    expect(container.querySelector('form,input')).toBeNull();
     expect(screen.queryByText('Consultar')).not.toBeInTheDocument();
   });
   it('registers, clears password, shows recovery once and returns to login', async () => {
@@ -155,7 +159,7 @@ describe('real-use presentation', () => {
     });
     render(<App />);
     await screen.findByText('Serviço ativo');
-    fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }));
+    fireEvent.click(screen.getByRole('button', { name: adminLabel }));
     await enterCredentials();
     fireEvent.click(screen.getByRole('button', { name: 'Criar conta local' }));
     await screen.findByText('Guarde seu código');
@@ -248,7 +252,7 @@ describe('real-use presentation', () => {
   });
   it('stops polling on unmount and ignores a late operation from the old component', async () => {
     vi.useFakeTimers();
-    vi.mocked(access.status).mockResolvedValue(snapshot());
+    statusMock('OK', { setup: false });
     const deferred = defer<Result>();
     vi.mocked(access.login).mockReturnValue(deferred.p);
     const old = render(<App />);
@@ -313,7 +317,7 @@ describe('real-use presentation', () => {
     });
     render(<App />);
     await act(async () => {});
-    fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }));
+    fireEvent.click(screen.getByRole('button', { name: adminLabel }));
     await enterCredentials();
     fireEvent.click(screen.getByRole('button', { name: 'Criar conta local' }));
     await act(async () => {});

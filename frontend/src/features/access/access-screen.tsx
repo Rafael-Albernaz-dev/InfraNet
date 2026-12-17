@@ -4,14 +4,14 @@ import { RecoveryActions } from './recovery-actions';
 import { Button } from '../../shared/ui/Button';
 import { ProductBrand } from '../../shared/ui/ProductBrand';
 import { RecoveryCode } from '../../shared/ui/RecoveryCode';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CollectorJoinScreen } from './collector/collector-login';
 import { useCollectorJourney } from './collector/collector-journey-context';
 
 export function AccessScreen(p: AccessProps) {
   const s = useAccessFields(p);
-  const journey = useCollectorJourney();
   const [join, setJoin] = useState(false);
+  if (!p.connected) return <Opening theme={p.theme} />;
   if (join && p.joinCollector) {
     return (
       <CollectorJoinScreen
@@ -25,9 +25,8 @@ export function AccessScreen(p: AccessProps) {
       />
     );
   }
-  const [title, subtitle] = accessCopy(p, s.mode, !!journey);
-  const welcome =
-    !!journey && p.setup && p.connected && !p.recovery && s.mode === 'login';
+  const [title, subtitle] = accessCopy(p, s.mode);
+  const welcome = p.setup && !p.recovery && s.mode === 'login';
   return (
     <div data-theme={p.theme || 'light'}>
       {p.setTheme && (
@@ -55,28 +54,15 @@ export function AccessScreen(p: AccessProps) {
             <h1 className="lg-title">
               {welcome ? 'Bem-vindo ao InfraNet' : title}
             </h1>
-            <p className="lg-sub">
-              {welcome
-                ? 'Cada empresa é uma rede, coletada num servidor da empresa (24 h, para a equipe toda) ou neste computador.'
-                : subtitle}
-            </p>
+            {subtitle && <p className="lg-sub">{subtitle}</p>}
             <AccessFormOrRecovery p={p} s={s} welcome={welcome} />
             <AccessChoices
               p={p}
-              mode={s.mode}
+              s={s}
               welcome={welcome}
               legacyJoin={() => setJoin(true)}
             />
-            {(p.error || s.localError) && (
-              <p role="alert">{p.error || s.localError}</p>
-            )}
-            {!!p.logoutPending && (
-              <p role="status">
-                Saída neste computador concluída. A confirmação de{' '}
-                {p.logoutPending} coletor(es) está pendente.
-              </p>
-            )}
-            {!p.connected && <p role="status">Aguardando serviço local</p>}
+            <AccessMessages p={p} s={s} welcome={welcome} />
           </div>
         </div>
       </div>
@@ -84,24 +70,51 @@ export function AccessScreen(p: AccessProps) {
   );
 }
 
+type AccessState = {
+  p: AccessProps;
+  s: ReturnType<typeof useAccessFields>;
+  welcome: boolean;
+};
+
+function AccessMessages({ p, s, welcome }: AccessState) {
+  const error = p.error || s.localError;
+  const showError = s.mode !== 'login' || welcome || p.recovery;
+  return (
+    <>
+      {showError && error && <p role="alert">{error}</p>}
+      {!!p.logoutPending && (
+        <p role="status">
+          Saída neste computador concluída. A confirmação de {p.logoutPending}{' '}
+          coletor(es) está pendente.
+        </p>
+      )}
+    </>
+  );
+}
+
 function AccessChoices({
   p,
-  mode,
+  s,
   welcome,
   legacyJoin,
-}: {
-  p: AccessProps;
-  mode: string;
-  welcome: boolean;
-  legacyJoin: () => void;
-}) {
+}: AccessState & { legacyJoin: () => void }) {
   const journey = useCollectorJourney();
-  if (journey) {
-    return !p.recovery && mode === 'login' ? (
-      <FirstAccess welcome={welcome} open={journey.open} busy={p.busy} />
-    ) : null;
+  if (p.recovery || s.mode !== 'login' || p.loginChoice) return null;
+  function open(next: 'admin' | 'invite') {
+    if (journey) return journey.open(next);
+    if (next === 'admin') return s.change('register');
+    p.contextChanged?.();
+    legacyJoin();
   }
-  return <CollectorInviteLink p={p} show={legacyJoin} />;
+  return (
+    <FirstAccess
+      welcome={welcome}
+      open={open}
+      busy={p.busy}
+      adminAvailable={!!journey || p.setup}
+      inviteAvailable={!!journey || !!p.joinCollector}
+    />
+  );
 }
 
 function AccessFormOrRecovery({
@@ -136,11 +149,7 @@ function AccessFormOrRecovery({
   );
 }
 
-function accessCopy(
-  p: AccessProps,
-  mode: string,
-  collector: boolean,
-): [string, string] {
+function accessCopy(p: AccessProps, mode: string): [string, string] {
   if (p.recovery) return ['Guarde seu código', 'Ele aparece só agora.'];
   switch (mode) {
     case 'register':
@@ -159,60 +168,89 @@ function accessCopy(
         'Empresas, equipamentos e credenciais continuam aqui.',
       ];
     default:
-      return ['Entrar', loginSubtitle(p.collectorHost, collector)];
+      return ['Entrar', ''];
   }
 }
 
-function loginSubtitle(host: string | undefined, collector: boolean) {
-  if (collector)
-    return 'Use o seu usuário do InfraNet. Depois aparecem as empresas dele.';
-  return host
-    ? `Use sua conta no coletor da empresa (${host}).`
-    : 'Use a conta local deste computador.';
-}
-
-function FirstAccess(p: {
-  welcome: boolean;
-  busy: boolean;
-  open: (journey: 'admin' | 'invite') => void;
-}) {
+function Opening({ theme }: { theme?: string }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 15000);
+    return () => clearTimeout(timer);
+  }, []);
   return (
-    <div className="collector-first-access">
-      {!p.welcome && <p className="collector-first-divider">Primeira vez?</p>}
-      <Button disabled={p.busy} onClick={() => p.open('admin')}>
-        Criar conta de administrador
-      </Button>
-      <p className="lg-sub">Para quem vai instalar o InfraNet na empresa.</p>
-      <Button disabled={p.busy} onClick={() => p.open('invite')}>
-        Entrar com convite
-      </Button>
-      <p className="lg-sub">
-        O convite traz a empresa, o servidor e o seu usuário.
-      </p>
+    <div data-theme={theme || 'light'}>
+      <div className="login">
+        <div className="lg-card lg16">
+          <div className="lg-brand">
+            <ProductBrand />
+          </div>
+          <div className="lg-corpo">
+            <div
+              className={slow ? 'barra16 lenta' : 'barra16'}
+              role="progressbar"
+              aria-label="Abrindo o InfraNet"
+            >
+              <i />
+            </div>
+            <p className="lg16-linha" role="status">
+              {slow
+                ? 'O serviço local ainda não respondeu. Ele pode estar sendo atualizado; o InfraNet tenta de novo sozinho.'
+                : 'Abrindo o InfraNet…'}
+            </p>
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
 
-function CollectorInviteLink({
-  p,
-  show,
-}: {
-  p: AccessProps;
-  show: () => void;
+function FirstAccess(p: {
+  adminAvailable: boolean;
+  inviteAvailable: boolean;
+  welcome: boolean;
+  busy: boolean;
+  open: (journey: 'admin' | 'invite') => void;
 }) {
-  if (!p.joinCollector || p.recovery) return null;
+  const admin = 'Para quem vai instalar o InfraNet na empresa.';
+  const invite =
+    'Recebeu um convite do administrador? Ele traz a empresa, o servidor e o seu usuário.';
+  const create = (
+    <Button
+      className={p.welcome ? 'lg-btn' : 'link-control'}
+      title={admin}
+      disabled={p.busy || !p.adminAvailable}
+      onClick={() => p.open('admin')}
+    >
+      Criar conta de administrador
+    </Button>
+  );
+  const join = (
+    <Button
+      className={p.welcome ? 'lg-btn2' : 'link-control'}
+      title={invite}
+      disabled={p.busy || !p.inviteAvailable}
+      onClick={() => p.open('invite')}
+    >
+      Entrar com convite
+    </Button>
+  );
+  if (!p.welcome)
+    return (
+      <p className="lg16-links">
+        {create}
+        <span aria-hidden="true">·</span>
+        {join}
+      </p>
+    );
   return (
-    <p className="lg-alt">
-      <Button
-        className="link-control"
-        disabled={p.busy}
-        onClick={() => {
-          p.contextChanged?.();
-          show();
-        }}
-      >
-        Tenho um código de convite
-      </Button>
-    </p>
+    <>
+      {create}
+      <p className="lg16-dica">{admin}</p>
+      {join}
+      <p className="lg16-dica">
+        Para quem recebeu um convite do administrador.
+      </p>
+    </>
   );
 }

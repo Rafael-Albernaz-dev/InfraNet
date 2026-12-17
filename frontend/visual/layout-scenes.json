@@ -53,6 +53,7 @@
   {
     "id": "login",
     "reference": "login",
+    "referenceScene": "collector-1b-login",
     "route": "login"
   },
   {
@@ -279,6 +280,7 @@
   {
     "id": "collector-login",
     "reference": "collector-login",
+    "referenceScene": "collector-1b-login",
     "route": "login",
     "fullPage": false
   },
@@ -338,11 +340,46 @@
   },
   {
     "id": "collector-1b-login",
-    "referenceDir": "docs/contracts/wireframe/capturas-empresas-ancoras",
-    "reference": "collector-1b-login",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1216",
+    "reference": "r1216-14-entrada-formulario",
     "route": "login",
     "fullPage": false,
-    "ready": "Primeira vez?"
+    "ready": "Entrar com convite"
+  },
+  {
+    "id": "collector-1b-opening",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1216",
+    "reference": "r1216-11-entrada-abrindo",
+    "route": "login",
+    "fullPage": false,
+    "ready": "Abrindo o InfraNet…"
+  },
+  {
+    "id": "collector-1b-slow",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1216",
+    "reference": "r1216-12-entrada-lenta",
+    "route": "login",
+    "fullPage": false,
+    "themes": ["claro"],
+    "ready": "O serviço local ainda não respondeu. Ele pode estar sendo atualizado; o InfraNet tenta de novo sozinho."
+  },
+  {
+    "id": "collector-1b-error",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1216",
+    "reference": "r1216-15-entrada-senha-errada",
+    "route": "login",
+    "fullPage": false,
+    "themes": ["claro"],
+    "ready": "Usuário ou senha incorretos."
+  },
+  {
+    "id": "collector-1b-first",
+    "referenceDir": "docs/contracts/wireframe/capturas-rev1216",
+    "reference": "r1216-16-entrada-primeiro-uso",
+    "route": "login",
+    "fullPage": false,
+    "themes": ["claro"],
+    "ready": "Bem-vindo ao InfraNet"
   },
   {
     "id": "collector-1b-account",

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import App from './App';
 import { access, type Result } from '../platform/wails/presentation';
@@ -62,7 +62,12 @@ it('after login shows independently authorized, denied and unreachable collector
     },
   });
   render(<App />);
-  await screen.findByText('Primeira vez?');
+  await screen.findByRole('button', { name: 'Entrar com convite' });
+  expect(screen.queryByText('Primeira vez?')).toBeNull();
+  expect(screen.getByText('Criar conta de administrador')).toHaveAttribute(
+    'title',
+  );
+  expect(screen.getByText('Entrar com convite')).toHaveAttribute('title');
   fireEvent.change(screen.getByLabelText('Usuário'), {
     target: { value: 'fixture' },
   });
@@ -97,4 +102,40 @@ it('collects a password only after choosing a company when there is no previous 
   expect(screen.getByRole('dialog')).toHaveTextContent('Entrar em Empresa B');
   expect(screen.getByLabelText('Senha', { exact: true })).toBeVisible();
   expect(access.login).not.toHaveBeenCalled();
+});
+
+it('resumes a remembered session without mounting a login form', async () => {
+  let accept!: (result: Result) => void;
+  vi.mocked(access.status).mockReturnValue(
+    new Promise((resolve) => {
+      accept = resolve;
+    }),
+  );
+  const { container } = render(<App />);
+  const fields: Element[] = [];
+  const observer = new MutationObserver((records) => {
+    for (const record of records)
+      for (const node of record.addedNodes) {
+        if (
+          node instanceof Element &&
+          (node.matches('form,input') || node.querySelector('form,input'))
+        )
+          fields.push(node);
+      }
+  });
+  observer.observe(container, { subtree: true, childList: true });
+  try {
+    expect(screen.getByRole('progressbar')).toBeVisible();
+    expect(container.querySelector('input')).toBeNull();
+    await act(async () =>
+      accept({ ...status(false), authenticated: true, name: 'fixture' }),
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'Empresas' }),
+    ).toBeVisible();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    expect(fields).toEqual([]);
+  } finally {
+    observer.disconnect();
+  }
 });

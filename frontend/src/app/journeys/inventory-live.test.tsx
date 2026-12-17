@@ -89,14 +89,13 @@ it('shows and sorts by the last valid uptime with its own reading time', () => {
     radio_summary: { observed_at: radioAt, uptime: '2h15m3s' },
   } as Device;
   render(<>{cell('uptime', d)}</>);
-  expect(screen.getByText(/2 h 15 min/)).toBeVisible();
-  expect(screen.getByText(formatDate(radioAt))).toHaveAttribute(
-    'datetime',
-    radioAt,
+  expect(screen.getByText('2 h 35 min 3 s').title).toContain(
+    formatDate(radioAt),
   );
+  expect(screen.queryByText(formatDate(radioAt))).toBeNull();
   expect(
     inventorySortValue('uptime', { device: d, now, credentials: [] }),
-  ).toBe(8103);
+  ).toBe(9303);
 });
 
 it('keeps an older live uptime until a newer valid sample arrives', () => {
@@ -111,11 +110,8 @@ it('keeps an older live uptime until a newer valid sample arrives', () => {
     } as Device['radio_summary'],
   };
   const { rerender } = render(<>{cell('uptime', d)}</>);
-  expect(screen.getByText(/2 min/)).toBeVisible();
-  expect(screen.getByText(formatDate(liveAt))).toHaveAttribute(
-    'datetime',
-    liveAt,
-  );
+  expect(screen.getByText('7 min 0 s').title).toContain(formatDate(liveAt));
+  expect(screen.queryByText(formatDate(liveAt))).toBeNull();
   rerender(
     <>
       {cell('uptime', {
@@ -127,9 +123,8 @@ it('keeps an older live uptime until a newer valid sample arrives', () => {
       })}
     </>,
   );
-  expect(screen.getByText(/0 s/)).toBeVisible();
-  expect(screen.getByText(formatDate(monitoringAt))).toHaveAttribute(
-    'datetime',
-    monitoringAt,
+  expect(screen.getByText('3 min 0 s').title).toContain(
+    formatDate(monitoringAt),
   );
+  expect(screen.queryByText(formatDate(monitoringAt))).toBeNull();
 });

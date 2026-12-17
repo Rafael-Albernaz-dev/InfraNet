@@ -153,13 +153,17 @@ describe('Saúde da coleta', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    expect(screen.getByText(/0 aguardando/)).toBeInTheDocument();
+    expect(
+      screen.getByText('Fila de leitura').nextElementSibling,
+    ).toHaveTextContent('0');
     expect(screen.queryByRole('button', { name: 'Atualizar' })).toBeNull();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10_000);
     });
-    expect(screen.getByText(/3 aguardando/)).toBeInTheDocument();
+    expect(
+      screen.getByText('Fila de leitura').nextElementSibling,
+    ).toHaveTextContent('3');
     expect(spy).toHaveBeenCalledTimes(2);
 
     unmount();
@@ -339,15 +343,70 @@ it('separates missing probes from unanswered pings and explains the columns', ()
       />
     </>,
   );
-  expect(screen.getByText(/Ping 75,0 %/)).toBeVisible();
+  expect(screen.getByText('75,0 %')).toBeVisible();
   expect(screen.getByText(/20 sem resposta/)).toBeVisible();
-  fireEvent.click(screen.getByText(/Motivos das lacunas/));
-  expect(screen.getByText(/equipamento sem resposta \(7\)/)).toBeVisible();
-  expect(screen.getByText(/equipamento sem resposta \(7\)/)).toHaveTextContent(
-    'leitura falhando (3)',
+  expect(
+    screen.getByText('Motivos das lacunas (15)').closest('details'),
+  ).not.toHaveAttribute('open');
+  expect(screen.getByText('Com problema agora').nextElementSibling).toHaveClass(
+    'st-off',
   );
+  expect(
+    screen.getByText('Ping 24 h').parentElement?.parentElement?.children,
+  ).toHaveLength(6);
+  fireEvent.click(screen.getByText(/Motivos das lacunas/));
+  expect(
+    screen.getByText('Equipamento sem resposta').nextElementSibling,
+  ).toHaveTextContent('7');
+  expect(
+    screen.getByText('Leitura falhando').nextElementSibling,
+  ).toHaveTextContent('3');
   expect(screen.getByText('Lacunas 24 h').closest('th')).toHaveAttribute(
     'title',
     expect.stringContaining('sem amostra'),
   );
+});
+
+it('starts health at 25 devices per page', () => {
+  localStorage.clear();
+  const initial = makeHealth();
+  initial.devices = Array.from({ length: 26 }, (_, i) => ({
+    ...initial.devices[0],
+    device_id: String(i),
+    name: 'Device ' + i,
+  }));
+  render(
+    <CollectorHealthPage
+      initial={initial}
+      openEquipment={vi.fn()}
+      openDeviceEvents={vi.fn()}
+    />,
+  );
+  expect(screen.getAllByRole('row')).toHaveLength(26);
+  fireEvent.click(screen.getByRole('button', { name: 'Próxima' }));
+  expect(screen.getAllByRole('row')).toHaveLength(2);
+});
+
+it('uses warning only on the current problem count and distinguishes linked from rejected service', () => {
+  const initial = makeHealth({ offline_count: 0 });
+  const card = (state: string) => (
+    <CollectorHealthCard
+      selected
+      initial={initial}
+      initialNetworkService={{
+        linked: true,
+        state,
+        queue_size: 0,
+        last_call_at: initial.measured_at,
+      }}
+    />
+  );
+  const view = render(card('OK'));
+  const count = screen.getByText('Com problema agora').nextElementSibling;
+  expect(count).toHaveTextContent('2');
+  expect(count).toHaveClass('st-aviso');
+  expect(screen.getByText('Em dia')).toHaveClass('st-on');
+  expect(screen.getByText('1 sem acesso')).not.toHaveClass('st-aviso');
+  view.rerender(card('ERRO_CONTRATO'));
+  expect(screen.getByText('Formato recusado')).toHaveClass('st-off');
 });

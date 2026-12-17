@@ -1,6 +1,5 @@
 import type {
   CollectorDeviceReadHealth,
-  CollectorReadHealth,
   CollectorServerResources,
 } from '../../platform/wails/collector';
 import { formatAge, formatDate } from '../equipment/network-format';
@@ -53,53 +52,8 @@ export function isProblemDevice(device: CollectorDeviceReadHealth): boolean {
   return device.status !== 'ok' && device.status !== 'ping_only';
 }
 
-export function formatLast24hLine(health: CollectorReadHealth): string {
-  const pingPct =
-    health.ping_24h.found > 0
-      ? formatPercentBR(
-          (health.ping_24h.successes * 100) / health.ping_24h.found,
-        )
-      : '—';
-  const readPct =
-    health.metric_24h.expected > 0
-      ? formatPercentBR(
-          (health.metric_24h.successes * 100) / health.metric_24h.expected,
-        )
-      : '—';
-  const gaps = health.metric_24h.gaps;
-  const gapWord = gaps === 1 ? 'lacuna' : 'lacunas';
-  const exp = health.explained_gaps;
-  const expWord = exp === 1 ? 'explicada' : 'explicadas';
-  const gapPart =
-    gaps > 0 ? `${gaps} ${gapWord}, ${exp} ${expWord}` : '0 lacunas';
-  const ping = health.ping_24h;
-  const missed = ping.found - ping.successes;
-  const detail =
-    ping.expected > 0
-      ? ` (${missed} sem resposta, ${ping.gaps} sem amostra)`
-      : '';
-  return `Ping ${pingPct}${detail} · leituras ${readPct} · ${gapPart}`;
-}
-
-export function formatGapReasons(h: CollectorReadHealth) {
-  const r = h.gap_reasons;
-  if (!r) return 'Motivos não disponíveis nesta leitura';
-  return [
-    `Coletor parado ou sem amostras na empresa (${r.no_samples})`,
-    `equipamento sem resposta (${r.offline})`,
-    `leitura falhando (${r.read_failing})`,
-    `sem motivo confirmado (${r.unknown})`,
-  ].join(' · ');
-}
-
-export function formatQueueLine(health: CollectorReadHealth): string {
-  const base = `${health.queue_pending} aguardando`;
-  if (health.slowest_ms <= 0) return base;
-  const slowest = formatSecondsBR(health.slowest_ms);
-  if (health.slowest_device) {
-    return `${base} · leitura mais lenta ${slowest} (${health.slowest_device})`;
-  }
-  return `${base} · leitura mais lenta ${slowest}`;
+export function successRate(successes: number, total: number) {
+  return total > 0 ? formatPercentBR((successes * 100) / total) : '—';
 }
 
 function formatMiB(bytes: number): string {
@@ -121,12 +75,15 @@ function formatGB(bytes: number): string {
   return `${Math.round(gb)} GB`;
 }
 
-export function formatServerLine(server: CollectorServerResources): string {
-  const cpu = `${Math.round(Math.max(0, server.cpu_percent))} % de um núcleo`;
-  const mem = formatMiB(server.memory_bytes);
-  const db = formatMB(server.db_bytes);
-  const disk = formatGB(server.disk_free_bytes);
-  return `Processador ${cpu} · memória ${mem} · banco ${db} · disco ${disk} livres`;
+export function serverLines(server: CollectorServerResources) {
+  return [
+    'de um núcleo do processador',
+    'Memória ' +
+      formatMiB(server.memory_bytes) +
+      ', banco ' +
+      formatMB(server.db_bytes),
+    'Disco: ' + formatGB(server.disk_free_bytes) + ' livres',
+  ];
 }
 
 export function formatDeviceLastRead(

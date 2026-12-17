@@ -60,10 +60,14 @@ function CollectorJourneyContent(p: {
   return (
     <AccessScreen
       theme={p.theme}
-      setup={p.scene !== 'collector-1b-login'}
+      setup={!['collector-1b-login', 'collector-1b-error'].includes(p.scene)}
       busy={false}
-      connected
-      error=""
+      connected={
+        !['collector-1b-opening', 'collector-1b-slow'].includes(p.scene)
+      }
+      error={
+        p.scene === 'collector-1b-error' ? 'Usuário ou senha incorretos.' : ''
+      }
       recovery=""
       acknowledge={noop}
       submit={noop}
