@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -44,7 +45,12 @@ func buildSeededMCPServer(t *testing.T) (*aidiag.MCPServer, *storage.Store, *sto
 		DeviceID: "dev-1", Model: "CCR2116", Version: "7.14.3", Uptime: "10d", CPU: &cpu, Counts: map[string]int{"sessions": 120},
 	}
 	reader.Sessions = []domaidiag.StoredPPPoESession{
-		{DeviceID: "dev-1", Login: "maria.cliente", Address: "10.50.60.99", CallerID: "AA:BB:CC:DD:EE:01", Uptime: "1h", State: "active"},
+		{DeviceID: "dev-1", Login: "maria.cliente", Address: "10.50.60.99", CallerID: "AA:BB:CC:DD:EE:01", Uptime: "1h", State: "ONLINE",
+			Client: "Maria Teste", Profile: "Plano 20", Blocked: true, DownloadLimit: "20000000", UploadLimit: "5000000",
+			Download: &equipment.PPRate{}, Upload: &equipment.PPRate{Min: 1, Max: 2}},
+		{DeviceID: "dev-1", Login: "beta", Profile: "Plano 5 senha=canary-pw secret=canary-ppp token=canary-token",
+			DownloadLimit: "senha=canary-down", UploadLimit: "token=canary-up",
+			ProfileDownloadLimit: "chap-secret=canary-chap", ProfileUploadLimit: "secret=canary-profile"},
 	}
 	diagStore := store.AIDiagStore(newTestVault())
 	srv := aidiag.NewMCPServer(aidiag.MCPServerConfig{
@@ -170,5 +176,34 @@ func TestStdioJSONRPCHandshakeAndToolsList(t *testing.T) {
 	}
 	if strings.Contains(lines[2], "pseudonimiz") {
 		t.Fatalf("tools/list still mentions pseudonymization: %s", lines[2])
+	}
+}
+
+func TestPPPoEToolKeepsRealValuesAndFiltersSecrets(t *testing.T) {
+	srv, _, _ := buildSeededMCPServer(t)
+	result := srv.CallTool(context.Background(), domaidiag.ToolPPPoE, json.RawMessage(`{}`))
+	type session struct {
+		Nome, Cliente, IP, MAC, Plano string
+		Bloqueado                     bool
+		Down                          string            `json:"limite_download"`
+		Up                            string            `json:"limite_upload"`
+		Download                      *equipment.PPRate `json:"download_bps"`
+		Upload                        *equipment.PPRate `json:"upload_bps"`
+	}
+
+	var payload struct{ Sessoes []session }
+	if result.IsError || json.Unmarshal([]byte(result.Text()), &payload) != nil || len(payload.Sessoes) != 2 {
+		t.Fatal("expected two PPPoE sessions")
+	}
+	want := session{
+		Nome: "Maria Teste", Cliente: "maria.cliente", IP: "10.50.60.99", MAC: "AA:BB:CC:DD:EE:01",
+		Plano: "Plano 20", Bloqueado: true, Down: "20000000", Up: "5000000",
+		Download: &equipment.PPRate{}, Upload: &equipment.PPRate{Min: 1, Max: 2},
+	}
+	if !reflect.DeepEqual(payload.Sessoes[0], want) {
+		t.Errorf("sandbox altered session data: got %+v, want %+v", payload.Sessoes[0], want)
+	}
+	if strings.Contains(result.Text(), "canary-") || !strings.HasPrefix(payload.Sessoes[1].Plano, "Plano 5 ") {
+		t.Error("expected only the secrets to be removed")
 	}
 }

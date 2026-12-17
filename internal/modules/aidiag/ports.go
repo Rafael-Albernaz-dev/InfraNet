@@ -45,15 +45,19 @@ type StoredHealth struct {
 }
 
 type StoredPPPoESession struct {
-	AccessPoint string
-	Client      string
-	DeviceID    string
-	Login       string
-	Address     string
-	CallerID    string
-	Uptime      string
-	Profile     string
-	State       string
+	Blocked                                  bool
+	Download, Upload                         *equipment.PPRate
+	DownloadLimit, UploadLimit               string
+	ProfileDownloadLimit, ProfileUploadLimit string
+	AccessPoint                              string
+	Client                                   string
+	DeviceID                                 string
+	Login                                    string
+	Address                                  string
+	CallerID                                 string
+	Uptime                                   string
+	Profile                                  string
+	State                                    string
 }
 
 type StoredPresence struct {

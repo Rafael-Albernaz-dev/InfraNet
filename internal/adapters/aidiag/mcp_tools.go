@@ -351,36 +351,9 @@ func (s *MCPServer) toolPPPoE(
 	if code != domaidiag.CodeOK {
 		return errorToolResult(code, "Falha ao ler sessoes PPPoE"), targets, code, "falha ao ler sessoes PPPoE"
 	}
-	type outSession struct {
-		Equipamento string `json:"equipamento,omitempty"`
-		AP          string `json:"ap,omitempty"`
-		Cliente     string `json:"cliente"`
-		Nome        string `json:"nome,omitempty"`
-		IP          string `json:"ip,omitempty"`
-		MAC         string `json:"mac,omitempty"`
-		Uptime      string `json:"uptime,omitempty"`
-		Estado      string `json:"estado,omitempty"`
-	}
 	out := make([]outSession, 0, len(sessions))
 	for _, sess := range sessions {
-		equip := ""
-		if dev, ok := byID[sess.DeviceID]; ok {
-			equip = FilterSecrets(deviceLabel(dev))
-		}
-		nome := ""
-		if clientName := strings.TrimSpace(sess.Client); clientName != "" && clientName != sess.Login {
-			nome = FilterSecrets(clientName)
-		}
-		out = append(out, outSession{
-			Equipamento: equip,
-			AP:          FilterSecrets(strings.TrimSpace(sess.AccessPoint)),
-			Cliente:     FilterSecrets(strings.TrimSpace(sess.Login)),
-			Nome:        nome,
-			IP:          FilterSecrets(strings.TrimSpace(sess.Address)),
-			MAC:         FilterSecrets(strings.TrimSpace(sess.CallerID)),
-			Uptime:      FilterSecrets(strings.TrimSpace(sess.Uptime)),
-			Estado:      FilterSecrets(strings.TrimSpace(sess.State)),
-		})
+		out = append(out, diagnosticSession(sess, byID))
 	}
 	payload := map[string]any{"aviso_dados_nao_confiaveis": untrustedNotice, "sessoes": out}
 	return jsonToolResult(payload, false), targets, domaidiag.CodeOK, ""

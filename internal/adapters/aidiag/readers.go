@@ -194,11 +194,25 @@ func (r *IPCReader) ListPPPoESessions(ctx context.Context, _, deviceID string) (
 func sessionFromEntry(entry equipment.PPPEntry) domaidiag.StoredPPPoESession {
 	row := domaidiag.StoredPPPoESession{
 		DeviceID: entry.DeviceID, Login: entry.Name, Profile: entry.Profile,
-		State: entry.State, Client: entry.Client,
+		State: entry.State, Client: entry.Client, Blocked: entry.Blocked,
 	}
 	if entry.Session != nil {
 		row.Address, row.CallerID = entry.Session.Address, entry.Session.Caller
-		row.AccessPoint = entry.Session.LinkedAPName
+		session := entry.Session
+		row.AccessPoint = session.LinkedAPName
+		row.Download, row.Upload = session.Download, session.Upload
+		switch {
+		case session.CatalogAmbiguous:
+			row.Profile = "cadastro local ambíguo"
+		case session.CatalogMissing:
+			row.Profile = ""
+		case session.CatalogProfile != "":
+			row.Profile = session.CatalogProfile
+		}
+		if c := session.Context; c != nil {
+			row.DownloadLimit, row.UploadLimit = c.DownloadLimit, c.UploadLimit
+			row.ProfileDownloadLimit, row.ProfileUploadLimit = c.ProfileDownloadLimit, c.ProfileUploadLimit
+		}
 	}
 	if len(entry.APDevices) == 1 {
 		for _, id := range entry.APDevices {
